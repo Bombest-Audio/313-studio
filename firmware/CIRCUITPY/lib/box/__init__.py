@@ -1,0 +1,23 @@
+# The box API. A team's my_box.py does `import box` and uses what's here; code.py calls box.run().
+# Student-facing reference: docs/box-api.md (also the cheat sheet in every Gemini prompt pack).
+from .hooks import on_pad, on_release, on_key, on_swipe, on_shake, on_tap, on_start, every
+from .sequencer import Beat
+from .api import Sounds, Pads, Knobs, Motion, Hand, Screen, Midi, Addons
+
+VERSION = "0.1.0"
+
+beat = Beat()
+sounds = Sounds()
+pads = Pads()
+knobs = Knobs()
+motion = Motion()
+hand = Hand()
+screen = Screen()
+midi = Midi()
+addons = Addons()
+
+
+def run():
+    """Start the 313 engine. Never returns."""
+    from .engine import Engine
+    Engine().run()

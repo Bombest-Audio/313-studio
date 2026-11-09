@@ -1,0 +1,146 @@
+import { describe, expect, it } from 'vitest';
+import { encode, LinkParser } from '../src/serial/link';
+import { base64Chunks, parseRawReply, writeFileScripts } from '../src/serial/rawRepl';
+import { closest, errorLine, explain } from '../src/errors/friendly';
+import { buildPack, extractBlock, lineDiff } from '../src/gemini/promptPack';
+import { planVoices } from '../src/audio/virtualBox';
+import { setPath, starter, STARTER_MY_BOX } from '../src/project/starter';
+import { countSteps, toggleStep } from '../src/ui/Beat';
+
+describe('live link', () => {
+  it('splits tagged messages from console text, across chunk boundaries', () => {
+    const p = new LinkParser();
+    const a = p.feed('313 engine 0.1\r\n@313 {"ev":"pad","n":2,"on":true}\r\n@313 {"st');
+    expect(a.messages).toEqual([{ ev: 'pad', n: 2, on: true }]);
+    expect(a.console).toBe('313 engine 0.1\n');
+    const b = p.feed('ep":4,"pattern":0}\r\n>>> ');
+    expect(b.messages).toEqual([{ step: 4, pattern: 0 }]);
+    expect(b.console).toBe('>>> ');
+  });
+
+  it('counts bad JSON instead of throwing', () => {
+    const p = new LinkParser();
+    expect(p.feed('@313 {nope\n').messages).toEqual([]);
+    expect(p.bad).toBe(1);
+  });
+
+  it('encodes commands as one tagged line', () => {
+    expect(encode({ set: 'beat.tempo', v: 125 })).toBe('@313 {"set":"beat.tempo","v":125}\n');
+  });
+});
+
+describe('raw REPL file writes', () => {
+  it('chunks base64 on 3-byte boundaries so chunks decode independently', () => {
+    const bytes = new Uint8Array(1000).map((_, i) => i % 256);
+    const chunks = base64Chunks(bytes, 384);
+    expect(chunks.length).toBe(3);
+    const back = chunks.flatMap((c) => [...atob(c)].map((ch) => ch.charCodeAt(0)));
+    expect(back).toEqual([...bytes]);
+  });
+
+  it('writes to a temp file, checks the size, then swaps', () => {
+    const scripts = writeFileScripts({ path: '/my_box.py', data: 'import box\n' });
+    expect(scripts[0]).toContain('open("/my_box.py.tmp", "wb")');
+    const last = scripts[scripts.length - 1];
+    expect(last).toContain('assert _n == 11');
+    expect(last).toContain('os.rename("/my_box.py.tmp", "/my_box.py")');
+  });
+
+  it('parses raw replies', () => {
+    expect(parseRawReply('OKsaved 11\r\n\x04\x04>')).toEqual({ ok: true, out: 'saved 11\r\n', err: '' });
+    const bad = parseRawReply('OK\x04Traceback...\r\nOSError: [Errno 30] Read-only filesystem\r\n\x04>');
+    expect(bad.ok).toBe(false);
+    expect(bad.err).toContain('Read-only');
+  });
+});
+
+describe('friendly errors', () => {
+  const tb = [
+    'Traceback (most recent call last):',
+    '  File "lib/box/hooks.py", line 101, in safe_call',
+    '  File "my_box.py", line 12, in faster',
+    "AttributeError: 'Beat' object has no attribute 'tempoo'",
+  ].join('\n');
+
+  it('finds the my_box.py line, not the engine line', () => {
+    expect(errorLine(tb)).toBe(12);
+  });
+
+  it('suggests the right name with a one-click fix', () => {
+    const e = explain(tb);
+    expect(e.message).toBe('Line 12: The beat has no setting called tempoo. Did you mean tempo?');
+    expect(e.fix).toEqual({ from: 'tempoo', to: 'tempo' });
+  });
+
+  it('handles NameError and SyntaxError', () => {
+    expect(explain('  File "my_box.py", line 3\nNameError: name \'bx\' is not defined').message).toContain('Did you mean box?');
+    expect(explain('  File "my_box.py", line 7\nSyntaxError: invalid syntax').message).toContain('missing colon');
+  });
+
+  it('does not guess wildly', () => {
+    expect(closest('zzzzzz', ['tempo', 'swing'])).toBeNull();
+  });
+});
+
+describe('Gemini hand-off', () => {
+  const project = starter();
+
+  it('builds a pack with the request, rules, code, project and API', () => {
+    const pack = buildPack({ request: 'shake to stop', code: STARTER_MY_BOX, project });
+    expect(pack).toContain('shake to stop');
+    expect(pack).toContain('ONE complete my_box.py');
+    expect(pack).toContain('import box');
+    expect(pack).toContain('Pads (0-15): 0:kick');
+    expect(pack).toContain('@box.on_pad');            // from docs/box-api.md
+  });
+
+  it('extracts the python block from a chatty reply', () => {
+    const reply = 'Sure!\n```python\nimport box\n\n@box.on_shake\ndef s():\n    box.beat.stop()\n```\n- adds a shake hook';
+    expect(extractBlock(reply)).toBe('import box\n\n@box.on_shake\ndef s():\n    box.beat.stop()\n');
+    expect(extractBlock('no code here')).toBeNull();
+  });
+
+  it('diffs line by line', () => {
+    const d = lineDiff('a\nb\nc\n', 'a\nc\nd\n');
+    expect(d).toEqual([
+      { type: 'same', text: 'a' },
+      { type: 'del', text: 'b' },
+      { type: 'same', text: 'c' },
+      { type: 'add', text: 'd' },
+    ]);
+  });
+});
+
+describe('project and beat helpers', () => {
+  it('starter project comes from the firmware folder', () => {
+    const p = starter();
+    expect(p.pads).toHaveLength(16);
+    expect(Object.keys(p.sounds)).toContain('kick');
+  });
+
+  it('setPath copies and sets, creating optional leaf keys', () => {
+    const p = starter();
+    const q = setPath(p, 'sounds.kick.tone_hz', 2400);
+    expect(q.sounds.kick.tone_hz).toBe(2400);
+    expect(p.sounds.kick.tone_hz).toBeUndefined();
+    expect(() => setPath(p, 'sounds.nope.pitch', 1)).toThrow();
+  });
+
+  it('toggles steps and counts them', () => {
+    expect(toggleStep(undefined, 2)).toBe('..x.............');
+    expect(toggleStep('..x.............', 2)).toBe('................');
+    expect(countSteps({ a: 'x...x...', b: '....x...' })).toBe(3);
+  });
+});
+
+describe('virtual box', () => {
+  it('plans a kick with a pitch drop and a snare with a noise layer', () => {
+    const p = starter();
+    const [kick] = planVoices(p.sounds.kick);
+    expect(kick.startHz).toBe(220);
+    expect(kick.endHz).toBe(55);
+    const snare = planVoices(p.sounds.snare);
+    expect(snare).toHaveLength(2);
+    expect(snare[1].type).toBe('noise');
+  });
+});

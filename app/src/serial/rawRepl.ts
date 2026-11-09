@@ -1,0 +1,109 @@
+// Saving files to the box through CircuitPython's raw REPL (the method Adafruit's browser editor uses).
+// Flow: Ctrl-C stops the engine -> any key enters the REPL -> Ctrl-A raw mode -> send code + Ctrl-D, read
+// "OK<output>\x04<error>\x04>" -> repeat -> Ctrl-B leaves raw mode -> Ctrl-D soft-reboots into the engine.
+// boot.py hid the USB drive and remounted the filesystem writable, which is what lets open(..., "wb") work.
+import type { Transport } from './connection';
+
+export const CTRL_A = '\x01';
+export const CTRL_B = '\x02';
+export const CTRL_C = '\x03';
+export const CTRL_D = '\x04';
+
+export interface BoxFile {
+  path: string;            // absolute on the box, e.g. "/project.json"
+  data: Uint8Array | string;
+}
+
+const enc = new TextEncoder();
+
+export function toBytes(data: Uint8Array | string): Uint8Array {
+  return typeof data === 'string' ? enc.encode(data) : data;
+}
+
+export function base64Chunks(bytes: Uint8Array, chunkBytes = 384): string[] {
+  const out: string[] = [];
+  for (let i = 0; i < bytes.length; i += chunkBytes) {
+    let bin = '';
+    for (const b of bytes.subarray(i, i + chunkBytes)) bin += String.fromCharCode(b);
+    out.push(btoa(bin));
+  }
+  return out;
+}
+
+/** Python snippets that write one file, each small enough for a single raw-REPL exec.
+ *  Writes to path + ".tmp", checks the size, then swaps it in, so a pulled cable never leaves half a file. */
+export function writeFileScripts(file: BoxFile, chunksPerExec = 8): string[] {
+  const bytes = toBytes(file.data);
+  const tmp = file.path + '.tmp';
+  const chunks = base64Chunks(bytes);
+  const scripts = [`import os, binascii\n_f = open(${JSON.stringify(tmp)}, "wb")`];
+  for (let i = 0; i < chunks.length; i += chunksPerExec) {
+    scripts.push(chunks.slice(i, i + chunksPerExec).map((c) => `_f.write(binascii.a2b_base64("${c}"))`).join('\n'));
+  }
+  scripts.push(
+    [
+      '_f.close()',
+      `_n = os.stat(${JSON.stringify(tmp)})[6]`,
+      `assert _n == ${bytes.length}, "size mismatch %d" % _n`,
+      'try:',
+      `    os.remove(${JSON.stringify(file.path)})`,
+      'except OSError:',
+      '    pass',
+      `os.rename(${JSON.stringify(tmp)}, ${JSON.stringify(file.path)})`,
+      'print("saved", _n)',
+    ].join('\n'),
+  );
+  return scripts;
+}
+
+/** Split a raw-REPL reply "OK<stdout>\x04<stderr>\x04>" into its parts. */
+export function parseRawReply(text: string): { ok: boolean; out: string; err: string } {
+  const start = text.indexOf('OK');
+  if (start < 0) return { ok: false, out: '', err: text };
+  const rest = text.slice(start + 2);
+  const [out = '', err = ''] = rest.split(CTRL_D);
+  return { ok: err.trim() === '', out, err };
+}
+
+export async function enterRawRepl(t: Transport) {
+  t.mark();
+  await t.write(CTRL_C + CTRL_C);
+  // CircuitPython: "Press any key to enter the REPL" after code stops; or straight to ">>>" if already there.
+  await t.waitFor(/Press any key|>>> ?$/m, 4000).catch(() => undefined);
+  t.mark();
+  await t.write('\r');
+  await t.waitFor('>>>', 3000);
+  t.mark();
+  await t.write(CTRL_A);
+  await t.waitFor('raw REPL; CTRL-B to exit', 3000);
+}
+
+export async function execRaw(t: Transport, code: string, timeoutMs = 5000) {
+  t.mark();
+  await t.write(code + CTRL_D);
+  const reply = await t.waitFor(/OK[\s\S]*\x04[\s\S]*\x04>/, timeoutMs);
+  const result = parseRawReply(reply);
+  if (!result.ok) throw new Error(result.err.trim() || 'the box refused the code');
+  return result.out;
+}
+
+export async function exitAndReboot(t: Transport) {
+  await t.write(CTRL_B);
+  await t.write(CTRL_D);          // soft reboot: boot.py does not rerun, code.py (the engine) starts again
+}
+
+/** Write files and restart the engine. onProgress gets 0..1. */
+export async function saveFiles(t: Transport & { quiet: boolean }, files: BoxFile[], onProgress?: (f: number) => void) {
+  const scripts = files.flatMap((f) => writeFileScripts(f));
+  t.quiet = true;
+  try {
+    await enterRawRepl(t);
+    for (let i = 0; i < scripts.length; i++) {
+      await execRaw(t, scripts[i]);
+      onProgress?.((i + 1) / scripts.length);
+    }
+  } finally {
+    await exitAndReboot(t);
+    t.quiet = false;
+  }
+}

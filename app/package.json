@@ -1,0 +1,26 @@
+{
+  "name": "313-studio",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Web app (PWA) for programming the 313 Box from a Chromebook over Web Serial",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@codemirror/lang-python": "^6.2.1",
+    "codemirror": "^6.0.2",
+    "preact": "10.29.8",
+    "@codemirror/state": "^6.5.2"
+  },
+  "devDependencies": {
+    "@preact/preset-vite": "2.10.6",
+    "typescript": "5.9.3",
+    "vite": "7.3.7",
+    "vitest": "3.2.7"
+  }
+}

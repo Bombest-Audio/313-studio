@@ -1,0 +1,137 @@
+# The beat: 16-step patterns, tempo, swing, chaining. Pure Python (no hardware, no clock of its own):
+# the engine calls tick(now) with time.monotonic() and plays whatever it returns. Tests drive it with fake times.
+from .project import STEPS, MAX_PATTERNS, TEMPO_MIN, TEMPO_MAX, clamp
+
+
+class Beat:
+    def __init__(self):
+        self.patterns = [{}]
+        self.current = 0
+        self.chain = []
+        self._tempo = 120
+        self.swing = 0.0
+        self.playing = False
+        self.step = -1           # last step played, -1 before the first
+        self._next_at = None     # monotonic time of the next step
+        self._chain_pos = 0
+        self._bars = 0
+        self.on_change = None    # engine hook: called with (field) when data changes, so the app/screen can refresh
+
+    # tempo is a property so hooks can write box.beat.tempo += 5 and stay in range
+    @property
+    def tempo(self):
+        return self._tempo
+
+    @tempo.setter
+    def tempo(self, bpm):
+        self._tempo = clamp(int(round(bpm)), TEMPO_MIN, TEMPO_MAX)
+        self._changed("tempo")
+
+    def load(self, beat_section):
+        self.patterns = [dict(p) for p in beat_section["patterns"]] or [{}]
+        self.current = beat_section["current"]
+        self.chain = list(beat_section["chain"])
+        self._tempo = beat_section["tempo"]
+        self.swing = beat_section["swing"]
+
+    def dump(self):
+        return {"tempo": self._tempo, "swing": self.swing, "current": self.current,
+                "chain": list(self.chain), "patterns": [dict(p) for p in self.patterns]}
+
+    def step_seconds(self):
+        return 60.0 / self._tempo / 4.0          # 16th notes
+
+    # transport
+    def play(self, now=None):
+        if not self.playing:
+            self.playing = True
+            self.step = -1
+            self._next_at = now
+            self._chain_pos = 0
+            self._bars = 0
+            self._changed("playing")
+
+    def stop(self):
+        if self.playing:
+            self.playing = False
+            self._next_at = None
+            self._changed("playing")
+
+    def toggle_play(self, now=None):
+        self.stop() if self.playing else self.play(now)
+
+    def tick(self, now):
+        """Return a list of (step, [sound names]) whose time has come. Usually zero or one item;
+        more if the loop stalled, capped at 2 so a long stall doesn't fire a burst."""
+        if not self.playing:
+            return []
+        if self._next_at is None:
+            self._next_at = now
+        due = []
+        while now >= self._next_at and len(due) < 2:
+            self._advance()
+            due.append((self.step, self.sounds_at(self.step)))
+            length = self.step_seconds()
+            # swing: even 16ths (0-based odd steps) arrive late, the following step early by the same amount
+            shift = self.swing * length * (1 if self.step % 2 == 0 else -1)
+            self._next_at += length + shift
+        if now >= self._next_at:                 # still behind after the cap: resync instead of catching up
+            self._next_at = now + self.step_seconds()
+        return due
+
+    def _advance(self):
+        self.step = (self.step + 1) % STEPS
+        if self.step == 0 and self.chain:
+            # start of a bar: the first bar plays chain[0], each later bar moves one along
+            if self._bars > 0:
+                self._chain_pos = (self._chain_pos + 1) % len(self.chain)
+            self.current = self.chain[self._chain_pos]
+            self._bars += 1
+
+    # pattern editing
+    def pattern(self, index=None):
+        return self.patterns[self.current if index is None else index]
+
+    def sounds_at(self, step):
+        return [name for name, steps in self.pattern().items() if steps[step] == "x"]
+
+    def is_on(self, sound, step):
+        return self.pattern().get(sound, "." * STEPS)[step] == "x"
+
+    def set_step(self, sound, step, on=True):
+        row = list(self.pattern().get(sound, "." * STEPS))
+        row[step] = "x" if on else "."
+        self.pattern()[sound] = "".join(row)
+        self._changed("patterns")
+
+    def toggle(self, sound, step):
+        self.set_step(sound, step, not self.is_on(sound, step))
+
+    def clear(self):
+        self.patterns[self.current] = {}
+        self._changed("patterns")
+
+    def randomize(self, sounds, rng, density=0.3):
+        pat = {}
+        for name in sounds:
+            pat[name] = "".join("x" if rng() < density else "." for _ in range(STEPS))
+        self.patterns[self.current] = pat
+        self._changed("patterns")
+
+    def select(self, index):
+        index = clamp(int(index), 0, MAX_PATTERNS - 1)
+        while len(self.patterns) <= index:
+            self.patterns.append({})
+        self.current = index
+        self._changed("current")
+
+    def next_pattern(self):
+        """Next existing pattern, wrapping to the first. Use select(n) to make a new one."""
+        self.select((self.current + 1) % len(self.patterns))
+
+    def prev_pattern(self):
+        self.select(max(self.current - 1, 0))
+
+    def _changed(self, field):
+        if self.on_change:
+            self.on_change(field)

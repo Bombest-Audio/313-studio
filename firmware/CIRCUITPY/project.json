@@ -1,0 +1,76 @@
+{
+  "format": 1,
+  "name": "Starter beat machine",
+  "personality": "beat_machine",
+  "volume": 0.6,
+  "sounds": {
+    "kick":       {"wave": "sine",  "pitch": 55,   "drop": {"octaves": 2, "ms": 62},    "decay_ms": 350, "volume": 0.9},
+    "snare":      {"wave": "sine",  "pitch": 180,  "decay_ms": 80,  "volume": 0.6,
+                   "layer": {"wave": "noise", "pitch": 3000, "decay_ms": 150, "volume": 0.7}},
+    "hat_closed": {"wave": "noise", "pitch": 9000, "decay_ms": 40,  "volume": 0.5, "choke": "hats"},
+    "hat_open":   {"wave": "noise", "pitch": 9000, "decay_ms": 300, "volume": 0.45, "choke": "hats"},
+    "clap":       {"wave": "noise", "pitch": 1500, "attack_ms": 4,  "decay_ms": 120, "volume": 0.7},
+    "tom_low":    {"wave": "sine",  "pitch": 110,  "drop": {"octaves": 0.5, "ms": 125}, "decay_ms": 250, "volume": 0.9},
+    "tom_high":   {"wave": "sine",  "pitch": 165,  "drop": {"octaves": 0.5, "ms": 125}, "decay_ms": 250, "volume": 0.9},
+    "cowbell":    {"wave": "sine",  "pitch": 560,  "decay_ms": 200, "volume": 0.5,
+                   "layer": {"wave": "sine", "pitch": 845, "decay_ms": 200, "volume": 0.5}},
+    "rim":        {"wave": "sine",  "pitch": 1700, "decay_ms": 30,  "volume": 0.7,
+                   "layer": {"wave": "noise", "pitch": 480, "decay_ms": 20, "volume": 0.4}},
+    "clave":      {"wave": "sine",  "pitch": 2500, "decay_ms": 70,  "volume": 0.7},
+    "shaker":     {"wave": "noise", "pitch": 7000, "attack_ms": 20, "decay_ms": 90, "volume": 0.4},
+    "crash":      {"wave": "noise", "pitch": 6000, "decay_ms": 800, "volume": 0.4},
+    "conga_low":  {"wave": "sine",  "pitch": 200,  "drop": {"octaves": 0.25, "ms": 83}, "decay_ms": 180, "volume": 0.9},
+    "conga_high": {"wave": "sine",  "pitch": 300,  "drop": {"octaves": 0.25, "ms": 83}, "decay_ms": 180, "volume": 0.9},
+    "zap":        {"wave": "sine",  "pitch": 900,  "drop": {"octaves": 3, "ms": 167},   "decay_ms": 250, "volume": 0.9},
+    "bass":       {"wave": "sine",  "pitch": 41,   "decay_ms": 600, "volume": 0.9}
+  },
+  "pads": ["kick", "snare", "hat_closed", "hat_open",
+           "clap", "tom_low", "tom_high", "cowbell",
+           "rim", "clave", "shaker", "crash",
+           "conga_low", "conga_high", "zap", "bass"],
+  "beat": {
+    "tempo": 120,
+    "swing": 0,
+    "current": 0,
+    "chain": [],
+    "patterns": [
+      {"kick": "x...x...x..x....", "snare": "....x.......x...", "hat_closed": "x.x.x.x.x.x.x.x."}
+    ]
+  },
+  "knobs": {
+    "tone":  {"target": "selected.tone_hz",  "min": 400, "max": 9000},
+    "decay": {"target": "selected.decay_ms", "min": 20,  "max": 1500},
+    "fx":    {"target": "fx.echo.mix",       "min": 0,   "max": 1}
+  },
+  "moves": {
+    "when": "shift",
+    "tilt_x": {"target": "none", "min": -12, "max": 12},
+    "tilt_y": {"target": "none", "min": 0, "max": 1},
+    "shake": "randomize",
+    "tap": "none"
+  },
+  "hand": {
+    "swipe_up": "tempo_up",
+    "swipe_down": "tempo_down",
+    "swipe_left": "prev_pattern",
+    "swipe_right": "next_pattern",
+    "distance": {"target": "none", "min": 0, "max": 1},
+    "colour": "none"
+  },
+  "fx": {
+    "echo": {"mix": 0, "time_ms": 250, "feedback": 0.3},
+    "crush": 0,
+    "drive": 0
+  },
+  "screen": {
+    "boot_text": "313 READY",
+    "logo": null,
+    "play_view": "grid"
+  },
+  "midi": {
+    "enabled": false,
+    "channel": 1,
+    "pad_notes": [36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51],
+    "knob_cc": [74, 71, 91]
+  }
+}

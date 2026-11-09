@@ -1,0 +1,31 @@
+# Build plan to D-Hack (Sat Dec 5, 2026)
+
+Built in the order the day uses it: connect and play first, Gemini last. Each week ends with a gate a mentor can
+test on a real box with a real A4K Chromebook.
+
+## Week 1: Nov 9-15, engine v0 + app shell
+- [ ] Flash CircuitPython 10.x (`waveshare_rp2350_plus`) on the first board; confirm `audiodelays`, `audiofilters`, `synthio`, `ulab`
+- [ ] Engine bring-up: audio, pads, keys, knobs, screen (`.claude/commands/bringup.md`)
+- [ ] Live link end to end: hello, pad events, `set`, `play`
+- [ ] Raw-REPL save of `project.json` and `my_box.py` from the app
+- [ ] **Gate (Nov 15):** on one A4K Chromebook: connect, see pads light, change a sound live, save, power-cycle, still there
+
+## Week 2: Nov 16-22, panels + code editor
+- [ ] Pads, Knobs, Keys, Moves, Hand, Screen, Effects panels (each with Show the code)
+- [ ] Recording: Chromebook mic -> trim -> WAV to `/sounds/`; box mic (`pocket_mic.py` path)
+- [ ] Editor: `box.` autocomplete, error-line marker, run history + Back to last working (IndexedDB)
+- [ ] Missions rail with self-checks over the live link
+- [ ] **Gate (Nov 22):** missions 1-5 run end to end
+
+## Week 3: Nov 23-29, Gemini + polish (Thanksgiving Nov 26)
+- [ ] Describe a sound (JSON recipe paste), AI log export for judges
+- [ ] Starting points: pocket synth, MIDI controller, rhythm game projects + example my_box.py files
+- [ ] Screen panel pixel-logo editor, demo lock, project export/import file
+- [ ] "Ask Gemini" pack tested with real Gemini answers; tighten the cheat sheet where it goes wrong
+
+## Dry run + freeze: Nov 30-Dec 3
+- [ ] 2-3 teens or mentors run the missions cold; fix what they trip on
+- [ ] Code freeze Dec 3; flash all 16 boxes; set A4K Chromebook policies; install the PWA
+
+## Cut order if a week slips
+Add-ons panel -> MIDI -> Describe a sound -> virtual box. Mentors cover each in code on the day.

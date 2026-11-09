@@ -1,0 +1,12 @@
+{
+  "name": "313 Studio",
+  "short_name": "313 Studio",
+  "description": "Program your 313 Box: sounds, beats, sensors and code.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#14171C",
+  "theme_color": "#14171C",
+  "icons": [
+    { "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}

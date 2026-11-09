@@ -1,0 +1,20 @@
+export function Connect(props: { supported: boolean; onConnect: () => void; onVirtual: () => void }) {
+  return (
+    <div class="connect">
+      <div class="brand"><span class="mark"><i /><i /><i /><i /></span>313 STUDIO</div>
+      <h1 style={{ fontSize: '48px', lineHeight: 1.05 }}>Make your 313 Box sound like you.</h1>
+      <ol>
+        <li>Plug the USB-C cable into the box and the Chromebook.</li>
+        <li>Slide the power switch on. The screen says <b>313 READY</b>.</li>
+        <li>Press <b>Connect my box</b>, pick <b>313 Box</b> in Chrome's list, then <b>Connect</b>.</li>
+      </ol>
+      {props.supported ? (
+        <button class="btn primary" style={{ height: '56px', fontSize: '18px' }} onClick={props.onConnect}>Connect my box</button>
+      ) : (
+        <p class="hint">This browser can't talk to the box. Open 313 Studio in Chrome on the Chromebook.</p>
+      )}
+      <button class="btn" onClick={props.onVirtual}>No box right now? Use the virtual box</button>
+      <p class="hint">Chrome asks once for permission. Nothing to install, no account.</p>
+    </div>
+  );
+}

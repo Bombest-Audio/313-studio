@@ -1,0 +1,26 @@
+// The starter files come straight from the firmware folder, so the app and a freshly flashed box always agree.
+import starterProject from '../../../firmware/CIRCUITPY/project.json';
+import starterHooks from '../../../firmware/CIRCUITPY/my_box.py?raw';
+import type { Project } from './types';
+
+export function starter(): Project {
+  return structuredClone(starterProject) as unknown as Project;
+}
+
+export const STARTER_MY_BOX: string = starterHooks;
+
+/** Set a dotted path like "sounds.kick.decay_ms" on a copy of the project. Every parent must exist; the last key may
+ *  be new (the starter file leaves optional fields like `drop` out, and the box fills them with defaults). */
+export function setPath<T extends object>(obj: T, path: string, value: unknown): T {
+  const copy = structuredClone(obj) as Record<string, unknown>;
+  const parts = path.split('.');
+  let node: Record<string, unknown> | unknown[] = copy;
+  for (const key of parts.slice(0, -1)) {
+    const next = (node as Record<string, unknown>)[key];
+    if (next === null || typeof next !== 'object') throw new Error(`no such setting: ${path}`);
+    node = next as Record<string, unknown>;
+  }
+  const last = parts[parts.length - 1];
+  (node as Record<string, unknown>)[last] = value;
+  return copy as T;
+}

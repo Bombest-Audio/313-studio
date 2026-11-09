@@ -1,0 +1,57 @@
+# The box API (for my_box.py)
+
+This page is shown in 313 Studio and pasted into every Gemini prompt pack, so keep it short and exact.
+The engine already plays the pads, the beat and the knobs. `my_box.py` adds behaviour with hooks.
+
+```python
+import box
+
+@box.on_pad                  # runs when a pad is hit
+def hit(n):                  # n = 0-15, top-left to bottom-right, row by row
+    if n == 15:
+        box.screen.text("DROP!")
+        box.beat.next_pattern()
+
+@box.every(0.05)             # runs 20 times a second
+def bend():
+    box.sounds["bass"].pitch = 41 + box.motion.tilt_x() * 12
+```
+
+## Hooks (decorators)
+
+| Hook | Your function gets | Runs when |
+| --- | --- | --- |
+| `@box.on_pad` | `n` (0-15) | a pad is hit |
+| `@box.on_release` | `n` | a pad is let go |
+| `@box.on_key` | `name`: "SOUND", "PATTERN", "TEMPO", "STEP", "MUTE", "PLAY", "SHIFT", "LIVE" | a key is pressed |
+| `@box.on_swipe("up")` | nothing | a hand swipes over the window: "up", "down", "left", "right" |
+| `@box.on_shake` / `@box.on_tap` | nothing | the box is shaken / tapped |
+| `@box.every(seconds)` | nothing | repeatedly (fastest 0.02 s) |
+| `@box.on_start` | nothing | once, when the box starts |
+
+## Things you can use
+
+| Name | What it does |
+| --- | --- |
+| `box.sounds["kick"]` | A sound by name. Settings: `.pitch` (Hz), `.decay` (seconds), `.attack` (seconds), `.tone` (Hz, 0 = off), `.volume` (0-1), `.fx` (0-1). `.play()` plays it. |
+| `box.sounds.names()` | List of your sound names |
+| `box.pads.sound(n)` / `box.pads.assign(n, "snare")` / `box.pads.pressed(n)` | Which sound pad `n` plays, change it, is it held |
+| `box.beat.tempo` | Beats per minute, 60-180 (read or set, e.g. `box.beat.tempo += 5`) |
+| `box.beat.swing` | 0.0-0.6 |
+| `box.beat.play()`, `.stop()`, `.toggle_play()`, `.playing` | Start, stop, is it playing |
+| `box.beat.step`, `box.beat.current` | Step playing now (0-15), pattern number (0-15) |
+| `box.beat.next_pattern()`, `.prev_pattern()`, `.select(n)` | Change pattern |
+| `box.beat.toggle(sound, step)`, `.set_step(sound, step, on)`, `.is_on(sound, step)`, `.clear()` | Edit the pattern |
+| `box.knobs.tone`, `.decay`, `.fx` | Knob positions, 0.0-1.0 |
+| `box.motion.tilt_x()`, `.tilt_y()` | Tilt, -1.0 to 1.0 (left/right, back/forward) |
+| `box.motion.shaking()` | True for a moment after a shake |
+| `box.hand.distance()`, `.light()`, `.colour()` | Hand near the window 0-1, room light 0-1, (r, g, b) |
+| `box.screen.text("HI")`, `.number(120, "BPM")`, `.clear()` | Show a short message (about 10 characters) |
+| `box.midi.note_on(36)`, `.note_off(36)`, `.cc(74, 64)` | Send MIDI over USB |
+| `box.addons["touch"]` | A plug-in sensor, if plugged in: "touch", "distance", "weather", "nfc", "gamepad" |
+
+## Rules
+
+- No `while True` loops and no `time.sleep()`: use `@box.every` instead, or the box stops responding.
+- Only `import box` (plus `math` or `random` if you need them).
+- If your code crashes, the beat keeps playing; that hook pauses until you press Run again.

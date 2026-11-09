@@ -1,0 +1,70 @@
+# 313 Studio
+
+Software that lets high school teams at D-Hack 2026 program the 313 Box (a handheld beat machine) from Chromebooks.
+Two halves in one repo:
+
+- `app/`: a web app / PWA (Vite + TypeScript + Preact + CodeMirror 6) that talks to the box over Web Serial.
+- `firmware/CIRCUITPY/`: the "313 engine", CircuitPython code that runs on the box (Waveshare RP2350-Plus).
+
+Read `docs/spec.md` first. The full spec doc and the design canvas are linked from there.
+
+## Commands
+
+```sh
+# firmware logic tests (CPython, no hardware)
+python3 -m unittest discover -s firmware/tests -v
+
+# app
+cd app && npm install
+npm run dev          # http://localhost:5173 (Chrome only: Web Serial)
+npm test             # vitest
+npm run build        # typecheck + production build to app/dist
+```
+
+Run both test suites before calling any change done. `.claude/commands/check.md` does all of it.
+
+## Architecture (see docs/)
+
+- One USB serial port carries console text, live-link lines (`@313 {json}`) and raw-REPL file saves.
+  Protocol: `docs/live-link.md`. Both sides implement it: `lib/box/link.py`, `app/src/serial/link.ts`.
+- Simple mode only edits data: `project.json` (`docs/project-format.md`). Advanced mode edits `my_box.py`.
+- The box API students use is `lib/box/api.py` + `lib/box/hooks.py`, documented in `docs/box-api.md`. That page
+  is also pasted into every Gemini prompt pack (`app/src/gemini/promptPack.ts` imports it), so it must stay short
+  and exact. `app/src/errors/friendly.ts` keeps a list of known API names for "Did you mean ...?" hints.
+- Single sources of truth: the app imports the starter `project.json` and `my_box.py` straight from
+  `firmware/CIRCUITPY/`, and the cheat sheet from `docs/box-api.md`. Never copy them into `app/`.
+- Pins: `firmware/CIRCUITPY/lib/box/pins.py` is a copy of `pins_pocket.py` in the `313-box-breadboard` repo, which is
+  checked against the PCB netlist there. Change pins in that repo first, then copy.
+
+## Firmware rules (CircuitPython, not CPython)
+
+- Keep hardware-free logic in pure modules (`project`, `sequencer`, `controls`, `hooks`, `mapping`, `link`, `api`)
+  and test it on CPython. Hardware lives only in `hw.py`, `display.py`, `sound.py`, `engine.py`.
+- No `typing`, `dataclasses`, `copy`, `asyncio`, `__setattr__` tricks or CPython-only stdlib. f-strings are fine.
+- Nothing blocking in the main loop (no `time.sleep`, no long sensor reads). Rate-limit sensors and streaming.
+- Team code never crashes the engine: everything from `my_box.py` goes through `hooks.safe_call`.
+- Every optional part (sensors, screen, echo) is wrapped so the box still plays if it is missing.
+- The hardware modules are untested on the P5 board until bring-up (`.claude/commands/bringup.md`). Say so in
+  any summary rather than implying they work.
+
+## App rules
+
+- Chrome on ChromeOS is the only target. Web Serial needs a user click for the first `requestPort()`.
+- No accounts, no analytics, no network calls except loading the app itself. Nothing student-made leaves the
+  Chromebook except what a student pastes into Gemini. Never add a Gemini (or any AI) API key or call.
+- Storage is per Chromebook (localStorage today, IndexedDB planned) and the box; guard every storage call.
+- Accessibility: real `<button>`/`<input>`/`<label>`, visible focus, 4.5:1 text contrast, 44 px touch targets.
+- Look: the design canvas "313 Studio screens". Tokens are in `app/src/styles.css` (ink #14171C, cream #F2F0EA,
+  amber #F2A93B, Oswald headings, Public Sans body, JetBrains Mono code).
+
+## Writing for students (all UI copy, errors, docs/box-api.md)
+
+- Readers are 14-18, many new to code. Plain words, sentences under 25 words, say what to do next.
+- Error messages: what went wrong, on which line, and the likely fix. No stack-trace jargon in the main message.
+- D-Hack-facing material never mentions Bombest or any company name. Original designs only.
+
+## Status and plan
+
+`docs/build-plan.md` has the weekly gates (Nov 15: works on a fleet Chromebook; Nov 22: missions 1-5 end to end;
+freeze Dec 3; event Dec 5). Open questions: app web address (for Chromebook admin policy), which Google accounts
+students use for Gemini, OLED driver chip (SH1106 vs SSD1306), effect modules in the RP2350-Plus build.

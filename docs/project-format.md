@@ -1,0 +1,42 @@
+# project.json (format 1)
+
+Everything simple mode sets lives in this one file on the box. The starter is
+`firmware/CIRCUITPY/project.json`; the box fills defaults and clamps ranges (`lib/box/project.py`); the app's types
+are `app/src/project/types.ts`. Change all three together.
+
+| Key | Shape | Notes |
+| --- | --- | --- |
+| `format` | `1` | Bump only with a migration in project.py and the app |
+| `name`, `personality` | strings | personality: beat_machine, pocket_synth, midi_controller, rhythm_game, addon_mod |
+| `volume` | 0-1 | Firmware caps at half on batteries |
+| `sounds` | name -> recipe | See below |
+| `pads` | 16 sound names or null | Row-major from the top-left pad |
+| `beat` | `tempo` 60-180, `swing` 0-0.6, `current`, `chain` [pattern indexes], `patterns` [{sound: "x...x..."}] | Up to 16 patterns of 16 steps |
+| `knobs` | `tone`, `decay`, `fx` -> mapping | Mapping = `{"target", "min", "max"}` |
+| `moves` | `when` "shift"/"always", `tilt_x`, `tilt_y` mappings, `shake`, `tap` actions | Tilt on a pitch target = semitones around the starting pitch |
+| `hand` | `swipe_up/down/left/right` actions, `distance` mapping, `colour` | |
+| `fx` | `echo` {mix, time_ms, feedback}, `crush`, `drive` | Echo uses `audiodelays.Echo`; crush/drive are TODO (`audiofilters.Distortion`) |
+| `screen` | `boot_text`, `logo` (32x32 bits, TODO), `play_view` | |
+| `midi` | `enabled`, `channel`, `pad_notes[16]`, `knob_cc[3]` | |
+
+## Sound recipe
+
+| Field | Default | Meaning |
+| --- | --- | --- |
+| `wave` | sine | sine, triangle, square, saw, noise, clip |
+| `pitch` | 220 | Hz (for noise: brightness of the noise) |
+| `drop` | null | `{"octaves": 2, "ms": 62}` = start 2 octaves up, fall to `pitch` in 62 ms (kick and tom punch) |
+| `attack_ms`, `decay_ms` | 1, 200 | Envelope; sustain is always 0, so every hit fades out by itself |
+| `tone_hz`, `resonance` | 0, 0.7 | Low-pass filter, 0 = off |
+| `volume`, `fx` | 0.8, 0 | Level and effect send |
+| `layer` | null | A second voice: `{"wave", "pitch", "decay_ms", "volume"}` (snare = sine body + noise) |
+| `choke` | null | Sounds sharing a choke group cut each other off (closed hat stops open hat) |
+| `clip` | null | File in `/sounds/` for wave `clip` (16 kHz mono 16-bit WAV, about 64 KB per 2 s) |
+
+## Targets and actions
+
+Targets: `none`, `selected.<param>` (the selected pad's sound), `sounds.<name>.<param>` with param one of pitch,
+decay_ms, attack_ms, tone_hz, volume, fx; or `fx.echo.mix`, `fx.echo.feedback`, `fx.crush`, `fx.drive`,
+`beat.tempo`, `beat.swing`, `volume`. Source: `lib/box/mapping.py`.
+
+Actions: none, tempo_up, tempo_down, next_pattern, prev_pattern, randomize, clear, toggle_play.
