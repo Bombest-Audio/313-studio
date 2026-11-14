@@ -1,6 +1,7 @@
 // One USB serial connection to a box, via Chrome's Web Serial API (ChromeOS, Chrome 89+).
 // Carries three things over the same port: console text, live-link messages, and raw-REPL file writes.
 import { encode, LinkParser, type AppCommand, type BoxMessage } from './link';
+import { SerialWire, SocketWire, type Wire } from './wire';
 
 export interface Transport {
   write(text: string): Promise<void>;
@@ -16,69 +17,55 @@ export function serialSupported(): boolean {
 }
 
 export class BoxConnection implements Transport {
-  private port: SerialPort;
-  private writer: WritableStreamDefaultWriter<Uint8Array> | null = null;
-  private reader: ReadableStreamDefaultReader<Uint8Array> | null = null;
   private parser = new LinkParser();
   private rx = '';                       // raw text since mark(), for waitFor
   private waiters: { pattern: string | RegExp; resolve: (s: string) => void }[] = [];
-  private encoder = new TextEncoder();
   /** While true (raw REPL in progress) live-link parsing pauses so REPL output isn't mistaken for console noise. */
   quiet = false;
+  /** True for the pretend box. Only it understands `hand` commands. */
+  simulated = false;
 
   onMessage: Listener<BoxMessage> = () => {};
   onConsole: Listener<string> = () => {};
   onClose: Listener<void> = () => {};
 
-  private constructor(port: SerialPort) {
-    this.port = port;
+  private constructor(private wire: Wire) {
+    wire.onData = (text) => this.receive(text);
+    wire.onClose = () => this.onClose();
   }
 
   /** Must be called from a click: Chrome shows its device picker. The box appears as "313 Box". */
   static async request(): Promise<BoxConnection> {
     if (!navigator.serial) throw new Error('This browser has no Web Serial. Use Chrome on the Chromebook.');
     const port = await navigator.serial.requestPort();
-    const conn = new BoxConnection(port);
-    await conn.open();
-    return conn;
+    return BoxConnection.over(new SerialWire(port));
   }
 
   /** Reconnect without the picker to a box this site was already allowed to use. */
   static async reconnect(): Promise<BoxConnection | null> {
     const ports = (await navigator.serial?.getPorts()) ?? [];
-    if (!ports.length) return null;
-    const conn = new BoxConnection(ports[0]);
-    await conn.open();
+    return ports.length ? BoxConnection.over(new SerialWire(ports[0])) : null;
+  }
+
+  /** Connect to the pretend box from firmware/sim (python3 firmware/sim/serve.py). */
+  static simulated(url: string): Promise<BoxConnection> {
+    return BoxConnection.over(new SocketWire(url), true);
+  }
+
+  static async over(wire: Wire, simulated = false): Promise<BoxConnection> {
+    const conn = new BoxConnection(wire);
+    conn.simulated = simulated;
+    await wire.open();
     return conn;
   }
 
-  private async open() {
-    await this.port.open({ baudRate: 115200 });   // ignored by USB CDC, required by the API
-    this.writer = this.port.writable!.getWriter();
-    this.readLoop();
-  }
-
-  private async readLoop() {
-    const decoder = new TextDecoder();
-    this.reader = this.port.readable!.getReader();
-    try {
-      for (;;) {
-        const { value, done } = await this.reader.read();
-        if (done) break;
-        const text = decoder.decode(value, { stream: true });
-        this.rx += text;
-        this.checkWaiters();
-        if (this.quiet) continue;
-        const parsed = this.parser.feed(text);
-        if (parsed.console) this.onConsole(parsed.console);
-        parsed.messages.forEach((m) => this.onMessage(m));
-      }
-    } catch {
-      // unplugged or closed
-    } finally {
-      this.reader.releaseLock();
-      this.onClose();
-    }
+  private receive(text: string) {
+    this.rx += text;
+    this.checkWaiters();
+    if (this.quiet) return;
+    const parsed = this.parser.feed(text);
+    if (parsed.console) this.onConsole(parsed.console);
+    parsed.messages.forEach((m) => this.onMessage(m));
   }
 
   private checkWaiters() {
@@ -107,21 +94,15 @@ export class BoxConnection implements Transport {
     });
   }
 
-  async write(text: string) {
-    await this.writer!.write(this.encoder.encode(text));
+  write(text: string) {
+    return this.wire.write(text);
   }
 
   send(cmd: AppCommand) {
     return this.write(encode(cmd));
   }
 
-  async close() {
-    try {
-      await this.reader?.cancel();
-      this.writer?.releaseLock();
-      await this.port.close();
-    } catch {
-      /* already gone */
-    }
+  close() {
+    return this.wire.close();
   }
 }

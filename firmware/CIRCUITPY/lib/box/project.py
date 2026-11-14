@@ -14,6 +14,8 @@ SOUND_DEFAULTS = {
 }
 LAYER_DEFAULTS = {"wave": "sine", "pitch": 220, "decay_ms": 200, "volume": 0.5}
 
+SWING_MAX = 0.6             # most swing the beat allows
+
 
 def clone(value):
     """Deep copy for JSON-like data (CircuitPython has no copy module)."""
@@ -104,6 +106,46 @@ def load(text):
     return normalize(raw, errors), errors
 
 
+def _normalize_sounds(p, errors):
+    sounds = {}
+    for name, sound in (p.get("sounds") or {}).items():
+        sounds[name] = normalize_sound(sound, name, errors)
+    if not sounds:
+        errors.append("project has no sounds; using one sine beep")
+        sounds["beep"] = normalize_sound({}, "beep", errors)
+    return sounds
+
+
+def _normalize_pads(p, sounds, errors):
+    pads = (list(p.get("pads") or []) + [None] * PAD_COUNT)[:PAD_COUNT]
+    for i, name in enumerate(pads):
+        if name is not None and name not in sounds:
+            errors.append("pad %d plays unknown sound '%s'" % (i + 1, name))
+            pads[i] = None
+    return pads
+
+
+def _normalize_beat(p, sound_names, errors):
+    beat = p.get("beat") or {}
+    beat.setdefault("tempo", 120)
+    beat.setdefault("swing", 0)
+    beat.setdefault("current", 0)
+    beat.setdefault("chain", [])
+    _num(beat, "tempo", TEMPO_MIN, TEMPO_MAX, errors, "beat")
+    _num(beat, "swing", 0, SWING_MAX, errors, "beat")
+    patterns = beat.get("patterns") or [{}]
+    if len(patterns) > MAX_PATTERNS:
+        errors.append("more than %d patterns; extra ones dropped" % MAX_PATTERNS)
+        patterns = patterns[:MAX_PATTERNS]
+    beat["patterns"] = [
+        normalize_pattern(pt, sound_names, errors, "beat.patterns[%d]" % i) for i, pt in enumerate(patterns)
+    ]
+    count = len(beat["patterns"])
+    beat["current"] = clamp(int(beat["current"]), 0, count - 1)
+    beat["chain"] = [i for i in beat["chain"] if isinstance(i, int) and 0 <= i < count]
+    return beat
+
+
 def normalize(raw, errors):
     p = clone(raw)
     if p.get("format", FORMAT) != FORMAT:
@@ -112,46 +154,64 @@ def normalize(raw, errors):
     p.setdefault("name", "Untitled")
     p.setdefault("personality", "beat_machine")
     p.setdefault("volume", 0.6)
+    p["demo_lock"] = p.get("demo_lock") is True
     _num(p, "volume", 0, 1, errors, "project")
 
-    sounds = {}
-    for name, s in (p.get("sounds") or {}).items():
-        sounds[name] = normalize_sound(s, name, errors)
-    if not sounds:
-        errors.append("project has no sounds; using one sine beep")
-        sounds["beep"] = normalize_sound({}, "beep", errors)
-    p["sounds"] = sounds
-    names = list(sounds.keys())
-
-    pads = list(p.get("pads") or [])
-    pads = (pads + [None] * PAD_COUNT)[:PAD_COUNT]
-    for i, name in enumerate(pads):
-        if name is not None and name not in sounds:
-            errors.append("pad %d plays unknown sound '%s'" % (i + 1, name))
-            pads[i] = None
-    p["pads"] = pads
-
-    beat = p.get("beat") or {}
-    beat.setdefault("tempo", 120)
-    beat.setdefault("swing", 0)
-    beat.setdefault("current", 0)
-    beat.setdefault("chain", [])
-    _num(beat, "tempo", TEMPO_MIN, TEMPO_MAX, errors, "beat")
-    _num(beat, "swing", 0, 0.6, errors, "beat")
-    patterns = beat.get("patterns") or [{}]
-    if len(patterns) > MAX_PATTERNS:
-        errors.append("more than %d patterns; extra ones dropped" % MAX_PATTERNS)
-        patterns = patterns[:MAX_PATTERNS]
-    beat["patterns"] = [normalize_pattern(pt, names, errors, "beat.patterns[%d]" % i) for i, pt in enumerate(patterns)]
-    beat["current"] = clamp(int(beat["current"]), 0, len(beat["patterns"]) - 1)
-    beat["chain"] = [i for i in beat["chain"] if isinstance(i, int) and 0 <= i < len(beat["patterns"])]
-    p["beat"] = beat
+    p["sounds"] = _normalize_sounds(p, errors)
+    p["pads"] = _normalize_pads(p, p["sounds"], errors)
+    p["beat"] = _normalize_beat(p, list(p["sounds"].keys()), errors)
 
     for key in ("knobs", "moves", "hand", "fx", "screen", "midi"):
         merged = clone(DEFAULT_SECTIONS[key])
         merged.update(p.get(key) or {})
         p[key] = merged
+    check_fx(p["fx"], errors)
+    check_screen(p["screen"], errors)
+    check_midi(p["midi"], errors)
     return p
+
+
+PLAY_VIEWS = ("grid", "sound", "bpm", "message")
+LOGO_SIZE = 32
+
+
+def check_fx(fx, errors):
+    echo = clone(DEFAULT_SECTIONS["fx"]["echo"])
+    echo.update(fx["echo"] or {})
+    fx["echo"] = echo
+    _num(echo, "mix", 0, 1, errors, "fx.echo")
+    _num(echo, "time_ms", 20, 500, errors, "fx.echo")
+    _num(echo, "feedback", 0, 0.95, errors, "fx.echo")
+    _num(fx, "crush", 0, 1, errors, "fx")
+    _num(fx, "drive", 0, 1, errors, "fx")
+
+
+def check_screen(screen, errors):
+    if screen["play_view"] not in PLAY_VIEWS:
+        errors.append("screen.play_view '%s' is not one of %s" % (screen["play_view"], ", ".join(PLAY_VIEWS)))
+        screen["play_view"] = "grid"
+    screen["boot_text"] = str(screen["boot_text"])[:10]
+    logo = screen["logo"]
+    if logo is None:
+        return
+    ok = isinstance(logo, list) and len(logo) == LOGO_SIZE and all(
+        isinstance(row, int) and not isinstance(row, bool) and 0 <= row < 2 ** LOGO_SIZE for row in logo)
+    if not ok:
+        errors.append("screen.logo should be 32 whole numbers, one per row of 32 pixels; logo ignored")
+        screen["logo"] = None
+
+
+def check_midi(midi, errors):
+    _num(midi, "channel", 1, 16, errors, "midi")
+    midi["channel"] = int(midi["channel"])
+    notes = midi["pad_notes"]
+    if not isinstance(notes, list) or len(notes) != PAD_COUNT or not all(isinstance(n, int) and 0 <= n <= 127 for n in notes):
+        errors.append("midi.pad_notes should be 16 note numbers from 0 to 127; using the default")
+        midi["pad_notes"] = list(range(36, 52))
+    ccs = midi["knob_cc"]
+    if not isinstance(ccs, list) or len(ccs) != 3 or not all(isinstance(n, int) and 0 <= n <= 127 for n in ccs):
+        errors.append("midi.knob_cc should be 3 controller numbers from 0 to 127; using the default")
+        midi["knob_cc"] = [74, 71, 91]
 
 
 DEFAULT_SECTIONS = {

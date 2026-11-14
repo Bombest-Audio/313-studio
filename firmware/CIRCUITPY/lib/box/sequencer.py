@@ -13,6 +13,7 @@ class Beat:
         self.playing = False
         self.step = -1           # last step played, -1 before the first
         self._next_at = None     # monotonic time of the next step
+        self._last_at = None     # monotonic time the last step played
         self._chain_pos = 0
         self._bars = 0
         self.on_change = None    # engine hook: called with (field) when data changes, so the app/screen can refresh
@@ -70,6 +71,7 @@ class Beat:
         due = []
         while now >= self._next_at and len(due) < 2:
             self._advance()
+            self._last_at = self._next_at
             due.append((self.step, self.sounds_at(self.step)))
             length = self.step_seconds()
             # swing: even 16ths (0-based odd steps) arrive late, the following step early by the same amount
@@ -87,6 +89,15 @@ class Beat:
                 self._chain_pos = (self._chain_pos + 1) % len(self.chain)
             self.current = self.chain[self._chain_pos]
             self._bars += 1
+
+    def nearest_step(self, now):
+        """The step a hit at `now` belongs to: the step playing, or the next one if the hit came closer to it
+        (a hit just before the beat). Stopped: step 0."""
+        if not self.playing or self.step < 0 or self._next_at is None or self._last_at is None:
+            return 0
+        if self._next_at - now < now - self._last_at:
+            return (self.step + 1) % STEPS
+        return self.step
 
     # pattern editing
     def pattern(self, index=None):
@@ -110,6 +121,20 @@ class Beat:
     def clear(self):
         self.patterns[self.current] = {}
         self._changed("patterns")
+
+    def clear_sound(self, sound):
+        """Take one sound out of the current pattern."""
+        self.pattern().pop(sound, None)
+        self._changed("patterns")
+
+    def copy_pattern(self):
+        """Copy the current pattern into a new one at the end and switch to it. Returns False when all 16 are used."""
+        if len(self.patterns) >= MAX_PATTERNS:
+            return False
+        self.patterns.append(dict(self.pattern()))
+        self.select(len(self.patterns) - 1)
+        self._changed("patterns")
+        return True
 
     def randomize(self, sounds, rng, density=0.3):
         pat = {}

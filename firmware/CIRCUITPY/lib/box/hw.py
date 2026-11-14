@@ -1,5 +1,7 @@
 # Hardware layer: audio out, pads, keys, knobs, sensors, screen, MIDI, add-on scan. CircuitPython only.
 # Every optional part is wrapped so a missing or failed sensor logs a line and the box still plays.
+# Barebones: a P5 board with only the Pico and the screen plugged in (no DAC, amp, mic or sensors) still runs every
+# pad, key, knob and the screen. Sound needs the DAC, or AUDIO_OUT = "pwm" in pins.py and one jumper (see pins.py).
 # UNTESTED ON THE P5 BOARD: this is the first bring-up target. Pin names come from pins.py (= pins_pocket.py).
 import time
 import audiobusio
@@ -9,6 +11,7 @@ import digitalio
 import keypad
 import synthio
 from . import pins as P
+from .mapping import steady
 
 RATE = 22050
 FN_NAMES = tuple(P.FN_KEYS.keys()) + tuple(P.SHOULDER.keys())     # SOUND PATTERN TEMPO STEP MUTE PLAY SHIFT LIVE
@@ -21,6 +24,7 @@ class Hardware:
         self.log = log
         self.addons = {}
         self._knobs = [0.0, 0.0, 0.0]
+        self._knob_state = [(None, None)] * 3     # (smoothed, shown) per knob, for mapping.steady
         self._tilt = (0.0, 0.0)
         self._accel_prev = None
         self._shake_until = 0
@@ -38,27 +42,86 @@ class Hardware:
 
     # ---------- audio ----------
     def _setup_audio(self):
-        self.vbus = digitalio.DigitalInOut(P.VBUS_SENSE)
-        self.vbus.direction = digitalio.Direction.INPUT
-        self.i2s = audiobusio.I2SOut(bit_clock=P.I2S_BCK, word_select=P.I2S_LRCK, data=P.I2S_DIN)
+        self.vbus = None
+        try:
+            self.vbus = digitalio.DigitalInOut(P.VBUS_SENSE)
+            self.vbus.direction = digitalio.Direction.INPUT
+        except (AttributeError, ValueError, RuntimeError) as e:
+            self.log("USB power sense unavailable (%s); assuming USB power" % e)
         self.mixer = audiomixer.Mixer(voice_count=2, sample_rate=RATE, channel_count=1,
                                       bits_per_sample=16, samples_signed=True, buffer_size=1024)
         self.synth = synthio.Synthesizer(sample_rate=RATE)
         self.echo = None
+        self.dirt = self._make_dirt()
+        source = self.dirt if self.dirt else self.synth
         try:
             import audiodelays
             self.echo = audiodelays.Echo(max_delay_ms=500, delay_ms=250, decay=0.3, mix=0.0,
                                          buffer_size=1024, channel_count=1, sample_rate=RATE)
-            self.echo.play(self.synth)
+            self.echo.play(source)
             self.mixer.voice[0].play(self.echo)
         except (ImportError, TypeError, ValueError) as e:
             self.log("echo effect unavailable (%s); playing dry" % e)
-            self.mixer.voice[0].play(self.synth)
-        self.i2s.play(self.mixer)
+            self.mixer.voice[0].play(source)
+        self.out = self._make_output()
+        if self.out:
+            self.out.play(self.mixer)
         self.set_volume(0.6)
 
+    def _make_output(self):
+        """I2S to the PCM5102A DAC (normal), or PWM on one pin for a board without the DAC. Missing: run silent,
+        so the pads, keys, knobs and screen still work."""
+        mode = getattr(P, "AUDIO_OUT", "i2s")
+        try:
+            if mode == "pwm":
+                import audiopwmio
+                return audiopwmio.PWMAudioOut(P.PWM_AUDIO)
+            return audiobusio.I2SOut(bit_clock=P.I2S_BCK, word_select=P.I2S_LRCK, data=P.I2S_DIN)
+        except (ImportError, AttributeError, ValueError, RuntimeError) as e:
+            self.log("audio out (%s) unavailable: %s; the box runs silent" % (mode, e))
+            return None
+
+    def _make_dirt(self):
+        """Drive and lo-fi stage between the synth and the echo. Untested on the board until bring-up: if the
+        build has no audiofilters.Distortion, or it rejects these settings, the box plays clean."""
+        try:
+            import audiofilters
+            dirt = audiofilters.Distortion(buffer_size=1024, channel_count=1, sample_rate=RATE)
+            dirt.play(self.synth)
+            return dirt
+        except (ImportError, AttributeError, TypeError, ValueError) as e:
+            self.log("drive and lo-fi unavailable (%s); playing clean" % e)
+            return None
+
+    def set_dirt(self, drive=None, crush=None):
+        if not self.dirt:
+            return
+        try:
+            if drive is not None:
+                self.dirt.drive = drive
+            if crush is not None:
+                self.dirt.bits = max(4, int(16 - crush * 12))      # more lo-fi = fewer bits
+        except (AttributeError, TypeError, ValueError) as e:
+            self.log("drive and lo-fi setting refused (%s)" % e)
+            self.dirt = None
+
+    def record_samples(self):
+        """Record SAMPLES from the PDM mic. Returns an array('H') of raw samples, or None if the mic is missing.
+        Untested on the board until bring-up. The main loop stops for about two seconds while this runs."""
+        try:
+            from array import array
+            from . import mic
+            pdm = audiobusio.PDMIn(P.PDM_CLK, P.PDM_DATA, sample_rate=mic.RATE, bit_depth=16)
+            buffer = array("H", [0] * mic.SAMPLES)
+            pdm.record(buffer, len(buffer))
+            pdm.deinit()
+            return buffer
+        except (ImportError, AttributeError, TypeError, ValueError, RuntimeError, OSError) as e:
+            self.log("microphone unavailable (%s)" % e)
+            return None
+
     def on_usb_power(self):
-        return self.vbus.value
+        return True if self.vbus is None else self.vbus.value
 
     def set_volume(self, v):
         cap = 1.0 if self.on_usb_power() else P.BATTERY_VOLUME_CAP
@@ -104,8 +167,10 @@ class Hardware:
 
     def _read_knobs(self):
         for i, k in enumerate(self.knob_pins):
-            raw = k.value / 65535 * 3.3 / P.ADC_REF_V
-            self._knobs[i] = 1.0 - max(0.0, min(1.0, raw))   # flip if the board's pots run the other way
+            raw = 1.0 - max(0.0, min(1.0, k.value / 65535 * 3.3 / P.ADC_REF_V))   # flip if the pots run backwards
+            ema, shown = steady(self._knob_state[i][0], self._knob_state[i][1], raw)
+            self._knob_state[i] = (ema, shown)
+            self._knobs[i] = shown
 
     # ---------- sensors ----------
     def _setup_i2c(self):
@@ -115,6 +180,8 @@ class Hardware:
         self.display = None
         try:
             import busio
+            import displayio
+            displayio.release_displays()   # a soft reload leaves the last screen holding GP2/GP3
             self.i2c = busio.I2C(P.SCL, P.SDA, frequency=400000)
         except Exception as e:  # noqa: BLE001 (hardware)
             self.log("I2C bus failed: %s" % e)

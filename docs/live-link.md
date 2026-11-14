@@ -25,6 +25,7 @@ Code: `firmware/CIRCUITPY/lib/box/link.py` (box) and `app/src/serial/link.ts` (a
 | `{"ack":path,"ok":bool,"error":str|null}` | Reply to a `set` |
 | `{"project":{...}}` | Reply to `dump`: the live project including beat edits made on the box |
 | `{"saved":bool}` | Reply to `save` |
+| `{"recorded":name,"ok":bool,"error":str|null}` | Reply to `record`: 2 s from the box mic is in `/sounds/<name>.wav` |
 
 ## App -> box
 
@@ -37,6 +38,7 @@ Code: `firmware/CIRCUITPY/lib/box/link.py` (box) and `app/src/serial/link.ts` (a
 | `{"cmd":"beat","action":"play"|"stop"}` | Transport |
 | `{"cmd":"pad","n":3,"sound":"clap"}` | Assign a pad |
 | `{"cmd":"dump"}` | Box replies with `{"project":...}` |
+| `{"cmd":"record","name":"clap2"}` | Record 2 s from the box mic to `/sounds/<name>.wav` (lowercase letters, numbers, `_`, up to 24). The engine pauses while it records |
 | `{"cmd":"save"}` | Box writes its live project to `/project.json` (same as SHIFT + PLAY) |
 
 Unknown paths are refused (`ack` with `ok:false`) so a typo can't grow the file.
@@ -50,3 +52,26 @@ small file. This works because boot.py hid the USB drive and remounted the files
 
 If this proves too slow or fragile, CircuitPython can expose a second CDC channel (`usb_cdc.enable(data=True)` in
 boot.py) for the live link, at the cost of a second device pick in Chrome.
+
+## Pretend box only: hands
+
+The pretend box (`firmware/sim`) also takes `{"hand": ...}` lines, so the app's picture of the box can be pressed. `sim/serial.py` handles them before
+the engine sees them; a real box never gets one. The app sends them only on a pretend-box connection.
+
+| Message | Effect |
+| --- | --- |
+| `{"hand":{"pad":0-15,"on":bool}}` | Press or release a pad. The engine sends the usual `pad` events |
+| `{"hand":{"key":"PLAY","on":bool}}` | Press or release a face or shoulder key (SOUND PATTERN TEMPO STEP MUTE PLAY SHIFT LIVE) |
+| `{"hand":{"knob":0-2,"v":0-1}}` | Turn a knob (TONE, DECAY, FX) |
+
+Anything else is ignored.
+
+## Pretend box only: the screen
+
+The pretend box also sends the picture of its OLED, so the app can draw what the real 128 x 64 screen would show. The real box never sends this.
+
+```json
+{"screen":{"top":"PAT 1  120 BPM","big":"313 READY","steps":[true,false,false,false,true,false,false,false,true,false,false,false,true,false,false,false],"logo":null}}
+```
+
+`top` is the small line (up to 21 characters), `big` the large line (up to 10), `steps` the 16 step cells (the playhead counts as lit), and `logo` is `null` or 32 numbers, one per row of a 32 x 32 picture (left pixel in the top bit). The pretend box sends one when the screen changes.

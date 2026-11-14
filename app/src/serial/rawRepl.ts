@@ -20,7 +20,12 @@ export function toBytes(data: Uint8Array | string): Uint8Array {
   return typeof data === 'string' ? enc.encode(data) : data;
 }
 
-export function base64Chunks(bytes: Uint8Array, chunkBytes = 384): string[] {
+// Each exec line must stay short enough for the raw REPL's input buffer, so files go over in small base64 pieces.
+const CHUNK_BYTES = 384;
+const SETTLE_MS = 4000;     // the box may still be stopping team code
+const PROMPT_MS = 3000;
+
+export function base64Chunks(bytes: Uint8Array, chunkBytes = CHUNK_BYTES): string[] {
   const out: string[] = [];
   for (let i = 0; i < bytes.length; i += chunkBytes) {
     let bin = '';
@@ -30,13 +35,22 @@ export function base64Chunks(bytes: Uint8Array, chunkBytes = 384): string[] {
   return out;
 }
 
+/** "/sounds/kick.wav" -> ["/sounds"]; "/a/b/c.txt" -> ["/a", "/a/b"]; "/project.json" -> []. */
+export function parentFolders(path: string): string[] {
+  const parts = path.split('/').filter(Boolean).slice(0, -1);
+  return parts.map((_, i) => '/' + parts.slice(0, i + 1).join('/'));
+}
+
 /** Python snippets that write one file, each small enough for a single raw-REPL exec.
  *  Writes to path + ".tmp", checks the size, then swaps it in, so a pulled cable never leaves half a file. */
 export function writeFileScripts(file: BoxFile, chunksPerExec = 8): string[] {
   const bytes = toBytes(file.data);
   const tmp = file.path + '.tmp';
   const chunks = base64Chunks(bytes);
-  const scripts = [`import os, binascii\n_f = open(${JSON.stringify(tmp)}, "wb")`];
+  const folders = parentFolders(file.path)
+    .map((dir) => `try:\n    os.mkdir(${JSON.stringify(dir)})\nexcept OSError:\n    pass`)
+    .join('\n');
+  const scripts = [`import os, binascii\n${folders ? folders + '\n' : ''}_f = open(${JSON.stringify(tmp)}, "wb")`];
   for (let i = 0; i < chunks.length; i += chunksPerExec) {
     scripts.push(chunks.slice(i, i + chunksPerExec).map((c) => `_f.write(binascii.a2b_base64("${c}"))`).join('\n'));
   }
@@ -69,19 +83,19 @@ export async function enterRawRepl(t: Transport) {
   t.mark();
   await t.write(CTRL_C + CTRL_C);
   // CircuitPython: "Press any key to enter the REPL" after code stops; or straight to ">>>" if already there.
-  await t.waitFor(/Press any key|>>> ?$/m, 4000).catch(() => undefined);
+  await t.waitFor(/Press any key|>>> ?$/m, SETTLE_MS).catch(() => undefined);
   t.mark();
   await t.write('\r');
-  await t.waitFor('>>>', 3000);
+  await t.waitFor('>>>', PROMPT_MS);
   t.mark();
   await t.write(CTRL_A);
-  await t.waitFor('raw REPL; CTRL-B to exit', 3000);
+  await t.waitFor('raw REPL; CTRL-B to exit', PROMPT_MS);
 }
 
 export async function execRaw(t: Transport, code: string, timeoutMs = 5000) {
   t.mark();
   await t.write(code + CTRL_D);
-  const reply = await t.waitFor(/OK[\s\S]*\x04[\s\S]*\x04>/, timeoutMs);
+  const reply = await t.waitFor(new RegExp(`OK[\\s\\S]*${CTRL_D}[\\s\\S]*${CTRL_D}>`), timeoutMs);
   const result = parseRawReply(reply);
   if (!result.ok) throw new Error(result.err.trim() || 'the box refused the code');
   return result.out;

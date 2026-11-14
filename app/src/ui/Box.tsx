@@ -1,0 +1,105 @@
+import { useRef, useState } from 'preact/hooks';
+import type { Project } from '../project/types';
+import { STARTING_CODE } from '../project/starter';
+import { ShowCode } from './ShowCode';
+import { checkedOf, textOf } from './fromEvent';
+
+export const STARTING_POINTS = [
+  ['beat_machine', 'Beat machine', 'Ships on the box. Pads, beat, knobs.'],
+  ['pocket_synth', 'Pocket synth', 'Play notes with the pads and bend them with tilt.'],
+  ['midi_controller', 'MIDI controller', 'Play other instruments from the box.'],
+  ['rhythm_game', 'Rhythm game', 'Hit the pads on time.'],
+  ['addon_mod', 'Add-on mods', 'Plug in sensors. The library opens at 3:30.'],
+] as const;
+
+export function Box(props: {
+  project: Project;
+  aiCount: number;
+  onChange: (path: string, value: unknown) => void;
+  onExport: () => void;
+  onImport: (text: string) => string | null;
+  onExportAiLog: () => void;
+  onLoadCode: (code: string) => void;
+}) {
+  const { project } = props;
+  const picker = useRef<HTMLInputElement>(null);
+  const [importError, setImportError] = useState<string | null>(null);
+
+  async function chosen(e: Event) {
+    const file = (e.target as HTMLInputElement).files?.[0];
+    if (!file) return;
+    setImportError(props.onImport(await file.text()));
+    (e.target as HTMLInputElement).value = '';
+  }
+
+  return (
+    <>
+      <h1>Box</h1>
+      <label class="slider" style={{ maxWidth: '320px' }}>
+        <span>Team or product name</span>
+        <input
+          type="text"
+          maxLength={30}
+          value={project.name}
+          onInput={(e) => props.onChange('name', textOf(e))}
+        />
+      </label>
+      <label class="slider" style={{ maxWidth: '320px' }}>
+        <span><span>Volume</span><b>{Math.round(project.volume * 100)}%</b></span>
+        <input
+          type="range"
+          min={0}
+          max={1}
+          step={0.01}
+          value={project.volume}
+          onInput={(e) => props.onChange('volume', Number(textOf(e)))}
+        />
+      </label>
+      <p class="hint">On batteries the box plays at half of this volume at most.</p>
+
+      <h2>Starting point</h2>
+      <div class="grid2" role="radiogroup" aria-label="Starting point">
+        {STARTING_POINTS.map(([id, title, text]) => (
+          <button
+            key={id}
+            class="card choice"
+            role="radio"
+            aria-checked={project.personality === id}
+            onClick={() => props.onChange('personality', id)}
+          >
+            <b>{title}</b><span class="hint">{text}</span>
+          </button>
+        ))}
+      </div>
+      <div class="row">
+        <button class="btn" onClick={() => props.onLoadCode(STARTING_CODE[project.personality] ?? STARTING_CODE.beat_machine)}>
+          Load the my_box.py for this starting point
+        </button>
+        <span class="hint">
+          This replaces the code in the Code panel. Your last working version stays in "Back to last working".
+        </span>
+      </div>
+
+      <label class="row">
+        <input
+          type="checkbox"
+          checked={project.demo_lock === true}
+          onChange={(e) => props.onChange('demo_lock', checkedOf(e))}
+        />
+        Demo lock: only the pads and PLAY work, so nothing changes by accident
+      </label>
+
+      <h2>Keep your work</h2>
+      <div class="row">
+        <button class="btn" onClick={props.onExport}>Export project file</button>
+        <button class="btn" onClick={() => picker.current?.click()}>Import project file</button>
+        <button class="btn" disabled={props.aiCount === 0} onClick={props.onExportAiLog}>Export AI log ({props.aiCount})</button>
+        <input ref={picker} type="file" accept=".json,application/json" hidden onChange={chosen} />
+      </div>
+      {importError && <div class="errcard" role="alert">{importError}</div>}
+      <ShowCode
+        lines={[`"name": "${project.name}",`, `"volume": ${project.volume},`, `"demo_lock": ${project.demo_lock === true}`]}
+      />
+    </>
+  );
+}

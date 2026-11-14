@@ -13,6 +13,8 @@ Read `docs/spec.md` first. The full spec doc and the design canvas are linked fr
 ```sh
 # firmware logic tests (CPython, no hardware)
 python3 -m unittest discover -s firmware/tests -v
+# pretend box (no hardware): see firmware/sim/README.md
+python3 firmware/sim/serve.py
 
 # app
 cd app && npm install

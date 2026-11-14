@@ -1,0 +1,29 @@
+// Suggestions while typing in my_box.py. Names come from the same list the friendly errors use (friendly.ts).
+import { KNOWN } from './friendly';
+
+/** The box object each name on `box.` leads to. */
+const OBJECT_OF: Record<string, string> = {
+  beat: 'Beat', screen: 'Screen', motion: 'Motion', hand: 'Hand', knobs: 'Knobs', pads: 'Pads', midi: 'Midi',
+};
+
+export interface Suggestion {
+  typed: string;       // the part of the word already written, so the editor knows what to replace
+  names: string[];
+}
+
+/** Given the text before the cursor on one line, say what could come next. Null when nothing applies. */
+export function suggest(before: string): Suggestion | null {
+  const sound = before.match(/box\.sounds\[[^\]]*\]\.(\w*)$/);
+  if (sound) return pick(KNOWN.Sound, sound[1]);
+  const member = before.match(/box\.(\w+)\.(\w*)$/);
+  if (member) {
+    const kind = OBJECT_OF[member[1]];
+    return kind ? pick(KNOWN[kind], member[2]) : null;
+  }
+  const top = before.match(/box\.(\w*)$/);
+  return top ? pick(KNOWN.module, top[1]) : null;
+}
+
+function pick(names: string[], typed: string): Suggestion {
+  return { typed, names: names.filter((n) => n.startsWith(typed)) };
+}

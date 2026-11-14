@@ -1,7 +1,10 @@
 import { useEffect, useRef } from 'preact/hooks';
 import { basicSetup, EditorView } from 'codemirror';
 import { python } from '@codemirror/lang-python';
-import { EditorState } from '@codemirror/state';
+import { EditorState, StateEffect, StateField } from '@codemirror/state';
+import { Decoration, type DecorationSet } from '@codemirror/view';
+import { autocompletion, type CompletionContext } from '@codemirror/autocomplete';
+import { suggest } from '../errors/completions';
 
 const theme = EditorView.theme(
   {
@@ -15,8 +18,36 @@ const theme = EditorView.theme(
   { dark: true },
 );
 
-/** CodeMirror 6 Python editor. TODO(week 2): box.* autocomplete from docs/box-api.md, error-line marker. */
-export function Editor(props: { value: string; onChange: (v: string) => void; onSelection?: (text: string) => void }) {
+// Red background on the line where the box said the code crashed.
+const setErrorLine = StateEffect.define<number | null>();
+const errorLineField = StateField.define<DecorationSet>({
+  create: () => Decoration.none,
+  update(marks, tr) {
+    for (const effect of tr.effects) {
+      if (!effect.is(setErrorLine)) continue;
+      const line = effect.value;
+      if (line === null || line < 1 || line > tr.state.doc.lines) return Decoration.none;
+      return Decoration.set([Decoration.line({ class: 'cm-error-line' }).range(tr.state.doc.line(line).from)]);
+    }
+    return tr.docChanged ? marks.map(tr.changes) : marks;
+  },
+  provide: (field) => EditorView.decorations.from(field),
+});
+
+function boxCompletions(context: CompletionContext) {
+  const line = context.state.doc.lineAt(context.pos);
+  const found = suggest(line.text.slice(0, context.pos - line.from));
+  if (!found || (!found.names.length)) return null;
+  return { from: context.pos - found.typed.length, options: found.names.map((label) => ({ label, type: 'property' })) };
+}
+
+/** CodeMirror 6 Python editor with box.* suggestions and a marker on the line that crashed. */
+export function Editor(props: {
+  value: string;
+  errorLine?: number | null;
+  onChange: (v: string) => void;
+  onSelection?: (text: string) => void;
+}) {
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
   const latest = useRef(props);
@@ -31,6 +62,8 @@ export function Editor(props: { value: string; onChange: (v: string) => void; on
           basicSetup,
           python(),
           theme,
+          errorLineField,
+          autocompletion({ override: [boxCompletions] }),
           EditorState.tabSize.of(4),
           EditorView.updateListener.of((u) => {
             if (u.docChanged) latest.current.onChange(u.state.doc.toString());
@@ -52,6 +85,10 @@ export function Editor(props: { value: string; onChange: (v: string) => void; on
       v.dispatch({ changes: { from: 0, to: v.state.doc.length, insert: props.value } });
     }
   }, [props.value]);
+
+  useEffect(() => {
+    view.current?.dispatch({ effects: setErrorLine.of(props.errorLine ?? null) });
+  }, [props.errorLine]);
 
   return <div class="editor" ref={host} />;
 }

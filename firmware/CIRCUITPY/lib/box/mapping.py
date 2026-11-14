@@ -51,3 +51,48 @@ def smooth(prev, new, amount=0.25):
 def changed_enough(prev, new, lo, hi, fraction=0.005):
     """Skip tiny changes so a resting knob doesn't flood the synth or the live link."""
     return prev is None or abs(new - prev) > abs(hi - lo) * fraction
+
+
+# Knob readings jitter by a fraction of a percent. steady() smooths them so a resting knob stays still,
+# while the ends still reach exactly 0 and 1.
+KNOB_SMOOTH = 0.3           # one-pole low-pass amount per reading (readings come 50 times a second)
+KNOB_DEADBAND = 0.008       # the shown value moves only when the smoothed one has moved further than this
+KNOB_EDGE = 0.01            # within this of an end counts as the end
+
+
+def steady(ema, shown, raw):
+    """One knob reading in, (ema, shown) out. Keep both between calls; start with (None, None)."""
+    ema = raw if ema is None else ema + (raw - ema) * KNOB_SMOOTH
+    if ema <= KNOB_EDGE:
+        target = 0.0
+    elif ema >= 1.0 - KNOB_EDGE:
+        target = 1.0
+    else:
+        target = ema
+    if shown is None or abs(target - shown) > KNOB_DEADBAND or target in (0.0, 1.0):
+        shown = target
+    return ema, shown
+
+
+_LABELS = {"tone_hz": "TONE", "decay_ms": "DECAY", "attack_ms": "ATTACK", "pitch": "PITCH",
+           "volume": "LEVEL", "fx": "SEND", "fx.echo.mix": "ECHO", "fx.echo.feedback": "REPEAT",
+           "fx.crush": "LOFI", "fx.drive": "DRIVE", "beat.swing": "SWING"}
+
+
+def knob_label(path, value, semitones=None):
+    """What the screen shows (up to 10 characters) while a knob changes the setting at `path`."""
+    if path == "beat.tempo":
+        return "%d BPM" % round(value)
+    if semitones is not None:
+        return "PITCH %+d" % round(semitones)
+    if path == "volume":
+        return "VOL %d%%" % round(value * 100)
+    if path in _LABELS:
+        return "%s %d%%" % (_LABELS[path], round(value * 100))
+    param = path.split(".")[-1]
+    name = _LABELS.get(param, param.upper()[:6])
+    if param == "tone_hz" and value <= 0:
+        return "TONE OFF"
+    if param in ("volume", "fx"):
+        return "%s %d%%" % (name, round(value * 100))
+    return "%s %d" % (name, round(value))

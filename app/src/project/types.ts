@@ -36,6 +36,7 @@ export interface Project {
   name: string;
   personality: 'beat_machine' | 'pocket_synth' | 'midi_controller' | 'rhythm_game' | 'addon_mod' | string;
   volume: number;
+  demo_lock?: boolean;                             // only pads and PLAY work, so a demo can't be changed by accident
   sounds: Record<string, SoundRecipe>;
   pads: (string | null)[];                         // 16 entries, row-major from top-left
   beat: {

@@ -23,6 +23,108 @@ def starter_text():
         return f.read()
 
 
+class ProjectSectionTests(unittest.TestCase):
+    def load(self, extra):
+        return P.load('{"sounds": {"a": {}}, "pads": ["a"], %s}' % extra)
+
+    def test_good_logo_is_kept(self):
+        rows = [0] * 31 + [2 ** 32 - 1]
+        p, errors = self.load('"screen": {"logo": %s}' % rows)
+        self.assertEqual(errors, [])
+        self.assertEqual(p["screen"]["logo"], rows)
+
+    def test_bad_logo_is_dropped_with_a_message(self):
+        for bad in ("[1, 2, 3]", '"hi"', "[%s]" % ",".join(["-1"] * 32), "[%s]" % ",".join(["4294967296"] * 32)):
+            p, errors = self.load('"screen": {"logo": %s}' % bad)
+            self.assertIsNone(p["screen"]["logo"], bad)
+            self.assertTrue(any("logo" in e for e in errors), bad)
+
+    def test_boot_text_is_cut_to_fit_the_screen(self):
+        p, _ = self.load('"screen": {"boot_text": "ABCDEFGHIJKLMNOP"}')
+        self.assertEqual(p["screen"]["boot_text"], "ABCDEFGHIJ")
+
+    def test_unknown_play_view_goes_back_to_grid(self):
+        p, errors = self.load('"screen": {"play_view": "disco"}')
+        self.assertEqual(p["screen"]["play_view"], "grid")
+        self.assertTrue(errors)
+
+    def test_crush_and_drive_are_clamped(self):
+        p, errors = self.load('"fx": {"crush": 4, "drive": -1}')
+        self.assertEqual((p["fx"]["crush"], p["fx"]["drive"]), (1, 0))
+        self.assertEqual(len(errors), 2)
+
+    def test_partial_echo_gets_defaults(self):
+        p, errors = self.load('"fx": {"echo": {"mix": 0.5}}')
+        self.assertEqual(errors, [])
+        self.assertEqual(p["fx"]["echo"]["time_ms"], 250)
+
+    def test_midi_channel_and_notes_are_checked(self):
+        p, errors = self.load('"midi": {"channel": 40, "pad_notes": [1, 2], "knob_cc": [1, 2, 300]}')
+        self.assertEqual(p["midi"]["channel"], 16)
+        self.assertEqual(p["midi"]["pad_notes"], list(range(36, 52)))
+        self.assertEqual(p["midi"]["knob_cc"], [74, 71, 91])
+        self.assertEqual(len(errors), 3)
+
+
+class MicTests(unittest.TestCase):
+    def test_file_names_are_safe(self):
+        from box import mic
+        self.assertEqual(mic.clean_name("my_clap_2"), "my_clap_2")
+        for bad in ("", "../x", "a b", "Big", "x" * 30, None, 5):
+            self.assertIsNone(mic.clean_name(bad), repr(bad))
+
+    def test_wav_header_is_44_bytes_and_says_how_long(self):
+        import struct
+        from box import mic
+        head = mic.wav_header(100)
+        self.assertEqual(len(head), 44)
+        self.assertEqual(head[:4], b"RIFF")
+        self.assertEqual(struct.unpack("<I", head[40:44])[0], 200)
+        self.assertEqual(struct.unpack("<I", head[24:28])[0], 16000)
+
+    def test_clip_is_centred_and_levelled(self):
+        from box import mic
+        raw = [32768 + (1000 if i % 2 else -1000) for i in range(100)]
+        clip = mic.to_clip(raw)
+        self.assertEqual(max(clip), int(0.9 * 32767))
+        self.assertLess(abs(sum(clip)), 100)
+
+    def test_a_silent_recording_makes_no_clip(self):
+        from box import mic
+        self.assertIsNone(mic.clip_bytes([32768] * 50))
+        self.assertIsNone(mic.clip_bytes([]))
+
+    def test_finished_file_is_header_plus_two_bytes_per_sample(self):
+        from box import mic
+        data = mic.clip_bytes([32768 + (5000 if i % 2 else -5000) for i in range(40)])
+        self.assertEqual(len(data), 44 + 80)
+
+
+class DemoLockTests(unittest.TestCase):
+    def test_lock_defaults_off_and_only_true_turns_it_on(self):
+        p, _ = P.load('{"sounds": {"a": {}}, "pads": ["a"]}')
+        self.assertFalse(p["demo_lock"])
+        p, _ = P.load('{"sounds": {"a": {}}, "pads": ["a"], "demo_lock": "yes"}')
+        self.assertFalse(p["demo_lock"])
+        p, _ = P.load('{"sounds": {"a": {}}, "pads": ["a"], "demo_lock": true}')
+        self.assertTrue(p["demo_lock"])
+
+    def test_locked_box_ignores_mode_keys_but_plays_pads_and_play(self):
+        c = Controls()
+        c.locked = True
+        self.assertEqual(c.key_down("STEP", 0), [])
+        self.assertEqual(c.key_down("SHIFT", 0), [])
+        self.assertIsNone(c.mode)
+        self.assertEqual(c.key_down("PLAY", 0), [("transport",)])
+        self.assertEqual(c.pad_down(0, ["a"] + [None] * 15, 0), [("play_pad", 0)])
+
+    def test_locked_live_key_does_not_record(self):
+        c = Controls()
+        c.live = True
+        c.locked = True
+        self.assertEqual(c.pad_down(0, ["a"] + [None] * 15, 0), [("play_pad", 0)])
+
+
 class ProjectTests(unittest.TestCase):
     def test_starter_project_is_clean(self):
         p, errors = P.load(starter_text())
@@ -165,6 +267,43 @@ class ControlsTests(unittest.TestCase):
         c = Controls()
         c.key_down("LIVE", 0)
         self.assertIn(("record", "kick"), c.pad_down(0, self.pads, 0))
+
+
+EXAMPLES = os.path.join(ROOT, "examples")
+
+
+class ExampleTests(unittest.TestCase):
+    """Each starting-point my_box.py must load and run its hooks without hardware."""
+
+    def run_example(self, name):
+        hooks.reset()
+        sys.modules.pop("example_" + name, None)
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("example_" + name, os.path.join(EXAMPLES, name + ".py"))
+        spec.loader.exec_module(importlib.util.module_from_spec(spec))
+        hooks.fire_start()
+        for n in range(16):
+            hooks.fire_pad(n)
+            hooks.fire_release(n)
+        hooks.fire_key("PLAY")
+        hooks.run_timers(1.0)
+        hooks.run_timers(2.0)
+        self.assertEqual(hooks.errors, [])
+
+    def test_every_example_runs(self):
+        names = sorted(f[:-3] for f in os.listdir(EXAMPLES) if f.endswith(".py"))
+        self.assertEqual(names, ["addon_mod", "midi_controller", "pocket_synth", "rhythm_game"])
+        for name in names:
+            with self.subTest(example=name):
+                self.run_example(name)
+
+    def test_examples_only_import_box(self):
+        for f in os.listdir(EXAMPLES):
+            with open(os.path.join(EXAMPLES, f)) as handle:
+                text = handle.read()
+            for line in text.splitlines():
+                if line.startswith("import ") or line.startswith("from "):
+                    self.assertIn(line.split()[1], ("box", "math", "random"), f)
 
 
 class HookTests(unittest.TestCase):

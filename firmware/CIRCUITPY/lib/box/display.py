@@ -10,6 +10,7 @@ class Display:
     def __init__(self, i2c, log):
         self.ok = False
         self._last = None
+        self._cells = [None] * 16          # what each step cell shows now, so only changed cells are redrawn
         try:
             displayio.release_displays()
             try:
@@ -47,14 +48,36 @@ class Display:
         if key == self._last:
             return
         self._last = key
-        self.top.text = top[:21]
-        self.big.text = big[:10]
+        if self.top.text != top[:21]:
+            self.top.text = top[:21]
+        if self.big.text != big[:10]:
+            self.big.text = big[:10]
         cell = W // 16
         for s in range(16):
-            lit = steps_on[s] or s == playhead
-            for x in range(s * cell + 1, s * cell + cell - 1):
-                for y in range(6 if lit else 0):
-                    self.steps[x, y] = 1
-                if not lit:
-                    for y in range(6):
-                        self.steps[x, y] = 1 if y == 5 else 0
+            lit = bool(steps_on[s] or s == playhead)
+            if self._cells[s] == lit:
+                continue
+            self._cells[s] = lit
+            x0, x1 = s * cell + 1, s * cell + cell - 1      # lit: a solid block; unlit: just its bottom line
+            for x in range(x0, x1):
+                for y in range(6):
+                    self.steps[x, y] = 1 if (lit or y == 5) else 0
+
+    def show_logo(self, rows):
+        """Draw the team's 32x32 logo in the middle of the screen. rows: 32 ints, the top bit is the left pixel."""
+        if not self.ok:
+            return
+        bitmap = displayio.Bitmap(32, 32, 2)
+        for y, row in enumerate(rows):
+            for x in range(32):
+                bitmap[x, y] = (row >> (31 - x)) & 1
+        pal = displayio.Palette(2)
+        pal[0], pal[1] = 0x000000, 0xFFFFFF
+        self.logo = displayio.TileGrid(bitmap, pixel_shader=pal, x=(W - 32) // 2, y=(H - 32) // 2)
+        self.group.append(self.logo)
+        self._last = None
+
+    def hide_logo(self):
+        if self.ok and getattr(self, "logo", None) is not None:
+            self.group.remove(self.logo)
+            self.logo = None

@@ -104,3 +104,51 @@ pre.code { margin: 0; padding: 12px; border-radius: 10px; border: 1px solid var(
 .diff .add { background: rgba(95, 191, 138, 0.14); color: #a6e5bf; }
 .diff .del { background: rgba(240, 122, 106, 0.14); color: #f4a69a; text-decoration: line-through; }
 textarea { width: 100%; resize: vertical; border-radius: 10px; border: 1px solid var(--line-strong); background: var(--ink); padding: 10px; line-height: 1.45; }
+
+/* screen: pixel logo editor */
+.logo { display: grid; grid-template-columns: repeat(32, 14px); gap: 1px; padding: 6px; margin-bottom: 10px; background: var(--ink-deep); border: 1px solid var(--line); border-radius: 10px; width: max-content; }
+.px { width: 14px; height: 14px; padding: 0; border: none; background: var(--panel-2); border-radius: 2px; }
+.px.on { background: var(--amber); }
+
+/* box panel */
+.choice { text-align: left; display: flex; flex-direction: column; gap: 4px; color: var(--text); }
+.choice[aria-checked='true'] { border-color: var(--amber); background: var(--amber-soft); }
+input[type='text'], select { height: 40px; padding: 0 10px; border-radius: 10px; border: 1px solid var(--line-strong); background: var(--ink); }
+
+/* missions rail */
+.missions { margin-top: auto; padding-top: 16px; border-top: 1px solid var(--line); }
+.missions h2 { font-size: 14px; letter-spacing: 1px; margin-bottom: 8px; }
+.missions ol { list-style: none; margin: 0 0 8px; padding: 0; display: grid; gap: 4px; font-size: 13px; color: var(--muted); }
+.missions li { display: flex; align-items: center; gap: 8px; }
+.missions li.next { color: var(--amber); font-weight: 700; }
+.missions li.done { color: #8fe0b0; }
+.tick { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 10px; border: 1px solid currentColor; font-size: 11px; }
+
+/* keys panel */
+.keys { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin: 0; }
+.keys dt { color: var(--amber); font-family: var(--display); font-size: 18px; letter-spacing: 1px; }
+.keys dd { margin: 4px 0 0; color: var(--text-2); }
+
+.cm-error-line { background: rgba(240, 122, 106, 0.18); box-shadow: inset 3px 0 0 var(--bad); }
+
+/* The box picture on the Play panel. Units inside the SVG are millimetres. */
+.boxmodel { width: min(100%, 720px); height: auto; flex: 1 1 520px; }
+.bm-hit { fill: transparent; }
+.bm-touch { cursor: pointer; touch-action: none; }
+.bm-turn { cursor: ns-resize; }
+.bm-cap { filter: url(#bm-cast); transform-box: fill-box; transform-origin: center; }
+.bm-knob-shadow { fill: #000; opacity: 0.45; }
+/* A lit part glows amber over its picture. */
+.bm-glow { fill: var(--amber); opacity: 0.6; pointer-events: none; filter: drop-shadow(0 0 1.3px rgba(242, 169, 59, 0.95)); }
+/* The browser's own focus ring would stay on a pad after a click. Keyboard focus is drawn on the part itself. */
+.bm-touch, .bm-touch:focus, .bm-touch:focus-visible { outline: none; }
+.bm-touch:focus-visible .bm-hit { stroke: var(--amber); stroke-width: 0.7; }
+/* A part looks pressed only while the mouse or finger is down on it. */
+.bm-cap.down, .bm-touch:active .bm-cap { transform: translate(0.2px, 0.3px) scale(0.97); filter: url(#bm-cast) brightness(0.9); }
+
+/* The OLED is white pixels on black, like the engine draws it. Units are the screen's own 128 x 64 pixels. */
+.oled-glass { fill: #04060a; }
+.oled-ink { fill: #f4f7fa; filter: drop-shadow(0 0 1px rgba(200, 225, 255, 0.55)); }
+.oled-small, .oled-big { font-family: var(--mono); dominant-baseline: central; fill: #f4f7fa; }
+.oled-small { font-size: 10px; }
+.oled-big { font-size: 20px; }

@@ -9,11 +9,19 @@ replies showing what passed.
    Expect `waveshare_rp2350_plus`. If a module is missing, plan the fallback (echo off, plain arrays).
 2. **Files**: hold MUTE at power-on, copy `firmware/CIRCUITPY/`, install `firmware/requirements.txt` with circup.
 3. **Audio**: at the REPL, a minimal `synthio` beep through `hw.Hardware`; then `Engine.play_sound("kick")`.
-   Check the volume cap on batteries (VBUS_SENSE).
+   Check the volume cap on batteries (VBUS_SENSE). Barebones first (only the Pico and the OLED plugged in): the engine
+   must boot, log the missing parts and run every pad, key, knob and the screen. For sound without the DAC, set
+   `AUDIO_OUT = "pwm"` in `pins.py` and jumper J2 DIN to J3 L for the headphone jack.
 4. **Pads**: all 16 report the right index (row-major from top-left); chords work (diodes); roll-off rule only
    within one thumb half.
 5. **Keys**: SOUND PATTERN TEMPO STEP MUTE PLAY SHIFT LIVE map to the right names; MUTE at power-on shows the drive.
-6. **Knobs**: 0-1 range and direction (flip in `hw._read_knobs` if reversed); pickup behaviour.
+   Then each job (`lib/box/controls.py` header): SOUND/PATTERN + pad, TEMPO taps, STEP toggles, MUTE (screen row
+   shows muted pads), PLAY, SHIFT + PLAY saves, SHIFT + STEP clears, SHIFT + PATTERN copies, SHIFT + MUTE un-mutes,
+   LIVE records on the nearest step while playing.
+6. **Knobs**: 0-1 range and direction (flip in `hw._read_knobs` if reversed); pickup behaviour. A resting knob must
+   not send `knob` events (if it does, raise `KNOB_DEADBAND` in `mapping.py`); both ends reach 0 and 1. Check the
+   three layers: normal (project mapping), TEMPO on (TONE = BPM, DECAY = swing), SHIFT held (TONE bends pitch,
+   DECAY = level, FX = volume). The screen shows each new value for a second.
 7. **Screen**: SH1106 or SSD1306? Set `OLED_DRIVER` in `pins.py`. Status line, big text, step row.
 8. **Motion** (LSM6DSOX 0x6A): tilt signs (right and forward positive), shake threshold.
 9. **Gesture** (APDS-9960 0x39): swipes under room light, proximity scale, how long `gesture()` blocks.
