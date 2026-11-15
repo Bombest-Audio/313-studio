@@ -35,8 +35,12 @@ class SimBox:
         self.hw = FakeHardware()
         self.link = FakeLink()
         self.display = FakeDisplay()
-        self.now = 0.0
-        self.engine = Engine(hardware=self.hw, link=self.link, root=self.root, clock=lambda: self.now, display=self.display)
+        self.now = 0.0                 # pretend seconds since power-on (tests think in seconds)
+        self.engine = Engine(hardware=self.hw, link=self.link, root=self.root, clock=self.now_ms, display=self.display)
+
+    def now_ms(self):
+        """The pretend time as the engine sees it: whole ms, like clock_ms() on the box."""
+        return int(round(self.now * 1000))
 
     def disk(self, text, name):
         """Put a file on the pretend disk. None copies the starter file the real box ships with."""
@@ -55,7 +59,7 @@ class SimBox:
         """Let the box run for this many pretend seconds."""
         for _ in range(max(1, int(round(seconds / TICK)))):
             self.now += TICK
-            self.engine.tick(self.now)
+            self.engine.tick(self.now_ms())
 
     def send(self, **command):
         """Send a live-link command, like the app does, and let the box react."""
@@ -85,7 +89,7 @@ class SimBox:
         self.hw = FakeHardware()
         self.link = FakeLink()
         self.display = FakeDisplay()
-        self.engine = Engine(hardware=self.hw, link=self.link, root=self.root, clock=lambda: self.now, display=self.display)
+        self.engine = Engine(hardware=self.hw, link=self.link, root=self.root, clock=self.now_ms, display=self.display)
 
     def close(self):
         if self.root in sys.path:

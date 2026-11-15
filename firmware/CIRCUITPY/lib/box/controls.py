@@ -18,6 +18,7 @@ from .project import PAD_COUNT, TEMPO_MIN, TEMPO_MAX, SWING_MAX, clamp
 
 LATCHING = ("SOUND", "PATTERN", "TEMPO", "STEP", "MUTE")
 SHIFT_KEYS = {"STEP": "clear_sound", "PATTERN": "copy_pattern", "MUTE": "unmute_all"}
+TAP_RESET_MS = 2000          # TEMPO taps further apart than this start a new count
 BEND_SEMITONES = 24          # SHIFT + TONE: a full turn of the knob is two octaves of pitch
 # Fixed knob jobs per layer, in knob order TONE, DECAY, FX. None = use the project's own mapping for that knob.
 KNOB_LAYERS = {
@@ -40,6 +41,7 @@ class Controls:
         self.locked = False       # demo lock: pads play and PLAY works, nothing else changes the box
         self._taps = []
 
+    # `now` is the time in whole ms (see sequencer.py); only tap tempo uses it.
     def key_down(self, name, now):
         if self.locked and name != "PLAY":
             return []
@@ -121,7 +123,7 @@ class Controls:
         return out
 
     def _tap(self, now):
-        if self._taps and now - self._taps[-1] > 2.0:
+        if self._taps and now - self._taps[-1] > TAP_RESET_MS:
             self._taps = []
         self._taps.append(now)
         self._taps = self._taps[-5:]
@@ -129,4 +131,4 @@ class Controls:
             return None
         gaps = [b - a for a, b in zip(self._taps, self._taps[1:])]
         avg = sum(gaps) / len(gaps)
-        return clamp(int(round(60.0 / avg)), TEMPO_MIN, TEMPO_MAX) if avg > 0 else None
+        return clamp(int(round(60000.0 / avg)), TEMPO_MIN, TEMPO_MAX) if avg > 0 else None

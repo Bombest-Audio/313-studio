@@ -9,7 +9,7 @@ _swipe = {}        # direction -> [fn()]
 _shake = []
 _tap = []
 _start = []
-_timers = []       # [period_s, next_at, fn]
+_timers = []       # [period_ms, next_at_ms, fn]
 _disabled = set()  # ids of hooks that crashed
 errors = []        # (hook name, line or None, message), newest last; the engine reports and clears it
 
@@ -60,7 +60,7 @@ def on_start(fn):
 
 def every(seconds):
     """@box.every(0.05) -> fn() repeatedly. Shortest period is 0.02 s (50 times a second)."""
-    period = max(float(seconds), 0.02)
+    period = max(int(round(float(seconds) * 1000)), 20)     # teams write seconds; the engine counts whole ms
 
     def register(fn):
         _timers.append([period, None, fn])
@@ -161,6 +161,7 @@ def fire_start():
 
 
 def run_timers(now):
+    """now: the time in whole ms."""
     for t in _timers:
         if t[1] is None:
             t[1] = now

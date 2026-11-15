@@ -116,17 +116,17 @@ class KnobLabelTests(unittest.TestCase):
 class BeatHelperTests(unittest.TestCase):
     def playing(self):
         b = Beat()
-        b.play(0.0)
-        b.tick(0.0)                      # step 0 at 0.0; step 1 due at 0.125 (120 BPM)
+        b.play(0)
+        b.tick(0)                        # step 0 at 0 ms; step 1 due at 125 ms (120 BPM)
         return b
 
     def test_nearest_step(self):
         b = self.playing()
-        self.assertEqual(b.nearest_step(0.03), 0)
-        self.assertEqual(b.nearest_step(0.1), 1)
+        self.assertEqual(b.nearest_step(30), 0)
+        self.assertEqual(b.nearest_step(100), 1)
 
     def test_nearest_step_when_stopped_is_zero(self):
-        self.assertEqual(Beat().nearest_step(5.0), 0)
+        self.assertEqual(Beat().nearest_step(5000), 0)
 
     def test_clear_sound_leaves_the_others(self):
         b = Beat()

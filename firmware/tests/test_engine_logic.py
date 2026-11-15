@@ -170,31 +170,59 @@ class BeatTests(unittest.TestCase):
                 "patterns": [{"kick": "x...x...x...x...", "hat": "xxxxxxxxxxxxxxxx"}]})
         return b
 
+    # Times are whole ms, like clock_ms() on the box.
     def test_step_length(self):
-        self.assertAlmostEqual(self.make().step_seconds(), 0.125)
+        self.assertAlmostEqual(self.make().step_ms(), 125)
 
     def test_ticks_play_steps_on_time(self):
         b = self.make()
-        b.play(now=0.0)
-        self.assertEqual(b.tick(0.0), [(0, ["kick", "hat"])])
-        self.assertEqual(b.tick(0.1), [])
-        self.assertEqual(b.tick(0.125), [(1, ["hat"])])
+        b.play(now=0)
+        self.assertEqual(b.tick(0), [(0, ["kick", "hat"])])
+        self.assertEqual(b.tick(100), [])
+        self.assertEqual(b.tick(125), [(1, ["hat"])])
 
     def test_stall_does_not_burst(self):
         b = self.make()
-        b.play(now=0.0)
-        b.tick(0.0)
-        self.assertLessEqual(len(b.tick(10.0)), 2)
-        self.assertEqual(b.tick(10.01), [])
+        b.play(now=0)
+        b.tick(0)
+        self.assertLessEqual(len(b.tick(10000)), 2)
+        self.assertEqual(b.tick(10010), [])
 
     def test_swing_delays_the_offbeat(self):
         b = self.make(swing=0.2)
-        b.play(now=0.0)
-        b.tick(0.0)
-        self.assertEqual(b.tick(0.125), [])            # step 1 is late
-        self.assertEqual(len(b.tick(0.150)), 1)        # 0.125 * 1.2
-        self.assertEqual(b.tick(0.249), [])
-        self.assertEqual(len(b.tick(0.250)), 1)        # step 2 back on the grid
+        b.play(now=0)
+        b.tick(0)
+        self.assertEqual(b.tick(125), [])              # step 1 is late
+        self.assertEqual(len(b.tick(150)), 1)          # 125 * 1.2
+        self.assertEqual(b.tick(249), [])
+        self.assertEqual(len(b.tick(250)), 1)          # step 2 back on the grid
+
+    def step_times(self, b, start, steps):
+        """Tick 1 ms at a time and return the time each step fired."""
+        times, t = [], start
+        while len(times) < steps:
+            if b.tick(t):
+                times.append(t)
+            t += 1
+        return times
+
+    def test_uneven_tempo_does_not_drift(self):
+        # 180 BPM: a 16th is 83.33 ms, which isn't a whole number. Three steps must still land on exactly 250 ms,
+        # and 48 steps (one minute's worth of beats is 720) on exactly 4000 ms.
+        b = self.make(tempo=180)
+        b.play(now=0)
+        times = self.step_times(b, 0, 49)
+        self.assertEqual(times[3], 250)
+        self.assertEqual(times[48], 4000)
+        self.assertTrue(all(83 <= b2 - a <= 84 for a, b2 in zip(times, times[1:])))
+
+    def test_timing_is_exact_after_days_switched_on(self):
+        # The reason the clock is ints: 10 days after power-on, steps are still exactly 125 ms apart.
+        start = 10 * 24 * 3600 * 1000
+        b = self.make()
+        b.play(now=start)
+        times = self.step_times(b, start, 33)
+        self.assertEqual({b2 - a for a, b2 in zip(times, times[1:])}, {125})
 
     def test_tempo_is_clamped(self):
         b = self.make()
@@ -207,12 +235,12 @@ class BeatTests(unittest.TestCase):
         b = self.make()
         b.patterns.append({"kick": "." * 16})
         b.chain = [0, 1]
-        b.play(now=0.0)
-        t = 0.0
+        b.play(now=0)
+        t = 0
         b.tick(t)
         self.assertEqual(b.current, 0)
         for _ in range(16):
-            t += 0.125
+            t += 125
             b.tick(t)
         self.assertEqual(b.current, 1)
 
@@ -260,7 +288,7 @@ class ControlsTests(unittest.TestCase):
         c.key_down("TEMPO", 0)
         acts = []
         for i in range(4):
-            acts = c.pad_down(0, self.pads, i * 0.5)
+            acts = c.pad_down(0, self.pads, i * 500)       # a tap every 500 ms = 120 BPM
         self.assertIn(("tempo", 120), acts)
 
     def test_live_records(self):
@@ -286,8 +314,8 @@ class ExampleTests(unittest.TestCase):
             hooks.fire_pad(n)
             hooks.fire_release(n)
         hooks.fire_key("PLAY")
-        hooks.run_timers(1.0)
-        hooks.run_timers(2.0)
+        hooks.run_timers(1000)
+        hooks.run_timers(2000)
         self.assertEqual(hooks.errors, [])
 
     def test_every_example_runs(self):
@@ -338,8 +366,8 @@ class HookTests(unittest.TestCase):
             ticks.append(1)
 
         for i in range(11):
-            hooks.run_timers(i * 0.1 + 1e-9)
-        self.assertGreaterEqual(len(ticks), 10)
+            hooks.run_timers(i * 100)            # the engine passes whole ms; every(0.1) means every 100 ms
+        self.assertEqual(len(ticks), 11)
 
     def test_bad_swipe_direction(self):
         with self.assertRaises(ValueError):

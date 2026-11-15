@@ -1,5 +1,7 @@
 # The beat: 16-step patterns, tempo, swing, chaining. Pure Python (no hardware, no clock of its own):
-# the engine calls tick(now) with time.monotonic() and plays whatever it returns. Tests drive it with fake times.
+# the engine calls tick(now) and plays whatever it returns. Tests drive it with fake times.
+# Times are whole milliseconds (ints) from time.monotonic_ns(). Floats are not used for times: CircuitPython floats
+# lose precision as they grow, so after an hour switched on a float clock only moves in ~1 ms steps, ~30 ms after a day.
 from .project import STEPS, MAX_PATTERNS, TEMPO_MIN, TEMPO_MAX, clamp
 
 
@@ -12,8 +14,9 @@ class Beat:
         self.swing = 0.0
         self.playing = False
         self.step = -1           # last step played, -1 before the first
-        self._next_at = None     # monotonic time of the next step
-        self._last_at = None     # monotonic time the last step played
+        self._next_at = None     # time (ms) of the next step
+        self._last_at = None     # time (ms) the last step played
+        self._carry = 0          # leftover of 15000 / tempo that didn't fit in whole ms (see _step_length)
         self._chain_pos = 0
         self._bars = 0
         self.on_change = None    # engine hook: called with (field) when data changes, so the app/screen can refresh
@@ -39,8 +42,19 @@ class Beat:
         return {"tempo": self._tempo, "swing": self.swing, "current": self.current,
                 "chain": list(self.chain), "patterns": [dict(p) for p in self.patterns]}
 
-    def step_seconds(self):
-        return 60.0 / self._tempo / 4.0          # 16th notes
+    def step_ms(self):
+        """How long one 16th note lasts, in ms (may have a fraction: 83.33 at 180 BPM)."""
+        return 15000.0 / self._tempo            # 60000 ms a minute / tempo / 4 sixteenths a beat
+
+    def _step_length(self):
+        """The next step's length in whole ms. 15000 / tempo rarely divides evenly, so the remainder is carried
+        over and paid out as an extra 1 ms now and then. Over a bar the steps add up exactly; no drift."""
+        length, extra = divmod(15000, self._tempo)
+        self._carry += extra
+        if self._carry >= self._tempo:
+            self._carry -= self._tempo
+            length += 1
+        return length
 
     # transport
     def play(self, now=None):
@@ -48,6 +62,7 @@ class Beat:
             self.playing = True
             self.step = -1
             self._next_at = now
+            self._carry = 0
             self._chain_pos = 0
             self._bars = 0
             self._changed("playing")
@@ -73,12 +88,12 @@ class Beat:
             self._advance()
             self._last_at = self._next_at
             due.append((self.step, self.sounds_at(self.step)))
-            length = self.step_seconds()
-            # swing: even 16ths (0-based odd steps) arrive late, the following step early by the same amount
-            shift = self.swing * length * (1 if self.step % 2 == 0 else -1)
-            self._next_at += length + shift
+            # swing: even 16ths (0-based odd steps) arrive late, the following step early by the same amount.
+            # A small float is fine here: it is a length, not a time since power-on, and it's rounded straight away.
+            shift = int(round(self.swing * self.step_ms()))
+            self._next_at += self._step_length() + (shift if self.step % 2 == 0 else -shift)
         if now >= self._next_at:                 # still behind after the cap: resync instead of catching up
-            self._next_at = now + self.step_seconds()
+            self._next_at = now + self._step_length()
         return due
 
     def _advance(self):

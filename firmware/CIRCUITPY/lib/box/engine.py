@@ -1,6 +1,7 @@
 # The 313 engine: loads project.json and my_box.py, then runs the main loop forever.
 # Order each pass: live-link commands -> inputs (built-in behaviour, then team hooks) -> beat -> timers ->
 # knob/sensor mappings -> sensor stream -> screen. CircuitPython only (hardware); logic lives in the pure modules.
+# Time inside the engine is whole milliseconds (ints), never a float: see clock_ms() and sequencer.py.
 import os
 import random
 import sys
@@ -13,10 +14,10 @@ from .controls import Controls
 from .link import Link
 
 PROJECT_PATH = "/project.json"
-SENSOR_STREAM_S = 0.05      # 20 Hz while the app watches
-MAP_S = 0.02                # 50 Hz knob/tilt mappings
-SCREEN_S = 0.1
-SPLASH_S = 1.5              # how long the boot text and logo stay up
+SENSOR_STREAM_MS = 50       # 20 Hz while the app watches
+MAP_MS = 20                 # 50 Hz knob/tilt mappings
+SCREEN_MS = 100
+SPLASH_S = 1.5              # how long the boot text and logo stay up (screen_text takes seconds, like box.text)
 KNOB_PICKUP = 0.03          # a knob must move this far before it takes over
 MIDI_NOTE_ON = 0x90
 MIDI_NOTE_OFF = 0x80
@@ -25,14 +26,20 @@ TEMPO_NUDGE = 5             # BPM per tempo key press
 KNOB_NAMES = ("tone", "decay", "fx")
 KNOB_SHOW_S = 1.0           # how long the screen shows a knob's new value
 MODE_LABELS = {"PATTERN": "PATRN"}   # the status line has room for 5 letters after the tempo
-BLINK_S = 0.25
+BLINK_MS = 250
+
+
+def clock_ms():
+    """Milliseconds since power-on, as an int. time.monotonic() returns a float, and CircuitPython floats lose
+    precision as they grow: after an hour it only moves in ~1 ms steps, ~30 ms after a day. Ints stay exact."""
+    return time.monotonic_ns() // 1000000
 
 
 class Engine:
-    def __init__(self, hardware=None, link=None, root="", clock=time.monotonic, display=None):
+    def __init__(self, hardware=None, link=None, root="", clock=clock_ms, display=None):
         """On the box, call Engine() with no arguments. The simulator passes its own hardware, link and a folder
         (root) that stands in for the box's filesystem, so the same engine code runs on a computer.
-        clock gives the time in seconds; the simulator passes its own so tests don't wait."""
+        clock gives the time in whole ms; the simulator passes its own so tests don't wait."""
         self.root = root
         self.clock = clock
         self.link = link or Link()
@@ -74,7 +81,7 @@ class Engine:
         self._logo_until = 0
         if self.display and self.project["screen"]["logo"]:
             self.display.show_logo(self.project["screen"]["logo"])
-            self._logo_until = self.clock() + SPLASH_S
+            self._logo_until = self.clock() + int(SPLASH_S * 1000)
         self.send_hello()
 
     # ---------- setup ----------
@@ -163,7 +170,7 @@ class Engine:
             self.project["pads"][n] = name
 
     def screen_text(self, text, seconds):
-        self.message = (text, self.clock() + seconds)
+        self.message = (text, self.clock() + int(seconds * 1000))
 
     def selected_sound(self):
         return self.project["pads"][self.controls.selected_pad]
@@ -174,7 +181,7 @@ class Engine:
             self.tick(self.clock())
 
     def tick(self, now):
-        """One pass of the main loop. `now` is the time in seconds."""
+        """One pass of the main loop. `now` is the time in whole ms (clock_ms)."""
         for msg in self.link.poll():
             self._command(msg)
         for ev in self.hw.poll(now):
@@ -182,14 +189,14 @@ class Engine:
         self._play_beat_sounds(now)
         hooks.run_timers(now)
         if now >= self._next_map:
-            self._next_map = now + MAP_S
+            self._next_map = now + MAP_MS
             self._map_controls()
         if self.link.watching and now >= self._next_stream:
-            self._next_stream = now + SENSOR_STREAM_S
+            self._next_stream = now + SENSOR_STREAM_MS
             self._stream()
         self._report_team_code_errors()
         if self.display and now >= self._next_screen:
-            self._next_screen = now + SCREEN_S
+            self._next_screen = now + SCREEN_MS
             self._draw(now)
 
     def _play_beat_sounds(self, now):
@@ -537,7 +544,7 @@ class Engine:
         """The 16 cells along the bottom of the screen. Usually the selected sound's steps and the playhead;
         in MUTE the muted pads, in PATTERN the patterns that exist (this one blinks), in SOUND the selected pad blinks."""
         c = self.controls
-        blink = int(now / BLINK_S) % 2 == 0
+        blink = (now // BLINK_MS) % 2 == 0
         if c.mode == "MUTE":
             return [bool(name and name in c.muted) for name in self.project["pads"]], -1
         if c.mode == "PATTERN":

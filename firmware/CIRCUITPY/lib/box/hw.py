@@ -3,7 +3,6 @@
 # Barebones: a P5 board with only the Pico and the screen plugged in (no DAC, amp, mic or sensors) still runs every
 # pad, key, knob and the screen. Sound needs the DAC, or AUDIO_OUT = "pwm" in pins.py and one jumper (see pins.py).
 # UNTESTED ON THE P5 BOARD: this is the first bring-up target. Pin names come from pins.py (= pins_pocket.py).
-import time
 import audiobusio
 import audiomixer
 import analogio
@@ -19,7 +18,14 @@ ADDON_NAMES = {"MPR121": "touch", "VL53L0X": "distance", "BME280": "weather", "P
                "GAMEPAD": "gamepad", "MAX30102": "heart"}
 
 
+ROLL_OFF_MS = int(P.ROLL_OFF_S * 1000)    # pins.py is shared with the PCB repo, so it keeps seconds
+SENSOR_MS = 20                             # knobs and motion, 50 times a second
+GESTURE_MS = 50
+SHAKE_MS = 600                             # one shake, then quiet for this long
+
+
 class Hardware:
+    # Every `now` here is the time in whole ms from the engine's clock_ms(), never a float.
     def __init__(self, log):
         self.log = log
         self.addons = {}
@@ -28,6 +34,7 @@ class Hardware:
         self._tilt = (0.0, 0.0)
         self._accel_prev = None
         self._shake_until = 0
+        self._now = 0                  # the last poll time, for shaking()
         self._prox = 0.0
         self._light = 0.0
         self._colour = (0.0, 0.0, 0.0)
@@ -218,7 +225,7 @@ class Hardware:
         return self._tilt
 
     def shaking(self):
-        return time.monotonic() < self._shake_until
+        return self._now < self._shake_until
 
     def proximity(self):
         return self._prox
@@ -237,7 +244,7 @@ class Hardware:
                 self._tilt = (max(-1.0, min(1.0, ax / g)), max(-1.0, min(1.0, ay / g)))
                 mag = (ax * ax + ay * ay + az * az) ** 0.5
                 if self._accel_prev is not None and abs(mag - self._accel_prev) > 1.5 * g and now > self._shake_until:
-                    self._shake_until = now + 0.6
+                    self._shake_until = now + SHAKE_MS
                     events.append(("shake",))
                 self._accel_prev = mag
             except OSError:
@@ -246,7 +253,7 @@ class Hardware:
             try:
                 self._prox = self.gesture.proximity / 255.0
                 if now >= self._next_gesture:
-                    self._next_gesture = now + 0.05
+                    self._next_gesture = now + GESTURE_MS
                     g = self.gesture.gesture()           # 0 none, 1 up, 2 down, 3 left, 4 right
                     if g:
                         events.append(("swipe", ("up", "down", "left", "right")[g - 1]))
@@ -261,6 +268,7 @@ class Hardware:
     # ---------- polling ----------
     def poll(self, now):
         """Return input events: ("pad", n, down), ("key", name, down), ("swipe", dir), ("shake",)."""
+        self._now = now
         events = []
         ev = self.pad_matrix.events.get()
         while ev:
@@ -279,16 +287,16 @@ class Hardware:
             events.append(("key", FN_NAMES[ev.key_number], ev.pressed))
             ev = self.keys.events.get()
         if now >= self._next_sensor:
-            self._next_sensor = now + 0.02
+            self._next_sensor = now + SENSOR_MS
             self._read_knobs()
             self._read_sensors(now, events)
         return events
 
     def _rolled_off(self, n, now):
-        """Ignore a neighbour pad in the same thumb half within ROLL_OFF_S (P5 firmware rule)."""
+        """Ignore a neighbour pad in the same thumb half within ROLL_OFF_MS (P5 firmware rule)."""
         half = P.LEFT_PADS if n in P.LEFT_PADS else P.RIGHT_PADS
         for other in half:
-            if other != n and other in self._pressed and now - self._last_hit.get(other, -1) < P.ROLL_OFF_S:
+            if other != n and other in self._pressed and now - self._last_hit.get(other, -ROLL_OFF_MS) < ROLL_OFF_MS:
                 return True
         self._last_hit[n] = now
         return False
