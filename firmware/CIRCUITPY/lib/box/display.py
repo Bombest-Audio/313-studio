@@ -1,5 +1,5 @@
 # The 1.3 in OLED (128 x 64, mono). Three rows: status line, big text, the 16 steps. CircuitPython only.
-# Driver chip is an open question (SH1106 vs SSD1306): set OLED_DRIVER in pins.py after checking the module.
+# Driver chip: SH1106 with colstart=2, confirmed on the first board with lessons/01_screen. OLED_DRIVER in pins.py.
 import displayio
 from . import pins as P
 

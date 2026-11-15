@@ -25,7 +25,7 @@ SHAKE_MS = 600                             # one shake, then quiet for this long
 
 
 class Hardware:
-    # Every `now` here is the time in whole ms from the engine's clock_ms(), never a float.
+    # Every `now` here is the time in whole ms from the engine's clock (clock.py), never a float.
     def __init__(self, log):
         self.log = log
         self.addons = {}

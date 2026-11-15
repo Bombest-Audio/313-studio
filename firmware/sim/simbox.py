@@ -39,7 +39,7 @@ class SimBox:
         self.engine = Engine(hardware=self.hw, link=self.link, root=self.root, clock=self.now_ms, display=self.display)
 
     def now_ms(self):
-        """The pretend time as the engine sees it: whole ms, like clock_ms() on the box."""
+        """The pretend time as the engine sees it: whole ms, like clock.py on the box."""
         return int(round(self.now * 1000))
 
     def disk(self, text, name):

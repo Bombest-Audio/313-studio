@@ -1,11 +1,10 @@
 # The 313 engine: loads project.json and my_box.py, then runs the main loop forever.
 # Order each pass: live-link commands -> inputs (built-in behaviour, then team hooks) -> beat -> timers ->
 # knob/sensor mappings -> sensor stream -> screen. CircuitPython only (hardware); logic lives in the pure modules.
-# Time inside the engine is whole milliseconds (ints), never a float: see clock_ms() and sequencer.py.
+# Time inside the engine is whole milliseconds (small ints), never a float: see clock.py.
 import os
 import random
 import sys
-import time
 
 import box
 from . import api, hooks, mapping, mic
@@ -29,19 +28,21 @@ MODE_LABELS = {"PATTERN": "PATRN"}   # the status line has room for 5 letters af
 BLINK_MS = 250
 
 
-def clock_ms():
-    """Milliseconds since power-on, as an int. time.monotonic() returns a float, and CircuitPython floats lose
-    precision as they grow: after an hour it only moves in ~1 ms steps, ~30 ms after a day. Ints stay exact."""
-    return time.monotonic_ns() // 1000000
+def box_clock():
+    """The real box's clock: whole ms as a small int, no memory used per read. See clock.py for why."""
+    import supervisor
+    from .clock import make_clock
+
+    return make_clock(supervisor.ticks_ms)
 
 
 class Engine:
-    def __init__(self, hardware=None, link=None, root="", clock=clock_ms, display=None):
+    def __init__(self, hardware=None, link=None, root="", clock=None, display=None):
         """On the box, call Engine() with no arguments. The simulator passes its own hardware, link and a folder
         (root) that stands in for the box's filesystem, so the same engine code runs on a computer.
         clock gives the time in whole ms; the simulator passes its own so tests don't wait."""
         self.root = root
-        self.clock = clock
+        self.clock = clock or box_clock()
         self.link = link or Link()
         self.project, errors = self._load_project()
         self.beat = box.beat
@@ -181,7 +182,7 @@ class Engine:
             self.tick(self.clock())
 
     def tick(self, now):
-        """One pass of the main loop. `now` is the time in whole ms (clock_ms)."""
+        """One pass of the main loop. `now` is the time in whole ms (from clock.py)."""
         for msg in self.link.poll():
             self._command(msg)
         for ev in self.hw.poll(now):

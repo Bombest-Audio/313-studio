@@ -170,7 +170,7 @@ class BeatTests(unittest.TestCase):
                 "patterns": [{"kick": "x...x...x...x...", "hat": "xxxxxxxxxxxxxxxx"}]})
         return b
 
-    # Times are whole ms, like clock_ms() on the box.
+    # Times are whole ms, like clock.py on the box.
     def test_step_length(self):
         self.assertAlmostEqual(self.make().step_ms(), 125)
 

@@ -7,14 +7,13 @@
 #      The border test below tells you which one yours has. Write the answer in pins.py (OLED_DRIVER).
 #   3. You never "draw a frame". You build a group of things to show, and displayio sends changes to the screen
 #      by itself. Change a label's text and it appears a moment later.
-#   4. Sending pixels costs time. Watch the loop count drop compared with lesson 00 (about 67000 a second).
+#   4. Sending pixels costs time. Watch the loop count drop compared with the count lesson 00 printed.
 #   5. Press Ctrl-C. The screen keeps working and now shows the serial console text instead.
-import time
-
 import board
 import busio
 import displayio
 import i2cdisplaybus
+import supervisor
 import terminalio
 from adafruit_display_text import label
 
@@ -28,8 +27,19 @@ W, H = 128, 64             # the screen in pixels. (0, 0) is the top left. x goe
 SCREEN_ADDRESS = 0x3C
 
 
+# The clock from lesson 00: whole ms from supervisor.ticks_ms(), counted up past its restart every 2**29 ms.
+PERIOD = 2 ** 29
+last_ticks = supervisor.ticks_ms()
+base = -last_ticks
+
+
 def now_ms():
-    return time.monotonic_ns() // 1000000
+    global last_ticks, base
+    t = supervisor.ticks_ms()
+    if t < last_ticks:
+        base += PERIOD
+    last_ticks = t
+    return base + t
 
 
 # ---- Part 1: open the I2C bus and see who answers. ----

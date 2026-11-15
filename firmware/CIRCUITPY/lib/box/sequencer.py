@@ -1,6 +1,6 @@
 # The beat: 16-step patterns, tempo, swing, chaining. Pure Python (no hardware, no clock of its own):
 # the engine calls tick(now) and plays whatever it returns. Tests drive it with fake times.
-# Times are whole milliseconds (ints) from time.monotonic_ns(). Floats are not used for times: CircuitPython floats
+# Times are whole milliseconds (ints) from clock.py. Floats are not used for times: CircuitPython floats
 # lose precision as they grow, so after an hour switched on a float clock only moves in ~1 ms steps, ~30 ms after a day.
 from .project import STEPS, MAX_PATTERNS, TEMPO_MIN, TEMPO_MAX, clamp
 
