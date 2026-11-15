@@ -16,6 +16,7 @@ PROJECT_PATH = "/project.json"
 SENSOR_STREAM_MS = 50       # 20 Hz while the app watches
 MAP_MS = 20                 # 50 Hz knob/tilt mappings
 SCREEN_MS = 100
+SCREEN_LATE_MS = 200     # while the beat plays, the screen waits for a step to be sent (see display.py), but never longer
 SPLASH_S = 1.5              # how long the boot text and logo stay up (screen_text takes seconds, like box.text)
 KNOB_PICKUP = 0.03          # a knob must move this far before it takes over
 MIDI_NOTE_ON = 0x90
@@ -63,6 +64,7 @@ class Engine:
         self._next_map = 0
         self._next_stream = 0
         self._next_screen = 0
+        self._screen_due = 0               # when a waiting screen change must be sent, or 0 if none waits
         self._last_step_sent = -1
         if hardware is None:
             from .hw import Hardware
@@ -187,7 +189,7 @@ class Engine:
             self._command(msg)
         for ev in self.hw.poll(now):
             self._input(ev, now)
-        self._play_beat_sounds(now)
+        stepped = self._play_beat_sounds(now)
         hooks.run_timers(now)
         if now >= self._next_map:
             self._next_map = now + MAP_MS
@@ -196,20 +198,37 @@ class Engine:
             self._next_stream = now + SENSOR_STREAM_MS
             self._stream()
         self._report_team_code_errors()
-        if self.display and now >= self._next_screen:
+        if self.display:
+            self._screen(now, stepped)
+
+    def _screen(self, now, stepped):
+        """Draw at most every SCREEN_MS (and on every step, so the playhead is never behind), then send it.
+        Sending stops the loop for a few ms, so while the beat plays it happens right after a step fires:
+        the sounds have just started and the next step is as far away as it gets."""
+        if stepped or now >= self._next_screen:
             self._next_screen = now + SCREEN_MS
             self._draw(now)
+        if not self.display.dirty:
+            return
+        if not self._screen_due:
+            self._screen_due = now + SCREEN_LATE_MS
+        if stepped or not self.beat.playing or now >= self._screen_due:
+            self.display.refresh()
+            self._screen_due = 0
 
     def _play_beat_sounds(self, now):
+        """Play the sounds of every step that is due. Returns True if a step fired."""
         if self._skip_once and not self.beat.playing:
             self._skip_once = {}
-        for step, sounds in self.beat.tick(now):
+        due = self.beat.tick(now)
+        for step, sounds in due:
             heard = [n for n, s in self._skip_once.items() if s == step]
             for n in heard:
                 del self._skip_once[n]
             for name in sounds:
                 if name not in self.controls.muted and name not in heard:
                     self.play_sound(name)
+        return bool(due)
 
     def _report_team_code_errors(self):
         for hook, line, text in hooks.errors:

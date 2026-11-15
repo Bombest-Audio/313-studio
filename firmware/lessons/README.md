@@ -11,6 +11,16 @@ and you can read it top to bottom in a few minutes. The full engine in `../CIRCU
 
 [modules.md](modules.md) lists every module built into the box: what each one does and whether the 313 Box uses it.
 
+Some lessons also have tools you run instead of `code.py` (copy one over `code.py`, or `import` it from the `>>>` prompt):
+
+| Tool | Measures |
+|------|----------|
+| `00_hello/bench_clocks.py` | what each way of reading the clock costs, in time and memory |
+| `00_hello/calibrate_temp.py` | the chip temperature offset for `settings.toml` |
+| `01_screen/probe_screen.py` | where a screen update spends its time: Python, drawing, or the wire |
+| `01_screen/probe_text.py` | a Label against the fixed-width text grid the engine uses |
+| `01_screen/probe_display.py` | the engine's screen code, old against new |
+
 ## Run a lesson
 
 1. Unplug the box. Hold **MUTE** and plug it back in. Keep holding until the **CIRCUITPY** drive shows up.

@@ -20,8 +20,9 @@ from adafruit_display_text import label
 # ---- Things to change and save. Each one is a small experiment. ----
 DRIVER = "SH1106"          # try "SSD1306" to see what the wrong driver looks like
 COLSTART = 2               # SH1106 only: which of its 132 columns is the left edge. Try 0 or 4.
-I2C_HZ = 400000            # bus speed. Try 100000: the first draw gets about 4 times slower.
-UPDATE_MS = 1000           # how often the bottom line changes. Try 50 and watch the loop count fall.
+I2C_HZ = 400000            # bus speed. Try 100000: on the first box the first draw went from 50 ms to 127 ms.
+UPDATE_MS = 1000           # how often the bottom line changes. Try 50: on the first box each change stopped
+                           # the loop for 13 to 17 ms, and the loop count fell by about a third.
 
 W, H = 128, 64             # the screen in pixels. (0, 0) is the top left. x goes right, y goes down.
 SCREEN_ADDRESS = 0x3C
@@ -109,13 +110,22 @@ print("look at the screen: is the border a clean box on all 4 sides?")
 print()
 
 # ---- Part 4: the main loop from lesson 00, now with a screen. ----
+# The screen is sent its changes in the background, between lines of your code. While that happens, the loop
+# is stopped. The longest gap between two passes shows how long one stop lasts: that is how late a beat or a
+# button press could be.
 next_update = now_ms() + UPDATE_MS
 loops = 0
 updates = 0
+previous = now_ms()
+longest = 0
 
 while True:
     loops += 1
     now = now_ms()
+    gap = now - previous
+    previous = now
+    if gap > longest:
+        longest = gap
     if now < next_update:
         continue
 
@@ -125,6 +135,7 @@ while True:
     if bottom_line.text != text:              # only touch the label when the words change: each change costs a send
         bottom_line.text = text
     if updates % max(1, 1000 // UPDATE_MS) == 0:
-        print("loop ran about", per_second, "times a second")
+        print("loop ran about", per_second, "times a second   longest pass", longest, "ms")
+        longest = 0
     next_update += UPDATE_MS
     loops = 0
