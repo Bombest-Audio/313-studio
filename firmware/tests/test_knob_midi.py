@@ -47,6 +47,34 @@ class KnobCCTests(unittest.TestCase):
         self.assertEqual(cc.changes([0.501, 0.5, 0.5]), [])
 
 
+class KnobNumbers(BoxCase):
+    """Controller numbers 120 to 127 are MIDI's "channel mode" messages. 123 is all notes off: a knob on it would
+    cut every held note each time it moved. A knob may only use 0 to 119."""
+
+    def knob_cc(self):
+        return self.engine.project["midi"]["knob_cc"]
+
+    def test_the_app_can_not_put_a_knob_on_a_channel_mode_number(self):
+        for number in (120, 123, 127):
+            with self.subTest(number=number):
+                self.box.send(**{"set": "midi.knob_cc.0", "v": number})
+                ack = self.box.link.messages("ack")[-1]
+                self.assertFalse(ack["ok"])
+                self.assertIn("0 to 119", ack["error"])
+                self.assertEqual(self.knob_cc()[0], 74)
+
+    def test_119_is_the_highest_number_a_knob_can_use(self):
+        self.box.send(**{"set": "midi.knob_cc.0", "v": 119})
+        self.assertTrue(self.box.link.messages("ack")[-1]["ok"])
+        self.assertEqual(self.knob_cc()[0], 119)
+
+    def test_a_project_file_with_such_a_number_loads_with_the_default_knobs(self):
+        from box import project as projectmod
+        project, errors = projectmod.load('{"sounds": {"beep": {}}, "midi": {"knob_cc": [74, 123, 91]}}')
+        self.assertEqual(project["midi"]["knob_cc"], [74, 71, 91])
+        self.assertTrue(any("0 to 119" in e for e in errors), errors)
+
+
 class MidiOutLimit(unittest.TestCase):
     """midiout.MidiOut on its own, with a port that can be broken and mended."""
 

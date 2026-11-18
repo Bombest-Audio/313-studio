@@ -18,7 +18,7 @@ are `app/src/project/types.ts`. Change all three together.
 | `hand` | `swipe_up/down/left/right` actions, `distance` mapping, `colour` | |
 | `fx` | `echo` {mix, time_ms, feedback}, `crush`, `drive` | Echo uses `audiodelays.Echo`; drive/crush use `audiofilters.Distortion` (untested on the board until bring-up) |
 | `screen` | `boot_text`, `logo` (null, or 32 whole numbers: one per row, top bit = left pixel), `play_view` | |
-| `midi` | `enabled`, `channel` 1-16, `pad_notes[16]`, `knob_cc[3]` (0-127) | When enabled, a played pad sends its note and a moved knob sends its controller number. Bad values fall back to defaults |
+| `midi` | `enabled`, `channel` 1-16, `pad_notes[16]`, `knob_cc[3]` (0-119: 120 and up are MIDI's channel mode messages, such as all notes off) | When enabled, a played pad sends its note and a moved knob sends its controller number. Bad values fall back to defaults |
 
 ## Sound recipe
 

@@ -21,6 +21,7 @@ SOUND_RANGES = (
 )
 
 SWING_MAX = 0.6             # most swing the beat allows
+KNOB_CC_MAX = 119           # the highest MIDI controller number a knob may send (see check_midi)
 
 
 def clone(value):
@@ -297,8 +298,10 @@ def check_midi(midi, errors):
         errors.append("midi.pad_notes should be 16 note numbers from 0 to 127; using the default")
         midi["pad_notes"] = list(range(36, 52))
     ccs = midi["knob_cc"]
-    if not isinstance(ccs, list) or len(ccs) != 3 or not all(isinstance(n, int) and 0 <= n <= 127 for n in ccs):
-        errors.append("midi.knob_cc should be 3 controller numbers from 0 to 127; using the default")
+    # 120 to 127 are MIDI's channel mode messages (123 is "all notes off"): a knob there would cut held notes
+    if not isinstance(ccs, list) or len(ccs) != 3 or not all(
+            isinstance(n, int) and not isinstance(n, bool) and 0 <= n <= KNOB_CC_MAX for n in ccs):
+        errors.append("midi.knob_cc should be 3 controller numbers from 0 to %d; using the default" % KNOB_CC_MAX)
         midi["knob_cc"] = [74, 71, 91]
 
 
