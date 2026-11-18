@@ -70,6 +70,18 @@ class LostInput(BoxCase):
         self.assertEqual(self.engine.beat.pattern().get("kick", "").count("x"), hits)
         self.assertFalse(self.c.live)
 
+    def test_a_take_cut_short_by_lost_input_is_still_one_undo(self):
+        self.engine.beat.clear()
+        self.key("PLAY")
+        self.down("LIVE")
+        self.pad(0)
+        self.pad(0)
+        self.assertGreater(self.engine.beat.pattern().get("kick", "").count("x"), 0)
+        self.lose_input()                          # LIVE's release may be among what was lost
+        self.down("SHIFT")
+        self.key("LIVE")                           # undo
+        self.assertEqual(self.engine.beat.pattern().get("kick", "").count("x"), 0)
+
     def test_a_held_mode_and_shift_are_let_go(self):
         self.down("SHIFT")
         self.down("STEP")

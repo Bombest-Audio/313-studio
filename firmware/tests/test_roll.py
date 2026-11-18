@@ -438,6 +438,23 @@ class BoxRoll(BoxCase):
         self.engine.tick(self.box.now_ms())
         self.assertEqual(order, ["pads and keys", "link"])
 
+    def test_steps_the_pass_had_no_room_for_are_dropped_not_played_after_the_take_closed(self):
+        """A very late pass: an early press uses up the two late steps, then LIVE comes up and an undo follows.
+        The steps that were still due must not turn up on the next pass and put hits back after the undo."""
+        self.start_recording()
+        self.hw.press_pad(0)
+        while self.beat.step != 5:
+            self.box.run(0.01)
+        t = self.box.now_ms()
+        self.hw._events = [("pad", 8, True, t + 500), ("pad", 8, False, t + 520),
+                           ("key", "LIVE", False, t + 1000),
+                           ("key", "SHIFT", True, t + 1010), ("key", "LIVE", True, t + 1020)]     # undo
+        self.box.now += 1.1
+        self.engine.tick(self.box.now_ms())
+        self.assertEqual(self.row().count("x"), 0)
+        self.box.run(0.5)
+        self.assertEqual(self.row().count("x"), 0)
+
     def test_a_muted_sound_still_rolls_out_loud_on_steps_it_already_has(self):
         """A pad you press always sounds, muted or not. The beat stays silent on a muted step, so the roll plays it."""
         self.beat.pattern()["kick"] = "x" * 16

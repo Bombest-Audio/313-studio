@@ -288,8 +288,13 @@ class Engine:
             if at < now and self.beat.playing and self._steps_left:
                 fired += self._play_beat_sounds(at)
             self._input(ev, now)
-        if self._steps_left:               # none left: the beat is not asked, so it keeps its time for the next pass
+        if self._steps_left:
             fired += self._play_beat_sounds(now)
+        else:
+            # The pass used its steps on the way here. Any step still overdue is dropped, not left for the next
+            # pass, where it would come after inputs that happened later (a LIVE release, an undo). A beat that was
+            # only just started is not overdue, so its first step still plays on the next pass.
+            self.beat.drop_late(now)
         stepped = fired > 0
         for action in self.controls.tick(now):         # timed jobs (the SHIFT + PLAY save) come after the steps due,
             self._do(action, now)                      # so a save includes them
@@ -401,6 +406,8 @@ class Engine:
         Treat every pad and key as up: a roll stops, held notes end, a held mode or SHIFT is let go. The next press
         starts clean."""
         self.log("some key presses were lost while the box was busy; every key is treated as let go")
+        if self.controls.live:
+            self._act_live(("live", False), self._now)     # close the take, so its hits are one undo as usual
         self.roll.clear()
         self.controls.all_keys_up()
         for n in list(self._fired):

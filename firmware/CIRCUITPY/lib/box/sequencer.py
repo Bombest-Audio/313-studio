@@ -118,6 +118,13 @@ class Beat:
             self._next_at = now + self._step_length()
         return due
 
+    def drop_late(self, now):
+        """Give up on steps that are still overdue at `now`: the next step plays one step from now instead.
+        tick() does this itself when it hits its cap. The engine calls it when a pass has used up its steps before
+        reaching `now`, so that old steps are not left to turn up on the next pass, after things that came later."""
+        if self.playing and self._next_at is not None and self._next_at < now:
+            self._next_at = now + self._step_length()
+
     def _advance(self):
         self.step = (self.step + 1) % STEPS
         if self.step == 0 and self.chain:
