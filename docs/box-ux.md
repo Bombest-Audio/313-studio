@@ -49,7 +49,8 @@ Pad priority: **LOCK > SHIFT held > LIVE held > mode > HOME.**
 |---|---|---|
 | Pad, HOME / DEMO | Plays the sound. Fires hooks and MIDI. | Map cell flashes |
 | Pad, SOUND | Selects and previews. Stays latched. Empty pad: nothing. | Big line shows the name; "PAD 7 EMPTY" (p1) |
-| Pad, PATTERN | n < count: while the beat is stopped, switch now. While it plays, queue the switch for the end of the bar: the header shows P1>3 and the waiting map cell blinks until step 1 comes round (a second pad replaces the queued one). n == count (and fewer than 16): new empty pattern, switch, undoable. n > count: refused. If a chain is set: also toast "CHAIN ON". | "NEW PAT 4" / "NO PAT 9" (p1) |
+| Pad, PATTERN | n < count: while the beat is stopped, switch now. While it plays, queue the switch for the end of the bar: the header shows P1>3 and the waiting map cell blinks until step 1 comes round (a second pad replaces the queued one). n == count (and fewer than 16): new empty pattern, switch, undoable. n > count: refused. Picking one pattern turns a chain off. | "NEW PAT 4" / "NO PAT 9" / "NO CHN" (p1) |
+| PATTERN held + 2 or more pattern pads | A chain: those patterns play in that order, one bar each, round and round (up to 16 bars, the same pattern may repeat). The first pad is still a plain pick; the chain is set from the second pad on. Stopped: the first pattern shows at once. Playing: the bar that is playing finishes, then the chain starts from its first pattern. If the bar that is playing already is the chain's first pattern, it counts as the first bar and the second pattern comes next. Each hold of PATTERN starts a new chain. With PATTERN latched, taps never chain. The new-pattern pad is never part of a chain. | "CHN 4" (bars in the chain) (p1) |
 | Pad, TEMPO | Previews the sound and counts as a tap. BPM from tap 2, averaged over up to 5 taps; taps reset after 2000 ms. | Tap 1: "TAP AGAIN" (p1); then BPM in the big line and header |
 | Pad, STEP | Toggles step n+1 of the selected sound. | Map and strip |
 | Pad, MUTE | Toggles mute of that pad's sound. | "SNARE OFF" / "SNARE ON" (p1) |
@@ -70,6 +71,7 @@ Pad priority: **LOCK > SHIFT held > LIVE held > mode > HOME.**
 - **Undo covers:** SHIFT+STEP, SHIFT+PATTERN copy, PATTERN new pad, a LIVE take, shake/tap randomize and clear.
 - **Undo does not cover:** STEP taps, knobs, mute, resets.
 - **Snapshot:** a deep copy of `patterns` plus `current`.
+- **Chain:** not part of undo. An undo that removes a pattern also takes it out of the chain. A chain is turned off by any single pick: a pattern pad, SHIFT+PATTERN, the new-pattern pad, a `next_pattern` or `prev_pattern` gesture, `box.beat.select()` in team code, or the app setting `beat.current`. The chain is saved with the project (`beat.chain`).
 
 ### A4. Knobs
 
@@ -153,6 +155,7 @@ Pad priority: **LOCK > SHIFT held > LIVE held > mode > HOME.**
 | Demo lock incomplete | A6 |
 | Hooks/MIDI fire in every mode | A7 |
 | Silent empty patterns | Gap refused |
+| A pattern pad does not stick while a chain runs ("CHAIN ON") | A single pick turns the chain off; a chain is made on the box by holding PATTERN |
 | prev stops, next wraps | Both wrap |
 | Knobs jump | Catch pickup |
 | TONE OFF unreachable | Raw 1.0 rule |

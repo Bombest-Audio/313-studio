@@ -99,7 +99,7 @@ class Settings:
         elif path == "beat.current":
             beat.select(value)
         elif path == "beat.chain":
-            beat.chain = value
+            beat.set_chain(value)
         else:                                   # beat.patterns.<i>.<sound> = "x...x..."
             parts = path.split(".")
             i, sound = int(parts[2]), parts[3]

@@ -19,7 +19,7 @@ Code: `firmware/CIRCUITPY/lib/box/link.py` (box) and `app/src/serial/link.ts` (a
 | `{"ev":"swipe","dir":"up"}`, `{"ev":"shake"}`, `{"ev":"tap"}` | Gestures |
 | `{"s":{"tilt":[x,y],"prox":0-1,"light":0-1,"knobs":[a,b,c]}}` | 20 times a second, only while watching |
 | `{"step":n,"pattern":p}` | Each beat step, only while watching |
-| `{"beat":"tempo"|"patterns"|"current"|"playing"}` | Beat data changed on the box (STEP mode, LIVE, swipe) while watching |
+| `{"beat":"tempo"|"patterns"|"current"|"playing"|"queued"|"chain"}` | Beat data changed on the box (STEP mode, LIVE, swipe, a chain made by holding PATTERN) while watching. The app's copy of the beat is stale after one of these until it sends `dump` |
 | `{"err":{"hook","line","text"}}` | A team hook (or my_box.py import) crashed; `line` is in my_box.py |
 | `{"log":"..."}` | Engine notices (missing sensor, project problems) |
 | `{"ack":path,"ok":bool,"error":str|null}` | Reply to a `set` |
