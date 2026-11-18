@@ -6,7 +6,7 @@ import random
 import sys
 
 import box
-from . import api, bootanim, hooks, keymodel, mic, toast, validate, view
+from . import api, bootanim, fxsend, hooks, keymodel, mic, toast, validate, view
 from . import project as projectmod
 from .controls import Controls, KNOB_NAMES
 from .knobcc import KnobCC
@@ -60,7 +60,8 @@ class Engine:
         self.beat.on_change = self._beat_changed
         self.controls = Controls()
         self.controls.locked = self.project["demo_lock"]
-        self.playing_notes = {}            # sound name -> notes, so a re-hit or choke releases cleanly
+        self._send_failed = False          # the last effect send copy could not be made (logged once, not per hit)
+        self.playing_notes = {}            # sound name -> (notes, its echo copy's notes), so a re-hit or choke releases cleanly
         self.toasts = toast.Toasts()       # the big line's one message slot
         self.toasts.hold()                 # nothing is said until the boot is over
         self._now = self.clock()           # the time of this pass, for messages posted from anywhere
@@ -193,17 +194,48 @@ class Engine:
             return
         if self._notes_for is None:
             return                                             # the synth voices did not load (see _load_sound)
-        old = self.playing_notes.get(name)
-        if old:
-            self.hw.release_notes(old)
+        self._release(self.playing_notes.get(name))             # a re-hit cuts the last hit of the same sound
         group = recipe.get("choke")
         if group:
-            for other, notes in self.playing_notes.items():
+            for other, playing in self.playing_notes.items():
                 if other != name and self.project["sounds"].get(other, {}).get("choke") == group:
-                    self.hw.release_notes(notes)
+                    self._release(playing)
         notes = self._notes_for(recipe, self.hw.synth)
-        self.playing_notes[name] = notes
+        self.playing_notes[name] = (notes, None)               # tracked before anything else can go wrong
         self.hw.play_notes(notes)
+        echo_notes = self._play_send(recipe)
+        if echo_notes:
+            self.playing_notes[name] = (notes, echo_notes)
+
+    def _play_send(self, recipe):
+        """The effect send: play a quieter copy of the sound into the echo path, if the box has one (hw.send_synth)
+        and the sound has a send. Returns the copy's notes, or None. The copy is an extra: if it can't be made on
+        this hit (no memory left for its notes), the sound itself has already played, the box says so once, and
+        the loop goes on."""
+        if not self.hw.send_synth:
+            return None
+        try:
+            copy = fxsend.recipe(recipe)
+            if not copy:
+                return None
+            echo_notes = self._notes_for(copy, self.hw.send_synth)
+            self.hw.play_send(echo_notes)
+            self._send_failed = False
+            return echo_notes
+        except Exception as e:  # noqa: BLE001 (hardware, memory)
+            if not self._send_failed:
+                self._send_failed = True
+                self.log("the effect send missed a hit (%s); the sound itself still plays" % e)
+            return None
+
+    def _release(self, playing):
+        """Let go of a sound that is playing: its own notes, and its copy in the echo if it has one."""
+        if not playing:
+            return
+        notes, echo_notes = playing
+        self.hw.release_notes(notes)
+        if echo_notes:
+            self.hw.release_send(echo_notes)
 
     def snapshot(self):
         p = projectmod.clone(self.project)

@@ -16,7 +16,7 @@ are `app/src/project/types.ts`. Change all three together.
 | `knobs` | `tone`, `decay`, `fx` -> mapping | Mapping = `{"target", "min", "max"}` |
 | `moves` | `when` "live"/"always" ("shift" loads as "live"), `tilt_x`, `tilt_y` mappings, `shake`, `tap` actions | Tilt on a pitch target = semitones around the starting pitch |
 | `hand` | `swipe_up/down/left/right` actions, `distance` mapping, `colour` | |
-| `fx` | `echo` {mix, time_ms, feedback}, `crush`, `drive` | Echo uses `audiodelays.Echo`; drive/crush use `audiofilters.Distortion` (untested on the board until bring-up) |
+| `fx` | `echo` {mix, time_ms, feedback}, `crush`, `drive` | `echo.mix` is the echo on every sound. A sound's own `fx` adds more for that sound through a second echo with the same time and feedback (`fxsend.py`, `hw._make_send`). Echo uses `audiodelays.Echo`; drive/crush use `audiofilters.Distortion` (untested on the board until bring-up) |
 | `screen` | `boot_text`, `logo` (null, or 32 whole numbers: one per row, top bit = left pixel), `play_view` | |
 | `midi` | `enabled`, `channel` 1-16, `pad_notes[16]`, `knob_cc[3]` (0-119: 120 and up are MIDI's channel mode messages, such as all notes off) | When enabled, a played pad sends its note and a moved knob sends its controller number. Bad values fall back to defaults |
 
@@ -29,7 +29,7 @@ are `app/src/project/types.ts`. Change all three together.
 | `drop` | null | `{"octaves": 2, "ms": 62}` = start 2 octaves up, fall to `pitch` in 62 ms (kick and tom punch) |
 | `attack_ms`, `decay_ms` | 1, 200 | Envelope; sustain is always 0, so every hit fades out by itself |
 | `tone_hz`, `resonance` | 0, 0.7 | Low-pass filter, 0 = off. `tone_hz` 0 to 20000, `resonance` 0.1 to 10 |
-| `volume`, `fx` | 0.8, 0 | Level and effect send |
+| `volume`, `fx` | 0.8, 0 | Level, and effect send: how much of this sound goes into the echo (0 to 1), on top of the echo `fx.echo.mix` puts on everything. Recorded clips have no send |
 | `layer` | null | A second voice: `{"wave", "pitch", "decay_ms", "volume"}` (snare = sine body + noise) |
 | `choke` | null | Sounds sharing a choke group cut each other off (closed hat stops open hat) |
 | `clip` | null | File in `/sounds/` for wave `clip` (16 kHz mono 16-bit WAV, about 64 KB per 2 s) |

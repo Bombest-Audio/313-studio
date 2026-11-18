@@ -63,8 +63,11 @@ class Hardware:
             self.vbus.direction = digitalio.Direction.INPUT
         except (AttributeError, ValueError, RuntimeError) as e:
             self.log("USB power sense unavailable (%s); assuming USB power" % e)
-        self.mixer = audiomixer.Mixer(voice_count=2, sample_rate=RATE, channel_count=1,
-                                      bits_per_sample=16, samples_signed=True, buffer_size=1024)
+        # mixer voices: 0 = the synth (through drive, lo-fi and the echo), 1 = recorded clips, 2 = the effect send
+        try:
+            self.mixer = self._make_mixer(3)
+        except MemoryError:                    # no room for the send's voice: the box plays as it did without sends
+            self.mixer = self._make_mixer(2)
         self.synth = synthio.Synthesizer(sample_rate=RATE)
         self.echo = None
         self.dirt = self._make_dirt()
@@ -78,10 +81,37 @@ class Hardware:
         except (ImportError, TypeError, ValueError) as e:
             self.log("echo effect unavailable (%s); playing dry" % e)
             self.mixer.voice[0].play(source)
+        self._make_send()
         self.out = self._make_output()
         if self.out:
             self.out.play(self.mixer)
         self.set_volume(0.6)
+
+    @staticmethod
+    def _make_mixer(voices):
+        return audiomixer.Mixer(voice_count=voices, sample_rate=RATE, channel_count=1,
+                                bits_per_sample=16, samples_signed=True, buffer_size=1024)
+
+    def _make_send(self):
+        """The effect send's own path: a second synth into a second echo that passes only the repeats (mix 1.0).
+        The engine plays a quieter copy of a sound here when that sound has a send (fxsend.py), so the sound gets
+        echo of its own on top of the echo the FX knob puts on everything. If it can't be built the box plays
+        without it: send_synth stays None and the engine skips the copy.
+        UNTESTED BY EAR: the first board has no DAC. It is built and run there, but nobody has heard it."""
+        self.send_synth = self.send_echo = None
+        if len(self.mixer.voice) < 3:
+            self.log("effect send unavailable (no memory for its mixer voice); sounds play without their own echo")
+            return
+        try:
+            import audiodelays
+            echo = audiodelays.Echo(max_delay_ms=500, delay_ms=250, decay=0.3, mix=1.0,
+                                    buffer_size=1024, channel_count=1, sample_rate=RATE)
+            synth = synthio.Synthesizer(sample_rate=RATE)
+            echo.play(synth)
+            self.mixer.voice[2].play(echo)
+            self.send_synth, self.send_echo = synth, echo
+        except (ImportError, AttributeError, TypeError, ValueError, RuntimeError, MemoryError) as e:
+            self.log("effect send unavailable (%s); sounds play without their own echo" % e)
 
     def _make_output(self):
         """I2S to the PCM5102A DAC (normal), or PWM on one pin for a board without the DAC. Missing: run silent,
@@ -157,8 +187,8 @@ class Hardware:
         self._send_level(self._limit.ask(v))
 
     def _send_level(self, level):
-        self.mixer.voice[0].level = level
-        self.mixer.voice[1].level = level
+        for voice in self.mixer.voice:
+            voice.level = level
 
     def _check_power(self):
         """The box may have been plugged in or unplugged: put the battery volume cap on or take it off."""
@@ -167,6 +197,11 @@ class Hardware:
             self._send_level(level)
 
     def set_echo(self, mix=None, time_ms=None, feedback=None):
+        if self.send_echo:                 # the send's echo keeps time with the main one. Its mix stays all echo
+            if time_ms is not None:
+                self.send_echo.delay_ms = time_ms
+            if feedback is not None:
+                self.send_echo.decay = feedback
         if not self.echo:
             return
         if mix is not None:
@@ -181,6 +216,13 @@ class Hardware:
 
     def release_notes(self, notes):
         self.synth.release(notes)
+
+    def play_send(self, notes):
+        """Play a sound's copy into the effect send (see _make_send)."""
+        self.send_synth.press(notes)
+
+    def release_send(self, notes):
+        self.send_synth.release(notes)
 
     def play_clip(self, path):
         try:
