@@ -73,6 +73,31 @@ class BeatChain(unittest.TestCase):
         b.set_chain([0, 1])
         self.assertEqual(bars(b, 3), [0, 1, 0])
 
+    def test_making_a_playing_chain_longer_does_not_send_it_back_to_the_start(self):
+        """Holding PATTERN and tapping a third pad sets the chain again. The bars already played still count."""
+        b = beat_with(3)
+        b.set_chain([0, 1])
+        b.play(0)
+        self.assertEqual(bars(b, 2), [0, 1])       # the second bar is playing
+        b.set_chain([0, 1, 2])
+        self.assertEqual(bars(b, 3, 2 * BAR_MS), [2, 0, 1])
+
+    def test_setting_the_same_chain_again_changes_nothing(self):
+        b = beat_with(3)
+        b.set_chain([0, 1, 2])
+        b.play(0)
+        self.assertEqual(bars(b, 2), [0, 1])
+        b.set_chain([0, 1, 2])
+        self.assertEqual(bars(b, 2, 2 * BAR_MS), [2, 0])
+
+    def test_a_different_chain_starts_from_its_own_first_pattern(self):
+        b = beat_with(3)
+        b.set_chain([0, 1])
+        b.play(0)
+        self.assertEqual(bars(b, 2), [0, 1])
+        b.set_chain([2, 0])
+        self.assertEqual(bars(b, 2, 2 * BAR_MS), [2, 0])
+
     def test_patterns_that_do_not_exist_are_left_out_of_a_chain(self):
         b = beat_with(2)
         b.set_chain([0, 7, 1, -1])

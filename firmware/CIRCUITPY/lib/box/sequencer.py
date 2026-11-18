@@ -180,13 +180,19 @@ class Beat:
         Patterns that don't exist are left out. Stopped, the first one shows at once. Playing, the bar that is
         playing finishes first, and the chain carries on from there."""
         chain = [i for i in indexes if isinstance(i, int) and not isinstance(i, bool) and 0 <= i < len(self.patterns)]
-        self.chain = chain
-        self._chain_pos = 0
-        # If the bar that is playing already is the chain's first pattern, it counts as the chain's first bar,
-        # so the next bar is the second pattern. Otherwise the chain starts from its first pattern at the next bar.
-        # (step is -1 between PLAY and the first step: no bar has been heard yet, so nothing counts.)
+        # step is -1 between PLAY and the first step: no bar has been heard yet, so nothing counts as played.
         heard = self.playing and self.step >= 0
-        self._bars = 1 if chain and heard and self.current == chain[0] else 0
+        played = self.chain[:self._chain_pos + 1]          # the part of the old chain that has been played so far
+        if heard and self._bars > 0 and played and chain[:len(played)] == played:
+            # The same chain again, or the same chain made longer (a third pad while PATTERN is held).
+            # It keeps its place: the bars already played still count.
+            self.chain = chain
+        else:
+            self.chain = chain
+            self._chain_pos = 0
+            # If the bar that is playing already is the chain's first pattern, it counts as the chain's first bar,
+            # so the next bar is the second pattern. Otherwise the chain starts from its first pattern at the next bar.
+            self._bars = 1 if chain and heard and self.current == chain[0] else 0
         self._queued = None
         if chain and not self.playing:
             self.current = chain[0]
