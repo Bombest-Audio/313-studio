@@ -455,6 +455,21 @@ class BoxRoll(BoxCase):
         self.box.run(0.5)
         self.assertEqual(self.row().count("x"), 0)
 
+    def test_a_save_that_falls_due_with_an_input_stamped_this_instant_still_includes_the_due_steps(self):
+        import json
+        self.start_recording()
+        self.hw.press_pad(0)
+        while self.beat.step != 5:
+            self.box.run(0.01)
+        self.hw.press_key("SHIFT")
+        self.hw.press_key("PLAY")
+        self.box.run(0.01)
+        self.box.now += 0.6
+        self.hw._events = [("pad", 9, False, self.box.now_ms())]      # some other event, stamped exactly now
+        self.engine.tick(self.box.now_ms())
+        saved = json.loads(self.box.read_disk("project.json"))
+        self.assertEqual(saved["beat"]["patterns"][0]["kick"][6:8], "xx")
+
     def test_a_muted_sound_still_rolls_out_loud_on_steps_it_already_has(self):
         """A pad you press always sounds, muted or not. The beat stays silent on a muted step, so the roll plays it."""
         self.beat.pattern()["kick"] = "x" * 16

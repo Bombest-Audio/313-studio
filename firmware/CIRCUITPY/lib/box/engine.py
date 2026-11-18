@@ -285,7 +285,7 @@ class Engine:
             # If the loop is late, the steps that came due before this event go first: a roll hit from before LIVE
             # came up is then in the take that LIVE closes, and an undo right after removes it too.
             at = ev[3] if len(ev) > 3 else now
-            if at < now and self.beat.playing and self._steps_left:
+            if self.beat.playing and self._steps_left:
                 fired += self._play_beat_sounds(at)
             self._input(ev, now)
         if self._steps_left:
