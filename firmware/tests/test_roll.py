@@ -390,6 +390,21 @@ class BoxRoll(BoxCase):
         self.box.run(6 * STEP)
         self.assertEqual(self.row().count("x"), hits)
 
+    def test_a_save_held_on_the_box_includes_roll_hits_that_were_already_due(self):
+        """SHIFT + PLAY reaches its half second during a late pass. The steps due before the save go in the file."""
+        import json
+        self.start_recording()
+        self.hw.press_pad(0)
+        while self.beat.step != 5:
+            self.box.run(0.01)
+        self.hw.press_key("SHIFT")
+        self.hw.press_key("PLAY")
+        self.box.run(0.01)
+        self.box.now += 0.6                        # the loop is busy while the half second runs out
+        self.engine.tick(self.box.now_ms())
+        saved = json.loads(self.box.read_disk("project.json"))
+        self.assertEqual(saved["beat"]["patterns"][0]["kick"][6:8], "xx")
+
     def test_a_muted_sound_still_rolls_out_loud_on_steps_it_already_has(self):
         """A pad you press always sounds, muted or not. The beat stays silent on a muted step, so the roll plays it."""
         self.beat.pattern()["kick"] = "x" * 16

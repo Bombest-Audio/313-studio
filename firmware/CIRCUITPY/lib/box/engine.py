@@ -288,10 +288,10 @@ class Engine:
             if at < now and self.beat.playing and self._steps_left:
                 fired += self._play_beat_sounds(at)
             self._input(ev, now)
-        for action in self.controls.tick(now):
-            self._do(action, now)
         fired += self._play_beat_sounds(now)
         stepped = fired > 0
+        for action in self.controls.tick(now):         # timed jobs (the SHIFT + PLAY save) come after the steps due,
+            self._do(action, now)                      # so a save includes them
         if commands:                       # after the steps that were already due: a save or a stop includes them
             self._run_commands(commands)
             now = self._now = self.clock()     # a command can take seconds (the mic record): go on with the real time
