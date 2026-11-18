@@ -27,6 +27,7 @@ class MidiOut:
         # Team code's note ons that have no note off yet, per (note, channel): [how many are sounding on the synth,
         # how many are not (the note on was lost, or all notes off ended it)]. Two counts, so it never grows.
         self._team = {}
+        self._wipes = {}         # channel -> how many times all notes off went out on it (see wipes())
         self._next_retry = 0
 
     def send(self, status, a, b, channel, paired=False):
@@ -62,6 +63,11 @@ class MidiOut:
                 self._lost_all.add(channel)          # this channel has too many to keep
         return False
 
+    def wipes(self, channel):
+        """How many times "all notes off" has gone out on this channel. Whoever holds a note open (the engine, for a
+        pad that is down) remembers this number with it: if it has changed, that note is already over."""
+        return self._wipes.get(channel, 0)
+
     def retry(self, now):
         """Call often. A few times a second it sends what is still owed, with nobody touching the box."""
         if not (self._lost or self._lost_all) or now < self._next_retry:
@@ -90,6 +96,7 @@ class MidiOut:
         if not self._write(CC, ALL_NOTES_OFF, 0, channel):
             return False
         self._lost_all.discard(channel)
+        self._wipes[channel] = self._wipes.get(channel, 0) + 1
         self._lost = [entry for entry in self._lost if entry[1] != channel]      # it let those notes go too
         for key, counts in self._team.items():
             if key[1] == channel:                    # the team's notes on this channel are over as well

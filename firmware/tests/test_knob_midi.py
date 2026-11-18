@@ -122,6 +122,27 @@ class PadNotes(BoxCase):
         self.box.run(0.05)
         self.assertEqual(self.hw.midi, [(NOTE_ON, 36, 100, 1), (NOTE_OFF, 36, 0, 1)])
 
+    def test_a_pad_held_through_all_notes_off_sends_no_note_off_afterwards(self):
+        """All notes off ended the held pad's note on the synth. Its release must not cut a note that another pad
+        has started at that pitch since."""
+        self.box.send(**{"set": "midi.pad_notes.2", "v": 36})        # pad 3 sends the same note as pad 1
+        real = self.hw.midi_send
+        self.hw.press_pad(0)                       # held all the way through
+        self.box.run(0.05)
+
+        def broken(status, note, velocity, channel):
+            raise OSError("USB MIDI write failed")
+        self.hw.midi_send = broken
+        for note in range(70, 110):                # more lost note offs than the box keeps
+            self.engine.midi_out.send(NOTE_OFF, note, 0, 1)
+        self.hw.midi_send = real
+        self.box.run(0.6)                          # all notes off goes out
+        self.hw.press_pad(2)                       # the same pitch, started fresh
+        self.box.run(0.05)
+        self.hw.release_pad(0)                     # the old pad comes up
+        self.box.run(0.05)
+        self.assertEqual(self.hw.midi, [(NOTE_ON, 36, 100, 1), (CC, 123, 0, 1), (NOTE_ON, 36, 100, 1)])
+
     def test_a_pad_pressed_while_midi_was_off_sends_no_note_off_when_it_is_switched_on(self):
         self.box.send(**{"set": "midi.enabled", "v": False})
         self.hw.press_pad(0)

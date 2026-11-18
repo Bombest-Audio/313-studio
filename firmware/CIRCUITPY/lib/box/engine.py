@@ -71,7 +71,7 @@ class Engine:
         self._mic = False                  # recording from the box mic: the chip says MIC
         self._fx_until = 0                 # when the FX knob's line stops replacing the exit line
         self._fired = set()                # pads whose press fired on_pad, so their release fires on_release
-        self._midi_on = {}                 # pad -> (note, channel) its press sent, so the matching note off follows
+        self._midi_on = {}                 # pad -> (note, channel, wipes) its press sent, so the matching note off follows
         self.undo = Undo(self.beat)
         self._live_snap = None             # the beat before this LIVE take began
         self._live_hits = 0
@@ -384,13 +384,13 @@ class Engine:
             return
         note, channel = midi["pad_notes"][n], midi["channel"]
         if self.midi_out.send(MIDI_NOTE_ON, note, MIDI_VELOCITY, channel):
-            self._midi_on[n] = (note, channel)
+            self._midi_on[n] = (note, channel, self.midi_out.wipes(channel))
 
     def _pad_note_off(self, n):
         """The pad came up: end the note its press started, on the channel it started on (the app may have changed
         the pad's note or the channel while it was down)."""
         sent = self._midi_on.pop(n, None)
-        if sent:
+        if sent and self.midi_out.wipes(sent[1]) == sent[2]:   # unless "all notes off" has ended it already
             self.midi_out.send(MIDI_NOTE_OFF, sent[0], 0, sent[1])
 
     def _send_knob_midi(self):
