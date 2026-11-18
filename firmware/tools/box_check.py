@@ -1,0 +1,170 @@
+"""Run the box checks on a real 313 Box plugged into this computer.
+
+    python3 firmware/tools/box_check.py                      # finds the box by its USB name, "313 Box"
+    python3 firmware/tools/box_check.py /dev/cu.usbmodem1201
+
+It stops the engine on the box, starts a fresh one from the REPL, and drives it with the presses in
+box_check_steps.py: a chain made with PATTERN, a roll with LIVE, tap and hold, MIDI from pads and knobs, an effect
+send. Everything is real except the switches: the presses are put in where the hardware hands them to the engine.
+So it proves the box's code on the box's own clock, screen, audio path and USB. It does not prove that pad 7 is
+soldered: press every pad and key once for that (.claude/commands/bringup.md).
+
+The MIDI checks pass only if the box's USB MIDI took the messages, which needs a computer on the other end of the
+cable (this one). To see them arrive as well, listen while it runs:  receivemidi dev "<the box's MIDI port>"
+
+Use it on a bench box, not on one a team is working on: it stops the box's program and restarts it, so any beat or
+setting changed on the box since the last save (SHIFT + PLAY, or Save to box in the app) is lost.
+
+Needs pyserial (pip install pyserial). The box restarts by itself at the end, also when something goes wrong.
+"""
+import os
+import sys
+import time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+CTRL_A, CTRL_B, CTRL_C, CTRL_D = b"\x01", b"\x02", b"\x03", b"\x04"
+
+# What runs on the box after the steps file: start the engine, give the steps a `go` that runs the real loop on the
+# real clock, and print one line per result for this program to read back.
+RUNNER = r'''
+from box.engine import Engine
+try:
+    _e = Engine()
+except ValueError as _err:
+    # "GP8 in use": an engine from an earlier run is still holding the pins in this REPL. Stopping the box's own
+    # program frees them, so this only happens after a run that was cut off. A restart clears it.
+    print("STUCK", _err)
+    raise
+if _e.boot.playing:
+    _e._boot_end()
+def _go(ms, each=None):
+    start = _e.clock()
+    while _e.clock() - start < ms:
+        _e.tick(_e.clock())
+        if each:
+            each()
+_results = run(_e, _go)
+for _ok, _name, _got, _want in _results:
+    print("RESULT", "PASS" if _ok else "FAIL", "|", _name, "|", repr(_got), "|", repr(_want))
+print("DONE", len(_results))
+'''
+
+
+BOX_NAME = "313 Box"                # the USB product name boot.py gives the box
+
+
+def pick_port(devices):
+    """The serial port of the box, from (port, USB product name) pairs for everything plugged in.
+    The tool stops and restarts whatever it talks to, so it never guesses: it takes a port by itself only when
+    exactly one device says it is a 313 Box. Anything else, name the port yourself."""
+    boxes = [port for port, product in devices if product == BOX_NAME]
+    if len(boxes) == 1:
+        return boxes[0]
+    if not boxes:
+        sys.exit("No 313 Box found on USB. Plug it in, or if this board has no USB name yet, give its serial "
+                 "port: box_check.py /dev/cu.usbmodem1201")
+    sys.exit("More than one 313 Box is plugged in:\n  %s\nSay which: box_check.py <port>" % "\n  ".join(boxes))
+
+
+def find_port():
+    from serial.tools import list_ports     # pyserial
+    return pick_port([(p.device, p.product) for p in list_ports.comports()])
+
+
+def read_results(printed):
+    """The checks' results from what the box printed, as (PASS or FAIL, what, got, wanted).
+    The box ends with "DONE <how many>". Serial text can lose a line, so a run counts only if that many different
+    results were seen. Anything less raises ValueError: a pass has to mean every check was seen to pass."""
+    results, count = [], None
+    for line in printed.splitlines():
+        if line.startswith("RESULT "):
+            parts = line[len("RESULT "):].split(" | ")
+            if len(parts) == 4:
+                results.append(tuple(parts))
+        elif line.startswith("DONE "):
+            count = int(line.split()[1])
+    if count is None:
+        raise ValueError("the checks did not finish")
+    names = [name for _verdict, name, _got, _want in results]
+    if len(results) != count or len(set(names)) != count:
+        raise ValueError("the box ran %d checks but %d results came back" % (count, len(set(names))))
+    return results
+
+
+def open_port(port):
+    import serial                       # pyserial. Imported here so the rest of this file loads without it
+    return serial.Serial(port, 115200, timeout=0.2)
+
+
+def raw_repl(box, pause=0.6):
+    """Stop whatever the box is running and get its raw REPL: the mode that takes a whole program at once.
+    Returns False if the box does not answer."""
+    box.write(CTRL_C + CTRL_C)
+    time.sleep(pause)
+    box.write(b"\r\n")                  # after Ctrl-C the box waits for a key before it shows the REPL
+    time.sleep(pause)
+    box.write(CTRL_A)
+    time.sleep(pause)
+    if b"raw REPL" not in box.read(4096):
+        return False
+    box.reset_input_buffer()
+    return True
+
+
+def run_on_box(box, code, seconds):
+    """Send a program, let it run, and return what it printed."""
+    box.write(code.encode() + CTRL_D)
+    out = b""
+    end = time.time() + seconds
+    while time.time() < end and b"DONE " not in out and b"Traceback" not in out:
+        out += box.read(4096)
+    out += box.read(4096)
+    return out.decode(errors="replace")
+
+
+def restart(box, pause=0.5):
+    """Put the box back to running its own engine, whatever state the checks left it in.
+    If a check hung, its program is still running, and the box only obeys a restart at the REPL. So: stop the
+    program (Ctrl-C), press a key to get the REPL, leave raw mode (Ctrl-B), then restart (Ctrl-D)."""
+    box.write(CTRL_C + CTRL_C)
+    time.sleep(pause)
+    box.write(b"\r\n")
+    time.sleep(pause)
+    box.write(CTRL_B)
+    box.write(CTRL_D)
+
+
+def check(box, steps, pause=0.5, seconds=90):
+    """Run the steps on the box and return what it printed. However this ends, the box is restarted: its own
+    program was stopped at the very first step, before the tool knew whether anything else would work."""
+    try:
+        if not raw_repl(box, pause):
+            sys.exit("The box did not give its REPL. Is another program (313 Studio?) holding the port?")
+        return run_on_box(box, steps + RUNNER, seconds)
+    finally:
+        restart(box, pause)
+
+
+def main():
+    port = sys.argv[1] if len(sys.argv) > 1 else find_port()
+    with open(os.path.join(HERE, "box_check_steps.py")) as f:
+        steps = f.read()
+    print("Checking the box on %s (about half a minute)." % port)
+    print("This restarts the box: anything on it not saved with SHIFT + PLAY is lost.")
+    printed = check(open_port(port), steps)
+    if "STUCK" in printed:
+        sys.exit("The box is still holding its pins from an earlier run. Unplug it, plug it back in, and run again.")
+    try:
+        results = read_results(printed)
+    except ValueError as problem:
+        print(printed[-1500:])
+        sys.exit("Not a result to trust: %s. What the box printed is above." % problem)
+    for verdict, name, got, want in results:
+        print("%s  %s" % (verdict, name) + ("" if verdict == "PASS" else "   got %s, wanted %s" % (got, want)))
+    failed = [r for r in results if r[0] != "PASS"]
+    print("%d checks, %d failed" % (len(results), len(failed)))
+    sys.exit(1 if failed else 0)
+
+
+if __name__ == "__main__":
+    main()
