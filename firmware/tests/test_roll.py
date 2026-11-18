@@ -303,23 +303,27 @@ class BoxRoll(BoxCase):
         self.assertEqual(toast[0], "+%d HITS" % self.row().count("x"))
 
     def test_a_command_that_takes_a_long_time_does_not_leave_the_loop_on_old_time(self):
-        """A mic recording stops the loop for two seconds inside one pass. What follows in that pass must use the
-        time after it, or a pad pressed during the pause is stamped seconds too early."""
-        seen = []
-        real_poll = self.hw.poll
-
-        def poll(now):
-            seen.append(now)
-            return real_poll(now)
-        self.hw.poll = poll
-
+        """A mic recording stops the loop for two seconds inside one pass. What follows in that pass (timers, knobs,
+        the screen, any message) must use the time after it."""
         def nap(msg):
             self.box.now += 2.0
         self.engine._commands["nap"] = nap
         self.box.link.command({"cmd": "nap"})
         before = self.box.now_ms()
         self.engine.tick(before)
-        self.assertEqual(seen[-1], before + 2000)
+        self.assertEqual(self.engine._now, before + 2000)
+
+    def test_a_release_from_before_the_stall_is_handled_before_an_app_command_plays_the_late_steps(self):
+        """A pad let go, then a long pass, then "stop" from the app. The late steps come after the release."""
+        self.start_recording()
+        self.hw.press_pad(0)
+        while self.beat.step != 5:
+            self.box.run(0.01)
+        self.hw.release_pad(0)
+        self.box.now += 2 * STEP
+        self.box.link.command({"cmd": "beat", "action": "stop"})
+        self.engine.tick(self.box.now_ms())
+        self.assertEqual(self.row()[6:8], "..")
 
     def test_a_long_stall_pauses_the_beat_so_a_held_roll_has_no_hole(self):
         """After a stall longer than two steps the beat does not skip ahead: it plays two late steps and carries

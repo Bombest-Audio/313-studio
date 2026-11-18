@@ -263,18 +263,18 @@ class Engine:
             self.tick(self.clock())
 
     def tick(self, now):
-        """One pass of the main loop. `now` is the time in whole ms (from clock.py)."""
+        """One pass of the main loop. `now` is the time in whole ms (from clock.py).
+        Things are handled in the order they happened, which matters when the loop is late: pad and key events
+        carry the time they happened, steps have the time they were meant to play, and a command from the app has
+        just arrived, so it comes after both."""
         self._now = now
         self._steps_left = LATE_STEPS      # one pass plays at most this many steps, however it gets to them
         fired = 0
         commands = self.link.poll()
-        if commands:
-            fired += self._play_beat_sounds(now)   # steps already due come first: a save or a stop must include them
-            for msg in commands:
-                self._command(msg)
-            now = self._now = self.clock()     # a command can take seconds (the mic record): go on with the real time
         events = self._in_time_order(self.hw.poll(now), now)
         if self.boot.playing:
+            self._run_commands(commands)   # the link still answers during the boot (the beat is stopped)
+            commands = ()
             events = list(events)
             if not any(ev[0] in INPUT_KINDS for ev in events):
                 if self.boot.step(now, self._draw):    # nothing pressed: keep playing (hand sensors wait until it ends)
@@ -282,9 +282,8 @@ class Engine:
                 return
             self._boot_end()               # a press skips the animation and is still handled below
         for ev in events:
-            # Each pad or key event says when it happened. If the loop is late, the steps that came due before it
-            # go first, so everything happens in the order it happened: a roll hit from before LIVE came up is in
-            # the take that LIVE closes, and an undo right after removes it too.
+            # If the loop is late, the steps that came due before this event go first: a roll hit from before LIVE
+            # came up is then in the take that LIVE closes, and an undo right after removes it too.
             at = ev[3] if len(ev) > 3 else now
             if at < now and self.beat.playing and self._steps_left:
                 fired += self._play_beat_sounds(at)
@@ -293,6 +292,9 @@ class Engine:
             self._do(action, now)
         fired += self._play_beat_sounds(now)
         stepped = fired > 0
+        if commands:                       # after the steps that were already due: a save or a stop includes them
+            self._run_commands(commands)
+            now = self._now = self.clock()     # a command can take seconds (the mic record): go on with the real time
         hooks.run_timers(now)
         if now >= self._next_map:
             self._next_map = now + MAP_MS
@@ -673,6 +675,10 @@ class Engine:
             "hello": self._cmd_hello, "watch": self._cmd_watch, "play": self._cmd_play, "beat": self._cmd_beat,
             "pad": self._cmd_pad, "dump": self._cmd_dump, "save": self._cmd_save, "record": self._cmd_record,
         }
+
+    def _run_commands(self, commands):
+        for msg in commands:
+            self._command(msg)
 
     def _command(self, msg):
         """One command from the app. The app can send anything, so a command that fails is logged and dropped:
