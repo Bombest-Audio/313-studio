@@ -17,6 +17,7 @@ class FakeHardware:
         self.clips = []
         self.midi = []                        # (status, note, velocity, channel)
         self.mic_samples = None               # what record_samples() returns
+        self.clock = None                     # set by SimBox: stamps each pad and key edge, as keypad does on the box
         self._events = []
         self._pressed = set()
         self._knobs = [0.5, 0.5, 0.5]
@@ -26,19 +27,24 @@ class FakeHardware:
         self._shaking = False
 
     # ----- what a person does -----
+    def _edge(self, kind, which, down):
+        """Queue a pad or key edge. With a clock it carries the time it happened, like the real hardware's events."""
+        event = (kind, which, down)
+        self._events.append(event + (self.clock(),) if self.clock else event)
+
     def press_pad(self, n):
         self._pressed.add(n)
-        self._events.append(("pad", n, True))
+        self._edge("pad", n, True)
 
     def release_pad(self, n):
         self._pressed.discard(n)
-        self._events.append(("pad", n, False))
+        self._edge("pad", n, False)
 
     def press_key(self, name):
-        self._events.append(("key", name, True))
+        self._edge("key", name, True)
 
     def release_key(self, name):
-        self._events.append(("key", name, False))
+        self._edge("key", name, False)
 
     def swipe(self, direction):
         self._events.append(("swipe", direction))

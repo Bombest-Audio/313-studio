@@ -4,7 +4,7 @@ import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "CIRCUITPY", "lib"))
 
-from box.clock import PERIOD, make_clock  # noqa: E402
+from box.clock import PERIOD, edge_time, make_clock  # noqa: E402
 
 BOOT_TICKS = 0x1FFF0000      # what supervisor.ticks_ms() returns at power-on: it wraps ~65 s later
 
@@ -60,6 +60,27 @@ class ClockTest(unittest.TestCase):
         now = make_clock(ticks)
         ticks.advance(10)
         self.assertEqual(now(), now())
+
+
+class EdgeTimeTest(unittest.TestCase):
+    """A key or pad edge is stamped in raw ticks when it happens. The engine wants it in its own time."""
+
+    def test_an_edge_that_just_happened_is_now(self):
+        self.assertEqual(edge_time(5000, 123456, 123456), 5000)
+
+    def test_an_older_edge_is_that_much_before_now(self):
+        self.assertEqual(edge_time(5000, 123456, 123456 - 250), 4750)
+
+    def test_it_works_across_the_wrap_of_the_ticks(self):
+        self.assertEqual(edge_time(5000, 20, PERIOD - 30), 4950)
+
+    def test_an_edge_can_not_be_before_the_engine_started(self):
+        self.assertEqual(edge_time(100, 5000, 4000), 0)
+
+    def test_a_stamp_from_the_future_or_far_too_old_counts_as_now(self):
+        """A bad stamp must not move an edge by days. Nothing real waits in the queue longer than a few seconds."""
+        self.assertEqual(edge_time(50000, 1000, 1500), 50000)
+        self.assertEqual(edge_time(50000, 1000 + 20000, 1000), 50000)
 
 
 if __name__ == "__main__":

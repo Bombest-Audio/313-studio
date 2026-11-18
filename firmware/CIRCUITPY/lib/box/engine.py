@@ -14,6 +14,8 @@ from .midiout import MidiOut, NOTE_ON as MIDI_NOTE_ON, NOTE_OFF as MIDI_NOTE_OFF
 from .pickup import KnobPickup
 from .link import Link
 from .moves import Moves
+from .roll import Roll
+from .sequencer import LATE_STEPS
 from .settings import Settings
 from .undo import Undo
 
@@ -75,6 +77,9 @@ class Engine:
         self.undo = Undo(self.beat)
         self._live_snap = None             # the beat before this LIVE take began
         self._live_hits = 0
+        self._input_at = 0                 # when the input being handled really happened (see _input)
+        self._steps_left = LATE_STEPS      # how many more steps this pass of the loop may play
+        self.roll = Roll()                 # pads held down with LIVE: they repeat on every step
         self._locked_toast_at = -LOCKED_TOAST_MS
         self._skip_once = {}               # LIVE: sound -> upcoming step it was just recorded on (already heard)
         self._next_map = 0
@@ -258,12 +263,18 @@ class Engine:
             self.tick(self.clock())
 
     def tick(self, now):
-        """One pass of the main loop. `now` is the time in whole ms (from clock.py)."""
+        """One pass of the main loop. `now` is the time in whole ms (from clock.py).
+        Things are handled in the order they happened, which matters when the loop is late: pad and key events
+        carry the time they happened, steps have the time they were meant to play, and a command from the app has
+        just arrived, so it comes after both."""
         self._now = now
-        for msg in self.link.poll():
-            self._command(msg)
-        events = self.hw.poll(now)
+        self._steps_left = LATE_STEPS      # one pass plays at most this many steps, however it gets to them
+        fired = 0
+        events = self._in_time_order(self.hw.poll(now), now)   # first, while `now` is fresh: it dates each event
+        commands = self.link.poll()
         if self.boot.playing:
+            self._run_commands(commands)   # the link still answers during the boot (the beat is stopped)
+            commands = ()
             events = list(events)
             if not any(ev[0] in INPUT_KINDS for ev in events):
                 if self.boot.step(now, self._draw):    # nothing pressed: keep playing (hand sensors wait until it ends)
@@ -271,10 +282,25 @@ class Engine:
                 return
             self._boot_end()               # a press skips the animation and is still handled below
         for ev in events:
+            # If the loop is late, the steps that came due before this event go first: a roll hit from before LIVE
+            # came up is then in the take that LIVE closes, and an undo right after removes it too.
+            at = ev[3] if len(ev) > 3 else now
+            if self.beat.playing and self._steps_left:
+                fired += self._play_beat_sounds(at)
             self._input(ev, now)
-        for action in self.controls.tick(now):
-            self._do(action, now)
-        stepped = self._play_beat_sounds(now)
+        if self._steps_left:
+            fired += self._play_beat_sounds(now)
+        else:
+            # The pass used its steps on the way here. Any step still overdue is dropped, not left for the next
+            # pass, where it would come after inputs that happened later (a LIVE release, an undo). A beat that was
+            # only just started is not overdue, so its first step still plays on the next pass.
+            self.beat.drop_late(now)
+        stepped = fired > 0
+        for action in self.controls.tick(now):         # timed jobs (the SHIFT + PLAY save) come after the steps due,
+            self._do(action, now)                      # so a save includes them
+        if commands:                       # after the steps that were already due: a save or a stop includes them
+            self._run_commands(commands)
+            now = self._now = self.clock()     # a command can take seconds (the mic record): go on with the real time
         hooks.run_timers(now)
         if now >= self._next_map:
             self._next_map = now + MAP_MS
@@ -288,6 +314,14 @@ class Engine:
         self._report_team_code_errors()
         if self.display:
             self._screen(now, stepped)
+
+    @staticmethod
+    def _in_time_order(events, now):
+        """The hardware hands over pad events before key events, whatever order they happened in. Each one says when
+        it happened (hw.poll), so put them back in that order: LIVE let go before a pad must be handled first."""
+        if len(events) < 2:
+            return events
+        return sorted(events, key=lambda ev: ev[3] if len(ev) > 3 else now)
 
     def _screen(self, now, stepped):
         """Draw at most every SCREEN_MS (and on every step, so the playhead is never behind), then send it.
@@ -305,20 +339,31 @@ class Engine:
             self._screen_due = 0
 
     def _play_beat_sounds(self, now):
-        """Play the sounds of every step that is due. Returns True if a step fired."""
-        if self._skip_once and not self.beat.playing:
-            self._skip_once = {}
-        due = self.beat.tick(now)
-        for step, sounds in due:
-            self._flash = set(n for n, name in enumerate(self.project["pads"]) if name and name in sounds)
-            self._flash_until = now + int(self.beat.step_ms())
+        """Play the sounds of the steps that are due at `now`. Returns how many fired. A pass of the loop may call
+        this more than once (tick() catches up before each late input), and the calls share one limit, _steps_left:
+        after a stall the box plays two late steps, never a burst."""
+        due = self.beat.tick(now, self._steps_left)
+        self._steps_left -= len(due)
+        for i, (step, sounds) in enumerate(due):
             heard = [n for n, s in self._skip_once.items() if s == step]
             for n in heard:
                 del self._skip_once[n]
-            for name in sounds:
-                if name not in self.controls.muted and name not in heard:
-                    self.play_sound(name)
-        return bool(due)
+            playing = [name for name in sounds if name not in self.controls.muted and name not in heard]
+            # Pads held down with LIVE play again on this step, unless the step sounds them anyway. A pad is judged
+            # by the time the step was meant to play: after a stall, a late step must not count the stall as holding.
+            rolled = self.roll.due(self.beat.due_times[i], playing + heard)
+            self._flash = set(n for n, name in enumerate(self.project["pads"])
+                              if name and (name in sounds or name in rolled))
+            self._flash_until = now + int(self.beat.step_ms())
+            for name in playing:
+                self.play_sound(name)
+            for name in rolled:
+                self.play_sound(name)
+                if name not in sounds:                         # (a muted step is on already: heard, nothing to record)
+                    # After a stall two steps fire at once and the first may belong to the pattern that just
+                    # ended, so the hit goes into the pattern this step came from, not the one showing now.
+                    self._record_hit(name, step, now, self.beat.due_patterns[i])
+        return len(due)
 
     def _report_team_code_errors(self):
         for hook, line, text in hooks.errors:
@@ -330,10 +375,20 @@ class Engine:
     # ---------- inputs ----------
     def _input(self, ev, now):
         kind = ev[0]
+        # A pad or key event says when it really happened (hw.poll). The loop may be handling it late, and a roll
+        # has to know whether a pad came up before or after the steps that came due meanwhile.
+        self._input_at = at = ev[3] if len(ev) > 3 else now
+        # Holds are timed (a tap, the SHIFT + PLAY save), so the controls are told when each key really moved, and a
+        # timed job that fell due before this event runs first: a save that was held long enough still happens even
+        # if the release that would cancel it is read in the same pass.
+        for action in self.controls.tick(at):
+            self._do(action, now)
         if kind == "pad":
             self._pad_event(ev[1], ev[2], now)
         elif kind == "key":
             self._key_event(ev[1], ev[2], now)
+        elif kind == "lost_input":
+            self._input_lost()
         elif kind == "swipe":
             self.link.event("swipe", dir=ev[1])
             self._gesture(self.project["hand"].get("swipe_" + ev[1], "none"), now)
@@ -346,17 +401,30 @@ class Engine:
             else:
                 hooks.fire_tap()
 
+    def _input_lost(self):
+        """The hardware's event queue overflowed, so some presses or releases are gone and nobody knows which.
+        Treat every pad and key as up: a roll stops, held notes end, a held mode or SHIFT is let go. The next press
+        starts clean."""
+        self.log("some key presses were lost while the box was busy; every key is treated as let go")
+        if self.controls.live:
+            self._act_live(("live", False), self._now)     # close the take, so its hits are one undo as usual
+        self.roll.clear()
+        self.controls.all_keys_up()
+        for n in list(self._fired):
+            self._pad_event(n, False, self._now)           # the release hook and the note off each press is owed
+
     def _pad_event(self, n, down, now):
         self.link.event("pad", n=n, on=down)
         if down:
             fires = self.controls.pad_fires()                  # asked first: pad_down uses the same state
-            for action in self.controls.pad_down(n, self.project["pads"], now, len(self.beat.patterns)):
+            for action in self.controls.pad_down(n, self.project["pads"], self._input_at, len(self.beat.patterns)):
                 self._do(action, now)
             if fires:
                 self._fired.add(n)
                 hooks.fire_pad(n)
                 self._pad_note_on(n)
         else:
+            self.roll.release(n, self._input_at)
             if n in self._fired:                               # only presses that fired get a release
                 self._fired.discard(n)
                 hooks.fire_release(n)
@@ -364,7 +432,8 @@ class Engine:
 
     def _key_event(self, name, down, now):
         self.link.event("key", name=name, on=down)
-        actions = self.controls.key_down(name, now) if down else self.controls.key_up(name, now)
+        at = self._input_at
+        actions = self.controls.key_down(name, at) if down else self.controls.key_up(name, at)
         for action in actions:
             self._do(action, now)
         if down:
@@ -486,12 +555,17 @@ class Engine:
         self._live_last = sound                                # the strip follows the last hit while LIVE is held
         if not self.beat.playing:
             return                                             # line A says PLAY TO REC
-        step = self.beat.nearest_step(now)
-        self.beat.set_step(sound, step, True)
-        self._live_hits += 1
-        self._rec_flash = (step, now + int(self.beat.step_ms()))
+        step = self.beat.nearest_step(self._input_at)          # by the time the pad was really hit
+        self._record_hit(sound, step, now)
+        self.roll.press(action[2], sound, self._input_at)      # if the pad stays down it repeats on every step
         if step != self.beat.step:
             self._skip_once[sound] = step                      # it was heard just now; don't play it again a moment later
+
+    def _record_hit(self, sound, step, now, pattern=None):
+        """Put one LIVE hit into the current pattern (or the one given), count it for this take and flash its step."""
+        self.beat.set_step(sound, step, True, pattern)
+        self._live_hits += 1
+        self._rec_flash = (step, now + int(self.beat.step_ms()))
 
     def _act_live(self, action, now):
         """LIVE goes down or up. A take is one undo step: the beat as it was when LIVE went down."""
@@ -499,6 +573,7 @@ class Engine:
             self._live_snap = self.beat.snapshot() if self.beat.playing else None
             self._live_hits = 0
             return
+        self.roll.release_all(self._input_at)                  # LIVE came up: a pad still down stops repeating
         if self._live_hits:
             self.undo.remember(self._live_snap)
             self._event("+%d HITS" % self._live_hits)
@@ -614,6 +689,11 @@ class Engine:
             self.link.send({"step": self.beat.step, "pattern": self.beat.current})
 
     def _beat_changed(self, field):
+        """The beat tells the engine what changed. Whoever stopped it (a key, a gesture, team code, the app), a
+        stop ends every roll and forgets the hits waiting to be skipped: they belonged to the beat that just ended."""
+        if field == "playing" and not self.beat.playing:
+            self.roll.clear()
+            self._skip_once = {}
         if self.link.watching:
             self.link.send({"beat": field})
 
@@ -623,6 +703,10 @@ class Engine:
             "hello": self._cmd_hello, "watch": self._cmd_watch, "play": self._cmd_play, "beat": self._cmd_beat,
             "pad": self._cmd_pad, "dump": self._cmd_dump, "save": self._cmd_save, "record": self._cmd_record,
         }
+
+    def _run_commands(self, commands):
+        for msg in commands:
+            self._command(msg)
 
     def _command(self, msg):
         """One command from the app. The app can send anything, so a command that fails is logged and dropped:
@@ -684,6 +768,7 @@ class Engine:
     def _set_lock(self, locked):
         was = self.controls.locked
         self.controls.locked = locked
+        self.roll.clear()
         if was and not locked:
             self.knobs.rearm()                         # unlocked: the knobs must catch their settings again
 

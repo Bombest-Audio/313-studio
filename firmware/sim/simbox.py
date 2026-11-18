@@ -36,6 +36,7 @@ class SimBox:
             shutil.copy(os.path.join(CIRCUITPY, "splash.bin"), os.path.join(self.root, "splash.bin"))
         sys.path.insert(0, self.root)
         self.hw = FakeHardware()
+        self.hw.clock = self.now_ms
         self.link = FakeLink()
         self.display = FakeDisplay()
         self.now = 0.0                 # pretend seconds since power-on (tests think in seconds)

@@ -8,9 +8,11 @@ import audiomixer
 import analogio
 import digitalio
 import keypad
+import supervisor
 import synthio
 from . import pins as P
 from . import power
+from .clock import edge_time
 from .mapping import dirt_settings, steady
 from .midiout import wrote_all
 from .padmap import pad_from_key
@@ -296,25 +298,33 @@ class Hardware:
 
     # ---------- polling ----------
     def poll(self, now):
-        """Return input events: ("pad", n, down), ("key", name, down), ("swipe", dir), ("shake",)."""
+        """Return input events: ("pad", n, down, at), ("key", name, down, at), ("swipe", dir), ("shake",).
+        `at` is when the pad or key really moved, in the engine's time: the loop may be reading it late."""
         self._now = now
         events = []
+        ticks = supervisor.ticks_ms()
         ev = self.pad_matrix.events.get()
         while ev:
             n = pad_from_key(ev.key_number)        # the matrix counts from the top-left, the box from the bottom-left
+            at = edge_time(now, ticks, ev.timestamp)
             if ev.pressed:
-                if not self._rolled_off(n, now):
+                if not self._rolled_off(n, at):        # by when it was pressed: two presses read late are not "at once"
                     self._pressed.add(n)
-                    events.append(("pad", n, True))
+                    events.append(("pad", n, True, at))
             else:
                 if n in self._pressed:
                     self._pressed.discard(n)
-                    events.append(("pad", n, False))
+                    events.append(("pad", n, False, at))
             ev = self.pad_matrix.events.get()
         ev = self.keys.events.get()
         while ev:
-            events.append(("key", FN_NAMES[ev.key_number], ev.pressed))
+            events.append(("key", FN_NAMES[ev.key_number], ev.pressed, edge_time(now, ticks, ev.timestamp)))
             ev = self.keys.events.get()
+        lost_pads = self._overflowed(self.pad_matrix.events)       # both are asked (and cleared) every time:
+        lost_keys = self._overflowed(self.keys.events)             # an "or" would skip the second one
+        if lost_pads or lost_keys:
+            self._pressed = set()                  # some presses or releases were dropped: start from "all up"
+            events.append(("lost_input",))
         if now >= self._next_sensor:
             self._next_sensor = now + SENSOR_MS
             self._read_knobs()
@@ -323,6 +333,14 @@ class Hardware:
             self._next_power = now + POWER_MS
             self._check_power()
         return events
+
+    @staticmethod
+    def _overflowed(queue):
+        """Did this keypad event queue fill up and drop events? Clears the mark so it is reported once."""
+        if not queue.overflowed:
+            return False
+        queue.clear_overflow()
+        return True
 
     def _rolled_off(self, n, now):
         """Ignore a neighbour pad in the same thumb half within ROLL_OFF_MS (P5 firmware rule)."""

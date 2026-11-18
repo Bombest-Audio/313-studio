@@ -5,6 +5,9 @@
 from .project import STEPS, MAX_PATTERNS, TEMPO_MIN, TEMPO_MAX, SWING_MAX, clamp, need_number
 
 
+LATE_STEPS = 2           # the most late steps played in one pass of the loop: after a stall, no burst
+
+
 class Beat:
     def __init__(self):
         self.patterns = [{}]
@@ -20,6 +23,8 @@ class Beat:
         self._chain_pos = 0
         self._bars = 0
         self._queued = None      # pattern to switch to when the bar ends (see queue)
+        self.due_patterns = []   # for each step the last tick() returned: the pattern it belongs to
+        self.due_times = []      # ... and the time (ms) that step was meant to play
         self.on_change = None    # engine hook: called with (field) when data changes, so the app/screen can refresh
 
     # tempo and swing are properties so hooks can write box.beat.tempo += 5 and stay in range, and so a value
@@ -88,18 +93,23 @@ class Beat:
     def toggle_play(self, now=None):
         self.stop() if self.playing else self.play(now)
 
-    def tick(self, now):
+    def tick(self, now, most=LATE_STEPS):
         """Return a list of (step, [sound names]) whose time has come. Usually zero or one item;
-        more if the loop stalled, capped at 2 so a long stall doesn't fire a burst."""
+        more if the loop stalled, capped at `most` (2) so a long stall doesn't fire a burst.
+        due_patterns then holds the pattern each returned step belongs to, and due_times when it was meant to play."""
         if not self.playing:
             return []
         if self._next_at is None:
             self._next_at = now
         due = []
-        while now >= self._next_at and len(due) < 2:
+        self.due_patterns = []
+        self.due_times = []
+        while now >= self._next_at and len(due) < most:
             self._advance()
             self._last_at = self._next_at
             due.append((self.step, self.sounds_at(self.step)))
+            self.due_patterns.append(self.current)   # two steps can come back at once, from two different patterns
+            self.due_times.append(self._last_at)
             # swing: even 16ths (0-based odd steps) arrive late, the following step early by the same amount.
             # A small float is fine here: it is a length, not a time since power-on, and it's rounded straight away.
             shift = int(round(self.swing * self.step_ms()))
@@ -107,6 +117,13 @@ class Beat:
         if now >= self._next_at:                 # still behind after the cap: resync instead of catching up
             self._next_at = now + self._step_length()
         return due
+
+    def drop_late(self, now):
+        """Give up on steps that are still overdue at `now`: the next step plays one step from now instead.
+        tick() does this itself when it hits its cap. The engine calls it when a pass has used up its steps before
+        reaching `now`, so that old steps are not left to turn up on the next pass, after things that came later."""
+        if self.playing and self._next_at is not None and self._next_at < now:
+            self._next_at = now + self._step_length()
 
     def _advance(self):
         self.step = (self.step + 1) % STEPS
@@ -141,10 +158,12 @@ class Beat:
     def is_on(self, sound, step):
         return self.pattern().get(sound, "." * STEPS)[step] == "x"
 
-    def set_step(self, sound, step, on=True):
-        row = list(self.pattern().get(sound, "." * STEPS))
+    def set_step(self, sound, step, on=True, pattern=None):
+        """Turn one step of a sound on or off, in the current pattern or in the pattern with this index."""
+        target = self.pattern(pattern)
+        row = list(target.get(sound, "." * STEPS))
         row[step] = "x" if on else "."
-        self.pattern()[sound] = "".join(row)
+        target[sound] = "".join(row)
         self._changed("patterns")
 
     def toggle(self, sound, step):

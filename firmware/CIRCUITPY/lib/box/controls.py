@@ -3,7 +3,8 @@
 #   SOUND, PATTERN, TEMPO, STEP, MUTE   tap to stay in the mode (tap again to leave), or hold, use the pads, let go
 #   PATTERN held + two or more pads     a chain: those patterns play in that order, one bar each, round and round
 #   PLAY                                start or stop the beat
-#   LIVE (held)                         pads play and are recorded on the nearest step while the beat plays
+#   LIVE (held)                         pads play and are recorded on the nearest step while the beat plays;
+#                                       a pad that stays down repeats on every step (a roll)
 #   SHIFT (held)                        the second job of every key (below), and pads pick a sound quietly
 #   SHIFT + STEP    clear the selected sound     SHIFT + PATTERN  copy this pattern into a new one
 #   SHIFT + MUTE    un-mute everything           SHIFT + SOUND    reset the selected sound to its saved recipe
@@ -69,9 +70,13 @@ class Controls:
         """Turning the lock on drops whatever the keys were doing, so the box never sits locked inside a mode."""
         self._locked = bool(value)
         if self._locked:
-            self.km.reset()
-            self._taps = []
-            self._save_at = None
+            self.all_keys_up()
+
+    def all_keys_up(self):
+        """Forget every key that was down and go back home: nothing held, no mode, no half-finished save or tap."""
+        self.km.reset()
+        self._taps = []
+        self._save_at = None
 
     def note_used(self):
         """Something other than a pad took over (a knob catching): a held mode key is now a hold, not a tap."""
@@ -198,7 +203,7 @@ class Controls:
         if km.live:
             out = [("play_pad", n)]
             if sound:
-                out.append(("record", sound))
+                out.append(("record", sound, n))
             return out
         mode = km.mode
         if mode == "SOUND":
