@@ -1,7 +1,7 @@
 import type { Project } from '../project/types';
 import type { Hand } from '../serial/link';
 import { BoxModel } from './BoxModel';
-import type { OledScreen } from './Oled';
+import type { View } from './Oled';
 
 export interface Live {
   lit: number[];
@@ -12,7 +12,8 @@ export interface Live {
   last: string;
   step: number;
   keys: string[];
-  screen: OledScreen | null;
+  screen: View | null;       // what the OLED shows, or null before the box has sent it
+  splash: Uint8Array | null;       // the boot animation frame to show on the screen, while it plays
 }
 
 /** The live picture of the box: press a real pad and it lights here. Clicking a pad plays it (virtual or real). */

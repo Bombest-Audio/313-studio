@@ -27,10 +27,13 @@ KNOB_COUNT = 3
 
 
 class SimBox:
-    def __init__(self, project_text=None, my_box_text=None):
+    def __init__(self, project_text=None, my_box_text=None, boot=False):
+        """boot=True puts splash.bin on the pretend disk, so the engine plays the boot animation like the real box."""
         self.root = tempfile.mkdtemp(prefix="simbox-")
         self.disk(project_text, "project.json")
         self.disk(my_box_text, "my_box.py")
+        if boot:
+            shutil.copy(os.path.join(CIRCUITPY, "splash.bin"), os.path.join(self.root, "splash.bin"))
         sys.path.insert(0, self.root)
         self.hw = FakeHardware()
         self.link = FakeLink()

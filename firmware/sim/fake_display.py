@@ -1,5 +1,12 @@
 # Stands in for lib/box/display.py Display. It keeps what the engine asked the OLED to show, so the app can draw it,
 # and counts refresh() calls so tests can check when the engine sends the screen.
+import os
+import sys
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "CIRCUITPY", "lib"))
+
+from box import bootanim  # noqa: E402
+
 W, H = 128, 64
 
 
@@ -8,16 +15,18 @@ class FakeDisplay:
         self.ok = True
         self.dirty = True
         self.refreshes = []                     # the engine time of every refresh() that sent something
+        self.forced = 0                         # how many times the engine forced an unbudgeted send
         self.clock = None                       # set by tests that want refresh times
-        self._top = ""
-        self._big = ""
-        self._steps = [False] * 16
-        self._logo = None
+        self._view = None                       # the last View (view.py) the engine asked for
+        self._splash = None                     # the boot frame on screen, or None
+        self.splash_frames = []                 # every frame shown, so tests can check the boot
+        self.stages = []                        # every boot stage shown (bootanim.stage tuples)
+        self.card = None                        # the team card the engine asked for
 
-    def show(self, top, big, steps_on, playhead):
-        new = (top[:21], big[:10], [bool(steps_on[s] or s == playhead) for s in range(16)])
-        if new != (self._top, self._big, self._steps):   # the real screen fits 21 small or 10 big characters
-            self._top, self._big, self._steps = new
+    def show(self, view):
+        """The View to draw. Only a changed View needs a send."""
+        if view != self._view:
+            self._view = view
             self.dirty = True
 
     def refresh(self):
@@ -25,15 +34,47 @@ class FakeDisplay:
             self.dirty = False
             self.refreshes.append(self.clock() if self.clock else None)
 
-    def show_logo(self, rows):
-        self._logo = list(rows)
+    def force(self):
+        """Send everything now, ignoring the budget (the mic recording is about to stop the loop)."""
+        self.forced += 1
         self.dirty = True
+        self.refresh()
 
-    def hide_logo(self):
-        if self._logo is not None:
-            self._logo = None
+    def splash_begin(self, path):
+        """Like the real screen: (frame_count, ms_per_frame) for a good splash.bin, None for a missing or bad one."""
+        try:
+            with open(path, "rb") as f:
+                info = bootanim.parse_header(f.read(bootanim.HEADER_BYTES))
+        except OSError:
+            return None
+        if info is not None:
+            self._splash = -1
+        return info
+
+    def splash_frame(self, index):
+        if self._splash is not None:
+            self._splash = index
+            self.splash_frames.append(index)
+            self.dirty = True
+
+    def boot_card(self, text, logo_rows):
+        self.card = (text, logo_rows)
+
+    def boot_stage(self, st):
+        """Like the real screen: remember the stage so tests can check the hand-off."""
+        if self._splash is not None:
+            self.stages.append(st)
+            self.dirty = True
+
+    def splash_end(self):
+        if self._splash is not None:
+            self._splash = None
             self.dirty = True
 
     def snapshot(self):
-        """Everything on the screen, as plain data for the live link."""
-        return {"top": self._top, "big": self._big, "steps": list(self._steps), "logo": self._logo}
+        """Everything on the screen, as plain data for the live link: the View, plus the older top / big / steps keys."""
+        v = self._view
+        if v is None:
+            return {"view": None, "top": "", "big": "", "steps": [False] * 16, "splash": self._splash}
+        return {"view": v, "top": v["status"], "big": v["big"], "steps": [bool(f & 1 or f & 4) for f in v["strip"]],
+                "splash": self._splash}

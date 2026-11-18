@@ -13,12 +13,16 @@ import { Connect } from './ui/Connect';
 import type { Live } from './ui/LiveBox';
 import { PanelView, PANELS, type Panel } from './ui/PanelView';
 import { MissionsRail } from './ui/MissionsRail';
+import { asView } from './ui/Oled';
 import type { AiLogEntry } from './gemini/promptPack';
 import { acceptedCount, exportAiLog } from './ai/aiLog';
+import { upgradeProject } from './project/upgrade';
 import { exportProject, fileNameFor, importProject } from './project/projectFile';
 import { lastWorking, remember, type Version } from './project/history';
 import { sensorWasUsed, type MissionState } from './missions/missions';
 import { downloadText } from './download';
+import splashUrl from '../../firmware/CIRCUITPY/splash.bin?url';
+import { parseSplash, splashFrameAt, SPLASH_TOTAL_MS, type Splash } from './ui/splash';
 
 const RUN_CHECK_MS = 3000;     // a run counts as "worked" if no error shows up this long after the restart
 
@@ -28,13 +32,13 @@ export function App() {
   const [conn, setConn] = useState<BoxConnection | null>(null);
   const [virtual, setVirtual] = useState(false);
   const [hello, setHello] = useState<{ engine: string; project: string; addons: string[] } | null>(null);
-  const [project, setProject] = useState<Project>(() => load('project', starter()));
+  const [project, setProject] = useState<Project>(() => upgradeProject(load('project', starter())));
   const [code, setCode] = useState<string>(() => load('my_box', STARTER_MY_BOX));
   const [panel, setPanel] = useState<Panel>('play');
   const [consoleText, setConsoleText] = useState('');
   const [error, setError] = useState<FriendlyError & { traceback: string } | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
-  const [live, setLive] = useState<Live>({ lit: [], knobs: [0, 0, 0], tilt: [0, 0], prox: 0, light: 0, last: '', step: -1, keys: [], screen: null });
+  const [live, setLive] = useState<Live>({ lit: [], knobs: [0, 0, 0], tilt: [0, 0], prox: 0, light: 0, last: '', step: -1, keys: [], screen: null, splash: null });
   const [aiLog, setAiLog] = useState<AiLogEntry[]>(() => load('ailog', []));
   const [history, setHistory] = useState<Version[]>([]);
   const historyLoaded = useRef(false);
@@ -44,6 +48,35 @@ export function App() {
   projectRef.current = project;
   const errorCount = useRef(0);
   const [boxNote, setBoxNote] = useState('');
+  const splashFile = useRef<Splash | null>(null);
+  const splashTimer = useRef<number | undefined>(undefined);
+
+  useEffect(() => {
+    fetch(splashUrl)
+      .then((r) => r.arrayBuffer())
+      .then((b) => { splashFile.current = parseSplash(new Uint8Array(b)); })
+      .catch(() => { /* no animation file: the picture of the box just skips the boot */ });
+    return () => window.clearInterval(splashTimer.current);
+  }, []);
+
+  /** Play the boot animation on the picture of the box, the way the box plays it when it starts. */
+  function playBoot() {
+    const file = splashFile.current;
+    window.clearInterval(splashTimer.current);
+    if (!file) return;
+    const started = performance.now();
+    const show = (frame: Uint8Array | null) => setLive((live) => ({ ...live, splash: frame }));
+    show(file.frames[0]);
+    splashTimer.current = window.setInterval(() => {
+      const t = performance.now() - started;
+      if (t >= SPLASH_TOTAL_MS) {
+        window.clearInterval(splashTimer.current);
+        show(null);
+      } else {
+        show(file.frames[splashFrameAt(file, t)]);
+      }
+    }, file.msPerFrame);
+  }
 
   useEffect(() => store('project', project), [project]);
   useEffect(() => store('my_box', code), [code]);
@@ -129,7 +162,10 @@ export function App() {
   }
 
   function onMessage(m: BoxMessage) {
-    if ('hello' in m) setHello({ engine: m.hello.engine, project: m.hello.project, addons: m.hello.addons });
+    if ('hello' in m) {
+      setHello({ engine: m.hello.engine, project: m.hello.project, addons: m.hello.addons });
+      playBoot();
+    }
     else if ('ev' in m && m.ev === 'pad') onPad(m);
     else if ('ev' in m && m.ev === 'key') onKey(m);
     else if ('ev' in m && m.ev === 'knob') mark({ knob: true });
@@ -137,7 +173,7 @@ export function App() {
     else if ('recorded' in m) onRecorded(m);
     else if ('s' in m) onSensors(m.s);
     else if ('step' in m) setLive((live) => ({ ...live, step: m.step }));
-    else if ('screen' in m) setLive((live) => ({ ...live, screen: m.screen }));
+    else if ('screen' in m) setLive((live) => ({ ...live, screen: asView(m.screen.view) }));
     else if ('err' in m) onBoxError(m.err.text);
     else if ('log' in m) setConsoleText((t) => t + m.log + '\n');
   }

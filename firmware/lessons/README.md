@@ -7,7 +7,7 @@ and you can read it top to bottom in a few minutes. The full engine in `../CIRCU
 |--------|------|
 | `00_hello` | how the box starts, `print()` over USB, the main loop |
 | `01_screen` | the I2C bus, text on the OLED, and a border test to tell SH1106 from SSD1306 |
-| `02_splash` | next: a stylized splash screen at power-on |
+| `02_splash` | the boot animation: frames made ahead of time, played by the clock, and a word dithered in |
 
 [modules.md](modules.md) lists every module built into the box: what each one does and whether the 313 Box uses it.
 
@@ -20,6 +20,7 @@ Some lessons also have tools you run instead of `code.py` (copy one over `code.p
 | `01_screen/probe_screen.py` | where a screen update spends its time: Python, drawing, or the wire |
 | `01_screen/probe_text.py` | a Label against the fixed-width text grid the engine uses |
 | `01_screen/probe_display.py` | the engine's screen code, old against new |
+| `../tools/make_splash.py` | not a box program: run it on your computer to redraw the boot animation into `splash.bin` |
 
 ## Run a lesson
 

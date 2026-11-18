@@ -1,6 +1,7 @@
 // Export and import of a whole team project as one file, so work can move between Chromebooks.
 import type { AiLogEntry } from '../gemini/promptPack';
 import type { Project } from './types';
+import { upgradeProject } from './upgrade';
 
 export const FILE_KIND = '313-studio-project';
 
@@ -46,7 +47,7 @@ export function importProject(text: string): ImportResult {
     file: {
       kind: FILE_KIND,
       version: 1,
-      project: raw.project,
+      project: upgradeProject(raw.project),
       code: typeof raw.code === 'string' ? raw.code : '',
       aiLog: Array.isArray(raw.aiLog) ? raw.aiLog : [],
     },

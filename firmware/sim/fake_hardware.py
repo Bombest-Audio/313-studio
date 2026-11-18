@@ -72,7 +72,7 @@ class FakeHardware:
     def set_echo(self, mix=None, time_ms=None, feedback=None):
         self.echo.update(mix=mix, time_ms=time_ms, feedback=feedback)
 
-    def set_dirt(self, drive=None, crush=None):
+    def set_dirt(self, drive=0.0, crush=0.0):
         self.dirt.update(drive=drive, crush=crush)
 
     def play_notes(self, notes):

@@ -19,7 +19,7 @@ function projectSummary(p: Project): string {
   return [
     `Starting point: ${p.personality}`,
     `Sounds: ${Object.keys(p.sounds).join(', ')}`,
-    `Pads (0-15): ${pads}`,
+    `Pads (0-15, 0 = bottom left): ${pads}`,
     `Tempo ${p.beat.tempo} BPM, ${p.beat.patterns.length} pattern(s)`,
     `Knobs: TONE -> ${p.knobs.tone.target}, DECAY -> ${p.knobs.decay.target}, FX -> ${p.knobs.fx.target}`,
     `Tilt left/right -> ${p.moves.tilt_x.target}; shake -> ${p.moves.shake}; swipes -> up ${p.hand.swipe_up}, down ${p.hand.swipe_down}, left ${p.hand.swipe_left}, right ${p.hand.swipe_right}`,

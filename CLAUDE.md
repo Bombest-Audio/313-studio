@@ -27,6 +27,8 @@ Run both test suites before calling any change done. `.claude/commands/check.md`
 
 ## Architecture (see docs/)
 
+- On-box controls, screens and the boot animation follow `docs/box-ux.md`. Pads count from the bottom-left (pad 1 is
+  `n = 0`). Change that page first, then the code.
 - One USB serial port carries console text, live-link lines (`@313 {json}`) and raw-REPL file saves.
   Protocol: `docs/live-link.md`. Both sides implement it: `lib/box/link.py`, `app/src/serial/link.ts`.
 - Simple mode only edits data: `project.json` (`docs/project-format.md`). Advanced mode edits `my_box.py`.

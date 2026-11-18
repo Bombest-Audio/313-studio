@@ -12,7 +12,7 @@ replies showing what passed.
    Check the volume cap on batteries (VBUS_SENSE). Barebones first (only the Pico and the OLED plugged in): the engine
    must boot, log the missing parts and run every pad, key, knob and the screen. For sound without the DAC, set
    `AUDIO_OUT = "pwm"` in `pins.py` and jumper J2 DIN to J3 L for the headphone jack.
-4. **Pads**: all 16 report the right index (row-major from top-left); chords work (diodes); roll-off rule only
+4. **Pads**: all 16 report the right index (pad 1 bottom-left, left to right, then up a row: bottom row n=0..3, top row n=12..15); chords work (diodes); roll-off rule only
    within one thumb half.
 5. **Keys**: SOUND PATTERN TEMPO STEP MUTE PLAY SHIFT LIVE map to the right names; MUTE at power-on shows the drive.
    Then each job (`lib/box/controls.py` header): SOUND/PATTERN + pad, TEMPO taps, STEP toggles, MUTE (screen row

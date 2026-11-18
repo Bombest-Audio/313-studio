@@ -19,6 +19,7 @@ class Beat:
         self._carry = 0          # leftover of 15000 / tempo that didn't fit in whole ms (see _step_length)
         self._chain_pos = 0
         self._bars = 0
+        self._queued = None      # pattern to switch to when the bar ends (see queue)
         self.on_change = None    # engine hook: called with (field) when data changes, so the app/screen can refresh
 
     # tempo is a property so hooks can write box.beat.tempo += 5 and stay in range
@@ -65,12 +66,14 @@ class Beat:
             self._carry = 0
             self._chain_pos = 0
             self._bars = 0
+            self._queued = None
             self._changed("playing")
 
     def stop(self):
         if self.playing:
             self.playing = False
             self._next_at = None
+            self._queued = None
             self._changed("playing")
 
     def toggle_play(self, now=None):
@@ -104,6 +107,11 @@ class Beat:
                 self._chain_pos = (self._chain_pos + 1) % len(self.chain)
             self.current = self.chain[self._chain_pos]
             self._bars += 1
+            self._queued = None                  # a chain decides the pattern, so a queued switch is dropped
+        elif self.step == 0 and self._queued is not None:
+            self.current = self._queued
+            self._queued = None
+            self._changed("current")
 
     def nearest_step(self, now):
         """The step a hit at `now` belongs to: the step playing, or the next one if the hit came closer to it
@@ -159,6 +167,7 @@ class Beat:
         self._changed("patterns")
 
     def select(self, index):
+        self._queued = None
         index = clamp(int(index), 0, MAX_PATTERNS - 1)
         while len(self.patterns) <= index:
             self.patterns.append({})
@@ -170,7 +179,43 @@ class Beat:
         self.select((self.current + 1) % len(self.patterns))
 
     def prev_pattern(self):
-        self.select(max(self.current - 1, 0))
+        """Previous existing pattern, wrapping to the last (next_pattern wraps the other way)."""
+        self.select((self.current - 1) % len(self.patterns))
+
+    def queue(self, index):
+        """Switch to an existing pattern when the bar ends (step 1 comes round), so it never cuts a bar in half.
+        Stopped, or asking for the pattern already playing, there is nothing to wait for."""
+        index = clamp(int(index), 0, len(self.patterns) - 1)
+        if not self.playing or index == self.current:
+            self.select(index)
+        else:
+            self._queued = index
+            self._changed("queued")
+
+    @property
+    def queued(self):
+        return self._queued
+
+    def add_empty(self):
+        """Add an empty pattern at the end and switch to it. Returns False when all 16 are used."""
+        if len(self.patterns) >= MAX_PATTERNS:
+            return False
+        self.patterns.append({})
+        self.select(len(self.patterns) - 1)
+        self._changed("patterns")
+        return True
+
+    def snapshot(self):
+        """A copy of every pattern and which one is current, for undo. Patterns hold only strings, so this is deep."""
+        return ([dict(p) for p in self.patterns], self.current)
+
+    def restore(self, snap):
+        patterns, current = snap
+        self.patterns = [dict(p) for p in patterns]
+        self.current = min(current, len(self.patterns) - 1)
+        self._queued = None
+        self._changed("patterns")
+        self._changed("current")
 
     def _changed(self, field):
         if self.on_change:

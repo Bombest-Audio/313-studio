@@ -165,10 +165,24 @@ def normalize(raw, errors):
         merged = clone(DEFAULT_SECTIONS[key])
         merged.update(p.get(key) or {})
         p[key] = merged
+    check_moves(p["moves"], errors)
     check_fx(p["fx"], errors)
     check_screen(p["screen"], errors)
     check_midi(p["midi"], errors)
     return p
+
+
+MOVES_WHEN = ("live", "always")
+
+
+def check_moves(moves, errors):
+    """moves.when is "live" (tilt works only while LIVE is held) or "always". Older projects say "shift", which
+    meant the same thing for the box's one held key, so it loads as "live"."""
+    if moves["when"] == "shift":
+        moves["when"] = "live"
+    if moves["when"] not in MOVES_WHEN:
+        errors.append("moves.when '%s' is not one of %s; using live" % (moves["when"], ", ".join(MOVES_WHEN)))
+        moves["when"] = "live"
 
 
 PLAY_VIEWS = ("grid", "sound", "bpm", "message")
@@ -218,7 +232,7 @@ DEFAULT_SECTIONS = {
     "knobs": {"tone": {"target": "selected.tone_hz", "min": 400, "max": 9000},
               "decay": {"target": "selected.decay_ms", "min": 20, "max": 1500},
               "fx": {"target": "fx.echo.mix", "min": 0, "max": 1}},
-    "moves": {"when": "shift", "tilt_x": {"target": "none", "min": -12, "max": 12},
+    "moves": {"when": "live", "tilt_x": {"target": "none", "min": -12, "max": 12},
               "tilt_y": {"target": "none", "min": 0, "max": 1}, "shake": "none", "tap": "none"},
     "hand": {"swipe_up": "none", "swipe_down": "none", "swipe_left": "none", "swipe_right": "none",
              "distance": {"target": "none", "min": 0, "max": 1}, "colour": "none"},

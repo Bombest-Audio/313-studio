@@ -50,7 +50,7 @@ class ShiftKeyTests(unittest.TestCase):
         c = Controls()
         c.locked = True
         c.key_down("SHIFT", 0)
-        self.assertEqual(c.key_down("STEP", 0), [])
+        self.assertEqual(c.key_down("STEP", 0), [("locked", "STEP")])
 
 
 class KnobLayerTests(unittest.TestCase):
@@ -188,13 +188,14 @@ class TempoKnobTests(BoxTestCase):
 
     def test_tempo_mode_decay_knob_sets_swing(self):
         self.key("TEMPO")
+        self.turn(1, 0.0)                                    # catch: swing sits at 0
         self.turn(1, 1.0)
         self.assertAlmostEqual(self.engine.beat.swing, 0.6)
 
     def test_leaving_tempo_mode_needs_a_new_move_before_tone_changes_the_sound(self):
         self.key("TEMPO")
         self.turn(0, 1.0)
-        self.key("TEMPO")                                    # back to normal; the knob sits at 1.0
+        self.key("TEMPO")                                    # back to normal; the knob sits at 1.0 = TONE OFF
         self.box.run(0.1)
         self.assertEqual(self.engine.project["sounds"]["kick"]["tone_hz"], 0)
         self.turn(0, 0.5)
@@ -208,7 +209,7 @@ class ShiftKnobTests(BoxTestCase):
         self.turn(2, 1.0)
         self.assertEqual(self.engine.project["volume"], 1.0)
         self.assertEqual(self.hw.volume, 1.0)
-        self.assertEqual(self.screen()["big"], "VOL 100%")
+        self.assertEqual(self.screen()["view"]["lines"][3].split(), ["VOL", "100%"])
         self.assertEqual(self.hw.echo.get("mix"), 0)         # the echo knob job was not used
 
     def test_shift_tone_bends_pitch_from_where_it_was(self):
@@ -218,28 +219,31 @@ class ShiftKnobTests(BoxTestCase):
         self.assertEqual(self.engine.project["sounds"]["kick"]["pitch"], 55)
         self.turn(0, 1.0)                                    # half a turn = +12 semitones
         self.assertAlmostEqual(self.engine.project["sounds"]["kick"]["pitch"], 110, places=1)
-        self.assertEqual(self.screen()["big"], "PITCH +12")
+        self.assertEqual(self.screen()["view"]["lines"][1].split(), ["PITCH", "+12"])
         self.turn(0, 0.5)
         self.assertAlmostEqual(self.engine.project["sounds"]["kick"]["pitch"], 55, places=1)
 
     def test_shift_decay_sets_the_sound_level(self):
         self.hw.press_key("SHIFT")
         self.box.run(0.05)
+        self.turn(1, 0.0)                                    # the knob has not caught the level (0.9) yet: nothing
+        self.assertEqual(self.engine.project["sounds"]["kick"]["volume"], 0.9)
+        self.turn(1, 0.9)                                    # catch it
         self.turn(1, 0.0)
         self.assertEqual(self.engine.project["sounds"]["kick"]["volume"], 0)
 
     def test_status_line_shows_shift(self):
         self.hw.press_key("SHIFT")
         self.box.run(0.15)
-        self.assertTrue(self.screen()["top"].endswith("SHIFT"))
+        self.assertTrue(self.screen()["view"]["shift"])                 # the badge in the header, not a word in the status
 
 
 class NormalKnobTests(BoxTestCase):
     def test_turning_a_knob_shows_its_value(self):
+        self.turn(1, 0.22)                                   # catch: decay is 350 ms, about 0.22 of the knob
         self.turn(1, 1.0)
-        self.assertEqual(self.screen()["big"], "DECAY 1500")
-        self.box.run(1.0)
-        self.assertEqual(self.screen()["big"], "KICK")        # back to the selected sound
+        self.assertEqual(self.screen()["view"]["lines"][2].split(), ["DECAY", "1500MS"])    # on its own line
+        self.assertEqual(self.screen()["big"], "KICK")        # a knob never takes the big line
 
     def test_demo_lock_ignores_knobs(self):
         self.box.send(**{"set": "demo_lock", "v": True})
@@ -292,20 +296,15 @@ class ScreenRowTests(BoxTestCase):
         self.key("MUTE")
         self.hw.press_pad(1)
         self.box.run(0.15)
-        cells = self.screen()["steps"]
-        self.assertTrue(cells[1])
-        self.assertEqual(sum(cells), 1)
+        cells = self.screen()["view"]["map"]
+        self.assertEqual(cells[1], "X")
+        self.assertEqual(cells.count("X"), 1)
 
     def test_pattern_mode_shows_existing_patterns(self):
         self.engine.beat.copy_pattern()
         self.engine.beat.select(0)
         self.key("PATTERN")
-        seen = set()
-        for _ in range(6):
-            self.box.run(0.12)
-            seen.add(tuple(self.screen()["steps"][:3]))
-        self.assertIn((True, True, False), seen)              # pattern 1 blinks, pattern 2 exists, 3 does not
-        self.assertIn((False, True, False), seen)
+        self.assertEqual(self.screen()["view"]["map"][:4], "SOPB")      # current, exists, next free, beyond
 
     def test_step_view_is_the_selected_sound(self):
         self.box.run(0.15)
@@ -343,7 +342,7 @@ class LiveRecordTests(BoxTestCase):
         self.hw.press_pad(4)
         self.box.run(0.15)
         self.assertFalse(self.engine.beat.is_on("clap", 0))
-        self.assertEqual(self.screen()["big"], "PRESS PLAY")
+        self.assertEqual(self.screen()["view"]["lines"][0], "PLAY TO REC")
 
 
 class TeamMidiTests(unittest.TestCase):

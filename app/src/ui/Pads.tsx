@@ -1,5 +1,6 @@
 import { useState } from 'preact/hooks';
 import type { Project } from '../project/types';
+import { padGridOrder } from './boxLayout';
 import { ShowCode } from './ShowCode';
 
 export function Pads(props: {
@@ -17,7 +18,7 @@ export function Pads(props: {
       <p class="hint">Pick a pad, then pick the sound it plays.</p>
       <div class="row" style={{ alignItems: 'flex-start', gap: '28px' }}>
         <div class="pads" role="group" aria-label="Pads">
-          {props.project.pads.map((s, n) => (
+          {padGridOrder().map((n) => [n, props.project.pads[n]] as const).map(([n, s]) => (
             <button
               key={n} class={'pad' + (n === sel ? ' lit' : '')} aria-pressed={n === sel}
               aria-label={`Pad ${n + 1}: ${s ?? 'empty'}`} onClick={() => setSel(n)}

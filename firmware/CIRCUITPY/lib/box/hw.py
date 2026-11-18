@@ -10,7 +10,8 @@ import digitalio
 import keypad
 import synthio
 from . import pins as P
-from .mapping import steady
+from .mapping import dirt_settings, steady
+from .padmap import pad_from_key
 
 RATE = 22050
 FN_NAMES = tuple(P.FN_KEYS.keys()) + tuple(P.SHOULDER.keys())     # SOUND PATTERN TEMPO STEP MUTE PLAY SHIFT LIVE
@@ -89,28 +90,36 @@ class Hardware:
             return None
 
     def _make_dirt(self):
-        """Drive and lo-fi stage between the synth and the echo. Untested on the board until bring-up: if the
-        build has no audiofilters.Distortion, or it rejects these settings, the box plays clean."""
+        """Drive, then lo-fi, between the synth and the echo: two Distortion stages, because one stage has one mode.
+        Returns the last stage (what the echo plays), or None. If the build has no audiofilters.Distortion, or it
+        rejects these settings, the box plays clean."""
+        self._shape = self._crush = None
         try:
             import audiofilters
-            dirt = audiofilters.Distortion(buffer_size=1024, channel_count=1, sample_rate=RATE)
-            dirt.play(self.synth)
-            return dirt
-        except (ImportError, AttributeError, TypeError, ValueError) as e:
+
+            mode = audiofilters.DistortionMode
+            self._shape = audiofilters.Distortion(mode=mode.WAVESHAPE, mix=0.0, buffer_size=1024,
+                                                  channel_count=1, sample_rate=RATE)
+            self._crush = audiofilters.Distortion(mode=mode.LOFI, mix=0.0, buffer_size=1024,
+                                                  channel_count=1, sample_rate=RATE)
+            self._shape.play(self.synth)
+            self._crush.play(self._shape)
+            return self._crush
+        except (ImportError, AttributeError, TypeError, ValueError, RuntimeError) as e:
             self.log("drive and lo-fi unavailable (%s); playing clean" % e)
+            self._shape = self._crush = None
             return None
 
-    def set_dirt(self, drive=None, crush=None):
+    def set_dirt(self, drive=0.0, crush=0.0):
+        """fx.drive and fx.crush, 0..1 each. mapping.dirt_settings says what each one does to its stage."""
         if not self.dirt:
             return
+        shape, lofi = dirt_settings(drive, crush)
         try:
-            if drive is not None:
-                self.dirt.drive = drive
-            if crush is not None:
-                self.dirt.bits = max(4, int(16 - crush * 12))      # more lo-fi = fewer bits
+            self._shape.drive, self._shape.mix = shape
+            self._crush.drive, self._crush.mix = lofi
         except (AttributeError, TypeError, ValueError) as e:
-            self.log("drive and lo-fi setting refused (%s)" % e)
-            self.dirt = None
+            self.log("drive and lo-fi setting refused (%s)" % e)   # keep the stages: they still pass the sound
 
     def record_samples(self):
         """Record SAMPLES from the PDM mic. Returns an array('H') of raw samples, or None if the mic is missing.
@@ -272,7 +281,7 @@ class Hardware:
         events = []
         ev = self.pad_matrix.events.get()
         while ev:
-            n = ev.key_number
+            n = pad_from_key(ev.key_number)        # the matrix counts from the top-left, the box from the bottom-left
             if ev.pressed:
                 if not self._rolled_off(n, now):
                     self._pressed.add(n)

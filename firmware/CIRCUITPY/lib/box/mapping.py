@@ -53,6 +53,40 @@ def changed_enough(prev, new, lo, hi, fraction=0.005):
     return prev is None or abs(new - prev) > abs(hi - lo) * fraction
 
 
+# Catch pickup: a knob that is not where the setting is does nothing until it reaches the setting.
+PICKUP = 0.03               # within this of the setting's knob position counts as caught
+TONE_OFF_AT = 0.99          # a TONE knob at its top end switches the filter off (tone_hz = 0 is "open")
+
+
+def is_tone(path):
+    return bool(path) and path.endswith(".tone_hz")
+
+
+def inverse(value, spec, path=None):
+    """Where the knob must sit (0..1) to match this setting's current value. The reverse of knob_value."""
+    if is_tone(path) and value <= 0:
+        return 1.0                                  # filter open = the top of the knob
+    lo, hi = spec.get("min", 0), spec.get("max", 1)
+    if hi == lo:
+        return 0.0
+    return max(0.0, min(1.0, (value - lo) / (hi - lo)))
+
+
+def caught(raw, prev, want, window=PICKUP):
+    """Has the knob reached `want`? Yes if it is within the window, or it moved across it since the last reading
+    (a fast turn can jump over a small window between two readings)."""
+    if abs(raw - want) <= window:
+        return True
+    return prev is not None and (prev - want) * (raw - want) < 0
+
+
+def knob_setting(raw, spec, path=None):
+    """The setting a knob position means. Like knob_value, but the top of a TONE knob means filter off."""
+    if is_tone(path) and raw >= TONE_OFF_AT:
+        return 0
+    return knob_value(raw, spec)
+
+
 # Knob readings jitter by a fraction of a percent. steady() smooths them so a resting knob stays still,
 # while the ends still reach exactly 0 and 1.
 KNOB_SMOOTH = 0.3           # one-pole low-pass amount per reading (readings come 50 times a second)
@@ -96,3 +130,53 @@ def knob_label(path, value, semitones=None):
     if param in ("volume", "fx"):
         return "%s %d%%" % (name, round(value * 100))
     return "%s %d" % (name, round(value))
+
+
+# Drive and lo-fi (fx.drive, fx.crush, both 0..1) as settings for two audiofilters.Distortion stages.
+# What the numbers mean comes from CircuitPython's shared-module/audiofilters/Distortion.c (10.0.x):
+#   - WAVESHAPE turns drive d into k = 2d / (1.0001 - d) and plays (1 + k) x / (1 + k |x|). d = 1 makes k ~20000,
+#     a square wave, so the drive stage stops at DRIVE_MAX (k ~38). Peaks stay at full scale; quiet parts get louder.
+#   - LOFI zeroes the lowest round(drive * 14) bits of each 16-bit sample. CRUSH_MAX_BITS of them at fx.crush = 1.
+#   - A stage with mix at or below 0.01 just copies its input, so a setting of 0 costs almost nothing.
+DRIVE_MAX = 0.95
+CRUSH_MAX_BITS = 12
+FX_OFF = 0.01
+
+
+def dirt_settings(drive, crush):
+    """fx.drive and fx.crush in, ((drive, mix), (drive, mix)) out: one pair for each Distortion stage."""
+    drive = min(max(drive, 0.0), 1.0)
+    crush = min(max(crush, 0.0), 1.0)
+    shape = (drive * DRIVE_MAX, 1.0 if drive > FX_OFF else 0.0)
+    lofi = (crush * CRUSH_MAX_BITS / 14.0, 1.0 if crush > FX_OFF else 0.0)
+    return shape, lofi
+
+
+_PARTS = {"tone_hz": "TONE", "decay_ms": "DECAY", "attack_ms": "ATTACK", "pitch": "PITCH", "volume": "LEVEL",
+          "fx": "SEND", "fx.echo.mix": "ECHO", "fx.echo.feedback": "REPEAT", "fx.crush": "LOFI", "fx.drive": "DRIVE",
+          "beat.swing": "SWING", "beat.tempo": "BPM"}
+
+
+def knob_parts(path, value, semitones=None):
+    """A knob line's (label, value) for the screen: label up to 5 characters, value up to 8. See view.kline().
+    Examples: ("TONE", "2400HZ"), ("TONE", "OFF"), ("DECAY", "350MS"), ("ECHO", "40%"), ("PITCH", "+3")."""
+    if path == "beat.tempo":
+        return "BPM", "%d" % round(value)
+    if path == "volume":
+        return "VOL", "%d%%" % round(value * 100)
+    if semitones is not None:
+        return "PITCH", "%+d" % round(semitones)
+    if path == "beat.swing":
+        return "SWING", "%d%%" % round(value * 100)
+    param = path.split(".")[-1]
+    if path in _PARTS:
+        label = _PARTS[path]
+    else:
+        label = _PARTS.get(param, param.upper())[:5]
+    if param == "tone_hz":
+        return label, "OFF" if value <= 0 else "%dHZ" % round(value)
+    if param in ("decay_ms", "attack_ms"):
+        return label, "%dMS" % round(value)
+    if param == "pitch":
+        return label, "%dHZ" % round(value)
+    return label, "%d%%" % round(value * 100)

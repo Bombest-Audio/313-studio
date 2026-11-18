@@ -119,7 +119,7 @@ export function BoxModel(props: { project: Project; live: Live; onPad: (n: numbe
         </filter>
       </defs>
       <image href={baseUrl} x={PICTURE.x} y={PICTURE.y} width={PICTURE.width} height={PICTURE.height} />
-      <Oled screen={live.screen ?? idleScreen(project)} {...OLED_SCREEN} />
+      <Oled screen={live.screen ?? idleScreen(project)} splash={live.splash} {...OLED_SCREEN} />
 
       {SHOULDER_KEYS.map((k) => (
         <g key={k.name} class={onHand ? 'bm-touch' : ''} role={onHand ? 'button' : undefined} tabindex={onHand ? 0 : undefined}

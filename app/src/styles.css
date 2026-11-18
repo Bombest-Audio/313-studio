@@ -149,6 +149,3 @@ input[type='text'], select { height: 40px; padding: 0 10px; border-radius: 10px;
 /* The OLED is white pixels on black, like the engine draws it. Units are the screen's own 128 x 64 pixels. */
 .oled-glass { fill: #04060a; }
 .oled-ink { fill: #f4f7fa; filter: drop-shadow(0 0 1px rgba(200, 225, 255, 0.55)); }
-.oled-small, .oled-big { font-family: var(--mono); dominant-baseline: central; fill: #f4f7fa; }
-.oled-small { font-size: 10px; }
-.oled-big { font-size: 20px; }

@@ -90,7 +90,7 @@ describe('Gemini hand-off', () => {
     expect(pack).toContain('shake to stop');
     expect(pack).toContain('ONE complete my_box.py');
     expect(pack).toContain('import box');
-    expect(pack).toContain('Pads (0-15): 0:kick');
+    expect(pack).toContain('Pads (0-15, 0 = bottom left): 0:kick');
     expect(pack).toContain('@box.on_pad');            // from docs/box-api.md
   });
 

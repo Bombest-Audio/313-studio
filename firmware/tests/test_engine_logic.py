@@ -112,16 +112,17 @@ class DemoLockTests(unittest.TestCase):
     def test_locked_box_ignores_mode_keys_but_plays_pads_and_play(self):
         c = Controls()
         c.locked = True
-        self.assertEqual(c.key_down("STEP", 0), [])
-        self.assertEqual(c.key_down("SHIFT", 0), [])
+        self.assertEqual(c.key_down("STEP", 0), [("locked", "STEP")])
+        self.assertEqual(c.key_down("SHIFT", 0), [("locked", "SHIFT")])
         self.assertIsNone(c.mode)
         self.assertEqual(c.key_down("PLAY", 0), [("transport",)])
         self.assertEqual(c.pad_down(0, ["a"] + [None] * 15, 0), [("play_pad", 0)])
 
     def test_locked_live_key_does_not_record(self):
         c = Controls()
-        c.live = True
-        c.locked = True
+        c.key_down("LIVE", 0)
+        c.locked = True                                   # locking drops LIVE
+        self.assertFalse(c.live)
         self.assertEqual(c.pad_down(0, ["a"] + [None] * 15, 0), [("play_pad", 0)])
 
 
@@ -266,15 +267,18 @@ class ControlsTests(unittest.TestCase):
         c = Controls()
         c.key_down("SOUND", 0)
         acts = c.pad_down(1, self.pads, 0)
-        self.assertIn(("select_sound", 1), acts)
-        self.assertIsNone(c.mode)
+        self.assertIn(("select", 1), acts)
+        self.assertIn(("play_pad", 1), acts)
+        self.assertEqual(c.mode, "SOUND")                 # tap in: the mode stays until you tap it again
         self.assertEqual(c.selected_pad, 1)
 
     def test_step_mode_toggles_steps_of_selected_sound(self):
         c = Controls()
         c.key_down("STEP", 0)
-        self.assertEqual(c.pad_down(5, self.pads, 0), [("toggle_step", "kick", 5)])
-        c.key_down("STEP", 0)
+        c.key_up("STEP", 100)                              # a tap
+        self.assertEqual(c.pad_down(5, self.pads, 200), [("toggle_step", "kick", 5)])
+        c.key_down("STEP", 300)
+        c.key_up("STEP", 400)                              # tap again: out
         self.assertIsNone(c.mode)
 
     def test_mute_toggles(self):

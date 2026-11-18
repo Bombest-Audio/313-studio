@@ -21,8 +21,8 @@ export function Moves(props: { project: Project; onChange: (path: string, value:
       <h1>Moves</h1>
       <p class="hint">Tilt, shake and tap the box.</p>
       <div class="seg" role="group" aria-label="When do moves work">
-        <button aria-pressed={moves.when === 'shift'} onClick={() => props.onChange('moves.when', 'shift')}>
-          Only while holding SHIFT
+        <button aria-pressed={moves.when === 'live'} onClick={() => props.onChange('moves.when', 'live')}>
+          While holding LIVE
         </button>
         <button aria-pressed={moves.when === 'always'} onClick={() => props.onChange('moves.when', 'always')}>Always</button>
       </div>

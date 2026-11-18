@@ -145,11 +145,11 @@ class LiveLinkTests(SimTestCase):
 
 class ControlsTests(SimTestCase):
     def test_knob_turn_changes_the_mapped_sound_setting(self):
-        self.hw.turn_knob(0, 0.0)
-        self.box.run(0.1)                              # the first reading is remembered (knob pickup)
         self.hw.turn_knob(0, 1.0)
+        self.box.run(0.1)                              # TONE sits at 0 (filter open) = top of the knob: caught
+        self.hw.turn_knob(0, 0.9)
         self.box.run(0.1)
-        self.assertEqual(self.box.engine.project["sounds"]["kick"]["tone_hz"], 9000)
+        self.assertAlmostEqual(self.box.engine.project["sounds"]["kick"]["tone_hz"], 8140)
         self.assertTrue(any(m["k"] == "tone" for m in self.link.messages("ev") if m.get("ev") == "knob"))
 
     def test_fx_knob_drives_the_echo(self):

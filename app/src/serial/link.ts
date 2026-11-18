@@ -12,7 +12,7 @@ export type BoxMessage =
   | { ev: 'tap' }
   | { s: { tilt: [number, number]; prox: number; light: number; knobs: [number, number, number] } }
   | { step: number; pattern: number }
-  | { screen: { top: string; big: string; steps: boolean[]; logo: number[] | null } }
+  | { screen: { view?: unknown; top?: string; big?: string; steps?: boolean[]; splash?: number | null } }
   | { beat: string }
   | { err: { hook: string; line: number | null; text: string } }
   | { log: string }

@@ -173,8 +173,8 @@ class ScreenTests(SerialTestCase):
         self.port.read()
         self.port.tick(0.5)
         shown = self.screens(self.port.read())[-1]
-        self.assertTrue(shown["top"].startswith("PAT 1"))
-        self.assertEqual(shown["big"], "313 READY")
+        self.assertTrue(shown["top"].startswith("P1"))
+        self.assertEqual(shown["big"], "KICK")
 
     def test_it_is_sent_again_only_when_it_changes(self):
         self.port.tick(0.5)

@@ -1,6 +1,7 @@
 // Where every part sits on the 313 Box P5 board, in millimetres. The origin is the top-left corner of the board and
 // Y grows downward. Numbers come from the board's placement file (313box_p5_jlc_cpl_v5.csv) and its top render.
-// Pad numbers follow lib/box/pins.py: pad 1 is the top-left pad, pad 4 the top-right, pad 16 the bottom-right.
+// Pad numbers count from the bottom-left (see docs/box-ux.md): pad 1 is the bottom-left pad, pad 4 the bottom-right,
+// pad 16 the top-right. In code pad 1 is n = 0. lib/box/padmap.py turns the matrix's own order into this one.
 
 export const BOARD = { width: 130, height: 108 };
 
@@ -25,8 +26,17 @@ const PAD_STEP = { x: 10, y: 8 };
 
 export const PADS: Spot[] = Array.from({ length: PAD_ROWS * PAD_COLUMNS }, (_, n) => ({
   x: PAD_ORIGIN.x + (n % PAD_COLUMNS) * PAD_STEP.x,
-  y: PAD_ORIGIN.y + Math.floor(n / PAD_COLUMNS) * PAD_STEP.y,
+  y: PAD_ORIGIN.y + (PAD_ROWS - 1 - Math.floor(n / PAD_COLUMNS)) * PAD_STEP.y,
 }));
+
+/** Pad numbers in the order a grid draws them, left to right and top to bottom: 12..15 on top, 0..3 at the bottom. */
+export function padGridOrder(): number[] {
+  const order: number[] = [];
+  for (let row = PAD_ROWS - 1; row >= 0; row--) {
+    for (let col = 0; col < PAD_COLUMNS; col++) order.push(row * PAD_COLUMNS + col);
+  }
+  return order;
+}
 
 /** The six round keys on the face. The names match the key names the box sends over the live link. */
 export const FACE_KEYS: KeySpot[] = [

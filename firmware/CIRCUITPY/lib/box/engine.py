@@ -7,7 +7,7 @@ import random
 import sys
 
 import box
-from . import api, hooks, mapping, mic
+from . import api, bootanim, hooks, keymodel, mapping, mic, toast, view
 from . import project as projectmod
 from .controls import Controls
 from .link import Link
@@ -17,16 +17,18 @@ SENSOR_STREAM_MS = 50       # 20 Hz while the app watches
 MAP_MS = 20                 # 50 Hz knob/tilt mappings
 SCREEN_MS = 100
 SCREEN_LATE_MS = 200     # while the beat plays, the screen waits for a step to be sent (see display.py), but never longer
-SPLASH_S = 1.5              # how long the boot text and logo stay up (screen_text takes seconds, like box.text)
-KNOB_PICKUP = 0.03          # a knob must move this far before it takes over
+SPLASH_PATH = "/splash.bin"  # the boot animation, made by tools/make_splash.py
+KNOB_PICKUP = 0.03          # SHIFT + TONE bend: the knob must move this far before the bend starts
+LOCKED_TOAST_MS = 2000      # a locked key says LOCKED at most this often
 MIDI_NOTE_ON = 0x90
 MIDI_NOTE_OFF = 0x80
 MIDI_VELOCITY = 100
 TEMPO_NUDGE = 5             # BPM per tempo key press
 KNOB_NAMES = ("tone", "decay", "fx")
-KNOB_SHOW_S = 1.0           # how long the screen shows a knob's new value
-MODE_LABELS = {"PATTERN": "PATRN"}   # the status line has room for 5 letters after the tempo
 BLINK_MS = 250
+FLASH_MS = 120              # a pad that fired shows solid on the map for about one step
+GLITCH_MS = 60              # SAVED lands with one glitch frame
+KNOB_FX_MS = 1000           # an FX turn inside a mode shows on the last line this long
 
 
 def box_clock():
@@ -53,10 +55,31 @@ class Engine:
         self.controls = Controls()
         self.controls.locked = self.project["demo_lock"]
         self.playing_notes = {}            # sound name -> notes, so a re-hit or choke releases cleanly
-        self.message = ("", 0)             # (text, until)
-        self._knob_boot = [None, None, None]
+        self.toasts = toast.Toasts()       # the big line's one message slot
+        self.toasts.hold()                 # nothing is said until the boot is over
+        self._now = self.clock()           # the time of this pass, for messages posted from anywhere
+        self._flash = set()                # pads shown solid on the map: they fired a moment ago
+        self._flash_until = 0
+        self._rec_flash = (-1, 0)          # (step, until): the step a LIVE hit just landed on
+        self._live_last = None             # the sound last hit with LIVE held; the strip shows it
+        self._glitch_until = 0
+        self._mic = False                  # recording from the box mic: the chip says MIC
+        self._fx_until = 0                 # when the FX knob's line stops replacing the exit line
+        self._sheet_open = False
+        self._knob_boot = [None, None, None]   # SHIFT + TONE bend: where each knob was when the bend layer began
         self._knob_applied = [None, None, None]
+        self._knob_caught = [False, False, False]
+        self._knob_prev = [None, None, None]
+        self._knob_arrow = ["", "", ""]    # "<" or ">" while a knob has not caught its setting yet
         self._knob_layer = "normal"
+        self._knob_sel = 0
+        self._fired = set()                # pads whose press fired on_pad, so their release fires on_release
+        self._midi_on = set()              # pads whose press sent a MIDI note on, so the note off follows
+        self._undo = None                  # one slot: a beat snapshot to go back to (or forward to, after an undo)
+        self._undo_is_redo = False
+        self._live_snap = None             # the beat before this LIVE take began
+        self._live_hits = 0
+        self._locked_toast_at = -LOCKED_TOAST_MS
         self._bend_base = {}               # SHIFT + TONE: sound name -> pitch when the bend began
         self._skip_once = {}               # LIVE: sound -> upcoming step it was just recorded on (already heard)
         self._tilt_smooth = [None, None]
@@ -76,15 +99,15 @@ class Engine:
             self.display = Display(self.hw.i2c, self.log)
         self.hw.set_volume(self.project["volume"])
         self._apply_fx()
+        self._remember_saved()
         api.bind(self)
         for e in errors:
             self.log("project: " + e)
         self._load_hooks()
-        self.screen_text(self.project["screen"]["boot_text"], SPLASH_S)
-        self._logo_until = 0
-        if self.display and self.project["screen"]["logo"]:
-            self.display.show_logo(self.project["screen"]["logo"])
-            self._logo_until = self.clock() + int(SPLASH_S * 1000)
+        self._boot = None                  # (started at ms, frame count, ms per frame) while the boot animation plays
+        self._boot_last = None
+        self._boot_ready = False
+        self._boot_begin()
         self.send_hello()
 
     # ---------- setup ----------
@@ -105,6 +128,57 @@ class Engine:
                 self._import_error(e)
         except Exception as e:  # noqa: BLE001  team code
             self._import_error(e)
+
+    # ---------- boot ----------
+    # The boot animation is a phase of tick(), not a loop of its own: the link still answers, a late frame is
+    # skipped, and any pad or key press ends it. The beat stays stopped, and on_start waits until it is over.
+    def _boot_begin(self):
+        info = self.display.splash_begin(self.root + SPLASH_PATH) if self.display else None
+        if info is None:
+            self._boot_done()
+            return
+        screen = self.project["screen"]
+        logo = screen.get("logo")
+        card = bootanim.has_card(screen["boot_text"], logo)
+        if card:
+            self.display.boot_card(screen["boot_text"], logo)
+        self._boot = (self.clock(), info[0], info[1], card)
+        self._boot_last = None
+        self._boot_ready = False
+
+    def _boot_step(self, now):
+        started, count, ms, card = self._boot
+        t = now - started
+        if bootanim.finished(t, card):
+            self._boot_end()
+            return
+        st = bootanim.stage(t, card, count, ms)
+        last = self._boot_last
+        if st == last:
+            return
+        self._boot_last = st
+        if last is None or st[0] != last[0]:
+            self.display.splash_frame(st[0])
+        if st[6] and not self._boot_ready:
+            self._boot_ready = True                    # the play screen goes up under the glitch: draw all of it now
+            self._draw(now)
+            self.display.boot_stage(st)
+            self.display.force()
+            return
+        self.display.boot_stage(st)
+        self.display.refresh()
+
+    def _boot_end(self):
+        """The boot is over, or a press skipped it: take the boot layers off and put the play screen up."""
+        self._boot = None
+        self.display.splash_end()
+        self._draw(self.clock())
+        self.display.force()
+        self._boot_done()
+
+    def _boot_done(self):
+        """Messages held back during the boot go up now, then the team's on_start. Runs once, right after the boot."""
+        self.toasts.release(self.clock())
         hooks.fire_start()
 
     def _import_error(self, e):
@@ -150,6 +224,11 @@ class Engine:
         p["beat"] = self.beat.dump()
         return p
 
+    def _remember_saved(self):
+        """What SHIFT + SOUND and SHIFT + TEMPO go back to: the project as loaded, or as last saved."""
+        self._saved_sounds = projectmod.clone(self.project["sounds"])
+        self._saved_tempo = (self.beat.tempo, self.beat.swing)
+
     def save(self):
         """Write the current project to /project.json (boot.py made the filesystem writable). Returns True on success."""
         import json
@@ -161,11 +240,13 @@ class Engine:
             except OSError:
                 pass
             os.rename(self.root + PROJECT_PATH + ".tmp", self.root + PROJECT_PATH)
-            self.screen_text("SAVED", 1)
+            self._remember_saved()
+            self._confirm("SAVED")
+            self._glitch_until = self._now + GLITCH_MS
             return True
         except OSError as e:
             self.log("save failed: %s (is the USB drive showing? then the box can't write)" % e)
-            self.screen_text("NO SAVE", SPLASH_S)
+            self._error("NO SAVE")
             return False
 
     def assign_pad(self, n, name):
@@ -173,7 +254,20 @@ class Engine:
             self.project["pads"][n] = name
 
     def screen_text(self, text, seconds):
-        self.message = (text, self.clock() + int(seconds * 1000))
+        """box.screen.text: team text in the big line for `seconds`. Empty text with 0 seconds is box.screen.clear()."""
+        if not text and not seconds:
+            self.toasts.clear(self.clock())
+        else:
+            self.toasts.team(str(text), seconds, self.clock())
+
+    def _event(self, text):
+        self.toasts.event(text, self._now)
+
+    def _confirm(self, text):
+        self.toasts.confirm(text, self._now)
+
+    def _error(self, text):
+        self.toasts.error(text, self._now)
 
     def selected_sound(self):
         return self.project["pads"][self.controls.selected_pad]
@@ -185,10 +279,20 @@ class Engine:
 
     def tick(self, now):
         """One pass of the main loop. `now` is the time in whole ms (from clock.py)."""
+        self._now = now
         for msg in self.link.poll():
             self._command(msg)
-        for ev in self.hw.poll(now):
+        events = self.hw.poll(now)
+        if self._boot is not None:
+            events = list(events)
+            if not any(ev[0] in ("pad", "key") for ev in events):
+                self._boot_step(now)       # nothing pressed: keep playing (hand sensors are ignored until it ends)
+                return
+            self._boot_end()               # a press skips the animation and is still handled below
+        for ev in events:
             self._input(ev, now)
+        for action in self.controls.tick(now):
+            self._do(action, now)
         stepped = self._play_beat_sounds(now)
         hooks.run_timers(now)
         if now >= self._next_map:
@@ -222,6 +326,8 @@ class Engine:
             self._skip_once = {}
         due = self.beat.tick(now)
         for step, sounds in due:
+            self._flash = set(n for n, name in enumerate(self.project["pads"]) if name and name in sounds)
+            self._flash_until = now + int(self.beat.step_ms())
             heard = [n for n, s in self._skip_once.items() if s == step]
             for n in heard:
                 del self._skip_once[n]
@@ -234,7 +340,7 @@ class Engine:
         for hook, line, text in hooks.errors:
             self.link.send({"err": {"hook": hook, "line": line, "text": text}})
             print(text)
-            self.screen_text("ERR L%s" % (line or "?"), 2)
+            self._error("ERR L%s" % (line or "?"))
         del hooks.errors[:]
 
     def _input(self, ev, now):
@@ -259,12 +365,21 @@ class Engine:
     def _pad_event(self, n, down, now):
         self.link.event("pad", n=n, on=down)
         if down:
-            for action in self.controls.pad_down(n, self.project["pads"], now):
+            fires = self.controls.pad_fires()                  # asked first: pad_down uses the same state
+            for action in self.controls.pad_down(n, self.project["pads"], now, len(self.beat.patterns)):
                 self._do(action, now)
-            hooks.fire_pad(n)
+            if fires:
+                self._fired.add(n)
+                self._midi_on.add(n)
+                hooks.fire_pad(n)
+                self._send_pad_midi(n, True)
         else:
-            hooks.fire_release(n)
-        self._send_pad_midi(n, down)
+            if n in self._fired:                               # only presses that fired get a release
+                self._fired.discard(n)
+                hooks.fire_release(n)
+            if n in self._midi_on:
+                self._midi_on.discard(n)
+                self._send_pad_midi(n, False)
 
     def _key_event(self, name, down, now):
         self.link.event("key", name=name, on=down)
@@ -286,63 +401,154 @@ class Engine:
             name = self.project["pads"][action[1]]
             if name:
                 self.play_sound(name)
+                if now >= self._flash_until:
+                    self._flash = set()
+                self._flash.add(action[1])
+                self._flash_until = max(self._flash_until, now + FLASH_MS)
         elif op == "transport":
-            if self.controls.shift:            # SHIFT + PLAY saves what was played in on the box
-                self.save()
-            else:
-                self.beat.toggle_play(now)
-        elif op == "select_sound":
-            self.screen_text((self.selected_sound() or "-").upper(), 1)
+            self.beat.toggle_play(now)
+        elif op == "save":
+            self.save()
+        elif op == "toast":
+            if action[1] != "HOLD TO SAVE":                # the fill bar says it
+                self._event(action[1])
         elif op == "select_pattern":
-            self.beat.select(action[1])
-            self.screen_text("PAT %d" % (action[1] + 1), 1)
+            self._select_pattern(action[1])
+        elif op == "new_pattern":
+            snap = self.beat.snapshot()
+            if self.beat.add_empty():
+                self._set_undo(snap)
+                self._event("NEW PAT %d" % (self.beat.current + 1))
         elif op == "toggle_step":
             self.beat.toggle(action[1], action[2])
         elif op == "mute":
-            self.screen_text(("MUTE " if action[2] else "ON ") + action[1].upper(), 1)
+            self._event(view.display_name(action[1], 7) + (" OFF" if action[2] else " ON"))
         elif op == "tempo":
-            self.beat.tempo = action[1]
+            self.beat.tempo = action[1]                    # TEMPO mode's big line shows it
         elif op == "record":
             self._record_hit(action[1], now)
-        elif op == "mode":
-            self.screen_text(action[1] or "", 0.8)
+        elif op == "live":
+            self._live_edge(action[1])
         elif op == "clear_sound":
             sel = self.selected_sound()
             if sel:
+                snap = self.beat.snapshot()
                 self.beat.clear_sound(sel)
-                self.screen_text("CLR " + sel.upper().replace("_", " "), 1)
+                self._set_undo(snap)
+                self._confirm("CLR " + view.display_name(sel, 6))
         elif op == "copy_pattern":
+            snap = self.beat.snapshot()
             if self.beat.copy_pattern():
-                self.screen_text("COPY>PAT %d" % (self.beat.current + 1), 1)
+                self._set_undo(snap)
+                self._confirm("COPY>PAT %d" % (self.beat.current + 1))
             else:
-                self.screen_text("PATS FULL", 1)
+                self._event("PATS FULL")
         elif op == "unmute_all":
-            self.screen_text("ALL ON", 1)
+            self._event("ALL ON")
+        elif op == "reset_sound":
+            self._reset_sound()
+        elif op == "reset_tempo":
+            self.beat.tempo, self.beat.swing = self._saved_tempo
+            self._rearm_knobs()
+            self._confirm("RESET %d" % self.beat.tempo)
+        elif op == "undo":
+            self._undo_redo()
+        elif op == "locked":
+            self._locked_key(now)
+        # "mode", "shift" and "select" change state in controls; nothing more to do. Modes never toast.
+
+    def _locked_key(self, now):
+        """A key pressed on a locked box. Say so, unless the team's own on_key is already answering it."""
+        if hooks.has_key_hook() or now - self._locked_toast_at < LOCKED_TOAST_MS:
+            return
+        self._locked_toast_at = now
+        self._confirm("LOCKED")
+
+    def _select_pattern(self, n):
+        """A pattern pad: switch now when stopped, or at the end of the bar while playing."""
+        self.beat.queue(n)                                 # the header shows P1>3 while it waits for the bar to end
+        if self.beat.chain:
+            self._event("CHAIN ON")                    # the chain picks the pattern each bar, so the pad may not stick
+
+    # ---------- undo: one slot that swaps, so pressing it again is redo ----------
+    def _set_undo(self, snap):
+        self._undo = snap
+        self._undo_is_redo = False
+
+    def _undo_redo(self):
+        if self._undo is None:
+            self._event("NO UNDO")
+            return
+        now_state = self.beat.snapshot()
+        self.beat.restore(self._undo)
+        self._undo = now_state
+        self._confirm("REDO" if self._undo_is_redo else "UNDO")
+        self._undo_is_redo = not self._undo_is_redo
+        self._rearm_knobs()
+
+    def _live_edge(self, down):
+        """LIVE goes down or up. A take is one undo step: the beat as it was when LIVE went down."""
+        if down:
+            self._live_snap = self.beat.snapshot() if self.beat.playing else None
+            self._live_hits = 0
+            return
+        if self._live_hits:
+            self._set_undo(self._live_snap)
+            self._event("+%d HITS" % self._live_hits)
+        self._live_snap, self._live_hits = None, 0
+
+    def _reset_sound(self):
+        """SHIFT + SOUND: the selected sound goes back to its recipe as loaded or last saved."""
+        sel = self.selected_sound()
+        saved = self._saved_sounds.get(sel) if sel else None
+        if saved is None:
+            return
+        self.project["sounds"][sel].clear()                # in place, so anything holding the recipe sees it
+        self.project["sounds"][sel].update(projectmod.clone(saved))
+        self._bend_base.pop(sel, None)
+        for path in [p for p in self._tilt_base if p.startswith("sounds.%s." % sel)]:
+            del self._tilt_base[path]
+        self._rearm_knobs()
+        self._confirm("RESET " + view.display_name(sel, 4))
 
     def _record_hit(self, sound, now):
         """LIVE + pad: put the hit on the nearest step. Only while the beat plays, so there is a step to land on."""
+        self._live_last = sound                            # the strip follows the last hit while LIVE is held
         if not self.beat.playing:
-            self.screen_text("PRESS PLAY", 1)
-            return
+            return                                         # line A says PLAY TO REC
         step = self.beat.nearest_step(now)
         self.beat.set_step(sound, step, True)
+        self._live_hits += 1
+        self._rec_flash = (step, now + int(self.beat.step_ms()))
         if step != self.beat.step:
             self._skip_once[sound] = step          # it was heard just now; don't play it again a moment later
 
     def _gesture_action(self, name, now):
+        if not keymodel.allowed("gesture:" + name, self.controls.locked):
+            return                                      # a locked box only starts and stops; the hooks still fired
         if name == "tempo_up":
             self.beat.tempo += TEMPO_NUDGE
+            self._event("%d BPM" % self.beat.tempo)
         elif name == "tempo_down":
             self.beat.tempo -= TEMPO_NUDGE
+            self._event("%d BPM" % self.beat.tempo)
         elif name == "next_pattern":
             self.beat.next_pattern()
+            self._event("PAT %d" % (self.beat.current + 1))
         elif name == "prev_pattern":
             self.beat.prev_pattern()
+            self._event("PAT %d" % (self.beat.current + 1))
         elif name == "randomize":
+            snap = self.beat.snapshot()
             names = [n for n in self.project["pads"][:8] if n]
             self.beat.randomize(names, random.random)
+            self._set_undo(snap)
+            self._event("NEW BEAT")
         elif name == "clear":
+            snap = self.beat.snapshot()
             self.beat.clear()
+            self._set_undo(snap)
+            self._event("CLEARED")
         elif name == "toggle_play":
             self.beat.toggle_play(now)
 
@@ -372,41 +578,82 @@ class Engine:
         self._map_tilt()
         self._map_hand_distance()
 
+    def _rearm_knobs(self):
+        """Every knob must catch its setting again before it changes anything. Called whenever a knob's job or the
+        setting under it changes: a new layer, a new selected sound, an unlock, a reset, an undo."""
+        self._knob_caught = [False, False, False]
+        self._knob_prev = [None, None, None]
+        self._knob_applied = [None, None, None]
+        self._knob_arrow = ["", "", ""]
+
     def _map_knobs(self):
-        if self.controls.locked:                           # demo lock: only pads and PLAY change anything
+        c = self.controls
+        if not keymodel.allowed("knob", c.locked):         # demo lock: only pads and PLAY change anything
             return
-        layer = self.controls.knob_layer()
-        if layer != self._knob_layer:                      # a knob's job changed: it must move before it takes over,
-            self._knob_layer = layer                       # so holding SHIFT doesn't jump a setting to the knob
+        layer = c.knob_layer()
+        if layer != self._knob_layer or c.selected_pad != self._knob_sel:
+            self._knob_layer, self._knob_sel = layer, c.selected_pad
+            self._rearm_knobs()
             self._knob_boot = [self.hw.knob(i) for i in range(3)]
-            self._knob_applied = [None, None, None]
             self._bend_base = {}
         for i, key in enumerate(KNOB_NAMES):
             raw = self.hw.knob(i)
-            if self._knob_boot[i] is None:
-                self._knob_boot[i] = raw                   # pickup: ignore a knob until it actually moves
-                continue
-            if self._knob_applied[i] is None and abs(raw - self._knob_boot[i]) < KNOB_PICKUP:
-                continue
-            spec = self.controls.knob_spec(i, self.project["knobs"], KNOB_NAMES)
+            spec = c.knob_spec(i, self.project["knobs"], KNOB_NAMES)
             if "bend" in spec:
                 self._bend_knob(i, key, raw, spec)
-                continue
-            value = mapping.knob_value(raw, spec)
-            if mapping.changed_enough(self._knob_applied[i], value, spec.get("min", 0), spec.get("max", 1)):
-                self._knob_applied[i] = value
-                target = spec.get("target", "none")
-                self._apply(target, value)
-                self.link.event("knob", k=key, v=round(raw, 3))
-                path = mapping.resolve(target, self.selected_sound())
-                if path:
-                    self.screen_text(mapping.knob_label(path, value), KNOB_SHOW_S)
+            else:
+                self._catch_knob(i, key, raw, spec)
+
+    def _catch_knob(self, i, key, raw, spec):
+        """A knob does nothing until it reaches the setting it controls (catch pickup), so touching it never jumps."""
+        target = spec.get("target", "none")
+        path = mapping.resolve(target, self.selected_sound())
+        if not path:
+            return
+        prev = self._knob_prev[i]
+        self._knob_prev[i] = raw
+        if not self._knob_caught[i]:
+            current = self._setting(path)
+            if current is None:
+                return
+            want = mapping.inverse(current, spec, path)
+            if not mapping.caught(raw, prev, want):
+                self._knob_arrow[i] = "<" if raw > want else ">"        # which way to turn to catch it (on the knob's line)
+                return
+            self._knob_caught[i] = True
+            self._knob_arrow[i] = ""
+            if abs(raw - want) <= mapping.PICKUP:
+                self._knob_applied[i] = mapping.knob_setting(raw, spec, path)   # resting on the setting: nothing to change
+                return
+        value = mapping.knob_setting(raw, spec, path)
+        if mapping.changed_enough(self._knob_applied[i], value, spec.get("min", 0), spec.get("max", 1)):
+            self._knob_applied[i] = value
+            self._apply(target, value)
+            self.controls.note_used()                                   # a held mode key becomes a hold
+            self.link.event("knob", k=key, v=round(raw, 3))
+            if i == 2:
+                self._fx_until = self._now + KNOB_FX_MS                 # inside a mode the FX line shows for a moment
+
+    def _setting(self, path):
+        """The current value of a project path ("beat.tempo", "sounds.kick.tone_hz", "volume"...), or None."""
+        if path == "beat.tempo":
+            return self.beat.tempo
+        if path == "beat.swing":
+            return self.beat.swing
+        node = self.project
+        for part in path.split("."):
+            if not isinstance(node, dict) or part not in node:
+                return None
+            node = node[part]
+        return node if isinstance(node, (int, float)) else None
 
     def _bend_knob(self, i, key, raw, spec):
         """SHIFT + TONE: bend the selected sound's pitch from where it was, by semitones, so it never jumps."""
         sel = self.selected_sound()
-        if not sel:
+        if not sel or self._knob_boot[i] is None:
             return
+        if self._knob_applied[i] is None and abs(raw - self._knob_boot[i]) < KNOB_PICKUP:
+            return                                      # a bend starts when the knob really moves
         semis = (raw - self._knob_boot[i]) * spec["bend"]
         if not mapping.changed_enough(self._knob_applied[i], semis, -spec["bend"], spec["bend"]):
             return
@@ -414,13 +661,15 @@ class Engine:
         base = self._bend_base.setdefault(sel, self.project["sounds"][sel]["pitch"])
         pitch = projectmod.clamp(base * (2 ** (semis / 12.0)), 20, 12000)
         projectmod.set_path(self.project, "sounds.%s.pitch" % sel, round(pitch, 2))
+        self.controls.note_used()
         self.link.event("knob", k=key, v=round(raw, 3))
-        self.screen_text(mapping.knob_label("sounds.%s.pitch" % sel, pitch, semis), KNOB_SHOW_S)
 
     def _map_tilt(self):
         moves = self.project["moves"]
-        if moves.get("when", "shift") != "always" and not self.controls.shift:
+        if not keymodel.allowed("tilt", self.controls.locked):
             return
+        if moves.get("when", "live") != "always" and not self.controls.live:
+            return                                      # tilt moves work only while LIVE is held, unless set to always
         tilt_x, tilt_y = self.hw.tilt()
         for axis, raw, spec_name in ((0, tilt_x, "tilt_x"), (1, tilt_y, "tilt_y")):
             spec = moves[spec_name]
@@ -439,6 +688,8 @@ class Engine:
         return self._tilt_base.setdefault(path, self.project["sounds"][sound_name]["pitch"])
 
     def _map_hand_distance(self):
+        if not keymodel.allowed("hand", self.controls.locked):
+            return
         dist = self.project["hand"].get("distance", {})
         if dist.get("target", "none") != "none":
             self._apply(dist["target"], mapping.knob_value(self.hw.proximity(), dist))
@@ -500,7 +751,10 @@ class Engine:
         elif path == "volume":
             self.hw.set_volume(value)
         elif path == "demo_lock":
+            was = self.controls.locked
             self.controls.locked = value is True
+            if was and not self.controls.locked:
+                self._rearm_knobs()                    # unlocked: the knobs must catch their settings again
 
     def _record_clip(self, name):
         """Record 2 seconds from the box mic into /sounds/<name>.wav and tell the app how it went."""
@@ -508,10 +762,21 @@ class Engine:
         if name is None:
             self.link.send({"recorded": None, "ok": False, "error": "use a short name with letters, numbers and _"})
             return
-        self.screen_text("RECORD", 2)
-        raw = self.hw.record_samples()
+        now = self.clock()
+        self._now = now
+        self._mic = True
+        self._confirm("RECORD 2S")
+        self._draw(now)                                # the recording stops the loop for 2 s: put the screen up first
+        if self.display:
+            self.display.force()
+        try:
+            raw = self.hw.record_samples()
+        finally:
+            self._mic = False
+        self._now = self.clock()
         data = mic.clip_bytes(raw) if raw else None
         if data is None:
+            self._error("NO SOUND")
             self.link.send({"recorded": name, "ok": False, "error": "no sound came in from the box mic"})
             return
         try:
@@ -522,8 +787,10 @@ class Engine:
             with open("%s/sounds/%s.wav" % (self.root, name), "wb") as f:
                 f.write(data)
         except OSError as e:
+            self._error("NO SAVE")
             self.link.send({"recorded": name, "ok": False, "error": "could not save: %s (is the USB drive showing?)" % e})
             return
+        self._confirm("GOT CLIP")
         self.link.send({"recorded": name, "ok": True, "error": None})
 
     def _set_beat(self, path, value):
@@ -546,34 +813,61 @@ class Engine:
         return None
 
     # ---------- screen ----------
-    def _draw(self, now):
-        if self._logo_until and now >= self._logo_until:
-            self.display.hide_logo()
-            self._logo_until = 0
-        text, until = self.message
-        sel = self.selected_sound() or "-"
-        if now >= until:
-            text = sel.upper().replace("_", " ")
+    def _knob_lines(self):
+        """The three knob lines for what the knobs do right now: (label, value, arrow) each, or () for none."""
         c = self.controls
-        mode = c.mode or ("SHIFT" if c.shift else "LIVE" if c.live else "")
-        top = "PAT %d  %d BPM %s" % (self.beat.current + 1, self.beat.tempo, MODE_LABELS.get(mode, mode))
-        cells, head = self._cells(sel, now)
-        self.display.show(top, text, cells, head)
+        layer = c.knob_layer()
+        out = []
+        for i in range(3):
+            spec = c.knob_spec(i, self.project["knobs"], KNOB_NAMES)
+            if "bend" in spec:
+                semis = self._knob_applied[i] if self._knob_applied[i] is not None else 0
+                out.append(("PITCH", "%+d" % round(semis), ""))
+                continue
+            path = mapping.resolve(spec.get("target", "none"), self.selected_sound())
+            current = self._setting(path) if path else None
+            if current is None:
+                out.append(())
+                continue
+            label, value = mapping.knob_parts(path, current)
+            arrow = self._knob_arrow[i] if not self._knob_caught[i] and layer is not None else ""
+            out.append((label, value, arrow))
+        return out
 
-    def _cells(self, sel, now):
-        """The 16 cells along the bottom of the screen. Usually the selected sound's steps and the playhead;
-        in MUTE the muted pads, in PATTERN the patterns that exist (this one blinks), in SOUND the selected pad blinks."""
+    def _view_state(self, now):
+        """Everything the screen depends on, as the plain dict view.build() reads."""
         c = self.controls
-        blink = (now // BLINK_MS) % 2 == 0
-        if c.mode == "MUTE":
-            return [bool(name and name in c.muted) for name in self.project["pads"]], -1
-        if c.mode == "PATTERN":
-            cells = [i < len(self.beat.patterns) for i in range(16)]
-            cells[self.beat.current] = blink
-            return cells, -1
-        if c.mode == "SOUND":
-            cells = [False] * 16
-            cells[c.selected_pad] = blink
-            return cells, -1
-        steps = [self.beat.is_on(sel, s) for s in range(16)] if sel != "-" else [False] * 16
-        return steps, self.beat.step if self.beat.playing else -1
+        beat = self.beat
+        sel = self.selected_sound()
+        mode = c.mode
+        shown = self._live_last if (c.live and self._live_last) else sel
+        steps = [beat.is_on(shown, s) for s in range(16)] if shown else [False] * 16
+        flash_step, flash_until = self._rec_flash
+        pads = self.project["pads"]
+        resting = toast.resting(mode, sel, beat.current + 1, beat.tempo, self.project["screen"]["play_view"],
+                                self.toasts.last_team_text)
+        if mode is None and not c.locked and self.project["screen"]["play_view"] == "bpm":
+            resting = "%d BPM" % beat.tempo
+        queued = beat.queued
+        return {
+            "pads": pads, "sel": c.selected_pad, "muted": c.muted, "mode": mode, "held": c.km.held is not None,
+            "shift": c.shift, "live": c.live, "locked": c.locked, "mic": self._mic, "playing": beat.playing,
+            "step": beat.step, "head": beat.step, "pattern": beat.current + 1,
+            "queued": None if queued is None else queued + 1, "pattern_count": len(beat.patterns),
+            "tempo": beat.tempo, "steps": steps, "sel_muted": bool(sel and sel in c.muted),
+            "fired": self._flash if now < self._flash_until else (), "flash": flash_step if now < flash_until else -1,
+            "blink": (now // BLINK_MS) % 2 == 0, "beat_count": self._beat_count(), "knobs": self._knob_lines(),
+            "show_fx": now < self._fx_until, "hook_paused": bool(hooks.paused()),
+            "toast": self.toasts.current(now), "resting": resting, "save_bar": c.save_progress(now),
+            "glitch": now < self._glitch_until, "sheet": c.sheet_visible(now),
+        }
+
+    def _beat_count(self):
+        """TEMPO mode's bottom row: the quarter note playing, or the taps counted so far."""
+        if self.beat.playing:
+            return max(0, self.beat.step) // 4 + 1
+        return min(4, self.controls.tap_count())
+
+    def _draw(self, now):
+        self.display.show(view.build(self._view_state(now)))
+

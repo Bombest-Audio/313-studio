@@ -135,6 +135,15 @@ def fire_release(n):
         safe_call(fn, n)
 
 
+def paused():
+    """True while any team hook is switched off because it crashed. The screen shows a ! for it."""
+    return bool(_disabled)
+
+
+def has_key_hook():
+    return bool(_key)
+
+
 def fire_key(name):
     for fn in _key:
         safe_call(fn, name)

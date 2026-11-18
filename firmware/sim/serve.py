@@ -26,7 +26,7 @@ async def handle(reader, writer):
         writer.close()
         return
     writer.write(reply)
-    box = SimBox()
+    box = SimBox(boot=True)
     port = SimSerial(box)
     print("browser connected: new box on disk", box.root)
     pending = b""

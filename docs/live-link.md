@@ -39,7 +39,7 @@ Code: `firmware/CIRCUITPY/lib/box/link.py` (box) and `app/src/serial/link.ts` (a
 | `{"cmd":"pad","n":3,"sound":"clap"}` | Assign a pad |
 | `{"cmd":"dump"}` | Box replies with `{"project":...}` |
 | `{"cmd":"record","name":"clap2"}` | Record 2 s from the box mic to `/sounds/<name>.wav` (lowercase letters, numbers, `_`, up to 24). The engine pauses while it records |
-| `{"cmd":"save"}` | Box writes its live project to `/project.json` (same as SHIFT + PLAY) |
+| `{"cmd":"save"}` | Box writes its live project to `/project.json` (same as holding SHIFT + PLAY for half a second) |
 
 Unknown paths are refused (`ack` with `ok:false`) so a typo can't grow the file.
 
@@ -71,7 +71,17 @@ Anything else is ignored.
 The pretend box also sends the picture of its OLED, so the app can draw what the real 128 x 64 screen would show. The real box never sends this.
 
 ```json
-{"screen":{"top":"PAT 1  120 BPM","big":"313 READY","steps":[true,false,false,false,true,false,false,false,true,false,false,false,true,false,false,false],"logo":null}}
+{"screen":{"view":{"chip":["HOME","plain"],"status":"P1  120BPM","shift":false,"hook":false,"transport":"stop","big":"KICK","bigStyle":"plain","bar":0,"glitch":false,"lines":["PADS PLAY","PITCH   +0.0","LEVEL   100%","VOL     80%"],"map":"DDDDDDDDDDDDDDDM","strip":[1,0,0,0,1,0,0,0,1,0,0,0,1,0,0,0],"sheet":false},"splash":null}}
 ```
 
-`top` is the small line (up to 21 characters), `big` the large line (up to 10), `steps` the 16 step cells (the playhead counts as lit), and `logo` is `null` or 32 numbers, one per row of a 32 x 32 picture (left pixel in the top bit). The pretend box sends one when the screen changes.
+`view` is what the screen shows, as data. The app draws it with the same pixel font as the box (`docs/box-ux.md`, section B).
+
+- `chip` is the mode chip, `[text, kind]`. `kind` is `plain`, `fill` or `outline`.
+- `status` is the 10-column header text. `shift` and `hook` turn on the S badge and the `!` mark. `transport` is `stop`, `play`, `playinv`, or `rec`.
+- `big` is the large line (up to 10 characters). `bigStyle` is `plain`, `inv` (an error) or `bar` (the save bar, filled to `bar`, 0 to 1). `glitch` shifts it for one frame.
+- `lines` are the four small info lines (up to 14 characters each).
+- `map` has one letter per pad, pad 1 (bottom left) first: `B` blank, `D` dot, `O` outline, `S` solid, `M` mark, `H` hole, `X` muted, `P` plus.
+- `strip` has one number per step: 1 lit, 2 dim, 4 playhead, 8 flash. Add them together.
+- `sheet` is true while the SHIFT help sheet is showing.
+
+`splash` is `null`, or the boot animation frame number while the boot plays. An older pretend box sent `top`, `big` and `steps` instead of `view`; the app still shows those as a plain screen. The pretend box sends one message when the screen changes.

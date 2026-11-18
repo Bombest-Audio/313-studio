@@ -1,16 +1,24 @@
 import { describe, expect, it } from 'vitest';
-import { BOARD, dragKnob, FACE_KEYS, KNOBS, OLED_MODULE, PADS, SHOULDER_KEYS, stepKnob } from '../src/ui/boxLayout';
+import { BOARD, dragKnob, FACE_KEYS, KNOBS, OLED_MODULE, PADS, padGridOrder, SHOULDER_KEYS, stepKnob } from '../src/ui/boxLayout';
 import { KEYS } from '../src/ui/Keys';
-import { logoPath, stepCells } from '../src/ui/Oled';
 
 describe('box layout', () => {
-  it('has 16 pads numbered row by row from the top left, like pins.py', () => {
+  it('has 16 pads numbered from the bottom left: left to right, then up a row', () => {
     expect(PADS).toHaveLength(16);
-    expect(PADS[0]).toEqual({ x: 50, y: 55 });
+    expect(PADS[0]).toEqual({ x: 50, y: 79 });             // pad 1 is the bottom-left pad
     expect(PADS[3].x).toBeGreaterThan(PADS[0].x);
     expect(PADS[3].y).toBe(PADS[0].y);
     expect(PADS[4].x).toBe(PADS[0].x);
-    expect(PADS[4].y).toBeGreaterThan(PADS[0].y);
+    expect(PADS[4].y).toBeLessThan(PADS[0].y);              // the next row is higher up
+    expect(PADS[15]).toEqual({ x: 80, y: 55 });            // pad 16 is the top-right pad
+  });
+
+  it('draws a pad grid with the top row (pads 13 to 16) first', () => {
+    const order = padGridOrder();
+    expect(order).toHaveLength(16);
+    expect(order.slice(0, 4)).toEqual([12, 13, 14, 15]);
+    expect(order.slice(12)).toEqual([0, 1, 2, 3]);
+    expect([...order].sort((a, b) => a - b)).toEqual(Array.from({ length: 16 }, (_, n) => n));
   });
 
   it('names every key the Keys panel documents', () => {
@@ -51,21 +59,5 @@ describe('knob turning', () => {
   it('moves a little with each arrow key', () => {
     expect(stepKnob(0.5, 1)).toBe(0.55);
     expect(stepKnob(0.5, -1)).toBe(0.45);
-  });
-});
-
-describe('OLED picture', () => {
-  it('draws 16 step places, tall when lit and a thin line when not', () => {
-    const cells = stepCells([true, ...Array(15).fill(false)]);
-    expect(cells).toHaveLength(16);
-    expect(cells[0].height).toBeGreaterThan(cells[1].height);
-    expect(cells[1].height).toBe(1);
-    expect(cells[15].x + cells[15].width).toBeLessThanOrEqual(128);
-  });
-
-  it('turns logo rows into pixels, left pixel in the top bit', () => {
-    const rows = Array(32).fill(0);
-    rows[0] = 0x80000001;
-    expect(logoPath(rows)).toBe('M0 0h1v1h-1zM31 0h1v1h-1z');
   });
 });

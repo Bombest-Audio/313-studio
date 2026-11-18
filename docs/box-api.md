@@ -7,7 +7,7 @@ The engine already plays the pads, the beat and the knobs. `my_box.py` adds beha
 import box
 
 @box.on_pad                  # runs when a pad is hit
-def hit(n):                  # n = 0-15, top-left to bottom-right, row by row
+def hit(n):                  # n = 0-15, from the bottom-left pad, left to right, then up a row
     if n == 15:
         box.screen.text("DROP!")
         box.beat.next_pattern()
@@ -21,8 +21,8 @@ def bend():
 
 | Hook | Your function gets | Runs when |
 | --- | --- | --- |
-| `@box.on_pad` | `n` (0-15) | a pad is hit |
-| `@box.on_release` | `n` | a pad is let go |
+| `@box.on_pad` | `n` (0-15) | a pad is played: at home, or with LIVE held (not while a mode key like STEP is using the pad) |
+| `@box.on_release` | `n` | a pad that fired `on_pad` is let go |
 | `@box.on_key` | `name`: "SOUND", "PATTERN", "TEMPO", "STEP", "MUTE", "PLAY", "SHIFT", "LIVE" | a key is pressed |
 | `@box.on_swipe("up")` | nothing | a hand swipes over the window: "up", "down", "left", "right" |
 | `@box.on_shake` / `@box.on_tap` | nothing | the box is shaken / tapped |

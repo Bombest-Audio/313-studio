@@ -1,4 +1,5 @@
 import type { Project } from '../project/types';
+import { padGridOrder } from './boxLayout';
 import { ShowCode } from './ShowCode';
 import { checkedOf } from './fromEvent';
 
@@ -32,7 +33,7 @@ export function Midi(props: { project: Project; onChange: (path: string, value: 
       </label>
       <h2>Note for each pad</h2>
       <div class="pads" role="group" aria-label="Pad notes">
-        {midi.pad_notes.map((note, n) => (
+        {padGridOrder().map((n) => [n, midi.pad_notes[n]] as const).map(([n, note]) => (
           <label key={n} class="slider"><span>Pad {n + 1}</span>
             <input type="number" min={0} max={127} value={note}
               onChange={(e) => props.onChange(`midi.pad_notes.${n}`, number(e, 0, 127))} />

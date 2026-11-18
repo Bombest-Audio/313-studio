@@ -1,24 +1,26 @@
 # What the 8 keys do in the beat machine. Pure state machine: events in, actions out; the engine performs them.
-# SOUND, PATTERN, TEMPO, STEP, MUTE latch (tap in, tap out). PLAY toggles the beat. SHIFT and LIVE are held.
-#   SOUND   then a pad: that pad's sound becomes the selected one (knobs edit it); mode ends
-#   PATTERN then a pad: switch to pattern 1-16; mode ends
-#   TEMPO   tap any pad in time to set the BPM; TEMPO again ends it
-#   STEP    pads are the 16 steps of the selected sound; STEP again ends it
-#   MUTE    a pad silences / un-silences its sound in the beat; MUTE again ends it
-#   Demo lock (project.demo_lock): only pads and PLAY work, so a demo can't be changed by accident
-#   LIVE    held: pads play and are recorded into the pattern at the nearest step (only while the beat plays)
-# SHIFT held changes what some keys do:
-#   SHIFT + PLAY     save the live project to the box
-#   SHIFT + STEP     clear the selected sound from the pattern
-#   SHIFT + PATTERN  copy this pattern into a new one and switch to it
-#   SHIFT + MUTE     un-mute every sound
-# The knobs have three jobs (knob_layer): their project.json mapping; in TEMPO mode TONE sets the BPM and DECAY
-# the swing; with SHIFT held TONE bends the selected sound's pitch, DECAY sets its level and FX the box volume.
-from .project import PAD_COUNT, TEMPO_MIN, TEMPO_MAX, SWING_MAX, clamp
+# The full rules are in docs/box-ux.md. The short version:
+#   SOUND, PATTERN, TEMPO, STEP, MUTE   tap to stay in the mode (tap again to leave), or hold, use the pads, let go
+#   PLAY                                start or stop the beat
+#   LIVE (held)                         pads play and are recorded on the nearest step while the beat plays
+#   SHIFT (held)                        the second job of every key (below), and pads pick a sound quietly
+#   SHIFT + STEP    clear the selected sound     SHIFT + PATTERN  copy this pattern into a new one
+#   SHIFT + MUTE    un-mute everything           SHIFT + SOUND    reset the selected sound to its saved recipe
+#   SHIFT + TEMPO   reset tempo and swing        SHIFT + LIVE     undo (again = redo)
+#   SHIFT + PLAY    held half a second: save to the box
+#   Demo lock (project.demo_lock): pads and PLAY only, so a demo can't be changed by accident.
+# The knobs have three jobs (knob_layer): the project's own mapping; in TEMPO mode TONE sets the BPM and DECAY the
+# swing; with SHIFT held TONE bends the selected sound's pitch, DECAY sets its level and FX the box volume.
+# Pad priority: LOCK > SHIFT > LIVE > mode > HOME.
+from . import keymodel
+from .project import PAD_COUNT, MAX_PATTERNS, TEMPO_MIN, TEMPO_MAX, SWING_MAX, clamp
 
-LATCHING = ("SOUND", "PATTERN", "TEMPO", "STEP", "MUTE")
-SHIFT_KEYS = {"STEP": "clear_sound", "PATTERN": "copy_pattern", "MUTE": "unmute_all"}
+LATCHING = keymodel.MODE_KEYS
+SHIFT_JOBS = {"STEP": "clear_sound", "PATTERN": "copy_pattern", "MUTE": "unmute_all",
+              "SOUND": "reset_sound", "TEMPO": "reset_tempo"}
+SAVE_HOLD_MS = 500           # SHIFT + PLAY must be held this long to save
 TAP_RESET_MS = 2000          # TEMPO taps further apart than this start a new count
+TAP_KEEP = 5                 # the BPM is the average of the last few taps
 BEND_SEMITONES = 24          # SHIFT + TONE: a full turn of the knob is two octaves of pitch
 # Fixed knob jobs per layer, in knob order TONE, DECAY, FX. None = use the project's own mapping for that knob.
 KNOB_LAYERS = {
@@ -33,51 +35,138 @@ KNOB_LAYERS = {
 
 class Controls:
     def __init__(self):
-        self.mode = None
-        self.shift = False
-        self.live = False
+        self.km = keymodel.KeyModel()
         self.selected_pad = 0
         self.muted = set()        # sound names
-        self.locked = False       # demo lock: pads play and PLAY works, nothing else changes the box
+        self._locked = False      # demo lock: pads play and PLAY works, nothing else changes the box
         self._taps = []
+        self._save_at = None      # when SHIFT + PLAY began, while it is being held
+        self._save_done = False
 
-    # `now` is the time in whole ms (see sequencer.py); only tap tempo uses it.
+    # ---------- state the engine and screen read ----------
+    @property
+    def mode(self):
+        return self.km.mode
+
+    @property
+    def shift(self):
+        return self.km.shift
+
+    @property
+    def live(self):
+        return self.km.live
+
+    @property
+    def locked(self):
+        return self._locked
+
+    @locked.setter
+    def locked(self, value):
+        """Turning the lock on drops whatever the keys were doing, so the box never sits locked inside a mode."""
+        self._locked = bool(value)
+        if self._locked:
+            self.km.reset()
+            self._taps = []
+            self._save_at = None
+
+    def note_used(self):
+        """Something other than a pad took over (a knob catching): a held mode key is now a hold, not a tap."""
+        self.km.note_used()
+
+    def sheet_visible(self, now):
+        return not self._locked and self.km.sheet_visible(now)
+
+    def save_progress(self, now):
+        """0..1 while SHIFT + PLAY is held and not yet saved, else None. The screen draws it as a fill bar."""
+        if self._save_at is None or self._save_done:
+            return None
+        return min(1.0, (now - self._save_at) / SAVE_HOLD_MS)
+
+    def tap_count(self):
+        """Taps counted so far for the tempo (the TEMPO map's bottom row)."""
+        return len(self._taps)
+
+    def pad_fires(self):
+        """Will a pad press now fire on_pad and MIDI? Ask before pad_down, since pad_down uses the same state."""
+        return keymodel.pad_fires(self._locked, self.km.shift, self.km.live, self.km.mode)
+
+    # ---------- keys ----------
+    # `now` is the time in whole ms (see sequencer.py).
     def key_down(self, name, now):
-        if self.locked and name != "PLAY":
-            return []
+        if self._locked:
+            return [("transport",)] if name == "PLAY" else [("locked", name)]
+        km = self.km
         if name == "SHIFT":
-            self.shift = True
+            km.shift_down(now)
             return [("shift", True)]
         if name == "LIVE":
-            self.live = True
+            if km.shift:
+                km.ignore_up("LIVE")
+                km.note_used()
+                return [("undo",)]
+            km.live = True
+            km.note_used()
             return [("live", True)]
         if name == "PLAY":
+            if km.shift:
+                self._save_at, self._save_done = now, False
+                km.note_used()
+                return [("toast", "HOLD TO SAVE")]
             return [("transport",)]
-        if self.shift and name in SHIFT_KEYS:
+        if name not in LATCHING:
+            return []
+        if km.shift:
+            km.ignore_up(name)
+            km.note_used()
             if name == "MUTE":
                 self.muted.clear()
-            return [(SHIFT_KEYS[name],)]
-        if name in LATCHING:
-            self.mode = None if self.mode == name else name
-            self._taps = []
-            return [("mode", self.mode)]
-        return []
+            return [(SHIFT_JOBS[name],)]
+        if km.live:
+            km.ignore_up(name)
+            return [("toast", "LET GO LIVE")]
+        return self._mode_actions(km.mode_down(name, now))
 
     def key_up(self, name, now):
+        km = self.km
         if name == "SHIFT":
-            self.shift = False
+            if not km.shift:
+                return []
+            km.shift_up()
+            self._save_at = None
             return [("shift", False)]
         if name == "LIVE":
-            self.live = False
+            if km.consume_up("LIVE") or not km.live:
+                return []
+            km.live = False
             return [("live", False)]
+        if name == "PLAY":
+            self._save_at = None
+            return []
+        if name not in LATCHING:
+            return []
+        return self._mode_actions(km.mode_up(name, now))
+
+    def _mode_actions(self, changed):
+        if not changed:
+            return []
+        self._taps = []
+        return [("mode", self.km.mode)]
+
+    def tick(self, now):
+        """Time-based actions: SHIFT + PLAY held long enough saves."""
+        if self._save_at is not None and not self._save_done and self.km.shift:
+            if now - self._save_at >= SAVE_HOLD_MS:
+                self._save_done = True
+                return [("save",)]
         return []
 
+    # ---------- knobs ----------
     def knob_layer(self):
-        """What the knobs do right now: "tempo" (TEMPO mode), "shift" (SHIFT held) or "normal" (project mapping)."""
-        if self.mode == "TEMPO":
-            return "tempo"
-        if self.shift:
+        """What the knobs do right now: "shift" (SHIFT held), "tempo" (TEMPO mode) or "normal" (project mapping)."""
+        if self.km.shift:
             return "shift"
+        if self.km.mode == "TEMPO":
+            return "tempo"
         return "normal"
 
     def knob_spec(self, i, project_knobs, names=("tone", "decay", "fx")):
@@ -87,25 +176,35 @@ class Controls:
             return fixed[i]
         return project_knobs[names[i]]
 
-    def pad_down(self, n, pads, now):
-        """pads: the project's pad -> sound name list (may hold None)."""
+    # ---------- pads ----------
+    def pad_down(self, n, pads, now, pattern_count=None):
+        """pads: the project's pad -> sound name list (may hold None). pattern_count: how many patterns exist, so
+        PATTERN can refuse a gap (None = no check)."""
         if not 0 <= n < PAD_COUNT:
             return []
+        km = self.km
         sound = pads[n]
-        mode = self.mode
+        km.note_used()                                       # any pad press makes a held mode key a hold
+        if self._locked:
+            return [("play_pad", n)]
+        if km.shift:
+            return self._pick(n, sound, play=False)
+        if km.live:
+            out = [("play_pad", n)]
+            if sound:
+                out.append(("record", sound))
+            return out
+        mode = km.mode
         if mode == "SOUND":
-            self.selected_pad = n
-            self.mode = None
-            return [("select_sound", n), ("play_pad", n), ("mode", None)]
+            return self._pick(n, sound, play=True)
         if mode == "PATTERN":
-            self.mode = None
-            return [("select_pattern", n), ("mode", None)]
+            return self._pattern_pad(n, pattern_count)
         if mode == "STEP":
             target = pads[self.selected_pad]
             return [("toggle_step", target, n)] if target else []
         if mode == "MUTE":
             if sound is None:
-                return []
+                return [("toast", "PAD %d EMPTY" % (n + 1))]
             if sound in self.muted:
                 self.muted.discard(sound)
             else:
@@ -114,20 +213,30 @@ class Controls:
         if mode == "TEMPO":
             bpm = self._tap(now)
             out = [("play_pad", n)]
-            if bpm:
-                out.append(("tempo", bpm))
+            out.append(("tempo", bpm) if bpm else ("toast", "TAP AGAIN"))
             return out
-        out = [("play_pad", n)]
-        if self.live and sound and not self.locked:
-            out.append(("record", sound))
-        return out
+        return [("play_pad", n)]
+
+    def _pick(self, n, sound, play):
+        if sound is None:
+            return [("toast", "PAD %d EMPTY" % (n + 1))]
+        self.selected_pad = n
+        return [("select", n), ("play_pad", n)] if play else [("select", n)]
+
+    def _pattern_pad(self, n, count):
+        if count is None or n < count:
+            return [("select_pattern", n)]
+        if n == count and count < MAX_PATTERNS:
+            return [("new_pattern", n)]
+        return [("toast", "NO PAT %d" % (n + 1))]
 
     def _tap(self, now):
+        """Tap tempo. Returns a BPM from the second tap on, averaged over the last few taps."""
         if self._taps and now - self._taps[-1] > TAP_RESET_MS:
             self._taps = []
         self._taps.append(now)
-        self._taps = self._taps[-5:]
-        if len(self._taps) < 3:
+        self._taps = self._taps[-TAP_KEEP:]
+        if len(self._taps) < 2:
             return None
         gaps = [b - a for a, b in zip(self._taps, self._taps[1:])]
         avg = sum(gaps) / len(gaps)

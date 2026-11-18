@@ -1,4 +1,5 @@
 # Pocket synth: the pads play a scale on the bass sound. Tilt bends the pitch, the TONE knob sets the brightness.
+# The bottom two rows are the low octave and the top two rows sound one octave higher.
 import box
 
 SCALE = [0, 2, 3, 5, 7, 8, 10, 12]          # a minor scale, in semitones above the root
