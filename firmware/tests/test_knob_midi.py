@@ -135,6 +135,14 @@ class MidiOutLimit(unittest.TestCase):
             self.sent.append((status, a, b, channel))
         self.out = MidiOut(write, self.logs.append)
 
+    def test_a_port_that_is_not_there_is_a_failed_send_and_is_said_once(self):
+        """hw.midi_send raises when the box has no USB MIDI port. Nothing must look as if it went out."""
+        self.broken = True
+        self.assertFalse(self.out.send(NOTE_ON, 60, 100, 1))
+        self.assertFalse(self.out.send(CC, 74, 5, 1))
+        self.assertEqual(len(self.logs), 1)
+        self.assertEqual(self.sent, [])
+
     def test_the_limit_on_kept_note_offs_is_per_channel(self):
         """32 lost on channel 1 must not push channel 2 into all notes off for its single lost note off."""
         self.broken = True

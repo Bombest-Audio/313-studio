@@ -342,5 +342,8 @@ class Hardware:
             pass
 
     def midi_send(self, status, a, b, channel=1):
-        if self._midi_out:
-            self._midi_out.write(bytes([status | ((channel - 1) & 0x0F), a & 0x7F, b & 0x7F]))
+        """Write one MIDI message to the computer. Raises OSError if there is no USB MIDI port or the write fails,
+        so the sender (midiout.py) knows the message did not go out and can say so."""
+        if not self._midi_out:
+            raise OSError("no USB MIDI port")
+        self._midi_out.write(bytes([status | ((channel - 1) & 0x0F), a & 0x7F, b & 0x7F]))
