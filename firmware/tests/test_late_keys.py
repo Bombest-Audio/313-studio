@@ -50,5 +50,44 @@ class LateKeys(BoxCase):
         self.assertEqual(self.engine.beat.tempo, 150)
 
 
+class LostInput(BoxCase):
+    """The hardware's event queue can overflow if the loop is stopped for a long time while keys are hammered. Then
+    some presses or releases are gone, and the box can't know which. It treats every pad and key as up."""
+
+    def lose_input(self):
+        self.hw._events = [("lost_input",)]
+        self.box.run(0.02)
+
+    def test_a_roll_stops_when_input_was_lost(self):
+        self.engine.beat.clear()
+        self.key("PLAY")
+        self.down("LIVE")
+        self.hw.press_pad(0)
+        self.box.run(0.5)
+        self.lose_input()                          # the pad's release, or LIVE's, may be among what was lost
+        hits = self.engine.beat.pattern().get("kick", "").count("x")
+        self.box.run(1.0)
+        self.assertEqual(self.engine.beat.pattern().get("kick", "").count("x"), hits)
+        self.assertFalse(self.c.live)
+
+    def test_a_held_mode_and_shift_are_let_go(self):
+        self.down("SHIFT")
+        self.down("STEP")
+        self.lose_input()
+        self.assertFalse(self.c.shift)
+        self.assertIsNone(self.c.mode)
+
+    def test_it_is_logged_so_the_app_can_show_it(self):
+        self.lose_input()
+        logs = [m["log"] for m in self.box.link.messages("log")]
+        self.assertTrue(any("key presses were lost" in text for text in logs), logs)
+
+    def test_the_box_plays_on_afterwards(self):
+        self.lose_input()
+        before = len(self.hw.played)
+        self.pad(0)
+        self.assertEqual(len(self.hw.played), before + 1)
+
+
 if __name__ == "__main__":
     unittest.main()

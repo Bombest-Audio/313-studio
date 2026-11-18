@@ -320,6 +320,9 @@ class Hardware:
         while ev:
             events.append(("key", FN_NAMES[ev.key_number], ev.pressed, edge_time(now, ticks, ev.timestamp)))
             ev = self.keys.events.get()
+        if self._overflowed(self.pad_matrix.events) or self._overflowed(self.keys.events):
+            self._pressed = set()                  # some presses or releases were dropped: start from "all up"
+            events.append(("lost_input",))
         if now >= self._next_sensor:
             self._next_sensor = now + SENSOR_MS
             self._read_knobs()
@@ -328,6 +331,14 @@ class Hardware:
             self._next_power = now + POWER_MS
             self._check_power()
         return events
+
+    @staticmethod
+    def _overflowed(queue):
+        """Did this keypad event queue fill up and drop events? Clears the mark so it is reported once."""
+        if not queue.overflowed:
+            return False
+        queue.clear_overflow()
+        return True
 
     def _rolled_off(self, n, now):
         """Ignore a neighbour pad in the same thumb half within ROLL_OFF_MS (P5 firmware rule)."""

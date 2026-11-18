@@ -70,9 +70,13 @@ class Controls:
         """Turning the lock on drops whatever the keys were doing, so the box never sits locked inside a mode."""
         self._locked = bool(value)
         if self._locked:
-            self.km.reset()
-            self._taps = []
-            self._save_at = None
+            self.all_keys_up()
+
+    def all_keys_up(self):
+        """Forget every key that was down and go back home: nothing held, no mode, no half-finished save or tap."""
+        self.km.reset()
+        self._taps = []
+        self._save_at = None
 
     def note_used(self):
         """Something other than a pad took over (a knob catching): a held mode key is now a hold, not a tap."""

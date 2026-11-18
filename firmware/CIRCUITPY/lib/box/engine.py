@@ -382,6 +382,8 @@ class Engine:
             self._pad_event(ev[1], ev[2], now)
         elif kind == "key":
             self._key_event(ev[1], ev[2], now)
+        elif kind == "lost_input":
+            self._input_lost()
         elif kind == "swipe":
             self.link.event("swipe", dir=ev[1])
             self._gesture(self.project["hand"].get("swipe_" + ev[1], "none"), now)
@@ -393,6 +395,16 @@ class Engine:
                 hooks.fire_shake()
             else:
                 hooks.fire_tap()
+
+    def _input_lost(self):
+        """The hardware's event queue overflowed, so some presses or releases are gone and nobody knows which.
+        Treat every pad and key as up: a roll stops, held notes end, a held mode or SHIFT is let go. The next press
+        starts clean."""
+        self.log("some key presses were lost while the box was busy; every key is treated as let go")
+        self.roll.clear()
+        self.controls.all_keys_up()
+        for n in list(self._fired):
+            self._pad_event(n, False, self._now)           # the release hook and the note off each press is owed
 
     def _pad_event(self, n, down, now):
         self.link.event("pad", n=n, on=down)
