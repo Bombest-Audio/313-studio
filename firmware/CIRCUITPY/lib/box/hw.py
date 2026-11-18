@@ -320,7 +320,9 @@ class Hardware:
         while ev:
             events.append(("key", FN_NAMES[ev.key_number], ev.pressed, edge_time(now, ticks, ev.timestamp)))
             ev = self.keys.events.get()
-        if self._overflowed(self.pad_matrix.events) or self._overflowed(self.keys.events):
+        lost_pads = self._overflowed(self.pad_matrix.events)       # both are asked (and cleared) every time:
+        lost_keys = self._overflowed(self.keys.events)             # an "or" would skip the second one
+        if lost_pads or lost_keys:
             self._pressed = set()                  # some presses or releases were dropped: start from "all up"
             events.append(("lost_input",))
         if now >= self._next_sensor:
