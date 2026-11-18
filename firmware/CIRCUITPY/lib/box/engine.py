@@ -265,8 +265,11 @@ class Engine:
     def tick(self, now):
         """One pass of the main loop. `now` is the time in whole ms (from clock.py)."""
         self._now = now
+        self._steps_left = LATE_STEPS      # one pass plays at most this many steps, however it gets to them
+        fired = 0
         commands = self.link.poll()
         if commands:
+            fired += self._play_beat_sounds(now)   # steps already due come first: a save or a stop must include them
             for msg in commands:
                 self._command(msg)
             now = self._now = self.clock()     # a command can take seconds (the mic record): go on with the real time
@@ -278,8 +281,6 @@ class Engine:
                     self._boot_end()
                 return
             self._boot_end()               # a press skips the animation and is still handled below
-        self._steps_left = LATE_STEPS      # one pass plays at most this many steps, however it gets to them
-        fired = 0
         for ev in events:
             # Each pad or key event says when it happened. If the loop is late, the steps that came due before it
             # go first, so everything happens in the order it happened: a roll hit from before LIVE came up is in

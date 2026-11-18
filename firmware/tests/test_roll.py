@@ -348,6 +348,30 @@ class BoxRoll(BoxCase):
         self.engine.tick(self.box.now_ms())
         self.assertEqual(self.beat.step, 4)
 
+    def test_steps_already_due_come_before_a_command_from_the_app(self):
+        """The loop was busy and the app sent "stop". The steps that came due before it are still part of the roll."""
+        self.start_recording()
+        self.hw.press_pad(0)
+        while self.beat.step != 5:
+            self.box.run(0.01)
+        self.box.now += 2 * STEP
+        self.box.link.command({"cmd": "beat", "action": "stop"})
+        self.engine.tick(self.box.now_ms())
+        self.assertFalse(self.beat.playing)
+        self.assertEqual(self.row()[6:8], "xx")
+
+    def test_a_save_from_the_app_includes_roll_hits_that_were_already_due(self):
+        import json
+        self.start_recording()
+        self.hw.press_pad(0)
+        while self.beat.step != 5:
+            self.box.run(0.01)
+        self.box.now += 2 * STEP
+        self.box.link.command({"cmd": "save"})
+        self.engine.tick(self.box.now_ms())
+        saved = json.loads(self.box.read_disk("project.json"))
+        self.assertEqual(saved["beat"]["patterns"][0]["kick"][6:8], "xx")
+
     def test_a_muted_sound_still_rolls_out_loud_on_steps_it_already_has(self):
         """A pad you press always sounds, muted or not. The beat stays silent on a muted step, so the roll plays it."""
         self.beat.pattern()["kick"] = "x" * 16
