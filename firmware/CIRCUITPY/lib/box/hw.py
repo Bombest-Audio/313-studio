@@ -64,8 +64,10 @@ class Hardware:
         except (AttributeError, ValueError, RuntimeError) as e:
             self.log("USB power sense unavailable (%s); assuming USB power" % e)
         # mixer voices: 0 = the synth (through drive, lo-fi and the echo), 1 = recorded clips, 2 = the effect send
-        self.mixer = audiomixer.Mixer(voice_count=3, sample_rate=RATE, channel_count=1,
-                                      bits_per_sample=16, samples_signed=True, buffer_size=1024)
+        try:
+            self.mixer = self._make_mixer(3)
+        except MemoryError:                    # no room for the send's voice: the box plays as it did without sends
+            self.mixer = self._make_mixer(2)
         self.synth = synthio.Synthesizer(sample_rate=RATE)
         self.echo = None
         self.dirt = self._make_dirt()
@@ -85,6 +87,11 @@ class Hardware:
             self.out.play(self.mixer)
         self.set_volume(0.6)
 
+    @staticmethod
+    def _make_mixer(voices):
+        return audiomixer.Mixer(voice_count=voices, sample_rate=RATE, channel_count=1,
+                                bits_per_sample=16, samples_signed=True, buffer_size=1024)
+
     def _make_send(self):
         """The effect send's own path: a second synth into a second echo that passes only the repeats (mix 1.0).
         The engine plays a quieter copy of a sound here when that sound has a send (fxsend.py), so the sound gets
@@ -92,6 +99,9 @@ class Hardware:
         without it: send_synth stays None and the engine skips the copy.
         UNTESTED BY EAR: the first board has no DAC. It is built and run there, but nobody has heard it."""
         self.send_synth = self.send_echo = None
+        if len(self.mixer.voice) < 3:
+            self.log("effect send unavailable (no memory for its mixer voice); sounds play without their own echo")
+            return
         try:
             import audiodelays
             echo = audiodelays.Echo(max_delay_ms=500, delay_ms=250, decay=0.3, mix=1.0,
