@@ -55,6 +55,34 @@ class RollTests(unittest.TestCase):
         self.assertEqual(roll.due(500, ()), ["hat", "kick"])
         self.assertEqual(roll.due(625, ()), [])
 
+    def test_live_coming_up_first_wins_over_a_later_pad_release(self):
+        """Both waited in the queue. Whichever came first ends the roll."""
+        roll = Roll()
+        roll.press(3, "hat", 0)
+        roll.release(3, 400)
+        roll.release_all(300)
+        self.assertEqual(roll.due(250, ()), ["hat"])
+        self.assertEqual(roll.due(350, ()), [])
+
+    def test_a_pad_release_after_live_came_up_does_not_stretch_the_roll(self):
+        roll = Roll()
+        roll.press(3, "hat", 0)
+        roll.release_all(300)
+        roll.release(3, 400)
+        self.assertEqual(roll.due(350, ()), [])
+
+    def test_pressing_a_pad_again_keeps_the_steps_of_its_first_hold(self):
+        """Up and down again while the loop was busy: the steps of the first hold are still owed."""
+        roll = Roll()
+        roll.press(3, "hat", 0)
+        roll.release(3, 400)
+        roll.press(3, "hat", 500)
+        self.assertEqual(roll.due(250, ()), ["hat"])
+        self.assertEqual(roll.due(375, ()), ["hat"])
+        self.assertEqual(roll.due(450, ()), [])        # between the two holds
+        self.assertEqual(roll.due(625, ()), [])        # the second hold is not 200 ms old yet
+        self.assertEqual(roll.due(750, ()), ["hat"])
+
     def test_two_pads_with_the_same_sound_roll_it_once(self):
         roll = Roll()
         roll.press(3, "hat", 0)
@@ -233,6 +261,18 @@ class BoxRoll(BoxCase):
     def test_live_let_go_late_in_a_stall_keeps_the_steps_it_was_down_for(self):
         self.stall_from_step_5(lambda: self.hw.release_key("LIVE"), 2.5)
         self.assertEqual(self.row()[6:8], "xx")
+
+    def test_inputs_are_handled_in_the_order_they_happened_not_the_order_they_were_read(self):
+        """The hardware hands over pad events before key events. LIVE came up before the pad did."""
+        self.start_recording()
+        self.hw.press_pad(0)
+        while self.beat.step != 5:
+            self.box.run(0.01)
+        t = self.box.now_ms()
+        self.hw._events = [("pad", 0, False, t + 300), ("key", "LIVE", False, t + 50)]
+        self.box.now += 3 * STEP - 0.01
+        self.engine.tick(self.box.now_ms())
+        self.assertEqual(self.row()[6:8], "..")
 
     def test_a_muted_sound_still_rolls_out_loud_on_steps_it_already_has(self):
         """A pad you press always sounds, muted or not. The beat stays silent on a muted step, so the roll plays it."""

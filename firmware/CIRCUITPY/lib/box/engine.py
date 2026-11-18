@@ -265,7 +265,7 @@ class Engine:
         self._now = now
         for msg in self.link.poll():
             self._command(msg)
-        events = self.hw.poll(now)
+        events = self._in_time_order(self.hw.poll(now), now)
         if self.boot.playing:
             events = list(events)
             if not any(ev[0] in INPUT_KINDS for ev in events):
@@ -291,6 +291,14 @@ class Engine:
         self._report_team_code_errors()
         if self.display:
             self._screen(now, stepped)
+
+    @staticmethod
+    def _in_time_order(events, now):
+        """The hardware hands over pad events before key events, whatever order they happened in. Each one says when
+        it happened (hw.poll), so put them back in that order: LIVE let go before a pad must be handled first."""
+        if len(events) < 2:
+            return events
+        return sorted(events, key=lambda ev: ev[3] if len(ev) > 3 else now)
 
     def _screen(self, now, stepped):
         """Draw at most every SCREEN_MS (and on every step, so the playhead is never behind), then send it.
