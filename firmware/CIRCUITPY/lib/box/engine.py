@@ -372,7 +372,12 @@ class Engine:
         kind = ev[0]
         # A pad or key event says when it really happened (hw.poll). The loop may be handling it late, and a roll
         # has to know whether a pad came up before or after the steps that came due meanwhile.
-        self._input_at = ev[3] if len(ev) > 3 else now
+        self._input_at = at = ev[3] if len(ev) > 3 else now
+        # Holds are timed (a tap, the SHIFT + PLAY save), so the controls are told when each key really moved, and a
+        # timed job that fell due before this event runs first: a save that was held long enough still happens even
+        # if the release that would cancel it is read in the same pass.
+        for action in self.controls.tick(at):
+            self._do(action, now)
         if kind == "pad":
             self._pad_event(ev[1], ev[2], now)
         elif kind == "key":
@@ -393,7 +398,7 @@ class Engine:
         self.link.event("pad", n=n, on=down)
         if down:
             fires = self.controls.pad_fires()                  # asked first: pad_down uses the same state
-            for action in self.controls.pad_down(n, self.project["pads"], now, len(self.beat.patterns)):
+            for action in self.controls.pad_down(n, self.project["pads"], self._input_at, len(self.beat.patterns)):
                 self._do(action, now)
             if fires:
                 self._fired.add(n)
@@ -408,7 +413,8 @@ class Engine:
 
     def _key_event(self, name, down, now):
         self.link.event("key", name=name, on=down)
-        actions = self.controls.key_down(name, now) if down else self.controls.key_up(name, now)
+        at = self._input_at
+        actions = self.controls.key_down(name, at) if down else self.controls.key_up(name, at)
         for action in actions:
             self._do(action, now)
         if down:
