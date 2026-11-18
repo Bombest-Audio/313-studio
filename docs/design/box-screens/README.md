@@ -22,3 +22,7 @@ Pass tile ids (`1a` to `23d`). With no ids it only checks that every tile draws.
 ## Use
 
 This is the reference for Step 5 (`view.py`, `display.py`, `Oled.tsx`). If a screen changes, change `docs/box-ux.md` first, then this mock, then the code. The F57 glyph table in `box-render.js` and `pixfont.py` must match.
+
+## Screenshots
+
+`shots/` holds one PNG sheet per tile group, made by `node shots.js <outdir>`. Animated tiles are drawn at 30% of their loop, so they show one frame only. Run the page itself to see them move.
