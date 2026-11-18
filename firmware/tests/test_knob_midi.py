@@ -218,16 +218,29 @@ class MidiOutLimit(unittest.TestCase):
         self.out.send(NOTE_OFF, 60, 0, 1, paired=True)
         self.assertEqual(self.sent, [(NOTE_OFF, 60, 0, 1)])
 
-    def test_only_the_last_few_team_note_ons_per_note_are_remembered(self):
-        """Team code that starts one note over and over without ending it must not grow a list for ever. With
-        nine lost note ons, eight note offs are dropped as having nothing to end, and the ninth is simply sent."""
+    def test_however_many_team_note_ons_were_lost_none_of_their_note_offs_is_sent(self):
+        """Team code that starts one note over and over while MIDI is down: nothing reached the synth, so nothing
+        is ended, whether it was two note ons or twenty."""
         self.broken = True
-        for _ in range(9):
+        for _ in range(20):
             self.out.send(NOTE_ON, 60, 100, 1, paired=True)
         self.broken = False
-        for _ in range(9):
+        for _ in range(20):
             self.out.send(NOTE_OFF, 60, 0, 1, paired=True)
-        self.assertEqual(self.sent, [(NOTE_OFF, 60, 0, 1)])
+        self.assertEqual(self.sent, [])
+
+    def test_all_notes_off_also_ends_the_teams_notes_so_their_note_offs_are_not_sent_later(self):
+        """After all notes off, a team note that was sounding is over. Its note off, arriving later, must not cut
+        a pad's note that has started at the same pitch since."""
+        self.out.send(NOTE_ON, 60, 100, 1, paired=True)         # the team's note is sounding
+        self.broken = True
+        for note in range(70, 110):                             # more lost note offs than the box keeps
+            self.out.send(NOTE_OFF, note, 0, 1)
+        self.broken = False
+        self.out.retry(1000)                                    # all notes off goes out
+        self.out.send(NOTE_ON, 60, 100, 1)                      # a pad starts the same pitch
+        self.out.send(NOTE_OFF, 60, 0, 1, paired=True)          # the team's old note off
+        self.assertEqual(self.sent, [(NOTE_ON, 60, 100, 1), (CC, 123, 0, 1), (NOTE_ON, 60, 100, 1)])
 
     def test_the_limit_on_kept_note_offs_is_per_channel(self):
         """32 lost on channel 1 must not push channel 2 into all notes off for its single lost note off."""
