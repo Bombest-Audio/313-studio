@@ -3,6 +3,9 @@
 # app's code checker) they keep their values and do nothing, so importing my_box.py never needs hardware.
 # Documented for students in docs/box-api.md; keep the two in step (that page is also Gemini's cheat sheet).
 
+from .project import PAD_COUNT, need_number
+from .validate import is_index
+
 _engine = None
 
 
@@ -11,26 +14,27 @@ def bind(engine):
     _engine = engine
 
 
-# friendly attribute name -> (project key, multiplier from friendly units to project units)
+# friendly attribute name -> (project key, multiplier from friendly units to project units, an example value)
 _SOUND_ATTRS = {
-    "pitch": ("pitch", 1),          # Hz
-    "decay": ("decay_ms", 1000),    # seconds in Python, ms in project.json
-    "attack": ("attack_ms", 1000),
-    "tone": ("tone_hz", 1),         # Hz, 0 = filter off
-    "volume": ("volume", 1),        # 0.0-1.0
-    "fx": ("fx", 1),                # effect send 0.0-1.0
+    "pitch": ("pitch", 1, "220"),           # Hz
+    "decay": ("decay_ms", 1000, "0.5"),     # seconds in Python, ms in project.json
+    "attack": ("attack_ms", 1000, "0.01"),
+    "tone": ("tone_hz", 1, "2000"),         # Hz, 0 = filter off
+    "volume": ("volume", 1, "0.8"),         # 0.0-1.0
+    "fx": ("fx", 1, "0.5"),                 # effect send 0.0-1.0
 }
 
 
 def _sound_property(attr):
     # Plain properties rather than __setattr__ magic: CircuitPython builds don't all support __setattr__.
-    key, mult = _SOUND_ATTRS[attr]
+    key, mult, example = _SOUND_ATTRS[attr]
 
     def get(self):
         data = _engine.project["sounds"][self.name] if _engine else {}
         return (data.get(key) or 0) / mult
 
     def put(self, value):
+        need_number(attr, value, example)      # checked before the multiply: "x" * 1000 is a long string, not an error
         if _engine:
             _engine.set_sound(self.name, key, value * mult)
     return property(get, put)
@@ -74,8 +78,10 @@ class Pads:
         return _engine.project["pads"][n] if _engine else None
 
     def assign(self, n, sound_name):
-        if _engine:
-            _engine.assign_pad(n, sound_name)
+        if not is_index(n) or not 0 <= n < PAD_COUNT:
+            raise ValueError("pads are numbered 0 to %d. It got %r." % (PAD_COUNT - 1, n))
+        if _engine and not _engine.assign_pad(n, sound_name):
+            raise ValueError("no sound called %r. Your sounds: %s" % (sound_name, ", ".join(_engine.project["sounds"])))
 
     def pressed(self, n):
         return _engine.hw.pad_pressed(n) if _engine else False
@@ -129,10 +135,12 @@ class Hand:
 class Screen:
     def text(self, message, seconds=1.5):
         """Show a short message (about 10 characters fit in big type) for a moment."""
+        seconds = max(0, need_number("seconds", seconds, "1.5"))
         if _engine:
             _engine.screen_text(str(message), seconds)
 
     def number(self, value, label="", seconds=1.5):
+        seconds = max(0, need_number("seconds", seconds, "1.5"))
         if _engine:
             _engine.screen_text(("%s %s" % (label, value)).strip(), seconds)
 

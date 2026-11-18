@@ -159,7 +159,10 @@ class Engine:
 
     # ---------- called by the box API (api.py) ----------
     def set_sound(self, name, key, value):
-        projectmod.set_path(self.project, "sounds.%s.%s" % (name, key), value)
+        """box.sounds[name].<setting> = value, from team code. api.py has checked it is a number. A number out of
+        range is pulled into range, not refused: a sum made from a knob or a tilt overshoots all the time."""
+        lo, hi = projectmod.sound_range(key)
+        self.project["sounds"][name][key] = projectmod.clamp(value, lo, hi)
 
     def play_sound(self, name):
         recipe = self.project["sounds"].get(name)
