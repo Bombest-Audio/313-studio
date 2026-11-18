@@ -36,13 +36,15 @@ class Person:
             self.todo += [lambda: self.box.hw.press_key(name), lambda: self.box.hw.release_key(name)]
         elif words[0] == "KNOB":
             i = KNOBS.index(words[1])
-            self.todo += [lambda: self.box.hw.turn_knob(i, 0.0), lambda: self.box.hw.turn_knob(i, self.knob_top())]
+            value = self.knob_at(words[2])
+            self.todo += [lambda: self.box.hw.turn_knob(i, value)]
 
     def pad_for(self, n):
         return n
 
-    def knob_top(self):
-        return 1.0
+    def knob_at(self, end):
+        """What the knob reads when turned all the way to this end ("LEFT" or "RIGHT")."""
+        return 0.0 if end == "LEFT" else 1.0
 
     def act(self):
         if self.todo:
@@ -57,8 +59,15 @@ class SwappedPads(Person):
 
 
 class StiffKnob(Person):
-    def knob_top(self):
-        return 0.7
+    def knob_at(self, end):
+        return 0.0 if end == "LEFT" else 0.7
+
+
+class BackwardsKnob(Person):
+    """A pot wired the wrong way round: turning it left makes the reading go up."""
+
+    def knob_at(self, end):
+        return 1.0 if end == "LEFT" else 0.0
 
 
 class Nobody(Person):
@@ -96,7 +105,8 @@ class HandsCheck(unittest.TestCase):
         self.assertEqual(asked[0], "PAD 1")
         self.assertEqual(asked[15], "PAD 16")
         self.assertEqual([a.split()[1] for a in asked[16:24]], list(KEYS))
-        self.assertEqual([a.split()[1] for a in asked[24:]], list(KNOBS))
+        self.assertEqual(asked[24:], ["KNOB TONE LEFT", "KNOB TONE RIGHT", "KNOB DECAY LEFT", "KNOB DECAY RIGHT",
+                                      "KNOB FX LEFT", "KNOB FX RIGHT"])
 
     def test_two_pads_wired_the_wrong_way_round_are_caught_and_named(self):
         results = self.run_with(SwappedPads)
@@ -105,7 +115,30 @@ class HandsCheck(unittest.TestCase):
 
     def test_a_knob_that_does_not_reach_the_top_is_caught(self):
         results = self.run_with(StiffKnob)
+        wrong = [(name, got) for ok, name, got, want in results if not ok]
+        self.assertEqual(wrong[0], ("knob TONE", "left 0.00, right 0.70"))
         self.assertEqual(self.failed(results), ["knob TONE", "knob DECAY", "knob FX"])
+
+    def test_a_knob_wired_backwards_is_caught_and_named(self):
+        """It reaches both ends, so only the order shows it: left must read low, right must read high."""
+        results = self.run_with(BackwardsKnob)
+        wrong = [(name, got) for ok, name, got, want in results if not ok]
+        self.assertEqual([name for name, got in wrong], ["knob TONE", "knob DECAY", "knob FX"])
+        self.assertIn("backwards", wrong[0][1])
+
+    def test_a_knob_already_at_the_right_end_must_still_come_left_first(self):
+        """Starting at one end must not count for half the check."""
+        class OnlyRight(Person):
+            def knob_at(self, end):
+                return 1.0
+        results = self.run_with(OnlyRight)
+        self.assertEqual(self.failed(results), ["knob TONE", "knob DECAY", "knob FX"])
+
+    def test_each_ask_becomes_a_sentence_that_says_where_to_look(self):
+        self.assertEqual(box_hands_steps.describe("PAD 7"), "Press pad 7: second row, third from the left")
+        self.assertEqual(box_hands_steps.describe("KEY SOUND"), "Press the SOUND key")
+        self.assertEqual(box_hands_steps.describe("KNOB TONE LEFT"), "Turn the TONE knob all the way left")
+        self.assertEqual(box_hands_steps.describe("KNOB FX RIGHT"), "Turn the FX knob all the way right")
 
     def test_with_nobody_there_every_press_times_out(self):
         results = self.run_with(Nobody, wait_ms=100)
