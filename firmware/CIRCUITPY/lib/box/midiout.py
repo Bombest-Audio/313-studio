@@ -7,6 +7,7 @@ NOTE_OFF = 0x80
 CC = 0xB0
 ALL_NOTES_OFF = 123          # a controller number every synth knows: let go of every note
 RETRY_MS = 250               # how often lost note offs are tried again
+TEAM_KEEP = 8                # how many of team code's note ons are remembered per note
 KEEP = 32                    # the most lost note offs kept per channel. Past that the channel gets "all notes off"
 
 
@@ -24,22 +25,35 @@ class MidiOut:
         self._failed = False     # the last write failed (logged once, not once per message)
         self._lost = []          # (note, channel) for each note off that did not go out, oldest first
         self._lost_all = set()   # channels that lost more note offs than are kept
+        self._team = {}          # (note, channel) -> for each of team code's note ons, newest last: did it go out?
         self._next_retry = 0
 
-    def send(self, status, a, b, channel):
-        """Send one message. Returns True if it went out.
+    def send(self, status, a, b, channel, paired=False):
+        """Send one message. Returns True if it went out (or there was nothing to send).
         The order the synth sees must stay right, so a note on waits its turn: anything still owed for that note
         (its old note offs, or the channel's all notes off) goes first. If that can't go out, neither does the note
-        on. A late note off arriving after the new note on would cut the note being held."""
+        on. A late note off arriving after the new note on would cut the note being held.
+        paired=True is for team code (box.midi), which sends note ons and note offs as separate calls: each note
+        off is matched with the newest note on for that note, and if that note on never went out, the note off is
+        dropped too. It would have nothing of its own to end, and could end someone else's note at that pitch.
+        (Pads don't need this: the engine sends a pad's note off only if its note on went out.)"""
         if status == NOTE_ON and b == 0:
             status = NOTE_OFF                        # MIDI's other way to end a note: it must be kept like a note off
-        if status == NOTE_ON and not self._settle(a, channel):
-            return False
-        if self._write(status, a, b, channel):
+        key = (a, channel)
+        if paired and status == NOTE_OFF:
+            went = self._team.get(key)
+            if went and not went.pop():
+                return True                          # its note on never reached the synth: nothing to end
+        ok = (status != NOTE_ON or self._settle(a, channel)) and self._write(status, a, b, channel)
+        if paired and status == NOTE_ON:
+            went = self._team.setdefault(key, [])
+            if len(went) < TEAM_KEEP:
+                went.append(ok)
+        if ok:
             return True
         if status == NOTE_OFF:
             if sum(1 for entry in self._lost if entry[1] == channel) < KEEP:
-                self._lost.append((a, channel))      # one entry per lost note off, even for the same note
+                self._lost.append(key)               # one entry per lost note off, even for the same note
             else:
                 self._lost_all.add(channel)          # this channel has too many to keep
         return False

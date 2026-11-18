@@ -371,10 +371,10 @@ class Engine:
             hooks.fire_key(name)
 
     def send_midi(self, status, a, b):
-        """One MIDI message out on the project's channel. Pads, knobs and team code (box.midi) all send through
-        here. Returns True if it went out. A write that fails never stops the loop or pauses a team's hook:
+        """One MIDI message out on the project's channel, for team code (box.midi) and the knobs. Returns True
+        if it went out. A write that fails never stops the loop or pauses a team's hook:
         midiout.py logs it once and keeps what must not be lost."""
-        return self.midi_out.send(status, a, b, self.project["midi"]["channel"])
+        return self.midi_out.send(status, a, b, self.project["midi"]["channel"], paired=True)
 
     def _pad_note_on(self, n):
         """A played pad sends its note, if MIDI is on. The note and channel are remembered only if the note on

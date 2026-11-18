@@ -179,6 +179,33 @@ class MidiOutLimit(unittest.TestCase):
         self.out.retry(1000)
         self.assertEqual(self.sent, [(NOTE_ON, 60, 100, 1), (NOTE_OFF, 60, 0, 1)])
 
+    def test_a_team_note_off_for_a_note_on_that_never_went_out_ends_nothing(self):
+        """Two notes are held at pitch 60. One real note off is lost. Then team code sends a note on and its note
+        off, both lost. Only one note really ended, so only one note off may go out when MIDI returns."""
+        self.out.send(NOTE_ON, 60, 100, 1)
+        self.out.send(NOTE_ON, 60, 100, 1)
+        self.broken = True
+        self.out.send(NOTE_OFF, 60, 0, 1)                       # a real note off, lost and kept
+        self.out.send(NOTE_ON, 60, 100, 1, paired=True)         # team code: never reached the synth
+        self.out.send(NOTE_OFF, 60, 0, 1, paired=True)          # so this has nothing to end
+        self.broken = False
+        self.out.retry(1000)
+        self.assertEqual(self.sent, [(NOTE_ON, 60, 100, 1), (NOTE_ON, 60, 100, 1), (NOTE_OFF, 60, 0, 1)])
+
+    def test_a_team_note_off_ends_the_newest_note_on_that_did_go_out(self):
+        """The first note on failed, the second went out. The note off belongs to the one that sounds."""
+        self.broken = True
+        self.out.send(NOTE_ON, 60, 100, 1, paired=True)
+        self.broken = False
+        self.out.send(NOTE_ON, 60, 100, 1, paired=True)
+        self.out.send(NOTE_OFF, 60, 0, 1, paired=True)
+        self.assertEqual(self.sent, [(NOTE_ON, 60, 100, 1), (NOTE_OFF, 60, 0, 1)])
+
+    def test_a_team_note_off_with_no_note_on_before_it_is_still_sent(self):
+        """Team code may send note offs on their own, to make sure nothing is left sounding."""
+        self.out.send(NOTE_OFF, 60, 0, 1, paired=True)
+        self.assertEqual(self.sent, [(NOTE_OFF, 60, 0, 1)])
+
     def test_the_limit_on_kept_note_offs_is_per_channel(self):
         """32 lost on channel 1 must not push channel 2 into all notes off for its single lost note off."""
         self.broken = True
