@@ -47,6 +47,7 @@ export function App() {
   projectRef.current = project;
   const errorCount = useRef(0);
   const connRef = useRef<BoxConnection | null>(null);      // box messages arrive through a handler made at connect time, so it reads the connection here
+  const sentSets = useRef<Record<string, number>>({});       // paths this page sent that the box has not answered yet; an ack for anything else is ignored
   const refusedPaths = useRef<string[]>([]);               // sets the box refused, waiting for its project to copy the real values from
   const [boxNote, setBoxNote] = useState('');
   const playBoot = useBootSplash((frame) => setLive((live) => ({ ...live, splash: frame })));
@@ -110,7 +111,9 @@ export function App() {
   }
 
   function onAck(m: Extract<BoxMessage, { ack: string }>) {
-    if (m.ok || typeof m.ack !== 'string') return;
+    if (typeof m.ack !== 'string' || !(sentSets.current[m.ack] > 0)) return;     // only answers to what we asked
+    sentSets.current[m.ack]--;
+    if (m.ok) return;
     setBoxNote(`The box did not take that change (${m.ack}): ${m.error ?? 'refused'}. The page now shows what the box has.`);
     refusedPaths.current.push(m.ack);
     connRef.current?.send({ cmd: 'dump' });
@@ -151,6 +154,7 @@ export function App() {
       c.onClose = () => {
         connRef.current = null;
         refusedPaths.current = [];
+        sentSets.current = {};
         setConn(null);
         setHello(null);
       };
@@ -167,6 +171,7 @@ export function App() {
   function change(path: string, value: unknown) {
     try {
       setProject((p) => setPath(p, path, value));
+      if (conn) sentSets.current[path] = (sentSets.current[path] ?? 0) + 1;
       conn?.send({ set: path, v: value });
     } catch (e) {
       console.warn(e);

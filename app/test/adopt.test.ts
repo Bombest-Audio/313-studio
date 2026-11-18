@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { adoptFromBox } from '../src/project/adopt';
-import { starter } from '../src/project/starter';
+import { setPath, starter } from '../src/project/starter';
 
 describe('adopting what the box holds after it refuses a change', () => {
   it('copies the box value for the refused path and touches nothing else', () => {
@@ -19,6 +19,17 @@ describe('adopting what the box holds after it refuses a change', () => {
     const box = structuredClone(mine);
     const out = adoptFromBox(app, 'beat.patterns.5.kick', box);
     expect(out.beat.patterns).toEqual(mine.beat.patterns);
+  });
+
+  it('never writes through __proto__, prototype or constructor', () => {
+    const mine = starter();
+    const box = JSON.parse('{"__proto__": {"polluted": 1}, "name": "x"}');
+    for (const path of ['__proto__.polluted', 'constructor.prototype.polluted', 'sounds.__proto__.polluted']) {
+      expect(adoptFromBox(mine, path, box)).toBe(mine);
+    }
+    expect(({} as Record<string, unknown>).polluted).toBeUndefined();
+    expect(() => setPath(mine, '__proto__.polluted', 1)).toThrow();
+    expect(({} as Record<string, unknown>).polluted).toBeUndefined();
   });
 
   it('leaves the project alone when the box sent nothing usable', () => {
