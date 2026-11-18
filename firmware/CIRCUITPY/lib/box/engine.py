@@ -76,6 +76,7 @@ class Engine:
         self._fired = set()                # pads whose press fired on_pad, so their release fires on_release
         self._midi_on = set()              # pads whose press sent a MIDI note on, so the note off follows
         self._midi_failed = False          # the last MIDI write failed (it is logged once, not per message)
+        self._midi_lost_off = set()        # channels where a note off was dropped: they get "all notes off" later
         self.undo = Undo(self.beat)
         self._live_snap = None             # the beat before this LIVE take began
         self._live_hits = 0
@@ -376,18 +377,25 @@ class Engine:
 
     def send_midi(self, status, a, b):
         """One MIDI message out on the project's channel. Pads, knobs and team code (box.midi) all send through
-        here. A USB write can fail (the computer slept, the cable came out): that is logged once and dropped, so it
-        never stops the loop or pauses a team's hook. The first message after a failure is led by "all notes off"."""
+        here. Returns True if it went out. A USB write can fail (the computer slept, the cable came out): that is
+        logged once and the message is dropped, so it never stops the loop or pauses a team's hook.
+        A dropped note off would leave the synth holding that note, so its channel is remembered, and the first
+        message that gets through again is led by "all notes off" on that channel."""
         channel = self.project["midi"]["channel"]
         try:
-            if self._midi_failed:                              # a note off may have been lost while writes failed,
-                self.hw.midi_send(MIDI_CC, MIDI_ALL_NOTES_OFF, 0, channel)     # so the synth lets every note go first
+            for lost in list(self._midi_lost_off):
+                self.hw.midi_send(MIDI_CC, MIDI_ALL_NOTES_OFF, 0, lost)
+                self._midi_lost_off.discard(lost)
             self.hw.midi_send(status, a, b, channel)
             self._midi_failed = False
+            return True
         except Exception as e:  # noqa: BLE001 (hardware)
+            if status == MIDI_NOTE_OFF:
+                self._midi_lost_off.add(channel)
             if not self._midi_failed:
                 self._midi_failed = True
                 self.log("MIDI did not go out (%s). The box keeps playing." % e)
+            return False
 
     def _send_pad_midi(self, n, down):
         midi = self.project["midi"]
@@ -403,7 +411,8 @@ class Engine:
         if not midi["enabled"]:
             return
         for i, value in moved:
-            self.send_midi(MIDI_CC, midi["knob_cc"][i], value)
+            if not self.send_midi(MIDI_CC, midi["knob_cc"][i], value):
+                self.knob_cc.forget(i)                         # it did not go out: try again on the next look
 
     def _knob_turned(self, i, name, raw, shows_fx):
         """A knob changed a setting (pickup.py)."""

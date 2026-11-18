@@ -30,6 +30,15 @@ class KnobCCTests(unittest.TestCase):
         cc.changes([0.3, 0.3, 0.3])
         self.assertEqual(cc.changes([0.3, 0.3, 0.3]), [])
 
+    def test_a_forgotten_knob_is_reported_again_even_if_it_has_not_moved(self):
+        """The engine forgets a knob whose message did not go out, so it is tried again."""
+        cc = KnobCC()
+        cc.changes([0.0, 0.0, 0.0])
+        self.assertEqual(cc.changes([1.0, 0.0, 0.0]), [(0, 127)])
+        cc.forget(0)
+        self.assertEqual(cc.changes([1.0, 0.0, 0.0]), [(0, 127)])
+        self.assertEqual(cc.changes([1.0, 0.0, 0.0]), [])
+
     def test_a_move_too_small_to_change_the_number_reports_nothing(self):
         cc = KnobCC()
         cc.changes([0.5, 0.5, 0.5])
@@ -123,23 +132,61 @@ class MidiThatFails(BoxCase):
 
 
 class MidiComesBack(BoxCase):
-    """A note off lost while writes failed would leave the synth holding that note for ever."""
+    """What happens to messages lost while writes failed, once MIDI works again."""
 
-    def test_the_first_message_after_a_failure_is_all_notes_off(self):
+    def setUp(self):
+        super().setUp()
         self.box.send(**{"set": "midi.enabled", "v": True})
         self.box.run(0.1)
-        real = self.hw.midi_send
-        self.hw.press_pad(0)                       # the note on gets through
-        self.box.run(0.05)
+        self.real = self.hw.midi_send
 
+    def unplug(self):
         def broken(status, note, velocity, channel):
             raise OSError("USB MIDI write failed")
         self.hw.midi_send = broken
+
+    def plug_in(self):
+        self.hw.midi_send = self.real
+
+    def test_a_lost_note_off_is_made_up_for_with_all_notes_off(self):
+        """Otherwise the synth holds that note for ever."""
+        self.hw.press_pad(0)                       # the note on gets through
+        self.box.run(0.05)
+        self.unplug()
         self.hw.release_pad(0)                     # the note off is lost
         self.box.run(0.05)
-        self.hw.midi_send = real
-        self.pad(1)                                # MIDI works again
+        self.plug_in()
+        self.pad(1)
         self.assertEqual(self.hw.midi[:3], [(NOTE_ON, 36, 100, 1), (CC, 123, 0, 1), (NOTE_ON, 37, 100, 1)])
+
+    def test_all_notes_off_goes_to_the_channel_the_note_was_on(self):
+        """The app can change the channel while the cable is out."""
+        self.hw.press_pad(0)
+        self.box.run(0.05)
+        self.unplug()
+        self.hw.release_pad(0)
+        self.box.run(0.05)
+        self.box.send(**{"set": "midi.channel", "v": 5})
+        self.plug_in()
+        self.pad(1)
+        self.assertEqual(self.hw.midi[:3], [(NOTE_ON, 36, 100, 1), (CC, 123, 0, 1), (NOTE_ON, 37, 100, 5)])
+
+    def test_a_lost_knob_message_does_not_cut_notes_that_are_held(self):
+        self.hw.press_pad(0)                       # a note is held the whole time
+        self.box.run(0.05)
+        self.unplug()
+        self.turn(0, 0.2)                          # only a knob message is lost
+        self.plug_in()
+        self.turn(0, 1.0)
+        self.assertNotIn(123, [m[1] for m in self.hw.midi if m[0] == CC])
+
+    def test_a_knob_turned_while_midi_was_down_is_sent_when_it_comes_back(self):
+        """The knob does not move again, but the synth must still end up where the knob is."""
+        self.unplug()
+        self.turn(0, 1.0)
+        self.plug_in()
+        self.box.run(0.1)
+        self.assertEqual([m for m in self.hw.midi if m[0] == CC], [(CC, 74, 127, 1)])
 
 
 TEAM_MIDI = """import box

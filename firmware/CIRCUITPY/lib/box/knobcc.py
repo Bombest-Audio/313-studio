@@ -18,3 +18,8 @@ class KnobCC:
         out = [(i, v) for i, v in enumerate(values) if v != self._last[i]]
         self._last = values
         return out
+
+    def forget(self, i):
+        """Knob i's last message did not go out. Forget its value, so the next look reports it again."""
+        if self._last is not None:
+            self._last[i] = None
