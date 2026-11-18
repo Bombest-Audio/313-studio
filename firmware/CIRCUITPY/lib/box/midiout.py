@@ -7,7 +7,7 @@ NOTE_OFF = 0x80
 CC = 0xB0
 ALL_NOTES_OFF = 123          # a controller number every synth knows: let go of every note
 RETRY_MS = 250               # how often lost note offs are tried again
-KEEP = 32                    # the most lost note offs kept. Past that the channel gets "all notes off"
+KEEP = 32                    # the most lost note offs kept per channel. Past that the channel gets "all notes off"
 
 
 class MidiOut:
@@ -30,10 +30,10 @@ class MidiOut:
         if self._write(status, a, b, channel):
             return True
         if status == NOTE_OFF:
-            if len(self._lost) < KEEP:
+            if sum(1 for entry in self._lost if entry[1] == channel) < KEEP:
                 self._lost.append((a, channel))      # one entry per lost note off, even for the same note
             else:
-                self._lost_all.add(channel)
+                self._lost_all.add(channel)          # this channel has too many to keep
         return False
 
     def retry(self, now):

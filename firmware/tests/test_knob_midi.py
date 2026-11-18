@@ -9,6 +9,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from boxcase import BoxCase, ROOT  # noqa: E402
 from box.knobcc import KnobCC  # noqa: E402
+from box.midiout import MidiOut  # noqa: E402
 
 CC = 0xB0
 NOTE_ON = 0x90
@@ -44,6 +45,40 @@ class KnobCCTests(unittest.TestCase):
         cc = KnobCC()
         cc.changes([0.5, 0.5, 0.5])
         self.assertEqual(cc.changes([0.501, 0.5, 0.5]), [])
+
+
+class MidiOutLimit(unittest.TestCase):
+    """midiout.MidiOut on its own, with a port that can be broken and mended."""
+
+    def setUp(self):
+        self.sent, self.logs, self.broken = [], [], False
+
+        def write(status, a, b, channel):
+            if self.broken:
+                raise OSError("down")
+            self.sent.append((status, a, b, channel))
+        self.out = MidiOut(write, self.logs.append)
+
+    def test_the_limit_on_kept_note_offs_is_per_channel(self):
+        """32 lost on channel 1 must not push channel 2 into all notes off for its single lost note off."""
+        self.broken = True
+        for note in range(32):
+            self.out.send(NOTE_OFF, note, 0, 1)
+        self.out.send(NOTE_OFF, 60, 0, 2)
+        self.broken = False
+        self.out.retry(1000)
+        self.assertEqual(len(self.sent), 33)
+        self.assertIn((NOTE_OFF, 60, 0, 2), self.sent)
+        self.assertEqual([m for m in self.sent if m[0] == CC], [])
+
+    def test_only_the_channel_that_overflowed_gets_all_notes_off(self):
+        self.broken = True
+        for note in range(40):
+            self.out.send(NOTE_OFF, note, 0, 1)
+        self.out.send(NOTE_OFF, 60, 0, 2)
+        self.broken = False
+        self.out.retry(1000)
+        self.assertEqual(sorted(self.sent), [(NOTE_OFF, 60, 0, 2), (CC, 123, 0, 1)])
 
 
 class KnobsSendMidi(BoxCase):
