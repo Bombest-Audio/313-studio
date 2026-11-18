@@ -313,22 +313,23 @@ class Engine:
             self.roll.clear()                                  # a roll needs steps to land on
         due = self.beat.tick(now)
         for i, (step, sounds) in enumerate(due):
-            # Pads held down with LIVE play again on this step. Only on the step that is playing now: when the loop
-            # was late and two steps fire at once, the earlier one may belong to the pattern that just ended, and
-            # a hit recorded for it would land in the wrong pattern.
-            rolled = self.roll.due(now, sounds) if i == len(due) - 1 else ()
-            self._flash = set(n for n, name in enumerate(self.project["pads"])
-                              if name and (name in sounds or name in rolled))
-            self._flash_until = now + int(self.beat.step_ms())
             heard = [n for n, s in self._skip_once.items() if s == step]
             for n in heard:
                 del self._skip_once[n]
-            for name in sounds:
-                if name not in self.controls.muted and name not in heard:
-                    self.play_sound(name)
+            playing = [name for name in sounds if name not in self.controls.muted and name not in heard]
+            # Pads held down with LIVE play again on this step, unless the step sounds them anyway.
+            rolled = self.roll.due(now, playing + heard)
+            self._flash = set(n for n, name in enumerate(self.project["pads"])
+                              if name and (name in sounds or name in rolled))
+            self._flash_until = now + int(self.beat.step_ms())
+            for name in playing:
+                self.play_sound(name)
             for name in rolled:
                 self.play_sound(name)
-                self._record_hit(name, step, now)
+                if name not in sounds:                         # (a muted step is on already: heard, nothing to record)
+                    # After a stall two steps fire at once and the first may belong to the pattern that just
+                    # ended, so the hit goes into the pattern this step came from, not the one showing now.
+                    self._record_hit(name, step, now, self.beat.due_patterns[i])
         return bool(due)
 
     def _report_team_code_errors(self):
@@ -504,9 +505,9 @@ class Engine:
         if step != self.beat.step:
             self._skip_once[sound] = step                      # it was heard just now; don't play it again a moment later
 
-    def _record_hit(self, sound, step, now):
-        """Put one LIVE hit into the pattern, count it for this take and flash its step."""
-        self.beat.set_step(sound, step, True)
+    def _record_hit(self, sound, step, now, pattern=None):
+        """Put one LIVE hit into the current pattern (or the one given), count it for this take and flash its step."""
+        self.beat.set_step(sound, step, True, pattern)
         self._live_hits += 1
         self._rec_flash = (step, now + int(self.beat.step_ms()))
 

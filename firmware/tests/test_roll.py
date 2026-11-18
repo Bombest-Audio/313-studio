@@ -160,6 +160,29 @@ class BoxRoll(BoxCase):
         self.engine.tick(self.box.now_ms())
         self.assertEqual(self.beat.current, 1)
         self.assertEqual(self.beat.patterns[1].get("kick", "." * 16)[15], ".")
+        self.assertEqual(self.beat.patterns[0]["kick"][15], "x")       # it went where it belongs
+
+    def test_a_late_loop_does_not_leave_a_hole_in_the_roll(self):
+        """Two steps fire at once after a stall. Both get their hit."""
+        self.start_recording()
+        self.hw.press_pad(0)
+        while self.beat.step != 5:
+            self.box.run(0.01)
+        self.box.now += 2 * STEP
+        self.engine.tick(self.box.now_ms())
+        self.assertEqual(self.beat.step, 7)
+        self.assertEqual(self.row()[6:8], "xx")
+
+    def test_a_muted_sound_still_rolls_out_loud_on_steps_it_already_has(self):
+        """A pad you press always sounds, muted or not. The beat stays silent on a muted step, so the roll plays it."""
+        self.beat.pattern()["kick"] = "x" * 16
+        self.c.muted.add("kick")
+        self.start_recording()
+        before = len(self.hw.played)
+        self.hw.press_pad(0)
+        self.box.run(6 * STEP)
+        self.assertGreaterEqual(len(self.hw.played) - before, 4)
+        self.assertEqual(self.row(), "x" * 16)     # nothing new to record: every step was on already
 
 
 if __name__ == "__main__":
