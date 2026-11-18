@@ -86,11 +86,11 @@ class Engine:
             from .hw import Hardware
             hardware = Hardware(self.log)
         self.hw = hardware
-        self._notes_for = self._load_sound()
         self.display = display             # the simulator passes its own; on the box this is built from the I2C bus
         if display is None and self.hw.i2c:
             from .display import Display
             self.display = Display(self.hw.i2c, self.log)
+        self._notes_for = self._load_sound()   # after the screen, so the screen never goes short of memory for it
         self.settings = Settings(self.project, self.beat, self.hw, self.selected_sound)
         self.knobs = KnobPickup(self.controls, self.settings, self.hw.knob, self._knob_turned)
         self.moves = Moves(self.controls, self.settings, self.hw)
