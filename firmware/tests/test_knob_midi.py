@@ -263,6 +263,19 @@ class MidiOutLimit(unittest.TestCase):
         self.out.send(NOTE_OFF, 60, 0, 1, paired=True)          # the team's old note off
         self.assertEqual(self.sent, [(NOTE_ON, 60, 100, 1), (CC, 123, 0, 1), (NOTE_ON, 60, 100, 1)])
 
+    def test_team_code_sending_all_notes_off_itself_counts_the_same(self):
+        """box.midi.cc(123, 0) is all notes off too. The team's note is over, so its later note off must not cut a
+        pad note started at that pitch since. 120 (all sound off) is the same."""
+        for number in (123, 120):
+            with self.subTest(controller=number):
+                self.setUp()
+                self.out.send(NOTE_ON, 60, 100, 1, paired=True)     # the team's note
+                self.out.send(CC, number, 0, 1, paired=True)        # the team ends everything
+                self.out.send(NOTE_ON, 60, 100, 1)                  # a pad starts the same pitch
+                self.out.send(NOTE_OFF, 60, 0, 1, paired=True)      # the team's old note off
+                self.assertEqual(self.sent, [(NOTE_ON, 60, 100, 1), (CC, number, 0, 1), (NOTE_ON, 60, 100, 1)])
+                self.assertEqual(self.out.wipes(1), 1)
+
     def test_the_limit_on_kept_note_offs_is_per_channel(self):
         """32 lost on channel 1 must not push channel 2 into all notes off for its single lost note off."""
         self.broken = True

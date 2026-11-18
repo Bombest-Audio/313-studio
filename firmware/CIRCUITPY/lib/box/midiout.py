@@ -6,6 +6,7 @@ NOTE_ON = 0x90
 NOTE_OFF = 0x80
 CC = 0xB0
 ALL_NOTES_OFF = 123          # a controller number every synth knows: let go of every note
+ENDS_ALL_NOTES = (120, ALL_NOTES_OFF)    # all sound off and all notes off: after either, no note is sounding
 RETRY_MS = 250               # how often lost note offs are tried again
 KEEP = 32                    # the most lost note offs kept per channel. Past that the channel gets "all notes off"
 
@@ -55,6 +56,8 @@ class MidiOut:
             counts = self._team.setdefault(key, [0, 0])
             counts[0 if ok else 1] += 1
         if ok:
+            if status == CC and a in ENDS_ALL_NOTES:
+                self._notes_ended(channel)           # team code sent all notes off itself
             return True
         if status == NOTE_OFF:
             if sum(1 for entry in self._lost if entry[1] == channel) < KEEP:
@@ -95,15 +98,20 @@ class MidiOut:
     def _all_notes_off(self, channel):
         if not self._write(CC, ALL_NOTES_OFF, 0, channel):
             return False
-        self._lost_all.discard(channel)
-        self._wipes[channel] = self._wipes.get(channel, 0) + 1
-        self._lost = [entry for entry in self._lost if entry[1] != channel]      # it let those notes go too
-        for key, counts in self._team.items():
-            if key[1] == channel:                    # the team's notes on this channel are over as well
-                counts[1] += counts[0]
-                counts[0] = 0
+        self._notes_ended(channel)
         self._log("MIDI is back. More note offs were lost than the box keeps, so it sent all notes off.")
         return True
+
+    def _notes_ended(self, channel):
+        """Every note on this channel has just been ended on the synth (all notes off went out, from here or from
+        team code). Nothing is owed for them any more, and nobody may send a note off for one of them later."""
+        self._lost_all.discard(channel)
+        self._wipes[channel] = self._wipes.get(channel, 0) + 1
+        self._lost = [entry for entry in self._lost if entry[1] != channel]
+        for key, counts in self._team.items():
+            if key[1] == channel:
+                counts[1] += counts[0]
+                counts[0] = 0
 
     def _write(self, status, a, b, channel):
         try:
