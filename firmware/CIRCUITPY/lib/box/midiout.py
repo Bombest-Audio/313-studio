@@ -39,9 +39,10 @@ class MidiOut:
         (its old note offs, or the channel's all notes off) goes first. If that can't go out, neither does the note
         on. A late note off arriving after the new note on would cut the note being held.
         paired=True is for team code (box.midi), which sends note ons and note offs as separate calls. If one of the
-        team's note ons for that note is sounding, the note off is sent and ends it. If the team sent note ons for it
-        and none went out, the note off is dropped: it has nothing of its own to end, and could end someone else's
-        note at that pitch. When it can't be known, the note off is sent: a held note is worse than a short one.
+        team's note ons for that note is sounding, the note off is sent and ends it. If none of them is (they were
+        lost, or all notes off ended them) and nothing else has sounded at that pitch since, the note off is
+        dropped: there is nothing for it to end. Once a new note sounds there, a note off is sent again. When it
+        can't be known which note is meant, the note off is sent: a held note is worse than a short one.
         (Pads don't need this: the engine sends a pad's note off only if its note on went out.)"""
         a, b = a & 0x7F, b & 0x7F                    # a MIDI value is 0 to 127: remember exactly what goes out
         channel = ((channel - 1) & 0x0F) + 1         # and a channel is 1 to 16
@@ -59,6 +60,15 @@ class MidiOut:
                     return True                      # none of its note ons is sounding on the synth: nothing to end
             # (sounding: the note off below ends one of them. Nothing known at all: an unmatched note off is sent.)
         ok = (status != NOTE_ON or self._settle(a, channel)) and self._write(status, a, b, channel)
+        if status == NOTE_ON and ok:
+            # A new note is sounding at this pitch, from a pad or from team code. Whatever the box knew about the
+            # team's older notes here not sounding is no use any more: a note off can't be told from one meant for
+            # this note. So forget it, and the team's next note off at this pitch is sent.
+            counts = self._team.get(key)
+            if counts:
+                counts[1] = 0
+                if not counts[0]:
+                    del self._team[key]
         if paired and status == NOTE_ON:
             counts = self._team.setdefault(key, [0, 0])
             counts[0 if ok else 1] += 1

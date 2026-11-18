@@ -250,30 +250,46 @@ class MidiOutLimit(unittest.TestCase):
             self.out.send(NOTE_OFF, 60, 0, 1, paired=True)
         self.assertEqual(self.sent, [])
 
-    def test_all_notes_off_also_ends_the_teams_notes_so_their_note_offs_are_not_sent_later(self):
-        """After all notes off, a team note that was sounding is over. Its note off, arriving later, must not cut
-        a pad's note that has started at the same pitch since."""
+    def test_after_all_notes_off_the_teams_old_note_off_ends_nothing(self):
+        """All notes off (sent by the box here, after too many lost note offs) ended the team's note. With nothing
+        new sounding at that pitch, its note off arriving later has nothing to end and is not sent."""
         self.out.send(NOTE_ON, 60, 100, 1, paired=True)         # the team's note is sounding
         self.broken = True
         for note in range(70, 110):                             # more lost note offs than the box keeps
             self.out.send(NOTE_OFF, note, 0, 1)
         self.broken = False
-        self.out.retry(1000)                                    # all notes off goes out
-        self.out.send(NOTE_ON, 60, 100, 1)                      # a pad starts the same pitch
+        self.out.retry(1000)                                    # all sound off and all notes off go out
         self.out.send(NOTE_OFF, 60, 0, 1, paired=True)          # the team's old note off
-        self.assertEqual(self.sent, [(NOTE_ON, 60, 100, 1), (CC, 120, 0, 1), (CC, 123, 0, 1), (NOTE_ON, 60, 100, 1)])
+        self.assertEqual(self.sent, [(NOTE_ON, 60, 100, 1), (CC, 120, 0, 1), (CC, 123, 0, 1)])
+
+    def test_once_a_new_note_sounds_at_that_pitch_a_team_note_off_is_sent_again(self):
+        """The same, but a pad has started pitch 60 since. Now the box can't know which note the team means, and a
+        note off it swallowed would leave a note sounding that the team asked to end. So it is sent."""
+        self.out.send(NOTE_ON, 60, 100, 1, paired=True)
+        self.out.send(CC, 123, 0, 1, paired=True)               # the team ends everything
+        self.out.send(NOTE_ON, 60, 100, 1)                      # a pad starts the same pitch
+        self.out.send(NOTE_OFF, 60, 0, 1, paired=True)
+        self.assertEqual(self.sent[-1], (NOTE_OFF, 60, 0, 1))
+        self.assertEqual(self.out._team, {})                    # and nothing stale is left for that pitch
+
+    def test_a_new_note_also_clears_what_was_known_about_a_lost_team_note_on(self):
+        self.broken = True
+        self.out.send(NOTE_ON, 60, 100, 1, paired=True)         # never reached the synth
+        self.broken = False
+        self.out.send(NOTE_ON, 60, 100, 1)                      # a pad plays that pitch
+        self.out.send(NOTE_OFF, 60, 0, 1, paired=True)          # ambiguous now: sent
+        self.assertEqual(self.sent, [(NOTE_ON, 60, 100, 1), (NOTE_OFF, 60, 0, 1)])
 
     def test_team_code_sending_all_notes_off_itself_counts_the_same(self):
-        """box.midi.cc(123, 0) is all notes off too. The team's note is over, so its later note off must not cut a
-        pad note started at that pitch since. 120 (all sound off) is the same."""
+        """box.midi.cc(123, 0) is all notes off too, and 120 (all sound off) is the same: the team's note is over,
+        so its later note off ends nothing, and a pad held through it sends no note off either (wipes)."""
         for number in (123, 120):
             with self.subTest(controller=number):
                 self.setUp()
                 self.out.send(NOTE_ON, 60, 100, 1, paired=True)     # the team's note
                 self.out.send(CC, number, 0, 1, paired=True)        # the team ends everything
-                self.out.send(NOTE_ON, 60, 100, 1)                  # a pad starts the same pitch
                 self.out.send(NOTE_OFF, 60, 0, 1, paired=True)      # the team's old note off
-                self.assertEqual(self.sent, [(NOTE_ON, 60, 100, 1), (CC, number, 0, 1), (NOTE_ON, 60, 100, 1)])
+                self.assertEqual(self.sent, [(NOTE_ON, 60, 100, 1), (CC, number, 0, 1)])
                 self.assertEqual(self.out.wipes(1), 1)
 
     def test_all_notes_off_from_team_code_that_did_not_go_out_is_sent_when_midi_returns(self):
