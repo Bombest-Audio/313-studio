@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { asView, frameToPath, idleScreen, OLED_HEIGHT, OLED_WIDTH, renderFrame, type View } from '../src/ui/Oled';
+import { frameToPath, OLED_HEIGHT, OLED_WIDTH, renderFrame } from '../src/ui/oledRender';
+import { asView, idleScreen, type View } from '../src/ui/oledView';
 import { starter } from '../src/project/starter';
 import { upgradeProject } from '../src/project/upgrade';
 

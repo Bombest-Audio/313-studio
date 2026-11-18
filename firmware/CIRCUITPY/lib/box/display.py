@@ -66,6 +66,20 @@ def _font_bitmap(chars, row0, height):
     return bm
 
 
+def _tile_sheet(count, w, h, draw):
+    """One bitmap of `count` tiles side by side, each w x h. draw(frame, i) draws tile i at the top left of a blank
+    softscreen frame, so the box's tiles are the same pixels as the reference picture."""
+    bm = displayio.Bitmap(w * count, h, 2)
+    for i in range(count):
+        fb = softscreen.new_frame()
+        draw(fb, i)
+        for y in range(h):
+            row = fb[y]
+            for x in range(w):
+                bm[w * i + x, y] = row[x]
+    return bm
+
+
 class Display:
     def __init__(self, i2c, log):
         self.ok = False
@@ -143,7 +157,7 @@ class Display:
         self._map = []
         for n in range(16):
             x, y = softscreen.map_xy(n)
-            cell = displayio.TileGrid(self._map_bm, pixel_shader=self.pal, width=1, height=1, tile_width=8, tile_height=8, x=x - 0, y=y)
+            cell = displayio.TileGrid(self._map_bm, pixel_shader=self.pal, width=1, height=1, tile_width=8, tile_height=8, x=x, y=y)
             self.play.append(cell)
             self._map.append(cell)
 
@@ -190,15 +204,7 @@ class Display:
         return TextGrid(tiles, font, cols)
 
     def _chip_bitmap(self):
-        bm = displayio.Bitmap(46 * len(V.CHIPS), 9, 2)
-        for i, (text, kind) in enumerate(V.CHIPS):
-            fb = softscreen.new_frame()
-            softscreen.draw_chip(fb, text, kind)
-            for y in range(9):
-                row = fb[y]
-                for x in range(46):
-                    bm[46 * i + x, y] = row[x]
-        return bm
+        return _tile_sheet(len(V.CHIPS), 46, 9, lambda fb, i: softscreen.draw_chip(fb, V.CHIPS[i][0], V.CHIPS[i][1]))
 
     def _transport_bitmap(self):
         bm = displayio.Bitmap(6 * 4, 8, 2)
@@ -211,24 +217,11 @@ class Display:
         return bm
 
     def _map_bitmap(self):
-        bm = displayio.Bitmap(8 * len(V.MAP_CODES), 8, 2)
-        for i, code in enumerate(V.MAP_CODES):
-            fb = softscreen.new_frame()
-            softscreen.map_tile(fb, 0, 0, code)
-            for y in range(8):
-                for x in range(8):
-                    bm[8 * i + x, y] = fb[y][x]
-        return bm
+        return _tile_sheet(len(V.MAP_CODES), 8, 8, lambda fb, i: softscreen.map_tile(fb, 0, 0, V.MAP_CODES[i]))
 
     def _strip_bitmap(self):
-        bm = displayio.Bitmap(8 * len(V.STRIP_KEYS), 8, 2)
-        for i, (flags, beat) in enumerate(V.STRIP_KEYS):
-            fb = softscreen.new_frame()
-            softscreen.strip_tile(fb, 0, 0, flags, beat)
-            for y in range(8):
-                for x in range(8):
-                    bm[8 * i + x, y] = fb[y][x]
-        return bm
+        return _tile_sheet(len(V.STRIP_KEYS), 8, 8,
+                           lambda fb, i: softscreen.strip_tile(fb, 0, 0, V.STRIP_KEYS[i][0], V.STRIP_KEYS[i][1]))
 
     def _dither_bitmap(self):
         bm = displayio.Bitmap(8 * 5, 8, 2)
@@ -282,49 +275,12 @@ class Display:
                 self.dirty = True                  # the rest goes out on the next refresh
             else:
                 self.dirty = False
-            self._record(old, target, now)
+            self._shown = V.merge(old, target, now, not self._bands_pending(target))   # what the TileGrids hold now
             if now:
                 self.dev.refresh(target_frames_per_second=None)
         except Exception as e:  # noqa: BLE001 (hardware: a loose screen must not stop the beat)
             self.ok = False
             self._log("screen stopped: %s" % e)
-
-    def _record(self, old, target, applied):
-        """Remember what the TileGrids hold now: the old View with the applied parts taken from the target."""
-        if old is None:
-            old = {"chip": None, "status": "", "shift": None, "hook": None, "transport": None, "big": "", "bigStyle": None,
-                   "bar": None, "glitch": None, "lines": ["", "", "", ""], "map": " " * 16, "strip": [None] * 16,
-                   "sheet": False}
-        shown = dict(old)
-        shown["lines"] = list(old["lines"])
-        shown["strip"] = list(old["strip"])
-        mp = list(old["map"])
-        for _, key, _ in applied:
-            if key == "chip":
-                shown["chip"] = target["chip"]
-            elif key == "status":
-                shown["status"] = target["status"]
-            elif key == "flags":
-                shown["shift"], shown["hook"] = target["shift"], target["hook"]
-            elif key == "transport":
-                shown["transport"] = target["transport"]
-            elif key == "big":
-                for k in ("big", "bigStyle", "bar", "glitch"):
-                    shown[k] = target[k]
-            elif key == "sheet":
-                if not self._bands_pending(target):       # the wipe has reached its end
-                    shown["sheet"] = target["sheet"]
-            elif key.startswith("line."):
-                i = int(key[5:])
-                shown["lines"][i] = target["lines"][i]
-            elif key.startswith("map."):
-                n = int(key[4:])
-                mp[n] = target["map"][n]
-            elif key.startswith("strip."):
-                n = int(key[6:])
-                shown["strip"][n] = target["strip"][n]
-        shown["map"] = "".join(mp)
-        self._shown = shown
 
     def _bands_pending(self, target):
         want = 3 if target["sheet"] else 0

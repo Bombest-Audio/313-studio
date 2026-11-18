@@ -1,5 +1,5 @@
 // 313 Studio shell: connection, project state, and the panels. Panels live in src/ui/.
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useRef, useState } from 'preact/hooks';
 import { BoxConnection, serialSupported } from './serial/connection';
 import { simUrl } from './serial/simUrl';
 import type { BoxMessage, Hand } from './serial/link';
@@ -8,12 +8,11 @@ import { setPath, starter, STARTER_MY_BOX } from './project/starter';
 import type { Project, SoundRecipe } from './project/types';
 import { VirtualBox } from './audio/virtualBox';
 import { explain, type FriendlyError } from './errors/friendly';
-import { load, loadBig, store, storeBig } from './storage';
 import { Connect } from './ui/Connect';
-import type { Live } from './ui/LiveBox';
+import { IDLE_LIVE, withKey, withKnob, withPad, type Live } from './ui/live';
 import { PanelView, PANELS, type Panel } from './ui/PanelView';
 import { MissionsRail } from './ui/MissionsRail';
-import { asView } from './ui/Oled';
+import { asView } from './ui/oledView';
 import type { AiLogEntry } from './gemini/promptPack';
 import { acceptedCount, exportAiLog } from './ai/aiLog';
 import { upgradeProject } from './project/upgrade';
@@ -21,8 +20,8 @@ import { exportProject, fileNameFor, importProject } from './project/projectFile
 import { lastWorking, remember, type Version } from './project/history';
 import { sensorWasUsed, type MissionState } from './missions/missions';
 import { downloadText } from './download';
-import splashUrl from '../../firmware/CIRCUITPY/splash.bin?url';
-import { parseSplash, splashFrameAt, SPLASH_TOTAL_MS, type Splash } from './ui/splash';
+import { useBootSplash } from './state/useBootSplash';
+import { useStored, useStoredBig } from './state/useStored';
 
 const RUN_CHECK_MS = 3000;     // a run counts as "worked" if no error shows up this long after the restart
 
@@ -32,64 +31,22 @@ export function App() {
   const [conn, setConn] = useState<BoxConnection | null>(null);
   const [virtual, setVirtual] = useState(false);
   const [hello, setHello] = useState<{ engine: string; project: string; addons: string[] } | null>(null);
-  const [project, setProject] = useState<Project>(() => upgradeProject(load('project', starter())));
-  const [code, setCode] = useState<string>(() => load('my_box', STARTER_MY_BOX));
+  const [project, setProject] = useStored<Project>('project', starter, upgradeProject);
+  const [code, setCode] = useStored<string>('my_box', () => STARTER_MY_BOX);
   const [panel, setPanel] = useState<Panel>('play');
   const [consoleText, setConsoleText] = useState('');
   const [error, setError] = useState<FriendlyError & { traceback: string } | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
-  const [live, setLive] = useState<Live>({ lit: [], knobs: [0, 0, 0], tilt: [0, 0], prox: 0, light: 0, last: '', step: -1, keys: [], screen: null, splash: null });
-  const [aiLog, setAiLog] = useState<AiLogEntry[]>(() => load('ailog', []));
-  const [history, setHistory] = useState<Version[]>([]);
-  const historyLoaded = useRef(false);
+  const [live, setLive] = useState<Live>(IDLE_LIVE);
+  const [aiLog, setAiLog] = useStored<AiLogEntry[]>('ailog', () => []);
+  const [history, setHistory] = useStoredBig<Version[]>('history', []);
   const [clips, setClips] = useState<Record<string, Uint8Array>>({});
   const [seen, setSeen] = useState({ pads: [] as number[], knob: false, sensor: false, saved: false, ran: false });
   const projectRef = useRef(project);
   projectRef.current = project;
   const errorCount = useRef(0);
   const [boxNote, setBoxNote] = useState('');
-  const splashFile = useRef<Splash | null>(null);
-  const splashTimer = useRef<number | undefined>(undefined);
-
-  useEffect(() => {
-    fetch(splashUrl)
-      .then((r) => r.arrayBuffer())
-      .then((b) => { splashFile.current = parseSplash(new Uint8Array(b)); })
-      .catch(() => { /* no animation file: the picture of the box just skips the boot */ });
-    return () => window.clearInterval(splashTimer.current);
-  }, []);
-
-  /** Play the boot animation on the picture of the box, the way the box plays it when it starts. */
-  function playBoot() {
-    const file = splashFile.current;
-    window.clearInterval(splashTimer.current);
-    if (!file) return;
-    const started = performance.now();
-    const show = (frame: Uint8Array | null) => setLive((live) => ({ ...live, splash: frame }));
-    show(file.frames[0]);
-    splashTimer.current = window.setInterval(() => {
-      const t = performance.now() - started;
-      if (t >= SPLASH_TOTAL_MS) {
-        window.clearInterval(splashTimer.current);
-        show(null);
-      } else {
-        show(file.frames[splashFrameAt(file, t)]);
-      }
-    }, file.msPerFrame);
-  }
-
-  useEffect(() => store('project', project), [project]);
-  useEffect(() => store('my_box', code), [code]);
-  useEffect(() => store('ailog', aiLog), [aiLog]);
-  useEffect(() => {
-    loadBig<Version[]>('history', []).then((saved) => {
-      historyLoaded.current = true;
-      setHistory((now) => (now.length ? now : saved));
-    });
-  }, []);
-  useEffect(() => {
-    if (historyLoaded.current) storeBig('history', history);
-  }, [history]);
+  const playBoot = useBootSplash((frame) => setLive((live) => ({ ...live, splash: frame })));
 
   const addLog = (entry: AiLogEntry) => setAiLog((log) => [...log, entry]);
   const mark = (part: Partial<typeof seen>) => setSeen((seen) => ({ ...seen, ...part }));
@@ -105,34 +62,22 @@ export function App() {
 
   function onPad(message: { n: number; on: boolean }) {
     if (message.on) setSeen((seen) => (seen.pads.includes(message.n) ? seen : { ...seen, pads: [...seen.pads, message.n] }));
-    const soundName = projectRef.current.pads[message.n] ?? 'empty';
-    setLive((live) => ({
-      ...live,
-      lit: message.on ? [...live.lit, message.n] : live.lit.filter((n) => n !== message.n),
-      last: message.on ? `Pad ${message.n + 1} · ${soundName}` : live.last,
-    }));
+    const sound = projectRef.current.pads[message.n];
+    setLive((live) => withPad(live, message.n, message.on, sound));
   }
 
   function onKey(message: { name: string; on: boolean }) {
-    setLive((live) => ({
-      ...live,
-      keys: message.on ? [...live.keys, message.name] : live.keys.filter((name) => name !== message.name),
-      last: message.on ? `${message.name} key` : live.last,
-    }));
+    setLive((live) => withKey(live, message.name, message.on));
   }
 
   /** With no box connected, the picture of the box is the box: its pads, keys and knobs change what the page shows. */
   function virtualHand(hand: Hand) {
     if ('pad' in hand) {
       const sound = projectRef.current.pads[hand.pad];
-      setLive((live) => ({
-        ...live,
-        lit: hand.on ? [...live.lit, hand.pad] : live.lit.filter((n) => n !== hand.pad),
-        last: hand.on ? `Pad ${hand.pad + 1} · ${sound ?? 'empty'}` : live.last,
-      }));
+      setLive((live) => withPad(live, hand.pad, hand.on, sound));
       if (hand.on && sound) playSound(sound);
     } else if ('key' in hand) onKey({ name: hand.key, on: hand.on });
-    else setLive((live) => ({ ...live, knobs: live.knobs.map((v, i) => (i === hand.knob ? hand.v : v)) as Live['knobs'] }));
+    else setLive((live) => withKnob(live, hand.knob, hand.v));
   }
 
   function onRecorded(message: Extract<BoxMessage, { recorded: unknown }>) {
@@ -211,7 +156,6 @@ export function App() {
     if (where === 'box' && conn) conn.send({ cmd: 'play', sound: name });
     else virtualBox.play(project.sounds[name]);
   }
-
 
   async function writeToBox(files: BoxFile[], label: string, effects: { saved?: boolean; ranCode?: boolean }) {
     if (!conn) return;

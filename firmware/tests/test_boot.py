@@ -24,7 +24,7 @@ class BootTests(unittest.TestCase):
 
     def test_plays_frames_by_the_clock_then_hands_over(self):
         self.box = SimBox(boot=True)
-        self.assertIsNotNone(self.box.engine._boot)
+        self.assertTrue(self.box.engine.boot.playing)
         self.box.run(0.52)
         self.assertEqual(self.box.display.snapshot()["splash"], 10)      # 520 ms in, 50 ms a frame
         frames = self.box.display.splash_frames
@@ -32,7 +32,7 @@ class BootTests(unittest.TestCase):
         self.box.run(1.0)
         self.assertEqual(self.box.display.snapshot()["splash"], 29)      # held on the last frame
         self.box.run(1.0)                                                # 2.5 s: past the rule drop and the glitch
-        self.assertIsNone(self.box.engine._boot)
+        self.assertFalse(self.box.engine.boot.playing)
         self.assertIsNone(self.box.display.snapshot()["splash"])
         self.assertTrue(bootanim.finished(2500, False))
 
@@ -59,7 +59,7 @@ class BootTests(unittest.TestCase):
         self.box.run(0.3)
         self.box.hw.press_pad(3)
         self.box.run(0.02)
-        self.assertIsNone(self.box.engine._boot)
+        self.assertFalse(self.box.engine.boot.playing)
         self.assertIsNone(self.box.display.snapshot()["splash"])
         self.assertIn({"ev": "pad", "n": 3, "on": True}, self.box.link.sent)
         self.assertEqual(self.shown(), "TEAM")
@@ -69,17 +69,17 @@ class BootTests(unittest.TestCase):
         self.box.run(0.3)
         self.box.hw.press_key("PLAY")
         self.box.run(0.02)
-        self.assertIsNone(self.box.engine._boot)
+        self.assertFalse(self.box.engine.boot.playing)
 
     def test_link_commands_are_answered_during_the_boot(self):
         self.box = SimBox(boot=True)
         self.box.send(cmd="hello")
         self.assertTrue(self.box.link.messages("hello"))
-        self.assertIsNotNone(self.box.engine._boot)
+        self.assertTrue(self.box.engine.boot.playing)
 
     def test_missing_file_means_no_boot(self):
         self.box = SimBox(my_box_text=START_CODE)
-        self.assertIsNone(self.box.engine._boot)
+        self.assertFalse(self.box.engine.boot.playing)
         self.assertEqual(self.shown(), "TEAM")
 
     def test_bad_file_means_no_boot(self):
@@ -87,15 +87,15 @@ class BootTests(unittest.TestCase):
         with open(os.path.join(self.box.root, "splash.bin"), "wb") as f:
             f.write(b"not a splash file")
         self.box.reboot()
-        self.assertIsNone(self.box.engine._boot)
+        self.assertFalse(self.box.engine.boot.playing)
         self.assertIsNone(self.box.display.snapshot()["splash"])
 
     def test_reboot_plays_the_boot_again(self):
         self.box = SimBox(boot=True)
         self.box.run(2.5)
-        self.assertIsNone(self.box.engine._boot)
+        self.assertFalse(self.box.engine.boot.playing)
         self.box.reboot()
-        self.assertIsNotNone(self.box.engine._boot)
+        self.assertTrue(self.box.engine.boot.playing)
 
 
 if __name__ == "__main__":

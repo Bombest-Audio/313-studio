@@ -1,5 +1,6 @@
 # Recording from the box's own microphone into a WAV file. Pure Python: the pieces that decide what goes in the file
 # are tested on CPython. Hardware.record_clip (hw.py) fills the sample buffer from the PDM mic.
+import os
 import struct
 from array import array
 
@@ -44,3 +45,13 @@ def clip_bytes(raw):
     if clip is None:
         return None
     return wav_header(len(clip)) + clip.tobytes()
+
+
+def write_clip(root, name, data):
+    """Write a finished clip to <root>/sounds/<name>.wav, making the folder first. Raises OSError if the disk says no."""
+    try:
+        os.mkdir(root + "/sounds")
+    except OSError:
+        pass                            # already there
+    with open("%s/sounds/%s.wav" % (root, name), "wb") as f:
+        f.write(data)

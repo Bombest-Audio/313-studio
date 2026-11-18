@@ -42,8 +42,15 @@ Run both test suites before calling any change done. `.claude/commands/check.md`
 
 ## Firmware rules (CircuitPython, not CPython)
 
-- Keep hardware-free logic in pure modules (`project`, `sequencer`, `controls`, `hooks`, `mapping`, `link`, `api`)
-  and test it on CPython. Hardware lives only in `hw.py`, `display.py`, `sound.py`, `engine.py`.
+- Keep hardware-free logic in pure modules (`project`, `sequencer`, `controls`, `keymodel`, `hooks`, `mapping`, `link`,
+  `api`, `view`, `toast`, `bootanim`, `settings`, `pickup`, `moves`, `undo`) and test it on CPython. Hardware lives
+  only in `hw.py`, `display.py`, `sound.py`, `engine.py`.
+- `engine.py` is the main loop and the wiring. A new job gets its own pure module that the engine calls: `settings`
+  (read and write a setting by path), `pickup` (knobs), `moves` (tilt, hand distance), `undo`, `bootanim.Player`.
+  Key, gesture and app-command handling go through the engine's tables (`_action_table`, `_gesture_table`,
+  `_command_table`), one small method each.
+- Never name a module in `lib/box` after a `box.*` API object (`knobs`, `pads`, `sounds`, `beat`, `motion`, `hand`,
+  `screen`, `midi`, `addons`). Importing it would replace the object teams use. `tests/test_engine_parts.py` checks.
 - No `typing`, `dataclasses`, `copy`, `asyncio`, `__setattr__` tricks or CPython-only stdlib. f-strings are fine.
 - Nothing blocking in the main loop (no `time.sleep`, no long sensor reads). Rate-limit sensors and streaming.
 - Team code never crashes the engine: everything from `my_box.py` goes through `hooks.safe_call`.
@@ -58,6 +65,9 @@ Run both test suites before calling any change done. `.claude/commands/check.md`
   Chromebook except what a student pastes into Gemini. Never add a Gemini (or any AI) API key or call.
 - Storage is per Chromebook (localStorage today, IndexedDB planned) and the box; guard every storage call.
 - Accessibility: real `<button>`/`<input>`/`<label>`, visible focus, 4.5:1 text contrast, 44 px touch targets.
+- `app.tsx` holds the shell and the box messages. Stored state is `state/useStored.ts`, the boot animation is
+  `state/useBootSplash.ts`, the picture of the box is `ui/live.ts` (plain data and pure functions). The OLED is three
+  files: `ui/oledView.ts` (the data), `ui/oledRender.ts` (pixels), `ui/Oled.tsx` (the component).
 - Look: the design canvas "313 Studio screens". Tokens are in `app/src/styles.css` (ink #14171C, cream #F2F0EA,
   amber #F2A93B, Oswald headings, Public Sans body, JetBrains Mono code).
 

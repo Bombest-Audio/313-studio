@@ -428,7 +428,7 @@ Rules:
 | `project.json` | `moves.when` "live" |
 | Comments and docs | `pins.py`, `api.py`, `hooks.py`, `my_box.py` ("0 = bottom-left"), `docs/box-api.md`, `docs/spec.md`, `docs/live-link.md`, `project-format.md` |
 | `sim/fake_display.py` | Snapshot = the View dict (keep `top` / `big` / `steps`, add the rest) |
-| App | `Keys.tsx` (D), `Oled.tsx` (render the View snapshot), `Moves.tsx` ("While holding LIVE" / "Always"), `boxLayout.ts` PADS y flip, `Pads.tsx`, `BoxModel.tsx`, `types.ts:41`, `Box.tsx` (lock text) |
+| App | `Keys.tsx` (D), `oledView.ts`, `oledRender.ts`, `Oled.tsx` (render the View snapshot), `Moves.tsx` ("While holding LIVE" / "Always"), `boxLayout.ts` PADS y flip, `Pads.tsx`, `BoxModel.tsx`, `types.ts:41`, `Box.tsx` (lock text) |
 
 ### Tests
 

@@ -275,3 +275,17 @@ def set_path(project, path, value):
         return "no such setting: " + path
     node[last] = value
     return None
+
+
+def write_file(path, project):
+    """Write a project to a file on the box. Raises OSError if the disk can't be written (boot.py decides that).
+    Written to a .tmp file first, so a save that is cut short leaves the old file alone."""
+    import json
+    import os
+    with open(path + ".tmp", "w") as f:
+        f.write(json.dumps(project))
+    try:
+        os.remove(path)                 # FAT can't rename over an existing file
+    except OSError:
+        pass
+    os.rename(path + ".tmp", path)
