@@ -153,7 +153,7 @@ class Midi:
     """Sends on the channel set in the MIDI panel (project.json midi.channel)."""
     def _send(self, status, a, b):
         if _engine:
-            _engine.hw.midi_send(status, int(a), int(b), _engine.project["midi"]["channel"])
+            _engine.send_midi(status, int(a), int(b))
 
     def note_on(self, note, velocity=100):
         self._send(0x90, note, velocity)

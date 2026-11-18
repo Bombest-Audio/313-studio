@@ -91,6 +91,63 @@ class KnobsSendMidi(BoxCase):
         self.assertEqual(self.ccs(), [(CC, 74, 127, 1)])
 
 
+class MidiThatFails(BoxCase):
+    """A USB MIDI write can fail (the computer went to sleep, the cable came out). The box must keep playing."""
+
+    def setUp(self):
+        super().setUp()
+        self.box.send(**{"set": "midi.enabled", "v": True})
+        self.box.run(0.1)
+
+        def broken(status, note, velocity, channel):
+            raise OSError("USB MIDI write failed")
+        self.hw.midi_send = broken
+
+    def logs(self):
+        return [m["log"] for m in self.box.link.messages("log")]
+
+    def test_a_knob_turn_does_not_stop_the_box(self):
+        self.turn(0, 1.0)
+        self.key("PLAY")
+        self.box.run(0.6)
+        self.assertGreater(self.engine.beat.step, 0)
+
+    def test_a_pad_press_does_not_stop_the_box(self):
+        self.pad(0)
+        self.assertEqual(len(self.hw.played), 1)
+
+    def test_the_failure_is_logged_once_not_on_every_message(self):
+        for v in (0.2, 0.4, 0.6, 0.8):
+            self.turn(0, v)
+        self.assertEqual(len([t for t in self.logs() if "MIDI" in t]), 1)
+
+
+TEAM_MIDI = """import box
+
+
+@box.on_pad
+def hit(n):
+    box.midi.note_on(60)
+"""
+
+
+class TeamMidiThatFails(BoxCase):
+    MY_BOX = TEAM_MIDI
+
+    def test_a_failed_write_does_not_pause_the_teams_hook(self):
+        """The fault is the cable, not their code: no error line, and the hook runs again on the next press."""
+        calls = []
+
+        def broken(status, note, velocity, channel):
+            calls.append(note)
+            raise OSError("USB MIDI write failed")
+        self.hw.midi_send = broken
+        self.pad(0)
+        self.pad(1)
+        self.assertEqual(calls, [60, 60])
+        self.assertEqual(self.box.link.messages("err"), [])
+
+
 with open(os.path.join(ROOT, "examples", "midi_controller.py")) as f:
     MIDI_STARTER = f.read()
 

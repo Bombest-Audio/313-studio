@@ -74,6 +74,7 @@ class Engine:
         self._fx_until = 0                 # when the FX knob's line stops replacing the exit line
         self._fired = set()                # pads whose press fired on_pad, so their release fires on_release
         self._midi_on = set()              # pads whose press sent a MIDI note on, so the note off follows
+        self._midi_failed = False          # the last MIDI write failed (it is logged once, not per message)
         self.undo = Undo(self.beat)
         self._live_snap = None             # the beat before this LIVE take began
         self._live_hits = 0
@@ -372,11 +373,23 @@ class Engine:
         if down:
             hooks.fire_key(name)
 
+    def send_midi(self, status, a, b):
+        """One MIDI message out on the project's channel. Pads, knobs and team code (box.midi) all send through
+        here. A USB write can fail (the computer slept, the cable came out): that is logged once and dropped, so it
+        never stops the loop or pauses a team's hook."""
+        try:
+            self.hw.midi_send(status, a, b, self.project["midi"]["channel"])
+            self._midi_failed = False
+        except Exception as e:  # noqa: BLE001 (hardware)
+            if not self._midi_failed:
+                self._midi_failed = True
+                self.log("MIDI did not go out (%s). The box keeps playing." % e)
+
     def _send_pad_midi(self, n, down):
         midi = self.project["midi"]
         if midi["enabled"]:
             status = MIDI_NOTE_ON if down else MIDI_NOTE_OFF
-            self.hw.midi_send(status, midi["pad_notes"][n], MIDI_VELOCITY if down else 0, midi["channel"])
+            self.send_midi(status, midi["pad_notes"][n], MIDI_VELOCITY if down else 0)
 
     def _send_knob_midi(self):
         """With MIDI on, a knob that moved sends its controller number. This is the raw knob, whatever layer the
@@ -386,7 +399,7 @@ class Engine:
         if not midi["enabled"]:
             return
         for i, value in moved:
-            self.hw.midi_send(MIDI_CC, midi["knob_cc"][i], value, midi["channel"])
+            self.send_midi(MIDI_CC, midi["knob_cc"][i], value)
 
     def _knob_turned(self, i, name, raw, shows_fx):
         """A knob changed a setting (pickup.py)."""
