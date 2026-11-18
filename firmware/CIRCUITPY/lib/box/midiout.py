@@ -5,9 +5,10 @@
 NOTE_ON = 0x90
 NOTE_OFF = 0x80
 CC = 0xB0
-ALL_NOTES_OFF = 123          # a controller number every synth knows: let go of every note
-ENDS_ALL_NOTES = (120, ALL_NOTES_OFF)    # all sound off and all notes off: after either, no note is sounding
-ENDED_MAX = 255              # the most late team note offs the box expects per channel after all notes off
+ALL_SOUND_OFF = 120          # controller numbers every synth knows: silence now,
+ALL_NOTES_OFF = 123          # and let go of every note
+ENDS_ALL_NOTES = (ALL_SOUND_OFF, ALL_NOTES_OFF)      # after either, no note is sounding
+ENDED_MAX = 8                # the most late team note offs the box expects per pitch after all notes off
 RETRY_MS = 250               # how often lost note offs are tried again
 KEEP = 32                    # the most lost note offs kept per channel. Past that the channel gets "all notes off"
 
@@ -30,7 +31,6 @@ class MidiOut:
         # how many are not (the note on was lost, or all notes off ended it)]. Two counts, so it never grows.
         self._team = {}
         self._wipes = {}         # channel -> how many times all notes off went out on it (see wipes())
-        self._ended = {}         # channel -> team note offs still to come for notes that all notes off ended
         self._next_retry = 0
 
     def send(self, status, a, b, channel, paired=False):
@@ -57,9 +57,6 @@ class MidiOut:
                     del self._team[key]              # nothing left open for this note: keep nothing about it
                 if not sounding:
                     return True                      # none of its note ons is sounding on the synth: nothing to end
-            elif self._ended.get(channel):
-                self._ended[channel] -= 1            # it belongs to a note that all notes off has ended already
-                return True
             # (sounding: the note off below ends one of them. Nothing known at all: an unmatched note off is sent.)
         ok = (status != NOTE_ON or self._settle(a, channel)) and self._write(status, a, b, channel)
         if paired and status == NOTE_ON:
@@ -108,7 +105,10 @@ class MidiOut:
         return True
 
     def _all_notes_off(self, channel):
-        if not self._write(CC, ALL_NOTES_OFF, 0, channel):
+        """Silence a channel that is owed more than the box kept. Both messages go out, all sound off first: all
+        notes off alone leaves notes sounding while the synth's sustain pedal is down, and some simple synths only
+        know all notes off."""
+        if not (self._write(CC, ALL_SOUND_OFF, 0, channel) and self._write(CC, ALL_NOTES_OFF, 0, channel)):
             return False
         self._notes_ended(channel)
         self._log("MIDI is back. More note offs were lost than the box keeps, so it sent all notes off.")
@@ -120,13 +120,12 @@ class MidiOut:
         self._lost_all.discard(channel)
         self._wipes[channel] = self._wipes.get(channel, 0) + 1
         self._lost = [entry for entry in self._lost if entry[1] != channel]
-        # The team's open notes on this channel are over. Their note offs may still arrive and must end nothing, so
-        # the box keeps how many are still to come: one number per channel, not an entry per note.
-        over = 0
-        for key in list(self._team):
+        # The team's open notes on this channel are over. Their note offs may still arrive and must end nothing,
+        # so each pitch keeps a small count of them (it is capped, and dropped as those note offs come in).
+        for key, counts in self._team.items():
             if key[1] == channel:
-                over += sum(self._team.pop(key))
-        self._ended[channel] = min(ENDED_MAX, self._ended.get(channel, 0) + over)
+                counts[1] = min(ENDED_MAX, counts[1] + counts[0])
+                counts[0] = 0
 
     def _write(self, status, a, b, channel):
         try:
