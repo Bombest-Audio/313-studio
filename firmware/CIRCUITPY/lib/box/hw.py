@@ -10,6 +10,7 @@ import digitalio
 import keypad
 import synthio
 from . import pins as P
+from . import power
 from .mapping import dirt_settings, steady
 from .padmap import pad_from_key
 
@@ -23,6 +24,7 @@ ROLL_OFF_MS = int(P.ROLL_OFF_S * 1000)    # pins.py is shared with the PCB repo,
 SENSOR_MS = 20                             # knobs and motion, 50 times a second
 GESTURE_MS = 50
 SHAKE_MS = 600                             # one shake, then quiet for this long
+POWER_MS = 1000                            # look at the power source again this often
 
 
 class Hardware:
@@ -43,6 +45,8 @@ class Hardware:
         self._last_hit = {}            # pad -> time, for the roll-off rule
         self._next_sensor = 0
         self._next_gesture = 0
+        self._next_power = 0
+        self._limit = power.VolumeLimit(P.BATTERY_VOLUME_CAP)
         self._setup_audio()
         self._setup_inputs()
         self._setup_i2c()
@@ -137,12 +141,27 @@ class Hardware:
             return None
 
     def on_usb_power(self):
-        return True if self.vbus is None else self.vbus.value
+        """True on USB power, False on batteries (power.py says how the two readings are weighed)."""
+        try:
+            import supervisor
+            talking = supervisor.runtime.usb_connected
+        except (ImportError, AttributeError):
+            talking = False
+        return power.on_usb(None if self.vbus is None else self.vbus.value, talking)
 
     def set_volume(self, v):
-        cap = 1.0 if self.on_usb_power() else P.BATTERY_VOLUME_CAP
-        self.mixer.voice[0].level = max(0.0, min(1.0, v)) * cap
-        self.mixer.voice[1].level = max(0.0, min(1.0, v)) * cap
+        self._limit.power(self.on_usb_power())
+        self._send_level(self._limit.ask(v))
+
+    def _send_level(self, level):
+        self.mixer.voice[0].level = level
+        self.mixer.voice[1].level = level
+
+    def _check_power(self):
+        """The box may have been plugged in or unplugged: put the battery volume cap on or take it off."""
+        level = self._limit.power(self.on_usb_power())
+        if level is not None:
+            self._send_level(level)
 
     def set_echo(self, mix=None, time_ms=None, feedback=None):
         if not self.echo:
@@ -299,6 +318,9 @@ class Hardware:
             self._next_sensor = now + SENSOR_MS
             self._read_knobs()
             self._read_sensors(now, events)
+        if now >= self._next_power:
+            self._next_power = now + POWER_MS
+            self._check_power()
         return events
 
     def _rolled_off(self, n, now):
