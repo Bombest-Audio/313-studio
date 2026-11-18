@@ -200,87 +200,11 @@ class MidiOutLimit(unittest.TestCase):
         self.out.retry(1000)
         self.assertEqual(self.sent, [(NOTE_ON, 60, 100, 1), (NOTE_OFF, 60, 0, 1)])
 
-    def test_a_team_note_off_for_a_note_on_that_never_went_out_ends_nothing(self):
-        """Two notes are held at pitch 60. One real note off is lost. Then team code sends a note on and its note
-        off, both lost. Only one note really ended, so only one note off may go out when MIDI returns."""
-        self.out.send(NOTE_ON, 60, 100, 1)
-        self.out.send(NOTE_ON, 60, 100, 1)
-        self.broken = True
-        self.out.send(NOTE_OFF, 60, 0, 1)                       # a real note off, lost and kept
-        self.out.send(NOTE_ON, 60, 100, 1, paired=True)         # team code: never reached the synth
-        self.out.send(NOTE_OFF, 60, 0, 1, paired=True)          # so this has nothing to end
-        self.broken = False
-        self.out.retry(1000)
-        self.assertEqual(self.sent, [(NOTE_ON, 60, 100, 1), (NOTE_ON, 60, 100, 1), (NOTE_OFF, 60, 0, 1)])
-
-    def test_a_team_note_off_ends_the_newest_note_on_that_did_go_out(self):
-        """The first note on failed, the second went out. The note off belongs to the one that sounds."""
-        self.broken = True
-        self.out.send(NOTE_ON, 60, 100, 1, paired=True)
-        self.broken = False
-        self.out.send(NOTE_ON, 60, 100, 1, paired=True)
-        self.out.send(NOTE_OFF, 60, 0, 1, paired=True)
-        self.assertEqual(self.sent, [(NOTE_ON, 60, 100, 1), (NOTE_OFF, 60, 0, 1)])
-
-    def test_a_team_note_off_is_sent_while_any_of_its_note_ons_is_sounding(self):
-        """The same pitch started twice: the first went out, the second did not. Which one a note off belongs to
-        can't be known, so while one is sounding the note off is sent. A held note is worse than a short one."""
-        self.out.send(NOTE_ON, 60, 100, 1, paired=True)
-        self.broken = True
-        self.out.send(NOTE_ON, 60, 100, 1, paired=True)
-        self.broken = False
-        self.out.send(NOTE_OFF, 60, 0, 1, paired=True)          # ends the one that sounds, straight away
-        self.assertEqual(self.sent, [(NOTE_ON, 60, 100, 1), (NOTE_OFF, 60, 0, 1)])
-        self.out.send(NOTE_OFF, 60, 0, 1, paired=True)          # the other never sounded: nothing to end
-        self.assertEqual(self.sent, [(NOTE_ON, 60, 100, 1), (NOTE_OFF, 60, 0, 1)])
-
-    def test_a_team_note_off_with_no_note_on_before_it_is_still_sent(self):
-        """Team code may send note offs on their own, to make sure nothing is left sounding."""
-        self.out.send(NOTE_OFF, 60, 0, 1, paired=True)
-        self.assertEqual(self.sent, [(NOTE_OFF, 60, 0, 1)])
-
-    def test_however_many_team_note_ons_were_lost_none_of_their_note_offs_is_sent(self):
-        """Team code that starts one note over and over while MIDI is down: nothing reached the synth, so nothing
-        is ended, whether it was two note ons or twenty."""
-        self.broken = True
-        for _ in range(20):
-            self.out.send(NOTE_ON, 60, 100, 1, paired=True)
-        self.broken = False
-        for _ in range(20):
-            self.out.send(NOTE_OFF, 60, 0, 1, paired=True)
-        self.assertEqual(self.sent, [])
-
-    def test_all_notes_off_also_ends_the_teams_notes_so_their_note_offs_are_not_sent_later(self):
-        """After all notes off, a team note that was sounding is over. Its note off, arriving later, must not cut
-        a pad's note that has started at the same pitch since."""
-        self.out.send(NOTE_ON, 60, 100, 1, paired=True)         # the team's note is sounding
-        self.broken = True
-        for note in range(70, 110):                             # more lost note offs than the box keeps
-            self.out.send(NOTE_OFF, note, 0, 1)
-        self.broken = False
-        self.out.retry(1000)                                    # all notes off goes out
-        self.out.send(NOTE_ON, 60, 100, 1)                      # a pad starts the same pitch
-        self.out.send(NOTE_OFF, 60, 0, 1, paired=True)          # the team's old note off
-        self.assertEqual(self.sent, [(NOTE_ON, 60, 100, 1), (CC, 120, 0, 1), (CC, 123, 0, 1), (NOTE_ON, 60, 100, 1)])
-
-    def test_team_code_sending_all_notes_off_itself_counts_the_same(self):
-        """box.midi.cc(123, 0) is all notes off too. The team's note is over, so its later note off must not cut a
-        pad note started at that pitch since. 120 (all sound off) is the same."""
-        for number in (123, 120):
-            with self.subTest(controller=number):
-                self.setUp()
-                self.out.send(NOTE_ON, 60, 100, 1, paired=True)     # the team's note
-                self.out.send(CC, number, 0, 1, paired=True)        # the team ends everything
-                self.out.send(NOTE_ON, 60, 100, 1)                  # a pad starts the same pitch
-                self.out.send(NOTE_OFF, 60, 0, 1, paired=True)      # the team's old note off
-                self.assertEqual(self.sent, [(NOTE_ON, 60, 100, 1), (CC, number, 0, 1), (NOTE_ON, 60, 100, 1)])
-                self.assertEqual(self.out.wipes(1), 1)
-
     def test_all_notes_off_from_team_code_that_did_not_go_out_is_sent_when_midi_returns(self):
         """Team code may end its notes with all notes off and nothing else. If that is lost, the notes hold."""
-        self.out.send(NOTE_ON, 60, 100, 1, paired=True)
+        self.out.send(NOTE_ON, 60, 100, 1)
         self.broken = True
-        self.out.send(CC, 123, 0, 1, paired=True)
+        self.out.send(CC, 123, 0, 1)
         self.broken = False
         self.out.retry(1000)
         self.assertEqual(self.sent, [(NOTE_ON, 60, 100, 1), (CC, 120, 0, 1), (CC, 123, 0, 1)])
@@ -295,35 +219,6 @@ class MidiOutLimit(unittest.TestCase):
         self.out.send(NOTE_ON, 60, 100, 1)                      # the same note: the lost note off goes first
         self.assertEqual(self.sent, [(NOTE_ON, 60, 100, 1), (NOTE_OFF, 60, 0, 1), (NOTE_ON, 60, 100, 1)])
 
-    def test_nothing_is_kept_about_a_team_note_once_it_has_ended(self):
-        """The box has little memory. A note that was played and ended, or lost and ended, leaves nothing behind."""
-        for note in range(128):
-            self.out.send(NOTE_ON, note, 100, 1, paired=True)
-            self.out.send(NOTE_OFF, note, 0, 1, paired=True)
-        self.broken = True
-        self.out.send(NOTE_ON, 60, 100, 2, paired=True)
-        self.broken = False
-        self.out.send(NOTE_OFF, 60, 0, 2, paired=True)
-        self.assertEqual(self.out._team, {})
-
-    def test_ending_notes_with_all_notes_off_over_and_over_stays_small(self):
-        """Team code may never send a single note off, only all notes off. What the box remembers is at most one
-        small count per pitch, however many times it happens."""
-        for _ in range(50):
-            for note in range(128):
-                self.out.send(NOTE_ON, note, 100, 1, paired=True)
-            self.out.send(CC, 123, 0, 1, paired=True)
-        self.assertLessEqual(len(self.out._team), 128)
-        self.assertLessEqual(max(sum(counts) for counts in self.out._team.values()), 8)
-
-    def test_a_note_off_at_another_pitch_is_still_sent_after_all_notes_off(self):
-        """Team code may send note offs on their own to make sure a voice is silent. Ending pitch 60 with all
-        notes off must not swallow a later note off for pitch 61."""
-        self.out.send(NOTE_ON, 60, 100, 1, paired=True)
-        self.out.send(CC, 123, 0, 1, paired=True)
-        self.out.send(NOTE_OFF, 61, 0, 1, paired=True)
-        self.assertEqual(self.sent[-1], (NOTE_OFF, 61, 0, 1))
-
     def test_recovery_uses_all_sound_off_as_well_so_a_held_sustain_pedal_can_not_keep_notes_going(self):
         """All notes off (123) leaves notes sounding while the synth's sustain pedal is down. All sound off (120)
         does not. Recovery sends both, 120 first."""
@@ -333,6 +228,41 @@ class MidiOutLimit(unittest.TestCase):
         self.broken = False
         self.out.retry(1000)
         self.assertEqual(self.sent, [(CC, 120, 0, 1), (CC, 123, 0, 1)])
+
+    def test_a_note_off_is_always_sent(self):
+        """Team code sends note ons and note offs as separate calls, with no handle on a note, so the box can't
+        know which note a note off is for. It never drops one: with no note on before it, after a note on that was
+        lost, at another pitch after all notes off. A short note is better than a stuck one."""
+        self.out.send(NOTE_OFF, 61, 0, 1)                       # no note on before it
+        self.broken = True
+        self.out.send(NOTE_ON, 60, 100, 1)                      # this note on is lost
+        self.broken = False
+        self.out.send(NOTE_OFF, 60, 0, 1)                       # its note off still goes out
+        self.out.send(CC, 123, 0, 1)                            # all notes off, from team code
+        self.out.send(NOTE_OFF, 62, 0, 1)                       # and a note off after that
+        self.assertEqual(self.sent, [(NOTE_OFF, 61, 0, 1), (NOTE_OFF, 60, 0, 1), (CC, 123, 0, 1), (NOTE_OFF, 62, 0, 1)])
+
+    def test_all_notes_off_from_team_code_counts_like_the_boxs_own(self):
+        """box.midi.cc(123, 0) and cc(120, 0) end every note on the channel. Nothing is owed there any more, and a
+        pad held through it must not send a note off later (wipes)."""
+        for number in (123, 120):
+            with self.subTest(controller=number):
+                self.setUp()
+                self.broken = True
+                self.out.send(NOTE_OFF, 60, 0, 1)                   # a lost note off, kept for later
+                self.broken = False
+                self.out.send(CC, number, 0, 1)                     # the team ends everything
+                self.out.retry(1000)
+                self.assertEqual(self.sent, [(CC, number, 0, 1)])   # the kept note off is not needed any more
+                self.assertEqual(self.out.wipes(1), 1)
+
+    def test_nothing_is_remembered_about_notes_that_went_out(self):
+        """The box has little memory. The sender keeps only what is still owed."""
+        for note in range(128):
+            self.out.send(NOTE_ON, note, 100, 1)
+            self.out.send(NOTE_OFF, note, 0, 1)
+        self.assertEqual(self.out._lost, [])
+        self.assertEqual(self.out._lost_all, set())
 
     def test_the_limit_on_kept_note_offs_is_per_channel(self):
         """32 lost on channel 1 must not push channel 2 into all notes off for its single lost note off."""
