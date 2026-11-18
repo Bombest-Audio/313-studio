@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <script src="./support.js"></script>
+  </head>
+  <body>
+    <x-dc>
+      <helmet data-dc-atomics>
+        <link rel="preconnect" href="https://fonts.googleapis.com" />
+        <link href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;600&amp;family=Public+Sans:wght@400;500&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" rel="stylesheet" />
+        <script src="./box-render.js"></script>
+        <script src="./box-states.js"></script>
+        <style>
+          :root{--ink:#14171C;--card:#1B1F27;--line:#2A303A;--cream:#F2F0EA;--muted:#A9AEB7;--amber:#F2A93B}
+          html,body{margin:0;background:var(--ink);color:var(--cream)}
+          a{color:var(--amber)} a:hover{color:var(--cream)}
+          .page{min-height:100vh;background:var(--ink);padding:40px 32px 72px;box-sizing:border-box;font-family:'Public Sans',sans-serif}
+          .wrap{max-width:1240px;margin:0 auto;display:flex;flex-direction:column;gap:40px}
+          .title{font-family:'Oswald',sans-serif;font-weight:600;font-size:40px;letter-spacing:.02em;text-transform:uppercase;margin:0;line-height:1}
+          .h2{font-family:'Oswald',sans-serif;font-weight:500;font-size:24px;letter-spacing:.04em;text-transform:uppercase;margin:0;line-height:1.1}
+          .mono{font-family:'JetBrains Mono',monospace;font-size:13px;color:var(--muted)}
+          .bar{display:flex;flex-wrap:wrap;align-items:center;gap:12px}
+          .btn{font-family:'JetBrains Mono',monospace;font-size:14px;min-height:44px;padding:0 18px;border-radius:6px;border:1px solid var(--line);background:var(--card);color:var(--cream);cursor:pointer}
+          .btn:hover{border-color:var(--amber)}
+          .btn:focus-visible{outline:2px solid var(--amber);outline-offset:2px}
+          .card{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:18px 22px}
+          .notes{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:8px;font-size:15px;line-height:1.5;color:var(--cream)}
+          .grp{display:flex;flex-direction:column;gap:18px}
+          .grphead{display:flex;flex-direction:column;gap:6px;max-width:760px}
+          .tiles{display:flex;flex-wrap:wrap;gap:24px;align-items:flex-start}
+          .tile{margin:0;width:404px;max-width:100%;display:flex;flex-direction:column;gap:10px}
+          .cap{display:flex;align-items:baseline;gap:10px}
+          .id{font-family:'JetBrains Mono',monospace;font-weight:500;font-size:12px;color:var(--ink);background:var(--amber);border-radius:4px;padding:2px 7px}
+          .tt{font-family:'Oswald',sans-serif;font-weight:500;font-size:17px;letter-spacing:.03em;text-transform:uppercase}
+          .tag{margin-left:auto;font-family:'JetBrains Mono',monospace;font-size:11px;color:var(--muted)}
+          .bezel{background:#050607;border-radius:10px;padding:10px;border:1px solid #000}
+          .scr{position:relative;width:384px;max-width:100%}
+          .oled{display:block;width:100%;height:auto;aspect-ratio:2/1;image-rendering:pixelated;background:#0D1015}
+          .gap{position:absolute;top:0;right:0;bottom:0;left:0;pointer-events:none;background-image:linear-gradient(to right,transparent calc(100% - 1px),#050607 calc(100% - 1px)),linear-gradient(to bottom,transparent calc(100% - 1px),#050607 calc(100% - 1px));background-size:calc(100% / 128) calc(100% / 64)}
+          .what{margin:0;font-size:14px;line-height:1.5;color:var(--muted);text-wrap:pretty}
+        </style>
+      </helmet>
+      <div class="page" data-screen-label="Box screens">
+        <div class="wrap">
+          <div class="fx col gap8">
+            <h1 class="title">313 Box screens</h1>
+            <div class="mono">128 × 64 · 1-bit · SH1106 · every state in docs/box-ux.md B10 · same fonts, tiles and layout the box will use</div>
+          </div>
+          <div class="bar">
+            <button class="btn" id="btn-pause" onClick="{{ togglePause }}">Pause</button>
+            <button class="btn" id="btn-speed" onClick="{{ toggleSpeed }}">Speed: 1×</button>
+            <button class="btn" onClick="{{ replay }}">Replay all</button>
+            <span class="mono" id="clock-readout">loading</span>
+          </div>
+          <div class="card fx col gap12">
+            <h2 class="h2">Check these first</h2>
+            <ol class="notes">
+              <sc-for list="{{ notes }}" as="n" hint-placeholder-count="5">
+                <li>{{ n }}</li>
+              </sc-for>
+            </ol>
+          </div>
+          <sc-for list="{{ groups }}" as="grp" hint-placeholder-count="3">
+            <section class="grp" data-screen-label="{{ grp.title }}">
+              <div class="grphead">
+                <h2 class="h2">{{ grp.title }}</h2>
+                <p class="what">{{ grp.blurb }}</p>
+              </div>
+              <div class="tiles">
+                <sc-for list="{{ grp.tiles }}" as="t" hint-placeholder-count="4">
+                  <figure class="tile">
+                    <figcaption class="cap"><span class="id">{{ t.id }}</span><span class="tt">{{ t.title }}</span><span class="tag">{{ t.tag }}</span></figcaption>
+                    <div class="bezel"><div class="scr"><canvas class="oled" width="128" height="64" data-tile="{{ t.id }}"></canvas><div class="gap"></div></div></div>
+                    <p class="what">{{ t.note }}</p>
+                  </figure>
+                </sc-for>
+              </div>
+            </section>
+          </sc-for>
+        </div>
+      </div>
+    </x-dc>
+    <script type="text/x-dc" data-dc-script data-props='{}'>
+      const ON = 0xFFFFF1E9, OFF = 0xFF15100D;
+      class Component extends DCLogic {
+        componentDidMount() {
+          this.clock = 0; this.speed = 1; this.paused = false; this.items = []; this.tries = 0; this.started = false;
+          this.waitForBox();
+        }
+        componentWillUnmount() { cancelAnimationFrame(this.raf); if (this.io) this.io.disconnect(); }
+        waitForBox() {
+          if (window.BOX && window.BOX.R && window.BOX.groups) {
+            this.setState({ ready: true });
+            setTimeout(() => this.start(), 80);
+            return;
+          }
+          if (this.tries++ < 120) setTimeout(() => this.waitForBox(), 50);
+        }
+        start() {
+          if (this.started) return;
+          const cvs = document.querySelectorAll('canvas[data-tile]');
+          if (!cvs.length) { setTimeout(() => this.start(), 80); return; }
+          this.started = true;
+          const byId = {};
+          window.BOX.groups.forEach(g => g.tiles.forEach(t => { byId[t.id] = t; }));
+          this.io = new IntersectionObserver(es => es.forEach(e => { e.target.__vis = e.isIntersecting; }), { rootMargin: '200px' });
+          cvs.forEach(cv => {
+            const st = byId[cv.getAttribute('data-tile')];
+            if (!st) return;
+            const ctx = cv.getContext('2d');
+            const img = ctx.createImageData(128, 64);
+            this.items.push({ cv, ctx, img, u32: new Uint32Array(img.data.buffer), fb: new Uint8Array(8192), st, drawn: false });
+            cv.__vis = true;
+            this.io.observe(cv);
+          });
+          this.last = performance.now();
+          const tick = (now) => {
+            const dt = now - this.last; this.last = now;
+            if (!this.paused) this.clock += dt * this.speed;
+            for (const it of this.items) {
+              const st = it.st;
+              if (st.loop > 0) { if (it.cv.__vis) this.paint(it, this.clock % st.loop); }
+              else if (!it.drawn) { this.paint(it, st.t); it.drawn = true; }
+            }
+            const ro = document.getElementById('clock-readout');
+            if (ro) ro.textContent = Math.round(this.clock) + ' ms';
+            this.raf = requestAnimationFrame(tick);
+          };
+          this.raf = requestAnimationFrame(tick);
+        }
+        paint(it, t) {
+          const fb = it.fb;
+          fb.fill(0);
+          it.st.draw(fb, t);
+          const u = it.u32;
+          for (let i = 0; i < 8192; i++) u[i] = fb[i] ? ON : OFF;
+          it.ctx.putImageData(it.img, 0, 0);
+        }
+        renderVals() {
+          const self = this;
+          const ready = window.BOX && window.BOX.groups;
+          return {
+            notes: [
+              'The pixel type is new. F57 is drawn for the first time in 23a and 23b. Say if any letter looks wrong.',
+              'The big line sits flush under the chip and above the rule. Say if you want a pixel of air or the text centred.',
+              'While a pattern is queued the header reads P1>3 120, without BPM, to fit 10 columns (7e).',
+              'A knob that has not caught up shows an arrow on its line (14b). The box shows a toast for this today. The build removes it.',
+              'The mute icon is dropped from the font. The MUTED map tile does that job.',
+              'The mic state has blank lines because the spec has no copy for them (20a). Tell me what they should say.'
+            ],
+            groups: ready ? window.BOX.groups.map(g => ({
+              title: g.title, blurb: g.blurb,
+              tiles: g.tiles.map(t => ({ id: t.id, title: t.title, note: t.note, tag: t.tag }))
+            })) : [],
+            togglePause: function () {
+              self.paused = !self.paused;
+              const b = document.getElementById('btn-pause');
+              if (b) b.textContent = self.paused ? 'Play' : 'Pause';
+            },
+            toggleSpeed: function () {
+              self.speed = self.speed === 1 ? 0.25 : 1;
+              const b = document.getElementById('btn-speed');
+              if (b) b.textContent = self.speed === 1 ? 'Speed: 1×' : 'Speed: 0.25×';
+            },
+            replay: function () { self.clock = 0; }
+          };
+        }
+      }
+    </script>
+  </body>
+</html>
