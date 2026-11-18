@@ -443,7 +443,7 @@ class Engine:
         """One MIDI message out on the project's channel, for team code (box.midi) and the knobs. Returns True
         if it went out. A write that fails never stops the loop or pauses a team's hook:
         midiout.py logs it once and keeps what must not be lost."""
-        return self.midi_out.send(status, a, b, self.project["midi"]["channel"], paired=True)
+        return self.midi_out.send(status, a, b, self.project["midi"]["channel"])
 
     def _pad_note_on(self, n):
         """A played pad sends its note, if MIDI is on. The note and channel are remembered only if the note on
