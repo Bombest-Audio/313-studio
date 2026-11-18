@@ -47,8 +47,9 @@ class MidiOut:
         ok = (status != NOTE_ON or self._settle(a, channel)) and self._write(status, a, b, channel)
         if paired and status == NOTE_ON:
             went = self._team.setdefault(key, [])
-            if len(went) < TEAM_KEEP:
-                went.append(ok)
+            went.append(ok)
+            if len(went) > TEAM_KEEP:
+                went.pop(0)                          # forget the oldest, never the newest
         if ok:
             return True
         if status == NOTE_OFF:

@@ -206,6 +206,18 @@ class MidiOutLimit(unittest.TestCase):
         self.out.send(NOTE_OFF, 60, 0, 1, paired=True)
         self.assertEqual(self.sent, [(NOTE_OFF, 60, 0, 1)])
 
+    def test_the_newest_team_note_on_is_always_remembered(self):
+        """Only the last few note ons per note are remembered. The newest must be one of them, or its note off
+        would be matched with an older note that is still sounding."""
+        for _ in range(8):
+            self.out.send(NOTE_ON, 60, 100, 1, paired=True)
+        self.broken = True
+        self.out.send(NOTE_ON, 60, 100, 1, paired=True)         # the ninth never went out
+        self.broken = False
+        self.out.send(NOTE_OFF, 60, 0, 1, paired=True)          # so its note off ends nothing
+        self.assertEqual([m for m in self.sent if m[0] == NOTE_OFF], [])
+        self.assertEqual(len(self.sent), 8)
+
     def test_the_limit_on_kept_note_offs_is_per_channel(self):
         """32 lost on channel 1 must not push channel 2 into all notes off for its single lost note off."""
         self.broken = True
