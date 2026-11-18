@@ -10,6 +10,12 @@ RETRY_MS = 250               # how often lost note offs are tried again
 KEEP = 32                    # the most lost note offs kept per channel. Past that the channel gets "all notes off"
 
 
+def wrote_all(written, length):
+    """Did a USB write send the whole message? usb_midi's write() does not raise when the computer is not
+    listening: it returns how many bytes went out. None (an older build that reports nothing) counts as sent."""
+    return written is None or written >= length
+
+
 class MidiOut:
     def __init__(self, write, log):
         """write(status, a, b, channel) sends one message and raises if it can't. log(text) reports trouble."""

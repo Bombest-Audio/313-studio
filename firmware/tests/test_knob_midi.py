@@ -9,7 +9,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from boxcase import BoxCase, ROOT  # noqa: E402
 from box.knobcc import KnobCC  # noqa: E402
-from box.midiout import MidiOut  # noqa: E402
+from box.midiout import MidiOut, wrote_all  # noqa: E402
 
 CC = 0xB0
 NOTE_ON = 0x90
@@ -121,6 +121,24 @@ class PadNotes(BoxCase):
         self.hw.release_pad(0)
         self.box.run(0.05)
         self.assertEqual(self.hw.midi, [])
+
+
+class WroteAll(unittest.TestCase):
+    """usb_midi's write() does not raise when the computer is not listening. It returns how many bytes went out
+    (3 for a whole message on the box, measured Nov 18). Fewer than asked means the message did not go out."""
+
+    def test_every_byte_written_is_a_sent_message(self):
+        self.assertTrue(wrote_all(3, 3))
+
+    def test_no_bytes_written_is_a_failed_send(self):
+        self.assertFalse(wrote_all(0, 3))
+
+    def test_part_of_a_message_is_a_failed_send(self):
+        self.assertFalse(wrote_all(2, 3))
+
+    def test_a_port_that_reports_nothing_is_taken_at_its_word(self):
+        """Older builds return None from write(). There is nothing to check, so it counts as sent."""
+        self.assertTrue(wrote_all(None, 3))
 
 
 class MidiOutLimit(unittest.TestCase):
