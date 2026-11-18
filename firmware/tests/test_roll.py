@@ -321,6 +321,20 @@ class BoxRoll(BoxCase):
         self.engine.tick(before)
         self.assertEqual(seen[-1], before + 2000)
 
+    def test_a_long_stall_pauses_the_beat_so_a_held_roll_has_no_hole(self):
+        """After a stall longer than two steps the beat does not skip ahead: it plays two late steps and carries
+        on from the next one (sequencer.Beat.tick). No step number is ever missed, so a pad that stays down has a
+        hit on every one of them."""
+        self.start_recording()
+        self.hw.press_pad(0)
+        while self.beat.step != 5:
+            self.box.run(0.01)
+        self.box.now += 1.0                        # a whole second: eight steps' worth of time
+        self.engine.tick(self.box.now_ms())
+        self.assertEqual(self.beat.step, 7)        # two late steps played, the rest of the time is simply gone
+        self.box.run(4 * STEP)
+        self.assertEqual(self.row()[6:11], "xxxxx")
+
     def test_a_muted_sound_still_rolls_out_loud_on_steps_it_already_has(self):
         """A pad you press always sounds, muted or not. The beat stays silent on a muted step, so the roll plays it."""
         self.beat.pattern()["kick"] = "x" * 16
