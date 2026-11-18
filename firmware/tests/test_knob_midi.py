@@ -183,7 +183,8 @@ class MidiComesBack(BoxCase):
         self.box.run(0.6)
         self.assertEqual([m for m in self.hw.midi if m[0] != NOTE_ON], [(NOTE_OFF, 36, 0, 1)])
 
-    def test_a_note_played_again_is_not_cut_by_its_old_lost_note_off(self):
+    def test_a_note_played_again_gets_its_lost_note_off_first(self):
+        """Some synths stack a note that is played twice. Every note on must be matched by its own note off."""
         self.hw.press_pad(0)
         self.box.run(0.05)
         self.unplug()
@@ -191,8 +192,20 @@ class MidiComesBack(BoxCase):
         self.box.run(0.05)
         self.plug_in()
         self.hw.press_pad(0)                       # played again before the box got to send the old note off
-        self.box.run(0.6)                          # still held: nothing may end it
-        self.assertEqual(self.hw.midi, [(NOTE_ON, 36, 100, 1), (NOTE_ON, 36, 100, 1)])
+        self.box.run(0.6)                          # held: nothing ends the new note
+        self.hw.release_pad(0)
+        self.box.run(0.1)
+        self.assertEqual(self.hw.midi, [(NOTE_ON, 36, 100, 1), (NOTE_OFF, 36, 0, 1),
+                                        (NOTE_ON, 36, 100, 1), (NOTE_OFF, 36, 0, 1)])
+
+    def test_two_lost_note_offs_for_one_note_are_both_sent(self):
+        """Two pads can send the same note. Each press needs its own note off."""
+        self.unplug()
+        self.engine.send_midi(NOTE_OFF, 60, 0)
+        self.engine.send_midi(NOTE_OFF, 60, 0)
+        self.plug_in()
+        self.box.run(0.6)
+        self.assertEqual(self.hw.midi, [(NOTE_OFF, 60, 0, 1), (NOTE_OFF, 60, 0, 1)])
 
     def test_a_lost_note_off_survives_a_second_press_that_also_fails(self):
         """The note on of the second press never reached the synth, so the first note is still stuck there."""

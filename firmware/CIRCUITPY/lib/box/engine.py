@@ -385,16 +385,19 @@ class Engine:
         here. Returns True if it went out. A USB write can fail (the computer slept, the cable came out): that is
         logged once and the message is dropped, so it never stops the loop or pauses a team's hook.
         A dropped note off is the one message that can't just be lost: the synth would hold that note for ever.
-        So it is kept and tried again (_retry_midi) until it goes out."""
+        So each one is kept and tried again (_retry_midi) until it goes out."""
         channel = self.project["midi"]["channel"]
         lost = (a, channel)
+        if status == MIDI_NOTE_ON:
+            # This note still has note offs waiting from before. They go first, so every note on the synth got is
+            # matched by its own note off (some synths stack a note that is played twice).
+            while lost in self._midi_lost_off and self._write_midi(MIDI_NOTE_OFF, a, 0, channel):
+                self._midi_lost_off.remove(lost)
         if self._write_midi(status, a, b, channel):
-            if status == MIDI_NOTE_ON and lost in self._midi_lost_off:
-                self._midi_lost_off.remove(lost)               # the note is sounding again: its own release ends it now
             return True
-        if status == MIDI_NOTE_OFF and lost not in self._midi_lost_off:
+        if status == MIDI_NOTE_OFF:
             if len(self._midi_lost_off) < MIDI_LOST_MAX:
-                self._midi_lost_off.append(lost)
+                self._midi_lost_off.append(lost)               # one entry per lost note off, even for the same note
             else:
                 self._midi_lost_all.add(channel)               # too many to keep: this channel gets "all notes off"
         return False
