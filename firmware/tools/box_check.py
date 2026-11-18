@@ -44,17 +44,46 @@ def _go(ms, each=None):
         _e.tick(_e.clock())
         if each:
             each()
-for _ok, _name, _got, _want in run(_e, _go):
+_results = run(_e, _go)
+for _ok, _name, _got, _want in _results:
     print("RESULT", "PASS" if _ok else "FAIL", "|", _name, "|", repr(_got), "|", repr(_want))
-print("DONE")
+print("DONE", len(_results))
 '''
 
 
-def find_port():
-    ports = sorted(glob.glob("/dev/cu.usbmodem*") + glob.glob("/dev/ttyACM*"))
-    if not ports:
+def pick_port(candidates):
+    """The serial port to use, from the ones that look like a box. With more than one the tool will not guess: it
+    stops and restarts whatever it talks to, and the wrong device could be a box someone is working on."""
+    if not candidates:
         sys.exit("No box found. Plug it in, or give the serial port: box_check.py /dev/cu.usbmodem1201")
-    return ports[0]
+    if len(candidates) > 1:
+        sys.exit("More than one device could be the box:\n  %s\nSay which: box_check.py <port>"
+                 % "\n  ".join(candidates))
+    return candidates[0]
+
+
+def find_port():
+    return pick_port(sorted(glob.glob("/dev/cu.usbmodem*") + glob.glob("/dev/ttyACM*")))
+
+
+def read_results(printed):
+    """The checks' results from what the box printed, as (PASS or FAIL, what, got, wanted).
+    The box ends with "DONE <how many>". Serial text can lose a line, so a run counts only if that many different
+    results were seen. Anything less raises ValueError: a pass has to mean every check was seen to pass."""
+    results, count = [], None
+    for line in printed.splitlines():
+        if line.startswith("RESULT "):
+            parts = line[len("RESULT "):].split(" | ")
+            if len(parts) == 4:
+                results.append(tuple(parts))
+        elif line.startswith("DONE "):
+            count = int(line.split()[1])
+    if count is None:
+        raise ValueError("the checks did not finish")
+    names = [name for _verdict, name, _got, _want in results]
+    if len(results) != count or len(set(names)) != count:
+        raise ValueError("the box ran %d checks but %d results came back" % (count, len(set(names))))
+    return results
 
 
 def open_port(port):
@@ -82,7 +111,7 @@ def run_on_box(box, code, seconds):
     box.write(code.encode() + CTRL_D)
     out = b""
     end = time.time() + seconds
-    while time.time() < end and b"DONE" not in out and b"Traceback" not in out:
+    while time.time() < end and b"DONE " not in out and b"Traceback" not in out:
         out += box.read(4096)
     out += box.read(4096)
     return out.decode(errors="replace")
@@ -118,15 +147,16 @@ def main():
     print("Checking the box on %s (about half a minute)." % port)
     print("This restarts the box: anything on it not saved with SHIFT + PLAY is lost.")
     printed = check(open_port(port), steps)
-    results = [line.split(" | ") for line in printed.splitlines() if line.startswith("RESULT")]
-    for verdict, name, got, want in results:
-        print("%s  %s" % (verdict.replace("RESULT ", ""), name) + ("" if "PASS" in verdict else "   got %s, wanted %s" % (got, want)))
-    failed = [r for r in results if "FAIL" in r[0]]
     if "STUCK" in printed:
         sys.exit("The box is still holding its pins from an earlier run. Unplug it, plug it back in, and run again.")
-    if "DONE" not in printed or not results:
+    try:
+        results = read_results(printed)
+    except ValueError as problem:
         print(printed[-1500:])
-        sys.exit("The checks did not finish. What the box printed is above.")
+        sys.exit("Not a result to trust: %s. What the box printed is above." % problem)
+    for verdict, name, got, want in results:
+        print("%s  %s" % (verdict, name) + ("" if verdict == "PASS" else "   got %s, wanted %s" % (got, want)))
+    failed = [r for r in results if r[0] != "PASS"]
     print("%d checks, %d failed" % (len(results), len(failed)))
     sys.exit(1 if failed else 0)
 

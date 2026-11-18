@@ -93,10 +93,54 @@ class LeavingTheBox(unittest.TestCase):
 
     def test_results_come_back_from_a_box_that_answers(self):
         import box_check
-        box = FakeSerial([b"raw REPL; CTRL-B to exit", b"OK", b"RESULT PASS | a check | 1 | 1\r\nDONE\r\n"])
+        box = FakeSerial([b"raw REPL; CTRL-B to exit", b"OK", b"RESULT PASS | a check | 1 | 1\r\nDONE 1\r\n"])
         printed = box_check.check(box, "steps", pause=0)
         self.assertIn("RESULT PASS | a check", printed)
         self.assertTrue(b"".join(box.written).endswith(box_check.CTRL_D))
+
+
+class ReadingTheResults(unittest.TestCase):
+    """The box prints one line per check and then how many there were. The tool only trusts a run it saw all of."""
+
+    GOOD = "RESULT PASS | first | 1 | 1\r\nRESULT FAIL | second | 2 | 3\r\nDONE 2\r\n"
+
+    def test_a_whole_run_is_read(self):
+        import box_check
+        results = box_check.read_results(self.GOOD)
+        self.assertEqual(results, [("PASS", "first", "1", "1"), ("FAIL", "second", "2", "3")])
+
+    def test_a_run_with_a_line_missing_is_not_trusted(self):
+        """Serial text can lose a line. A pass must mean every check was seen to pass."""
+        import box_check
+        with self.assertRaises(ValueError):
+            box_check.read_results(self.GOOD.replace("RESULT PASS | first | 1 | 1\r\n", ""))
+
+    def test_a_run_that_never_finished_is_not_trusted(self):
+        import box_check
+        with self.assertRaises(ValueError):
+            box_check.read_results("RESULT PASS | first | 1 | 1\r\n")
+
+    def test_the_same_check_twice_is_not_trusted(self):
+        import box_check
+        with self.assertRaises(ValueError):
+            box_check.read_results("RESULT PASS | first | 1 | 1\r\nRESULT PASS | first | 1 | 1\r\nDONE 2\r\n")
+
+
+class FindingTheBox(unittest.TestCase):
+    def test_one_box_is_found(self):
+        import box_check
+        self.assertEqual(box_check.pick_port(["/dev/cu.usbmodem1201"]), "/dev/cu.usbmodem1201")
+
+    def test_two_possible_boxes_means_the_tool_asks_which(self):
+        """It stops and restarts whatever it talks to, so it must never guess between two devices."""
+        import box_check
+        with self.assertRaises(SystemExit):
+            box_check.pick_port(["/dev/cu.usbmodem1201", "/dev/cu.usbmodem1301"])
+
+    def test_no_box_is_an_error(self):
+        import box_check
+        with self.assertRaises(SystemExit):
+            box_check.pick_port([])
 
 
 if __name__ == "__main__":
