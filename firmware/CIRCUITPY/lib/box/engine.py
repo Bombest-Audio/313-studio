@@ -312,8 +312,11 @@ class Engine:
             self._skip_once = {}
             self.roll.clear()                                  # a roll needs steps to land on
         due = self.beat.tick(now)
-        for step, sounds in due:
-            rolled = self.roll.due(now, sounds)                # pads held down with LIVE play again on this step
+        for i, (step, sounds) in enumerate(due):
+            # Pads held down with LIVE play again on this step. Only on the step that is playing now: when the loop
+            # was late and two steps fire at once, the earlier one may belong to the pattern that just ended, and
+            # a hit recorded for it would land in the wrong pattern.
+            rolled = self.roll.due(now, sounds) if i == len(due) - 1 else ()
             self._flash = set(n for n, name in enumerate(self.project["pads"])
                               if name and (name in sounds or name in rolled))
             self._flash_until = now + int(self.beat.step_ms())

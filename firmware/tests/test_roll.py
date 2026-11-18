@@ -146,6 +146,21 @@ class BoxRoll(BoxCase):
         played = len(self.hw.played) - before      # 1 for the press, then one per step from the beat alone
         self.assertLessEqual(played, 1 + 9)
 
+    def test_a_late_loop_never_rolls_into_the_wrong_pattern(self):
+        """If the loop stalls across the end of a bar, two steps fire at once: step 16 of the old pattern and
+        step 1 of the new one. The roll must not write step 16 into the new pattern."""
+        self.beat.add_empty()                      # pattern 2, empty
+        self.beat.select(0)
+        self.start_recording()
+        self.hw.press_pad(0)
+        self.beat.queue(1)                         # pattern 2 arrives when the bar ends
+        while self.beat.step != 14:
+            self.box.run(0.01)
+        self.box.now += 2 * STEP                   # the loop stalls for two steps
+        self.engine.tick(self.box.now_ms())
+        self.assertEqual(self.beat.current, 1)
+        self.assertEqual(self.beat.patterns[1].get("kick", "." * 16)[15], ".")
+
 
 if __name__ == "__main__":
     unittest.main()
