@@ -1,6 +1,8 @@
 import { useState } from 'preact/hooks';
 import type { Project, SoundRecipe, Wave } from '../project/types';
-import { buildPack, GEMINI_URL } from '../gemini/promptPack';
+import { buildPack } from '../ai/promptPack';
+import { askAi } from '../ai/askAi';
+import { getTeamCode } from '../ai/teamCode';
 import { freshName, parseRecipe } from '../project/soundRecipe';
 import { Recorder } from './Recorder';
 
@@ -45,6 +47,7 @@ export function Sounds(props: {
   const [idea, setIdea] = useState('');
   const [reply, setReply] = useState('');
   const [note, setNote] = useState('');
+  const [asking, setAsking] = useState(false);
   const s = props.project.sounds[sel];
   if (!s) return null;
   const set = (key: string, v: unknown) => props.onChange(`sounds.${sel}.${key}`, v);
@@ -55,15 +58,35 @@ export function Sounds(props: {
     setSel(name);
   }
 
-  async function askGemini() {
-    const pack = buildPack({ request: idea, code: props.code, project: props.project, kind: 'sound' });
+  function packFor() {
+    return buildPack({ request: idea, code: props.code, project: props.project, kind: 'sound' });
+  }
+
+  async function askHelper() {
+    setAsking(true);
+    setNote('Thinking about it...');
     try {
-      await navigator.clipboard.writeText(pack);
-      setNote('Copied. Paste it into Gemini (Ctrl+V).');
+      const result = await askAi(getTeamCode(), 'sound', packFor());
+      if (!result.ok) {
+        setNote(result.message);
+        return;
+      }
+      setReply(result.reply);
+      setNote('');
+      props.onAsk(idea, false);
+    } finally {
+      setAsking(false);
+    }
+  }
+
+  // The fallback for when the helper is out of reach: copy the pack, use any AI chat, paste the answer below.
+  async function copyPack() {
+    try {
+      await navigator.clipboard.writeText(packFor());
+      setNote('Copied. Paste it into any AI chat (Ctrl+V), then paste the answer below.');
     } catch {
       setNote('Could not copy automatically.');
     }
-    window.open(GEMINI_URL, '_blank', 'noopener');
     props.onAsk(idea, false);
   }
 
@@ -135,15 +158,23 @@ export function Sounds(props: {
             onInput={(e) => setIdea((e.target as HTMLTextAreaElement).value)}
             placeholder="A deep bass drum that sounds like a heartbeat"
           />
-          <button class="btn" disabled={!idea.trim()} onClick={askGemini}>Copy prompt and open Gemini</button>
-          {note && <span class="hint">{note}</span>}
-          <textarea
-            rows={3}
-            value={reply}
-            onInput={(e) => setReply((e.target as HTMLTextAreaElement).value)}
-            placeholder="Paste Gemini's answer here"
-            aria-label="Gemini's answer"
-          />
+          <button class="btn" disabled={!idea.trim() || asking} onClick={askHelper}>
+            {asking ? 'Asking...' : 'Ask the helper'}
+          </button>
+          {note && <span class="hint" role="status">{note}</span>}
+          <details>
+            <summary>No Wi-Fi or no answer? Use any AI chat</summary>
+            <div style={{ display: 'grid', gap: '8px', marginTop: '8px' }}>
+              <button class="btn" disabled={!idea.trim()} onClick={copyPack}>Copy prompt</button>
+              <textarea
+                rows={3}
+                value={reply}
+                onInput={(e) => setReply((e.target as HTMLTextAreaElement).value)}
+                placeholder="Paste the AI's answer here"
+                aria-label="The AI's answer"
+              />
+            </div>
+          </details>
           {parsed && !parsed.ok && <span class="hint" role="alert">{parsed.message}</span>}
           {parsed?.ok && (
             <button class="btn good" onClick={() => {

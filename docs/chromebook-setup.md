@@ -9,13 +9,15 @@ in a Google Admin console, these decide whether 313 Studio works:
 | `SerialAskForUrls` | the app's address | Allows the picker for our site even if serial is blocked elsewhere |
 | Force-installed web apps | the app's address | 313 Studio on every shelf, opens with no Wi-Fi |
 
-Gemini must be allowed for whatever accounts students sign in with.
+The AI helper needs the app's own address to reach `/api/ask` (same address, so no extra allow-list entry). Students
+need no Google or AI accounts. Each team types the code from its mentor card into Box > AI helper team code.
 
 ## Pre-event test (one fleet Chromebook + one real box)
 - [ ] Connect; box shows as "313 Box" in the picker
 - [ ] Pads light in the app; change a sound live; Save to box; power-cycle; still saved
 - [ ] Record from the Chromebook mic and play it on the box
-- [ ] Sign in to Gemini, paste a prompt pack, paste the answer back, Run
+- [ ] Type a team code, ask the helper for a change, accept the diff, Run
+- [ ] Wi-Fi off: the helper says so in plain words and Copy prompt still works
 - [ ] Turn Wi-Fi off and reopen the app
 - [ ] Every Chromebook has a USB-C port that carries data; spare USB-C cables packed
 - [ ] code.circuitpython.org bookmarked as the fallback editor (hold MUTE at power-on to show the drive)

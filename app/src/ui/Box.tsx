@@ -3,6 +3,7 @@ import type { Project } from '../project/types';
 import { STARTING_CODE } from '../project/starter';
 import { ShowCode } from './ShowCode';
 import { checkedOf, textOf } from './fromEvent';
+import { getTeamCode, setTeamCode } from '../ai/teamCode';
 
 export const STARTING_POINTS = [
   ['beat_machine', 'Beat machine', 'Ships on the box. Pads, beat, knobs.'],
@@ -25,6 +26,7 @@ export function Box(props: {
   const picker = useRef<HTMLInputElement>(null);
   const [importError, setImportError] = useState<string | null>(null);
   const [exportNote, setExportNote] = useState<string | null>(null);
+  const [teamCode, setCode] = useState(getTeamCode);
 
   async function chosen(e: Event) {
     const file = (e.target as HTMLInputElement).files?.[0];
@@ -56,6 +58,21 @@ export function Box(props: {
           onInput={(e) => props.onChange('volume', Number(textOf(e)))}
         />
       </label>
+      <label class="slider" style={{ maxWidth: '320px' }}>
+        <span>AI helper team code</span>
+        <input
+          type="text"
+          maxLength={12}
+          autocomplete="off"
+          value={teamCode}
+          onInput={(e) => {
+            const code = textOf(e).toUpperCase();
+            setCode(code);
+            setTeamCode(code);
+          }}
+        />
+      </label>
+      <p class="hint">The code is on the card a mentor gave your team. It stays on this Chromebook.</p>
       <p class="hint">On batteries the box plays at half of this volume at most.</p>
 
       <h2>Starting point</h2>

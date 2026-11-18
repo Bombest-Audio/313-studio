@@ -1,9 +1,7 @@
-// The Gemini hand-off. The app never calls Gemini itself: it copies a prompt pack to the clipboard and opens
-// gemini.google.com in a new tab; the student pastes the reply back and we show it as a diff.
+// The prompt pack: everything an AI needs to help with the box. askAi.ts sends it to the AI helper; "Copy prompt" puts
+// it on the clipboard for any AI chat. Either way the reply comes back as text and we show it as a diff.
 import cheatSheet from '../../../docs/box-api.md?raw';
 import type { Project } from '../project/types';
-
-export const GEMINI_URL = 'https://gemini.google.com/app';
 
 export interface PackInput {
   request: string;

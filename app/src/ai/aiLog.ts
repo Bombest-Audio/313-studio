@@ -1,5 +1,5 @@
-// The AI log: what a team asked Gemini, and what they kept. Judges give 15% for use of AI, so it exports as plain text.
-import type { AiLogEntry } from '../gemini/promptPack';
+// The AI log: what a team asked the AI, and what they kept. Judges give 15% for use of AI, so it exports as plain text.
+import type { AiLogEntry } from './promptPack';
 
 const KIND_WORDS: Record<AiLogEntry['kind'], string> = {
   code: 'Asked for code',

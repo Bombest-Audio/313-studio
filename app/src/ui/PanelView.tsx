@@ -1,6 +1,6 @@
 // Shows the panel the team picked in the left menu. All state and actions come in as props from app.tsx.
 import type { FriendlyError } from '../errors/friendly';
-import type { AiLogEntry } from '../gemini/promptPack';
+import type { AiLogEntry } from '../ai/promptPack';
 import type { Project, SoundRecipe } from '../project/types';
 import type { Hand as HandAction } from '../serial/link';
 import { Addons } from './Addons';

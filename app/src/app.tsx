@@ -13,7 +13,7 @@ import { IDLE_LIVE, withKey, withKnob, withPad, type Live } from './ui/live';
 import { PanelView, PANELS, type Panel } from './ui/PanelView';
 import { MissionsRail } from './ui/MissionsRail';
 import { asView } from './ui/oledView';
-import type { AiLogEntry } from './gemini/promptPack';
+import type { AiLogEntry } from './ai/promptPack';
 import { adoptFromBox } from './project/adopt';
 import { acceptedCount, exportAiLog } from './ai/aiLog';
 import { upgradeProject } from './project/upgrade';

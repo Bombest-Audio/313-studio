@@ -1,6 +1,6 @@
 # The box API (for my_box.py)
 
-This page is shown in 313 Studio and pasted into every Gemini prompt pack, so keep it short and exact.
+This page is shown in 313 Studio and sent with every AI helper request, so keep it short and exact.
 The engine already plays the pads, the beat and the knobs. `my_box.py` adds behaviour with hooks.
 
 ```python

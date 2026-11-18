@@ -1,6 +1,6 @@
 # Build plan to D-Hack (Sat Dec 5, 2026)
 
-Built in the order the day uses it: connect and play first, Gemini last. Each week ends with a gate a mentor can
+Built in the order the day uses it: connect and play first, the AI helper last. Each week ends with a gate a mentor can
 test on a real box with a real A4K Chromebook.
 
 ## Week 1: Nov 9-15, engine v0 + app shell
@@ -17,11 +17,12 @@ test on a real box with a real A4K Chromebook.
 - [ ] Missions rail with self-checks over the live link
 - [ ] **Gate (Nov 22):** missions 1-5 run end to end
 
-## Week 3: Nov 23-29, Gemini + polish (Thanksgiving Nov 26)
+## Week 3: Nov 23-29, AI helper + polish (Thanksgiving Nov 26)
 - [ ] Describe a sound (JSON recipe paste), AI log export for judges
 - [ ] Starting points: pocket synth, MIDI controller, rhythm game projects + example my_box.py files
 - [ ] Screen panel pixel-logo editor, demo lock, project export/import file
-- [ ] "Ask Gemini" pack tested with real Gemini answers; tighten the cheat sheet where it goes wrong
+- [ ] AI helper live on Vercel (key set, 16 team codes, spend limit on its own Console workspace); tested with real
+  answers; tighten the cheat sheet where it goes wrong. Revoke the key Dec 6.
 
 ## Dry run + freeze: Nov 30-Dec 3
 - [ ] 2-3 teens or mentors run the missions cold; fix what they trip on

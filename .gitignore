@@ -8,3 +8,12 @@ __pycache__/
 .env*
 node_modules/
 .playwright-mcp/
+
+# local-only
+dhack-313-archive.zip
+.ruff_cache/
+
+# Vercel and local secrets
+.vercel
+.env
+.env.*

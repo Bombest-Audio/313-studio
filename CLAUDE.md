@@ -33,7 +33,7 @@ Run both test suites before calling any change done. `.claude/commands/check.md`
   Protocol: `docs/live-link.md`. Both sides implement it: `lib/box/link.py`, `app/src/serial/link.ts`.
 - Simple mode only edits data: `project.json` (`docs/project-format.md`). Advanced mode edits `my_box.py`.
 - The box API students use is `lib/box/api.py` + `lib/box/hooks.py`, documented in `docs/box-api.md`. That page
-  is also pasted into every Gemini prompt pack (`app/src/gemini/promptPack.ts` imports it), so it must stay short
+  is also pasted into every AI prompt pack (`app/src/ai/promptPack.ts` imports it), so it must stay short
   and exact. `app/src/errors/friendly.ts` keeps a list of known API names for "Did you mean ...?" hints.
 - Single sources of truth: the app imports the starter `project.json` and `my_box.py` straight from
   `firmware/CIRCUITPY/`, and the cheat sheet from `docs/box-api.md`. Never copy them into `app/`.
@@ -61,8 +61,11 @@ Run both test suites before calling any change done. `.claude/commands/check.md`
 ## App rules
 
 - Chrome on ChromeOS is the only target. Web Serial needs a user click for the first `requestPort()`.
-- No accounts, no analytics, no network calls except loading the app itself. Nothing student-made leaves the
-  Chromebook except what a student pastes into Gemini. Never add a Gemini (or any AI) API key or call.
+- No student accounts, no analytics. The only network call besides loading the app is the AI helper:
+  `POST /api/ask` (`app/api/ask.ts`, a Vercel function; logic in `app/api/_ask.ts`). It sends the request and
+  `my_box.py` and nothing else. The Claude key lives only in the Vercel env var `ANTHROPIC_API_KEY`: never in
+  `app/src`, the bundle, the repo or a project file. Teams use a card code (`TEAM_CODES`), limited per day (`ASK_LIMIT`).
+  The browser side is `app/src/ai/askAi.ts`; "Copy prompt" stays as the no-Wi-Fi fallback for any AI chat.
 - Storage is per Chromebook (localStorage today, IndexedDB planned) and the box; guard every storage call.
 - Accessibility: real `<button>`/`<input>`/`<label>`, visible focus, 4.5:1 text contrast, 44 px touch targets.
 - `app.tsx` holds the shell and the box messages. Stored state is `state/useStored.ts`, the boot animation is
@@ -81,5 +84,5 @@ Run both test suites before calling any change done. `.claude/commands/check.md`
 
 `docs/build-plan.md` has the weekly gates (Nov 15: works on a fleet Chromebook; Nov 22: missions 1-5 end to end;
 freeze Dec 3; event Dec 5). Open questions: app web address (for Chromebook admin policy), which Google accounts
-students use for Gemini. Settled on the first board: the OLED is an SH1106 (`colstart=2`), and the RP2350-Plus
+students use for any AI chat fallback. Settled on the first board: the OLED is an SH1106 (`colstart=2`), and the RP2350-Plus
 build has `audiodelays`, `audiofilters`, `synthio` and `ulab`.
