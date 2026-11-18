@@ -306,6 +306,16 @@ class MidiOutLimit(unittest.TestCase):
         self.out.send(NOTE_OFF, 60, 0, 2, paired=True)
         self.assertEqual(self.out._team, {})
 
+    def test_ending_notes_with_all_notes_off_over_and_over_does_not_pile_anything_up(self):
+        """Team code may never send a single note off, only all notes off. After each one, what the box remembers
+        is one small number per channel, however many notes were played."""
+        for _ in range(50):
+            for note in range(128):
+                self.out.send(NOTE_ON, note, 100, 1, paired=True)
+            self.out.send(CC, 123, 0, 1, paired=True)
+        self.assertEqual(self.out._team, {})
+        self.assertLessEqual(self.out._ended[1], 255)
+
     def test_the_limit_on_kept_note_offs_is_per_channel(self):
         """32 lost on channel 1 must not push channel 2 into all notes off for its single lost note off."""
         self.broken = True

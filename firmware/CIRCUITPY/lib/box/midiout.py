@@ -7,6 +7,7 @@ NOTE_OFF = 0x80
 CC = 0xB0
 ALL_NOTES_OFF = 123          # a controller number every synth knows: let go of every note
 ENDS_ALL_NOTES = (120, ALL_NOTES_OFF)    # all sound off and all notes off: after either, no note is sounding
+ENDED_MAX = 255              # the most late team note offs the box expects per channel after all notes off
 RETRY_MS = 250               # how often lost note offs are tried again
 KEEP = 32                    # the most lost note offs kept per channel. Past that the channel gets "all notes off"
 
@@ -29,6 +30,7 @@ class MidiOut:
         # how many are not (the note on was lost, or all notes off ended it)]. Two counts, so it never grows.
         self._team = {}
         self._wipes = {}         # channel -> how many times all notes off went out on it (see wipes())
+        self._ended = {}         # channel -> team note offs still to come for notes that all notes off ended
         self._next_retry = 0
 
     def send(self, status, a, b, channel, paired=False):
@@ -55,7 +57,10 @@ class MidiOut:
                     del self._team[key]              # nothing left open for this note: keep nothing about it
                 if not sounding:
                     return True                      # none of its note ons is sounding on the synth: nothing to end
-            # (sounding: the note off below ends one of them. No counts at all: an unmatched note off is just sent.)
+            elif self._ended.get(channel):
+                self._ended[channel] -= 1            # it belongs to a note that all notes off has ended already
+                return True
+            # (sounding: the note off below ends one of them. Nothing known at all: an unmatched note off is sent.)
         ok = (status != NOTE_ON or self._settle(a, channel)) and self._write(status, a, b, channel)
         if paired and status == NOTE_ON:
             counts = self._team.setdefault(key, [0, 0])
@@ -115,10 +120,13 @@ class MidiOut:
         self._lost_all.discard(channel)
         self._wipes[channel] = self._wipes.get(channel, 0) + 1
         self._lost = [entry for entry in self._lost if entry[1] != channel]
-        for key, counts in self._team.items():
+        # The team's open notes on this channel are over. Their note offs may still arrive and must end nothing, so
+        # the box keeps how many are still to come: one number per channel, not an entry per note.
+        over = 0
+        for key in list(self._team):
             if key[1] == channel:
-                counts[1] += counts[0]
-                counts[0] = 0
+                over += sum(self._team.pop(key))
+        self._ended[channel] = min(ENDED_MAX, self._ended.get(channel, 0) + over)
 
     def _write(self, status, a, b, channel):
         try:
