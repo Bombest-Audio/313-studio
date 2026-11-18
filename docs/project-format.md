@@ -28,7 +28,7 @@ are `app/src/project/types.ts`. Change all three together.
 | `pitch` | 220 | Hz (for noise: brightness of the noise) |
 | `drop` | null | `{"octaves": 2, "ms": 62}` = start 2 octaves up, fall to `pitch` in 62 ms (kick and tom punch) |
 | `attack_ms`, `decay_ms` | 1, 200 | Envelope; sustain is always 0, so every hit fades out by itself |
-| `tone_hz`, `resonance` | 0, 0.7 | Low-pass filter, 0 = off |
+| `tone_hz`, `resonance` | 0, 0.7 | Low-pass filter, 0 = off. `tone_hz` 0 to 20000, `resonance` 0.1 to 10 |
 | `volume`, `fx` | 0.8, 0 | Level and effect send |
 | `layer` | null | A second voice: `{"wave", "pitch", "decay_ms", "volume"}` (snare = sine body + noise) |
 | `choke` | null | Sounds sharing a choke group cut each other off (closed hat stops open hat) |

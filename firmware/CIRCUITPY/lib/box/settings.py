@@ -4,8 +4,7 @@
 # knobs, tilt, the hand sensor and the app (docs/live-link.md "set") all change settings the same way.
 from . import mapping
 from . import project as projectmod
-
-BEAT_SETTINGS = ("beat.tempo", "beat.swing", "beat.current")
+from . import validate
 
 
 def clamp_swing(value):
@@ -51,12 +50,16 @@ class Settings:
             self._tell_hardware(path, value)
 
     def set(self, path, value):
-        """The app sets a path. Returns an error string, or None when it worked."""
-        if path.startswith("beat.patterns") or path in BEAT_SETTINGS:
+        """The app sets a path. Returns an error string, or None when it worked.
+        The value is checked first (validate.py), so a wrong kind of value is refused and nothing changes."""
+        if isinstance(path, str) and path.split(".")[0] == "beat":
             return self._set_beat(path, value)
-        err = projectmod.set_path(self.project, path, value)
+        err, stored = validate.checked_value(self.project, path, value)
+        if err:
+            return err
+        err = projectmod.set_path(self.project, path, stored)
         if not err:
-            self._tell_hardware(path, value)
+            self._tell_hardware(path, stored)
         return err
 
     def apply_fx(self):
@@ -74,19 +77,20 @@ class Settings:
 
     def _set_beat(self, path, value):
         beat = self.beat
+        err, value = validate.beat_value(path, value, beat, self.project["sounds"])
+        if err:
+            return err
         if path == "beat.tempo":
             beat.tempo = value
         elif path == "beat.swing":
             beat.swing = clamp_swing(float(value))
         elif path == "beat.current":
             beat.select(value)
+        elif path == "beat.chain":
+            beat.chain = value
         else:                                   # beat.patterns.<i>.<sound> = "x...x..."
             parts = path.split(".")
-            if len(parts) != 4:
-                return "use beat.patterns.<index>.<sound>"
             i, sound = int(parts[2]), parts[3]
-            if sound not in self.project["sounds"]:
-                return "no sound called " + sound
             while len(beat.patterns) <= i:
                 beat.patterns.append({})
             row = projectmod.normalize_pattern({sound: value}, [sound], [], path)
