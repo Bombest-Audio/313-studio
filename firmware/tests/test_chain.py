@@ -333,6 +333,96 @@ class BoxChain(BoxCase):
         self.hit_the_kick_just_before_the_bar_ends()
         self.assertEqual(self.beat.patterns[0]["kick"][0], "x")
 
+    def kick_on_step_1(self, pattern):
+        return self.beat.patterns[pattern].get("kick", "." * 16)[0] == "x"
+
+    def test_the_pattern_is_chosen_when_the_pad_is_hit(self):
+        """The rule: the hit goes into the pattern that was coming up when it was played, and stays there. It is in
+        the beat at once, so a save, a stop or an undo a moment later all see it. (From the box nobody can change
+        what comes next in those few ms: with LIVE held, pads record.)"""
+        self.beat.patterns[0] = {}
+        self.key("PLAY")
+        self.box.run(0.2)
+        self.beat.queue(1)
+        self.hit_the_kick_just_before_the_bar_ends()
+        self.beat.queue(2)                          # the app changes what comes next, still before the downbeat
+        self.box.run(0.06)
+        self.assertEqual(self.beat.current, 2)
+        self.assertTrue(self.kick_on_step_1(1))
+        self.assertFalse(self.kick_on_step_1(2))
+
+    def test_an_early_hit_is_heard_once(self):
+        self.beat.patterns[0] = {}
+        self.key("PLAY")
+        self.hit_the_kick_just_before_the_bar_ends()
+        played = len(self.hw.played)
+        self.box.run(0.1)                           # past the downbeat: the step it was recorded on comes round
+        self.assertEqual(len(self.hw.played), played)
+
+    def test_an_early_hit_is_part_of_the_take_and_its_undo(self):
+        self.beat.patterns[0] = {}
+        self.key("PLAY")
+        self.hit_the_kick_just_before_the_bar_ends()
+        self.box.run(0.06)
+        self.hw.release_pad(0)
+        self.up("LIVE")
+        self.assertEqual(self.said(), "+1 HITS")
+        self.down("SHIFT")
+        self.key("LIVE")
+        self.assertFalse(self.kick_on_step_1(0))
+
+    def test_a_save_before_the_downbeat_includes_the_hit(self):
+        import json
+        self.beat.patterns[0] = {}
+        self.beat.set_chain([0, 1])
+        self.key("PLAY")
+        self.hit_the_kick_just_before_the_bar_ends()
+        self.engine.save()
+        saved = json.loads(self.box.read_disk("project.json"))
+        self.assertEqual(saved["beat"]["patterns"][1].get("kick", "." * 16)[0], "x")
+
+    def test_a_stop_before_the_downbeat_keeps_the_hit_where_a_save_put_it(self):
+        self.beat.patterns[0] = {}
+        self.key("PLAY")
+        self.box.run(0.2)
+        self.beat.queue(1)
+        self.hit_the_kick_just_before_the_bar_ends()
+        saved = self.engine.snapshot()
+        self.beat.stop()
+        self.box.run(0.2)
+        self.assertEqual(self.engine.snapshot()["beat"]["patterns"], saved["beat"]["patterns"])
+        self.assertTrue(self.kick_on_step_1(1))
+
+    def test_an_undo_then_a_redo_before_the_downbeat_brings_the_hit_back(self):
+        """Undo and redo each move one whole step: the take with its hit, or the beat before it."""
+        self.beat.patterns[0] = {}
+        self.key("PLAY")
+        self.hit_the_kick_just_before_the_bar_ends()
+        played = len(self.hw.played)
+        t = self.box.now_ms()                       # LIVE up, undo: all before the downbeat
+        self.hw._events = [("pad", 0, False, t), ("key", "LIVE", False, t + 1), ("key", "SHIFT", True, t + 2),
+                           ("key", "LIVE", True, t + 3), ("key", "LIVE", False, t + 4)]
+        self.box.run(0.005)
+        self.assertFalse(self.kick_on_step_1(0))    # undone
+        t = self.box.now_ms()
+        self.hw._events = [("key", "LIVE", True, t), ("key", "LIVE", False, t + 1), ("key", "SHIFT", False, t + 2)]
+        self.box.run(0.2)
+        self.assertTrue(self.kick_on_step_1(0))     # redone
+        self.assertEqual(len(self.hw.played), played)   # and not played a second time on the downbeat
+
+    def test_a_clear_right_after_the_hit_clears_the_hit_too(self):
+        """The hit came first, so SHIFT + STEP wipes it with the rest of the row, and undo brings it back."""
+        self.beat.patterns[0] = {"kick": "....x..........."}
+        self.key("PLAY")
+        self.hit_the_kick_just_before_the_bar_ends()
+        t = self.box.now_ms()
+        self.hw._events = [("pad", 0, False, t), ("key", "LIVE", False, t + 1), ("key", "SHIFT", True, t + 2),
+                           ("key", "STEP", True, t + 3), ("key", "STEP", False, t + 4)]
+        self.box.run(0.2)
+        self.assertNotIn("x", self.beat.patterns[0].get("kick", ""))
+        self.key("LIVE")                            # SHIFT is still down: undo the clear
+        self.assertEqual(self.beat.patterns[0]["kick"], "x...x...........")
+
     def test_the_screen_is_told_the_chain_counting_from_1(self):
         self.hold_pattern_and_tap(1, 2)
         self.assertEqual(self.engine._view_state(self.box.now_ms())["chain"], [2, 3])
