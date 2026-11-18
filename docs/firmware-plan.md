@@ -144,11 +144,23 @@ a person to:
 python3 firmware/tools/box_check.py --hands
 ```
 
-It says what to press, one thing at a time (the box's screen says it too), and checks the box saw the right one:
-16 pads, 8 keys, 3 knobs end to end, about two minutes. It names what is wrong: "pad 2 answered" when pad 1 was
-asked for means two pads are wired the wrong way round, "nothing happened" means a pad is not connected, and a knob
-that stops at 0.70 does not reach its end. Presses are only watched, not acted on. Run with nobody touching the
-first board, it reports "nothing is pressed by itself" as a pass, so no pad or key is stuck.
+It says what to press, one thing at a time (the box's screen says it too), and checks the box saw that one and
+nothing else: 16 pads, 8 keys, each knob to the left and then to the right, about two minutes. It names what is
+wrong:
+
+| It says | What that means |
+| --- | --- |
+| "nothing happened" | The pad or key is not connected. |
+| "pad 2 answered" (pad 1 was asked for) | Two pads are wired the wrong way round. |
+| "pad 6 answered too" | One press fires two switches: a short. |
+| "pad 3 stayed down" | The switch sticks. |
+| "left 0.00, right 0.70" | The knob does not reach its end. |
+| "backwards: left 1.00, right 0.00" | The knob is wired the wrong way round. |
+| "the box lost some presses: run it again" | Too much came in at once to be sure. Not a fault by itself. |
+
+Presses are only watched, not acted on. While it runs, the rule that ignores a pad brushed by the same thumb
+(`rolloff.py`) is switched off, because here a second pad answering is exactly what it is looking for. Run with
+nobody touching the first board, it reports "nothing is pressed by itself" as a pass, so no pad or key is stuck.
 
 What is left after that needs ears or parts this board does not have:
 

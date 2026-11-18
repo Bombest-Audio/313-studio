@@ -1,6 +1,12 @@
 # The same interface as lib/box/hw.py Hardware, but nothing real is touched. Tests and the live bridge use the
 # press_* and turn_* methods the way a person would use the box; everything the engine does to the box is recorded.
+from box.rolloff import RollOff
+
 from .fake_synthio import Synthesizer
+
+LEFT_PADS = tuple(r * 4 + c for r in range(4) for c in (0, 1))      # the thumb halves, as in lib/box/pins.py
+RIGHT_PADS = tuple(r * 4 + c for r in range(4) for c in (2, 3))
+ROLL_OFF_MS = 25
 
 
 class FakeHardware:
@@ -23,6 +29,7 @@ class FakeHardware:
         self.clock = None                     # set by SimBox: stamps each pad and key edge, as keypad does on the box
         self._events = []
         self._pressed = set()
+        self.roll_off = RollOff(LEFT_PADS, RIGHT_PADS, ROLL_OFF_MS)   # the same rule as the real pads
         self._knobs = [0.5, 0.5, 0.5]
         self._tilt = (0.0, 0.0)
         self._proximity = 0.0
@@ -36,12 +43,16 @@ class FakeHardware:
         self._events.append(event + (self.clock(),) if self.clock else event)
 
     def press_pad(self, n):
+        # Without a clock there is no "a moment later", so nothing can be a brush.
+        if self.clock and self.roll_off.brushed(n, self.clock(), self._pressed):
+            return                             # ignored, as hw.poll does: no press, and no release later
         self._pressed.add(n)
         self._edge("pad", n, True)
 
     def release_pad(self, n):
-        self._pressed.discard(n)
-        self._edge("pad", n, False)
+        if n in self._pressed:
+            self._pressed.discard(n)
+            self._edge("pad", n, False)
 
     def press_key(self, name):
         self._edge("key", name, True)

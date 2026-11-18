@@ -60,7 +60,7 @@ class PlayingTests(SimTestCase):
 
     def test_closed_hat_chokes_open_hat(self):
         self.hw.press_pad(3)
-        self.box.run(0.02)
+        self.box.run(0.03)                    # the two pads share a thumb: sooner than 25 ms would be a brush
         self.hw.press_pad(2)
         self.box.run(0.02)
         self.assertTrue(self.hw.released)

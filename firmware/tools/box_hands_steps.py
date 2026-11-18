@@ -19,6 +19,7 @@ LOW, HIGH = 0.05, 0.95          # a knob must read this low turned all the way l
 QUIET_MS = 1000                 # first, this long with hands off: nothing may report a press by itself
 SETTLE_MS = 300                 # after a press is let go, this long for anything else to answer
 SHOW_MS = 200                   # OK or NO stays on the screen this long before the next ask
+LOST = "the box lost some presses: run it again"
 ROWS = ("bottom", "second", "third", "top")
 PLACES = ("first", "second", "third", "fourth")
 
@@ -40,7 +41,9 @@ def run(e, go, say, wait_ms=15000):
     results = []
     pressed = []                                # ("pad", n) or ("key", name), in the order the hardware reported them
     down = set()                                # the ones that have gone down and not come back up
+    lost = []                                   # not empty: the box dropped some presses (its queue filled up)
     real_poll = e.hw.poll
+    brush_rule = e.hw.roll_off.on
 
     def poll(now):
         for event in real_poll(now):            # the real read also keeps the knob readings fresh
@@ -51,6 +54,8 @@ def run(e, go, say, wait_ms=15000):
                     down.add(what)
                 else:
                     down.discard(what)
+            elif event[0] == "lost_input":
+                lost.append(True)
         return []                               # watched, not passed on
 
     def wait_until(done, each=None):
@@ -76,11 +81,14 @@ def run(e, go, say, wait_ms=15000):
         e.screen_text(label, wait_ms / 1000)
         wait_until(lambda: bool(pressed))
         want = name_of((kind, which))
-        if not pressed:
+        if pressed and not lost:
+            wait_until(lambda: not down or lost)    # a person lets go; a stuck switch does not
+            go(SETTLE_MS)                       # a second switch that fires a moment later still counts
+        if lost:
+            got = LOST                          # what was seen is not the whole story, so it proves nothing
+        elif not pressed:
             got = "nothing happened"
         else:
-            wait_until(lambda: not down)        # a person lets go; a stuck switch does not
-            go(SETTLE_MS)                       # a second switch that fires a moment later still counts
             if pressed[0] != (kind, which):
                 got = name_of(pressed[0]) + " answered"
             elif down:
@@ -91,9 +99,18 @@ def run(e, go, say, wait_ms=15000):
                 got = want
         results.append((got == want, want, got, want))
         del pressed[:]
+        del lost[:]
         down.clear()                            # a stuck one is reported once, then left out of the next asks
         e.screen_text("OK" if results[-1][0] else "NO", 0.4)
         go(SHOW_MS)
+
+    def nothing_answered(what):
+        """The result for a stretch in which no press was wanted, and a clean start for what comes next."""
+        got = LOST if lost else names_of(pressed) + " answered" if pressed else "quiet"
+        del pressed[:]
+        del lost[:]
+        down.clear()
+        return (got == "quiet", what, got, "quiet")
 
     def turn(i, name, end, label, there):
         """Ask for one knob to be turned to one end. Returns the reading it settled on: the first one that is
@@ -110,14 +127,12 @@ def run(e, go, say, wait_ms=15000):
         return e.hw.knob(i) if seen[0] is None else seen[0]
 
     e.hw.poll = poll
+    e.hw.roll_off.on = False                    # in play a neighbour pad a moment later is ignored: here it is a fault
     try:
         say("WAIT")
         e.screen_text("HANDS OFF", QUIET_MS / 1000)
         go(QUIET_MS)
-        results.append((not pressed, "nothing is pressed by itself",
-                        "quiet" if not pressed else names_of(pressed) + " answered", "quiet"))
-        del pressed[:]
-        down.clear()
+        results.append(nothing_answered("nothing is pressed by itself"))
         for n in range(PAD_COUNT):
             ask_for("pad", n, "PAD %d" % (n + 1))
         for name in KEYS:
@@ -135,10 +150,9 @@ def run(e, go, say, wait_ms=15000):
             results.append((ok, "knob %s" % name, got, "left 0, right 1"))
             e.screen_text("OK" if ok else "NO", 0.4)
             go(SHOW_MS)
-        # Every press since the last key was asked for: none was wanted.
-        results.append((not pressed, "nothing else answered",
-                        "quiet" if not pressed else names_of(pressed) + " answered", "quiet"))
+        results.append(nothing_answered("nothing else answered"))   # since the last key: no press was wanted
     finally:
         e.hw.poll = real_poll
+        e.hw.roll_off.on = brush_rule
         e.screen_text("", 0)
     return results

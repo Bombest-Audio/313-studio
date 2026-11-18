@@ -77,6 +77,15 @@ class ShortedPads(Person):
             self.todo.append(lambda: self.box.hw.release_pad(5))
 
 
+class LosesInput(Person):
+    """While pad 2 is asked for, the box's queue of presses overflows: some went missing."""
+
+    def say(self, text):
+        Person.say(self, text)
+        if text == "PAD 2":
+            self.todo.insert(0, lambda: self.box.hw._events.append(("lost_input",)))
+
+
 class BouncyKey(Person):
     """The STEP key fires twice for one press."""
 
@@ -111,12 +120,17 @@ class Nobody(Person):
 
 
 class HandsCheck(unittest.TestCase):
-    def run_with(self, person_class, wait_ms=2000):
+    def run_with(self, person_class, wait_ms=2000, each_ask=None):
         box = SimBox()
         self.addCleanup(box.close)
         box.run(1.7)
         self.box = box
         self.person = person_class(box)
+        say = self.person.say
+        if each_ask:
+            def say(text):
+                each_ask(box)
+                self.person.say(text)
 
         def go(ms, each=None):
             for _ in range(int(ms // 10)):
@@ -124,7 +138,7 @@ class HandsCheck(unittest.TestCase):
                 self.person.act()
                 if each:
                     each()
-        return box_hands_steps.run(box.engine, go, self.person.say, wait_ms=wait_ms)
+        return box_hands_steps.run(box.engine, go, say, wait_ms=wait_ms)
 
     def failed(self, results):
         return [name for ok, name, got, want in results if not ok]
@@ -160,6 +174,17 @@ class HandsCheck(unittest.TestCase):
     def test_a_press_that_fires_a_second_pad_is_caught_and_named(self):
         results = self.run_with(ShortedPads)
         self.assertEqual(self.wrong(results), [("pad 5", "pad 6 answered too")])
+
+    def test_the_brush_rule_is_off_during_the_check_and_back_on_after(self):
+        """In play, a second pad under the same thumb within 25 ms is ignored. Here that would hide a short."""
+        seen = []
+        self.run_with(Person, each_ask=lambda box: seen.append(box.hw.roll_off.on))
+        self.assertEqual(set(seen), {False})
+        self.assertTrue(self.box.hw.roll_off.on)
+
+    def test_an_ask_during_which_input_was_lost_does_not_pass(self):
+        results = self.run_with(LosesInput)
+        self.assertEqual(self.wrong(results), [("pad 2", "the box lost some presses: run it again")])
 
     def test_a_key_that_fires_twice_for_one_press_is_caught(self):
         results = self.run_with(BouncyKey)
