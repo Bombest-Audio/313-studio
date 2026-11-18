@@ -139,7 +139,7 @@ class LiveAndShiftTests(unittest.TestCase):
         self.c.key_up("STEP", 100)
         self.c.key_down("LIVE", 200)
         acts = self.c.pad_down(0, PADS, 300)
-        self.assertEqual(acts, [("play_pad", 0), ("record", "kick")])
+        self.assertEqual(acts, [("play_pad", 0), ("record", "kick", 0)])
 
     def test_live_does_not_change_selection(self):
         self.c.key_down("LIVE", 0)

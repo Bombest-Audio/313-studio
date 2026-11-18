@@ -298,7 +298,7 @@ class ControlsTests(unittest.TestCase):
     def test_live_records(self):
         c = Controls()
         c.key_down("LIVE", 0)
-        self.assertIn(("record", "kick"), c.pad_down(0, self.pads, 0))
+        self.assertIn(("record", "kick", 0), c.pad_down(0, self.pads, 0))    # the sound, and the pad (for a roll)
 
 
 EXAMPLES = os.path.join(ROOT, "examples")

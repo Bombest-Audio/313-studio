@@ -14,6 +14,7 @@ from .midiout import MidiOut, NOTE_ON as MIDI_NOTE_ON, NOTE_OFF as MIDI_NOTE_OFF
 from .pickup import KnobPickup
 from .link import Link
 from .moves import Moves
+from .roll import Roll
 from .settings import Settings
 from .undo import Undo
 
@@ -75,6 +76,7 @@ class Engine:
         self.undo = Undo(self.beat)
         self._live_snap = None             # the beat before this LIVE take began
         self._live_hits = 0
+        self.roll = Roll()                 # pads held down with LIVE: they repeat on every step
         self._locked_toast_at = -LOCKED_TOAST_MS
         self._skip_once = {}               # LIVE: sound -> upcoming step it was just recorded on (already heard)
         self._next_map = 0
@@ -306,11 +308,14 @@ class Engine:
 
     def _play_beat_sounds(self, now):
         """Play the sounds of every step that is due. Returns True if a step fired."""
-        if self._skip_once and not self.beat.playing:
+        if not self.beat.playing:
             self._skip_once = {}
+            self.roll.clear()                                  # a roll needs steps to land on
         due = self.beat.tick(now)
         for step, sounds in due:
-            self._flash = set(n for n, name in enumerate(self.project["pads"]) if name and name in sounds)
+            rolled = self.roll.due(now, sounds)                # pads held down with LIVE play again on this step
+            self._flash = set(n for n, name in enumerate(self.project["pads"])
+                              if name and (name in sounds or name in rolled))
             self._flash_until = now + int(self.beat.step_ms())
             heard = [n for n, s in self._skip_once.items() if s == step]
             for n in heard:
@@ -318,6 +323,9 @@ class Engine:
             for name in sounds:
                 if name not in self.controls.muted and name not in heard:
                     self.play_sound(name)
+            for name in rolled:
+                self.play_sound(name)
+                self._record_hit(name, step, now)
         return bool(due)
 
     def _report_team_code_errors(self):
@@ -357,6 +365,7 @@ class Engine:
                 hooks.fire_pad(n)
                 self._pad_note_on(n)
         else:
+            self.roll.release(n)
             if n in self._fired:                               # only presses that fired get a release
                 self._fired.discard(n)
                 hooks.fire_release(n)
@@ -487,11 +496,16 @@ class Engine:
         if not self.beat.playing:
             return                                             # line A says PLAY TO REC
         step = self.beat.nearest_step(now)
+        self._record_hit(sound, step, now)
+        self.roll.press(action[2], sound, now)                 # if the pad stays down it repeats on every step
+        if step != self.beat.step:
+            self._skip_once[sound] = step                      # it was heard just now; don't play it again a moment later
+
+    def _record_hit(self, sound, step, now):
+        """Put one LIVE hit into the pattern, count it for this take and flash its step."""
         self.beat.set_step(sound, step, True)
         self._live_hits += 1
         self._rec_flash = (step, now + int(self.beat.step_ms()))
-        if step != self.beat.step:
-            self._skip_once[sound] = step                      # it was heard just now; don't play it again a moment later
 
     def _act_live(self, action, now):
         """LIVE goes down or up. A take is one undo step: the beat as it was when LIVE went down."""
@@ -499,6 +513,7 @@ class Engine:
             self._live_snap = self.beat.snapshot() if self.beat.playing else None
             self._live_hits = 0
             return
+        self.roll.clear()                                      # LIVE came up: a pad still down stops repeating
         if self._live_hits:
             self.undo.remember(self._live_snap)
             self._event("+%d HITS" % self._live_hits)
@@ -684,6 +699,7 @@ class Engine:
     def _set_lock(self, locked):
         was = self.controls.locked
         self.controls.locked = locked
+        self.roll.clear()
         if was and not locked:
             self.knobs.rearm()                         # unlocked: the knobs must catch their settings again
 

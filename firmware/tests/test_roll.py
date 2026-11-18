@@ -1,0 +1,151 @@
+"""A roll: with LIVE held and the beat playing, a pad that stays down plays again on every step and each hit is
+recorded. Let go of the pad (or LIVE) and it stops (docs/box-ux.md A3).
+Run from the repo root: python3 -m unittest discover -s firmware/tests -v"""
+import os
+import sys
+import unittest
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+from boxcase import BoxCase  # noqa: E402
+from box.roll import Roll, HOLD_MS  # noqa: E402
+
+STEP = 0.125                     # seconds per step at 120 BPM
+
+
+class RollTests(unittest.TestCase):
+    def test_a_pad_just_pressed_does_not_roll_yet(self):
+        """A normal tap can still be down when the next step arrives. It must stay one hit."""
+        roll = Roll()
+        roll.press(3, "hat", 1000)
+        self.assertEqual(roll.due(1000 + HOLD_MS - 1, ()), [])
+
+    def test_a_pad_held_long_enough_is_due_on_every_step(self):
+        roll = Roll()
+        roll.press(3, "hat", 1000)
+        self.assertEqual(roll.due(1000 + HOLD_MS, ()), ["hat"])
+        self.assertEqual(roll.due(1000 + HOLD_MS + 125, ()), ["hat"])
+
+    def test_a_step_that_already_has_the_sound_is_left_to_the_beat(self):
+        roll = Roll()
+        roll.press(3, "hat", 0)
+        self.assertEqual(roll.due(HOLD_MS, ("hat", "kick")), [])
+
+    def test_letting_go_ends_the_roll(self):
+        roll = Roll()
+        roll.press(3, "hat", 0)
+        roll.release(3)
+        self.assertEqual(roll.due(HOLD_MS, ()), [])
+
+    def test_two_pads_with_the_same_sound_roll_it_once(self):
+        roll = Roll()
+        roll.press(3, "hat", 0)
+        roll.press(4, "hat", 0)
+        self.assertEqual(roll.due(HOLD_MS, ()), ["hat"])
+
+    def test_clear_drops_every_pad(self):
+        roll = Roll()
+        roll.press(3, "hat", 0)
+        roll.press(5, "kick", 0)
+        roll.clear()
+        self.assertEqual(roll.due(HOLD_MS, ()), [])
+
+
+class BoxRoll(BoxCase):
+    def setUp(self):
+        super().setUp()
+        self.beat = self.engine.beat
+        self.beat.clear()                          # an empty pattern, so every x below came from the roll
+
+    def row(self, sound="kick"):
+        return self.beat.pattern().get(sound, "." * 16)
+
+    def hold_pad(self, n, seconds):
+        self.hw.press_pad(n)
+        self.box.run(seconds)
+        self.hw.release_pad(n)
+        self.box.run(0.02)
+
+    def start_recording(self):
+        self.key("PLAY")
+        self.box.run(0.05)
+        self.down("LIVE")
+
+    def test_a_held_pad_lands_on_every_step_while_it_is_down(self):
+        self.start_recording()
+        self.hold_pad(0, 6 * STEP)
+        self.assertGreaterEqual(self.row().count("x"), 5)
+        self.assertIn("xxxxx", self.row())
+
+    def test_each_rolled_step_is_heard(self):
+        self.start_recording()
+        before = len(self.hw.played)
+        self.hold_pad(0, 6 * STEP)
+        self.assertGreaterEqual(len(self.hw.played) - before, 5)
+
+    def test_a_quick_tap_is_one_hit(self):
+        self.start_recording()
+        self.hold_pad(0, 0.06)
+        self.box.run(4 * STEP)
+        self.assertEqual(self.row().count("x"), 1)
+
+    def test_the_roll_stops_when_the_pad_comes_up(self):
+        self.start_recording()
+        self.hold_pad(0, 5 * STEP)
+        hits = self.row().count("x")
+        self.box.run(4 * STEP)
+        self.assertEqual(self.row().count("x"), hits)
+
+    def test_the_roll_stops_when_live_comes_up_even_with_the_pad_down(self):
+        self.start_recording()
+        self.hw.press_pad(0)
+        self.box.run(4 * STEP)
+        self.up("LIVE")
+        hits = self.row().count("x")
+        self.box.run(4 * STEP)
+        self.assertEqual(self.row().count("x"), hits)
+
+    def test_no_roll_without_live(self):
+        self.key("PLAY")
+        before = len(self.hw.played)
+        self.hold_pad(0, 6 * STEP)
+        self.assertEqual(self.row().count("x"), 0)
+        self.assertEqual(len(self.hw.played) - before, 1)
+
+    def test_no_roll_while_the_beat_is_stopped(self):
+        self.down("LIVE")
+        before = len(self.hw.played)
+        self.hold_pad(0, 6 * STEP)
+        self.assertEqual(self.row().count("x"), 0)
+        self.assertEqual(len(self.hw.played) - before, 1)
+
+    def test_a_whole_roll_is_one_undo(self):
+        self.start_recording()
+        self.hold_pad(0, 6 * STEP)
+        self.up("LIVE")
+        self.assertGreater(self.row().count("x"), 1)
+        self.down("SHIFT")
+        self.key("LIVE")
+        self.up("SHIFT")
+        self.assertEqual(self.row().count("x"), 0)
+
+    def test_the_take_counts_every_rolled_hit(self):
+        self.start_recording()
+        self.hold_pad(0, 6 * STEP)
+        hits = self.row().count("x")
+        self.up("LIVE")
+        toast = self.engine.toasts.current(self.box.now_ms())
+        self.assertEqual(toast[0], "+%d HITS" % hits)
+
+    def test_a_step_that_is_already_on_is_not_played_twice(self):
+        self.beat.pattern()["kick"] = "x" * 16     # the kick already plays on every step
+        self.start_recording()
+        before = len(self.hw.played)
+        self.hw.press_pad(0)
+        self.box.run(8 * STEP)
+        played = len(self.hw.played) - before      # 1 for the press, then one per step from the beat alone
+        self.assertLessEqual(played, 1 + 9)
+
+
+if __name__ == "__main__":
+    unittest.main()
