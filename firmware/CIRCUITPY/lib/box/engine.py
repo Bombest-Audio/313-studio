@@ -336,9 +336,6 @@ class Engine:
         """Play the sounds of the steps that are due at `now`. Returns how many fired. A pass of the loop may call
         this more than once (tick() catches up before each late input), and the calls share one limit, _steps_left:
         after a stall the box plays two late steps, never a burst."""
-        if not self.beat.playing:
-            self._skip_once = {}
-            self.roll.clear()                                  # a roll needs steps to land on
         due = self.beat.tick(now, self._steps_left)
         self._steps_left -= len(due)
         for i, (step, sounds) in enumerate(due):
@@ -666,6 +663,11 @@ class Engine:
             self.link.send({"step": self.beat.step, "pattern": self.beat.current})
 
     def _beat_changed(self, field):
+        """The beat tells the engine what changed. Whoever stopped it (a key, a gesture, team code, the app), a
+        stop ends every roll and forgets the hits waiting to be skipped: they belonged to the beat that just ended."""
+        if field == "playing" and not self.beat.playing:
+            self.roll.clear()
+            self._skip_once = {}
         if self.link.watching:
             self.link.send({"beat": field})
 

@@ -376,6 +376,20 @@ class BoxRoll(BoxCase):
         saved = json.loads(self.box.read_disk("project.json"))
         self.assertEqual(saved["beat"]["patterns"][0]["kick"][6:8], "xx")
 
+    def test_stopping_ends_a_roll_even_if_the_beat_starts_again_in_the_same_pass(self):
+        """The app sends stop and play together (or PLAY is tapped twice quickly). The pad is still down from
+        before, but the beat started again: a roll needs a new press."""
+        self.start_recording()
+        self.hw.press_pad(0)
+        self.box.run(4 * STEP)
+        self.box.link.command({"cmd": "beat", "action": "stop"})
+        self.box.link.command({"cmd": "beat", "action": "play"})
+        self.box.run(0.01)
+        self.assertTrue(self.beat.playing)
+        hits = self.row().count("x")
+        self.box.run(6 * STEP)
+        self.assertEqual(self.row().count("x"), hits)
+
     def test_a_muted_sound_still_rolls_out_loud_on_steps_it_already_has(self):
         """A pad you press always sounds, muted or not. The beat stays silent on a muted step, so the roll plays it."""
         self.beat.pattern()["kick"] = "x" * 16
