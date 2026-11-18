@@ -8,7 +8,8 @@ import sys
 import box
 from . import api, bootanim, hooks, keymodel, mic, toast, validate, view
 from . import project as projectmod
-from .controls import Controls
+from .controls import Controls, KNOB_NAMES
+from .knobcc import KnobCC
 from .pickup import KnobPickup
 from .link import Link
 from .moves import Moves
@@ -24,6 +25,7 @@ SPLASH_PATH = "/splash.bin"  # the boot animation, made by tools/make_splash.py
 LOCKED_TOAST_MS = 2000      # a locked key says LOCKED at most this often
 MIDI_NOTE_ON = 0x90
 MIDI_NOTE_OFF = 0x80
+MIDI_CC = 0xB0
 MIDI_VELOCITY = 100
 TEMPO_NUDGE = 5             # BPM per tempo gesture
 RANDOM_PADS = 8             # a "randomize" gesture uses the sounds on the first pads
@@ -94,6 +96,7 @@ class Engine:
         self.settings = Settings(self.project, self.beat, self.hw, self.selected_sound)
         self.knobs = KnobPickup(self.controls, self.settings, self.hw.knob, self._knob_turned)
         self.moves = Moves(self.controls, self.settings, self.hw)
+        self.knob_cc = KnobCC()
         self._actions = self._action_table()
         self._gestures = self._gesture_table()
         self._commands = self._command_table()
@@ -277,6 +280,7 @@ class Engine:
             self._next_map = now + MAP_MS
             self.knobs.update()
             self.moves.update()
+            self._send_knob_midi()
         if self.link.watching and now >= self._next_stream:
             self._next_stream = now + SENSOR_STREAM_MS
             self._stream()
@@ -373,6 +377,16 @@ class Engine:
         if midi["enabled"]:
             status = MIDI_NOTE_ON if down else MIDI_NOTE_OFF
             self.hw.midi_send(status, midi["pad_notes"][n], MIDI_VELOCITY if down else 0, midi["channel"])
+
+    def _send_knob_midi(self):
+        """With MIDI on, a knob that moved sends its controller number. This is the raw knob, whatever layer the
+        knobs are in and whether or not the box is locked: like a pad's note, it only leaves the box."""
+        moved = self.knob_cc.changes([self.hw.knob(i) for i in range(len(KNOB_NAMES))])   # read even when off
+        midi = self.project["midi"]
+        if not midi["enabled"]:
+            return
+        for i, value in moved:
+            self.hw.midi_send(MIDI_CC, midi["knob_cc"][i], value, midi["channel"])
 
     def _knob_turned(self, i, name, raw, shows_fx):
         """A knob changed a setting (pickup.py)."""
