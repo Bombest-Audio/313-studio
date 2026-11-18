@@ -28,6 +28,7 @@ MIDI_NOTE_OFF = 0x80
 MIDI_CC = 0xB0
 MIDI_RETRY_MS = 250         # how often a note off that did not go out is tried again
 MIDI_LOST_MAX = 32          # the most note offs kept for another try
+MIDI_ALL_NOTES_OFF = 123    # a controller number every synth knows: let go of every note
 MIDI_VELOCITY = 100
 TEMPO_NUDGE = 5             # BPM per tempo gesture
 RANDOM_PADS = 8             # a "randomize" gesture uses the sounds on the first pads
@@ -78,6 +79,7 @@ class Engine:
         self._midi_on = set()              # pads whose press sent a MIDI note on, so the note off follows
         self._midi_failed = False          # the last MIDI write failed (it is logged once, not per message)
         self._midi_lost_off = []           # (note, channel) of note offs that did not go out: tried again until they do
+        self._midi_lost_all = set()        # channels that lost more note offs than are kept: they get "all notes off"
         self._next_midi_retry = 0
         self.undo = Undo(self.beat)
         self._live_snap = None             # the beat before this LIVE take began
@@ -386,12 +388,15 @@ class Engine:
         So it is kept and tried again (_retry_midi) until it goes out."""
         channel = self.project["midi"]["channel"]
         lost = (a, channel)
-        if status == MIDI_NOTE_ON and lost in self._midi_lost_off:
-            self._midi_lost_off.remove(lost)                   # the note is played again: its own release ends it now
         if self._write_midi(status, a, b, channel):
+            if status == MIDI_NOTE_ON and lost in self._midi_lost_off:
+                self._midi_lost_off.remove(lost)               # the note is sounding again: its own release ends it now
             return True
-        if status == MIDI_NOTE_OFF and lost not in self._midi_lost_off and len(self._midi_lost_off) < MIDI_LOST_MAX:
-            self._midi_lost_off.append(lost)
+        if status == MIDI_NOTE_OFF and lost not in self._midi_lost_off:
+            if len(self._midi_lost_off) < MIDI_LOST_MAX:
+                self._midi_lost_off.append(lost)
+            else:
+                self._midi_lost_all.add(channel)               # too many to keep: this channel gets "all notes off"
         return False
 
     def _write_midi(self, status, a, b, channel):
@@ -407,7 +412,7 @@ class Engine:
 
     def _retry_midi(self, now):
         """Send the note offs that did not go out, a few times a second, with nobody touching the box."""
-        if not self._midi_lost_off or now < self._next_midi_retry:
+        if not (self._midi_lost_off or self._midi_lost_all) or now < self._next_midi_retry:
             return
         self._next_midi_retry = now + MIDI_RETRY_MS
         while self._midi_lost_off:
@@ -415,6 +420,11 @@ class Engine:
             if not self._write_midi(MIDI_NOTE_OFF, note, 0, channel):
                 return                                         # still down: try again later
             self._midi_lost_off.pop(0)
+        for channel in list(self._midi_lost_all):
+            if not self._write_midi(MIDI_CC, MIDI_ALL_NOTES_OFF, 0, channel):
+                return
+            self._midi_lost_all.discard(channel)
+            self.log("MIDI is back. More note offs were lost than the box keeps, so it sent all notes off.")
 
     def _send_pad_midi(self, n, down):
         midi = self.project["midi"]

@@ -194,6 +194,31 @@ class MidiComesBack(BoxCase):
         self.box.run(0.6)                          # still held: nothing may end it
         self.assertEqual(self.hw.midi, [(NOTE_ON, 36, 100, 1), (NOTE_ON, 36, 100, 1)])
 
+    def test_a_lost_note_off_survives_a_second_press_that_also_fails(self):
+        """The note on of the second press never reached the synth, so the first note is still stuck there."""
+        self.hw.press_pad(0)
+        self.box.run(0.05)
+        self.unplug()
+        self.hw.release_pad(0)                     # note off lost
+        self.box.run(0.05)
+        self.hw.press_pad(0)                       # pressed again: this note on is lost too
+        self.box.run(0.05)
+        self.plug_in()
+        self.box.run(0.6)
+        self.assertEqual(self.hw.midi, [(NOTE_ON, 36, 100, 1), (NOTE_OFF, 36, 0, 1)])
+
+    def test_more_lost_note_offs_than_the_box_keeps_end_in_all_notes_off(self):
+        """The box keeps a limited number. Past that it lets every note on that channel go, and says so."""
+        self.unplug()
+        for note in range(40):
+            self.engine.send_midi(NOTE_OFF, note, 0)
+        self.plug_in()
+        self.box.run(0.6)
+        self.assertEqual(len([m for m in self.hw.midi if m[0] == NOTE_OFF]), 32)
+        self.assertIn((CC, 123, 0, 1), self.hw.midi)
+        logs = [m["log"] for m in self.box.link.messages("log")]
+        self.assertTrue(any("all notes off" in text for text in logs), logs)
+
     def test_it_keeps_trying_while_midi_is_still_down(self):
         self.hw.press_pad(0)
         self.box.run(0.05)
