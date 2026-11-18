@@ -9,7 +9,8 @@ box_check_steps.py: a chain made with PATTERN, a roll with LIVE, tap and hold, M
 send. Everything is real except the switches: the presses are put in where the hardware hands them to the engine.
 So it proves the box's code on the box's own clock, screen, audio path and USB. It does not prove that pad 7 is
 soldered. That is what --hands is for: it asks you to press each pad and key and turn each knob, one at a time, and
-checks the box saw the right one (box_hands_steps.py). About two minutes. Presses are only watched, not acted on.
+checks the box saw that one and nothing else (box_hands_steps.py). About two minutes. Presses are only watched, not
+acted on.
 
 The MIDI checks pass only if the box's USB MIDI took the messages, which needs a computer on the other end of the
 cable (this one). To see them arrive as well, listen while it runs:  receivemidi dev "<the box's MIDI port>"

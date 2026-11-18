@@ -1,6 +1,7 @@
 # The hands check: box_check.py --hands asks a person to press every pad and key and turn every knob, one at a time,
 # and this file checks that the box saw the right one. It finds what no program can: a pad that is not soldered, two
-# pads wired the wrong way round, a key with the wrong name, a knob that does not reach its ends or turns backwards.
+# pads wired the wrong way round, a key with the wrong name, a switch that sticks or fires its neighbour too, a knob
+# that does not reach its ends or turns backwards.
 #
 # Like box_check_steps.py it runs on the box itself (CircuitPython) and on a computer (the tests use a pretend
 # person), so it uses nothing that only one of them has.
@@ -16,6 +17,8 @@ KEYS = ("SOUND", "PATTERN", "TEMPO", "STEP", "MUTE", "PLAY", "SHIFT", "LIVE")
 KNOBS = ("TONE", "DECAY", "FX")
 LOW, HIGH = 0.05, 0.95          # a knob must read this low turned all the way left and this high all the way right
 QUIET_MS = 1000                 # first, this long with hands off: nothing may report a press by itself
+SETTLE_MS = 300                 # after a press is let go, this long for anything else to answer
+SHOW_MS = 200                   # OK or NO stays on the screen this long before the next ask
 ROWS = ("bottom", "second", "third", "top")
 PLACES = ("first", "second", "third", "fourth")
 
@@ -36,12 +39,18 @@ def describe(text):
 def run(e, go, say, wait_ms=15000):
     results = []
     pressed = []                                # ("pad", n) or ("key", name), in the order the hardware reported them
+    down = set()                                # the ones that have gone down and not come back up
     real_poll = e.hw.poll
 
     def poll(now):
         for event in real_poll(now):            # the real read also keeps the knob readings fresh
-            if event[0] in ("pad", "key") and event[2]:
-                pressed.append((event[0], event[1]))
+            if event[0] in ("pad", "key"):
+                what = (event[0], event[1])
+                if event[2]:
+                    pressed.append(what)
+                    down.add(what)
+                else:
+                    down.discard(what)
         return []                               # watched, not passed on
 
     def wait_until(done, each=None):
@@ -57,21 +66,34 @@ def run(e, go, say, wait_ms=15000):
         kind, which = press
         return "pad %d" % (which + 1) if kind == "pad" else "key %s" % which
 
+    def names_of(presses):
+        return ", ".join([name_of(press) for press in presses])
+
     def ask_for(kind, which, label):
-        """Ask for one pad or key and note whether that one, another one, or nothing answered."""
-        del pressed[:]
+        """Ask for one pad or key. It passes only if that one went down, came back up, and nothing else answered.
+        A press is never thrown away unread: one that comes after the verdict counts against the next ask."""
         say(label)
         e.screen_text(label, wait_ms / 1000)
         wait_until(lambda: bool(pressed))
         want = name_of((kind, which))
         if not pressed:
-            results.append((False, want, "nothing happened", want))
-        elif pressed[0] == (kind, which):
-            results.append((True, want, want, want))
+            got = "nothing happened"
         else:
-            results.append((False, want, name_of(pressed[0]) + " answered", want))
+            wait_until(lambda: not down)        # a person lets go; a stuck switch does not
+            go(SETTLE_MS)                       # a second switch that fires a moment later still counts
+            if pressed[0] != (kind, which):
+                got = name_of(pressed[0]) + " answered"
+            elif down:
+                got = names_of(sorted(down, key=name_of)) + " stayed down"
+            elif len(pressed) > 1:
+                got = names_of(pressed[1:]) + " answered too"
+            else:
+                got = want
+        results.append((got == want, want, got, want))
+        del pressed[:]
+        down.clear()                            # a stuck one is reported once, then left out of the next asks
         e.screen_text("OK" if results[-1][0] else "NO", 0.4)
-        go(300)                                 # time to let go before the next one is asked for
+        go(SHOW_MS)
 
     def turn(i, name, end, label, there):
         """Ask for one knob to be turned to one end. Returns the reading it settled on: the first one that is
@@ -93,7 +115,9 @@ def run(e, go, say, wait_ms=15000):
         e.screen_text("HANDS OFF", QUIET_MS / 1000)
         go(QUIET_MS)
         results.append((not pressed, "nothing is pressed by itself",
-                        "quiet" if not pressed else name_of(pressed[0]) + " answered", "quiet"))
+                        "quiet" if not pressed else names_of(pressed) + " answered", "quiet"))
+        del pressed[:]
+        down.clear()
         for n in range(PAD_COUNT):
             ask_for("pad", n, "PAD %d" % (n + 1))
         for name in KEYS:
@@ -110,7 +134,10 @@ def run(e, go, say, wait_ms=15000):
                 got = "backwards: " + got
             results.append((ok, "knob %s" % name, got, "left 0, right 1"))
             e.screen_text("OK" if ok else "NO", 0.4)
-            go(300)
+            go(SHOW_MS)
+        # Every press since the last key was asked for: none was wanted.
+        results.append((not pressed, "nothing else answered",
+                        "quiet" if not pressed else names_of(pressed) + " answered", "quiet"))
     finally:
         e.hw.poll = real_poll
         e.screen_text("", 0)

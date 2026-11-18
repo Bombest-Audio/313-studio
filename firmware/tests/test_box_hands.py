@@ -58,6 +58,41 @@ class SwappedPads(Person):
         return {0: 1, 1: 0}.get(n, n)
 
 
+class StuckPad(Person):
+    """Pad 3 goes down and never comes back up."""
+
+    def say(self, text):
+        Person.say(self, text)
+        if text == "PAD 3":
+            self.todo.pop()                # drop the release
+
+
+class ShortedPads(Person):
+    """Pressing pad 5 also fires pad 6, as two shorted switches would."""
+
+    def say(self, text):
+        Person.say(self, text)
+        if text == "PAD 5":
+            self.todo[1:1] = [lambda: self.box.hw.press_pad(5)]
+            self.todo.append(lambda: self.box.hw.release_pad(5))
+
+
+class BouncyKey(Person):
+    """The STEP key fires twice for one press."""
+
+    def say(self, text):
+        Person.say(self, text)
+        if text == "KEY STEP":
+            self.todo += [lambda: self.box.hw.press_key("STEP"), lambda: self.box.hw.release_key("STEP")]
+
+
+class TouchesAPadWhileTurning(Person):
+    def say(self, text):
+        Person.say(self, text)
+        if text == "KNOB DECAY LEFT":
+            self.todo += [lambda: self.box.hw.press_pad(9), lambda: self.box.hw.release_pad(9)]
+
+
 class StiffKnob(Person):
     def knob_at(self, end):
         return 0.0 if end == "LEFT" else 0.7
@@ -97,7 +132,8 @@ class HandsCheck(unittest.TestCase):
     def test_a_box_with_everything_working_passes(self):
         results = self.run_with(Person)
         self.assertEqual(self.failed(results), [])
-        self.assertEqual(len(results), 1 + 16 + 8 + 3)          # nothing stuck, 16 pads, 8 keys, 3 knobs
+        # nothing stuck, 16 pads, 8 keys, 3 knobs, nothing else answered
+        self.assertEqual(len(results), 1 + 16 + 8 + 3 + 1)
 
     def test_it_asks_for_every_pad_key_and_knob_by_name(self):
         self.run_with(Person)
@@ -112,6 +148,26 @@ class HandsCheck(unittest.TestCase):
         results = self.run_with(SwappedPads)
         wrong = [(name, got) for ok, name, got, want in results if not ok]
         self.assertEqual(wrong, [("pad 1", "pad 2 answered"), ("pad 2", "pad 1 answered")])
+
+    def wrong(self, results):
+        return [(name, got) for ok, name, got, want in results if not ok]
+
+    def test_a_pad_that_stays_down_is_caught(self):
+        """The first press is right, so only waiting for the release shows it."""
+        results = self.run_with(StuckPad)
+        self.assertEqual(self.wrong(results), [("pad 3", "pad 3 stayed down")])
+
+    def test_a_press_that_fires_a_second_pad_is_caught_and_named(self):
+        results = self.run_with(ShortedPads)
+        self.assertEqual(self.wrong(results), [("pad 5", "pad 6 answered too")])
+
+    def test_a_key_that_fires_twice_for_one_press_is_caught(self):
+        results = self.run_with(BouncyKey)
+        self.assertEqual(self.wrong(results), [("key STEP", "key STEP answered too")])
+
+    def test_a_press_nobody_asked_for_during_the_knobs_is_caught(self):
+        results = self.run_with(TouchesAPadWhileTurning)
+        self.assertEqual(self.wrong(results), [("nothing else answered", "pad 10 answered")])
 
     def test_a_knob_that_does_not_reach_the_top_is_caught(self):
         results = self.run_with(StiffKnob)
