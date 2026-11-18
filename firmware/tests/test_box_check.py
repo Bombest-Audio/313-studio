@@ -99,6 +99,41 @@ class LeavingTheBox(unittest.TestCase):
         self.assertTrue(b"".join(box.written).endswith(box_check.CTRL_D))
 
 
+class TheHandsCheckTalks(unittest.TestCase):
+    """With --hands the box asks for one press at a time. The person has to see each ask as it comes, not at the end."""
+
+    def test_each_ask_is_passed_on_as_it_arrives(self):
+        import box_check
+        heard = []
+        box = FakeSerial([b"raw REPL; CTRL-B to exit", b"OK",
+                          b"ASK PAD 1\r\n", b"ASK KEY SOU", b"ND\r\nRESULT PASS | pad 1 | 'pad 1' | 'pad 1'\r\n",
+                          b"DONE 1\r\n"])
+        printed = box_check.check(box, "steps", pause=0, on_line=heard.append)
+        self.assertEqual([line for line in heard if line.startswith("ASK")], ["ASK PAD 1", "ASK KEY SOUND"])
+        self.assertIn("DONE 1", printed)
+
+    def test_the_first_line_is_read_even_though_the_box_puts_ok_in_front_of_it(self):
+        """The raw REPL answers "OK" and then the program's output, with no line break between. A board with every
+        part fitted prints nothing before its first result, so that result comes glued to the OK."""
+        import box_check
+        box = FakeSerial([b"raw REPL; CTRL-B to exit", b"OKRESULT PASS | first | 1 | 1\r\nDONE 1\r\n"])
+        printed = box_check.check(box, "steps", pause=0)
+        self.assertEqual(box_check.read_results(printed), [("PASS", "first", "1", "1")])
+
+    def test_an_ask_becomes_a_sentence_for_the_person(self):
+        import box_check
+        self.assertEqual(box_check.for_the_person("ASK PAD 7"), "Press pad 7: second row, third from the left")
+        self.assertEqual(box_check.for_the_person("ASK KEY PLAY"), "Press the PLAY key")
+        self.assertIsNone(box_check.for_the_person("RESULT PASS | pad 1 | 'pad 1' | 'pad 1'"))
+
+    def test_the_port_and_the_mode_are_read_from_the_command_line(self):
+        import box_check
+        self.assertEqual(box_check.arguments(["--hands", "/dev/cu.usbmodem1201"]), (True, "/dev/cu.usbmodem1201"))
+        self.assertEqual(box_check.arguments(["/dev/cu.usbmodem1201"]), (False, "/dev/cu.usbmodem1201"))
+        self.assertEqual(box_check.arguments(["--hands"]), (True, None))
+        self.assertEqual(box_check.arguments([]), (False, None))
+
+
 class ReadingTheResults(unittest.TestCase):
     """The box prints one line per check and then how many there were. The tool only trusts a run it saw all of."""
 

@@ -137,12 +137,23 @@ including that it reports a failure when something is broken.
 
 ## What still needs hands on a box
 
-The checker can't press a switch, turn a pot or listen. These are left, a minute each:
+The checker can't press a switch, turn a pot or listen. For the switches and pots there is a second mode that asks
+a person to:
+
+```sh
+python3 firmware/tools/box_check.py --hands
+```
+
+It says what to press, one thing at a time (the box's screen says it too), and checks the box saw the right one:
+16 pads, 8 keys, 3 knobs end to end, about two minutes. It names what is wrong: "pad 2 answered" when pad 1 was
+asked for means two pads are wired the wrong way round, "nothing happened" means a pad is not connected, and a knob
+that stops at 0.70 does not reach its end. Presses are only watched, not acted on. Run with nobody touching the
+first board, it reports "nothing is pressed by itself" as a pass, so no pad or key is stuck.
+
+What is left after that needs ears or parts this board does not have:
 
 | Check | What you should see |
 | --- | --- |
-| Press every pad and key once, app open | Each one shows in the app, the right pad, the right key name |
-| Turn each knob end to end | The app's knob moves 0 to 1, the right way round |
 | Two neighbouring pads, one just after the other | Both sound (the roll-off rule now goes by when each was pressed) |
 | A roll with a real thumb | A normal tap is still one hit. If taps double up, raise `HOLD_MS` in `lib/box/roll.py` from 200 |
 | With a DAC fitted: the first pad press after power-on | It sounds at once |
