@@ -25,7 +25,7 @@ class MidiOut:
         self._failed = False     # the last write failed (logged once, not once per message)
         self._lost = []          # (note, channel) for each note off that did not go out, oldest first
         self._lost_all = set()   # channels that lost more note offs than are kept
-        self._team = {}          # (note, channel) -> for each of team code's note ons, newest last: did it go out?
+        self._team = {}          # (note, channel) -> for each of team code's note ons not ended yet: did it go out?
         self._next_retry = 0
 
     def send(self, status, a, b, channel, paired=False):
@@ -33,17 +33,21 @@ class MidiOut:
         The order the synth sees must stay right, so a note on waits its turn: anything still owed for that note
         (its old note offs, or the channel's all notes off) goes first. If that can't go out, neither does the note
         on. A late note off arriving after the new note on would cut the note being held.
-        paired=True is for team code (box.midi), which sends note ons and note offs as separate calls: each note
-        off is matched with the newest note on for that note, and if that note on never went out, the note off is
-        dropped too. It would have nothing of its own to end, and could end someone else's note at that pitch.
+        paired=True is for team code (box.midi), which sends note ons and note offs as separate calls. If one of the
+        team's note ons for that note is sounding, the note off is sent and ends it. If the team sent note ons for it
+        and none went out, the note off is dropped: it has nothing of its own to end, and could end someone else's
+        note at that pitch. When it can't be known, the note off is sent: a held note is worse than a short one.
         (Pads don't need this: the engine sends a pad's note off only if its note on went out.)"""
         if status == NOTE_ON and b == 0:
             status = NOTE_OFF                        # MIDI's other way to end a note: it must be kept like a note off
         key = (a, channel)
         if paired and status == NOTE_OFF:
             went = self._team.get(key)
-            if went and not went.pop():
-                return True                          # its note on never reached the synth: nothing to end
+            if went and True in went:
+                went.remove(True)                    # one of this note's note ons is sounding: the note off ends it
+            elif went:
+                went.pop()
+                return True                          # none of them ever reached the synth: nothing to end
         ok = (status != NOTE_ON or self._settle(a, channel)) and self._write(status, a, b, channel)
         if paired and status == NOTE_ON:
             went = self._team.setdefault(key, [])
