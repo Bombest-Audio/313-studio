@@ -122,6 +122,26 @@ class MidiThatFails(BoxCase):
         self.assertEqual(len([t for t in self.logs() if "MIDI" in t]), 1)
 
 
+class MidiComesBack(BoxCase):
+    """A note off lost while writes failed would leave the synth holding that note for ever."""
+
+    def test_the_first_message_after_a_failure_is_all_notes_off(self):
+        self.box.send(**{"set": "midi.enabled", "v": True})
+        self.box.run(0.1)
+        real = self.hw.midi_send
+        self.hw.press_pad(0)                       # the note on gets through
+        self.box.run(0.05)
+
+        def broken(status, note, velocity, channel):
+            raise OSError("USB MIDI write failed")
+        self.hw.midi_send = broken
+        self.hw.release_pad(0)                     # the note off is lost
+        self.box.run(0.05)
+        self.hw.midi_send = real
+        self.pad(1)                                # MIDI works again
+        self.assertEqual(self.hw.midi[:3], [(NOTE_ON, 36, 100, 1), (CC, 123, 0, 1), (NOTE_ON, 37, 100, 1)])
+
+
 TEAM_MIDI = """import box
 
 

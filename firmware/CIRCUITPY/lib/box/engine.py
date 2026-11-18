@@ -26,6 +26,7 @@ LOCKED_TOAST_MS = 2000      # a locked key says LOCKED at most this often
 MIDI_NOTE_ON = 0x90
 MIDI_NOTE_OFF = 0x80
 MIDI_CC = 0xB0
+MIDI_ALL_NOTES_OFF = 123    # a controller number every synth knows: let go of every note
 MIDI_VELOCITY = 100
 TEMPO_NUDGE = 5             # BPM per tempo gesture
 RANDOM_PADS = 8             # a "randomize" gesture uses the sounds on the first pads
@@ -376,9 +377,12 @@ class Engine:
     def send_midi(self, status, a, b):
         """One MIDI message out on the project's channel. Pads, knobs and team code (box.midi) all send through
         here. A USB write can fail (the computer slept, the cable came out): that is logged once and dropped, so it
-        never stops the loop or pauses a team's hook."""
+        never stops the loop or pauses a team's hook. The first message after a failure is led by "all notes off"."""
+        channel = self.project["midi"]["channel"]
         try:
-            self.hw.midi_send(status, a, b, self.project["midi"]["channel"])
+            if self._midi_failed:                              # a note off may have been lost while writes failed,
+                self.hw.midi_send(MIDI_CC, MIDI_ALL_NOTES_OFF, 0, channel)     # so the synth lets every note go first
+            self.hw.midi_send(status, a, b, channel)
             self._midi_failed = False
         except Exception as e:  # noqa: BLE001 (hardware)
             if not self._midi_failed:
