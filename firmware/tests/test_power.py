@@ -26,5 +26,42 @@ class OnUsb(unittest.TestCase):
         self.assertTrue(power.on_usb(None, False))
 
 
+class VolumeLimit(unittest.TestCase):
+    """The level sent to the amp follows the power source as it changes, not only when someone sets the volume."""
+
+    def test_on_usb_the_asked_volume_goes_through(self):
+        limit = power.VolumeLimit(cap=0.5)
+        self.assertEqual(limit.ask(0.8), 0.8)
+
+    def test_on_batteries_the_volume_is_scaled_down(self):
+        limit = power.VolumeLimit(cap=0.5)
+        limit.power(False)
+        self.assertEqual(limit.ask(0.8), 0.4)
+
+    def test_a_computer_plugged_in_after_the_boot_lifts_the_cap(self):
+        """Switched on before USB was ready: capped. Then the computer shows up: back to the asked volume."""
+        limit = power.VolumeLimit(cap=0.5)
+        limit.power(False)
+        limit.ask(0.8)
+        self.assertEqual(limit.power(True), 0.8)
+
+    def test_unplugging_puts_the_cap_back_without_anyone_touching_the_volume(self):
+        limit = power.VolumeLimit(cap=0.5)
+        limit.ask(1.0)
+        self.assertEqual(limit.power(False), 0.5)
+
+    def test_no_change_of_power_means_nothing_to_send(self):
+        limit = power.VolumeLimit(cap=0.5)
+        limit.ask(0.8)
+        self.assertIsNone(limit.power(True))
+        limit.power(False)
+        self.assertIsNone(limit.power(False))
+
+    def test_the_asked_volume_is_kept_between_0_and_1(self):
+        limit = power.VolumeLimit(cap=0.5)
+        self.assertEqual(limit.ask(7), 1.0)
+        self.assertEqual(limit.ask(-1), 0.0)
+
+
 if __name__ == "__main__":
     unittest.main()
