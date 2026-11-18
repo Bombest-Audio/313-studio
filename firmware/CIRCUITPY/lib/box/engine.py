@@ -317,8 +317,9 @@ class Engine:
             for n in heard:
                 del self._skip_once[n]
             playing = [name for name in sounds if name not in self.controls.muted and name not in heard]
-            # Pads held down with LIVE play again on this step, unless the step sounds them anyway.
-            rolled = self.roll.due(now, playing + heard)
+            # Pads held down with LIVE play again on this step, unless the step sounds them anyway. A pad is judged
+            # by the time the step was meant to play: after a stall, a late step must not count the stall as holding.
+            rolled = self.roll.due(self.beat.due_times[i], playing + heard)
             self._flash = set(n for n, name in enumerate(self.project["pads"])
                               if name and (name in sounds or name in rolled))
             self._flash_until = now + int(self.beat.step_ms())

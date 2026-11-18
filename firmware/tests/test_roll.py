@@ -173,6 +173,18 @@ class BoxRoll(BoxCase):
         self.assertEqual(self.beat.step, 7)
         self.assertEqual(self.row()[6:8], "xx")
 
+    def test_after_a_stall_each_step_is_judged_by_its_own_time(self):
+        """The pad went down just after step 5. Step 6 came 125 ms later, too soon to roll. Step 7 is fair."""
+        self.start_recording()
+        while self.beat.step != 4:
+            self.box.run(0.01)
+        self.hw.press_pad(0)
+        self.box.run(0.01)                         # the press lands on step 5
+        self.box.now += 2 * STEP                   # then the loop stalls over steps 6 and 7
+        self.engine.tick(self.box.now_ms())
+        self.assertEqual(self.beat.step, 6)
+        self.assertEqual(self.row()[4:7], "x.x")
+
     def test_a_muted_sound_still_rolls_out_loud_on_steps_it_already_has(self):
         """A pad you press always sounds, muted or not. The beat stays silent on a muted step, so the roll plays it."""
         self.beat.pattern()["kick"] = "x" * 16

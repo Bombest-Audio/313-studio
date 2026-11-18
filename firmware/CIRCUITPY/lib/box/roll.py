@@ -18,7 +18,7 @@ class Roll:
         self._down = {}
 
     def due(self, now, already):
-        """The sounds to play and record on the step that fired at `now`. `already` holds the sounds this step
+        """The sounds to play and record on the step that was meant to play at `now`. `already` holds the sounds this step
         plays anyway (they are on in the pattern), so the beat plays those and a roll never doubles them."""
         out = []
         for sound, since in self._down.values():
