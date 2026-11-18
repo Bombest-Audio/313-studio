@@ -12,6 +12,9 @@ class FakeHardware:
         self.volume = None
         self.echo = {}
         self.dirt = {}
+        self.send_synth = Synthesizer()       # the echo path's own synth (None on a box without one)
+        self.sent = []                        # lists of notes played into the echo path (the effect send)
+        self.send_released = []
         self.played = []                      # lists of notes the engine played
         self.released = []
         self.clips = []
@@ -86,6 +89,12 @@ class FakeHardware:
 
     def release_notes(self, notes):
         self.released.append(notes)
+
+    def play_send(self, notes):
+        self.sent.append(notes)
+
+    def release_send(self, notes):
+        self.send_released.append(notes)
 
     def play_clip(self, path):
         self.clips.append(path)

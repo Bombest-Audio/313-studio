@@ -6,7 +6,7 @@ import random
 import sys
 
 import box
-from . import api, bootanim, hooks, keymodel, mic, toast, validate, view
+from . import api, bootanim, fxsend, hooks, keymodel, mic, toast, validate, view
 from . import project as projectmod
 from .controls import Controls, KNOB_NAMES
 from .knobcc import KnobCC
@@ -60,7 +60,7 @@ class Engine:
         self.beat.on_change = self._beat_changed
         self.controls = Controls()
         self.controls.locked = self.project["demo_lock"]
-        self.playing_notes = {}            # sound name -> notes, so a re-hit or choke releases cleanly
+        self.playing_notes = {}            # sound name -> (notes, its echo copy's notes), so a re-hit or choke releases cleanly
         self.toasts = toast.Toasts()       # the big line's one message slot
         self.toasts.hold()                 # nothing is said until the boot is over
         self._now = self.clock()           # the time of this pass, for messages posted from anywhere
@@ -193,17 +193,30 @@ class Engine:
             return
         if self._notes_for is None:
             return                                             # the synth voices did not load (see _load_sound)
-        old = self.playing_notes.get(name)
-        if old:
-            self.hw.release_notes(old)
+        self._release(self.playing_notes.get(name))             # a re-hit cuts the last hit of the same sound
         group = recipe.get("choke")
         if group:
-            for other, notes in self.playing_notes.items():
+            for other, playing in self.playing_notes.items():
                 if other != name and self.project["sounds"].get(other, {}).get("choke") == group:
-                    self.hw.release_notes(notes)
+                    self._release(playing)
         notes = self._notes_for(recipe, self.hw.synth)
-        self.playing_notes[name] = notes
         self.hw.play_notes(notes)
+        # The effect send: a quieter copy of the sound goes to the echo path, if the box has one (hw.send_synth).
+        echo_notes = None
+        copy = fxsend.recipe(recipe) if self.hw.send_synth else None
+        if copy:
+            echo_notes = self._notes_for(copy, self.hw.send_synth)
+            self.hw.play_send(echo_notes)
+        self.playing_notes[name] = (notes, echo_notes)
+
+    def _release(self, playing):
+        """Let go of a sound that is playing: its own notes, and its copy in the echo if it has one."""
+        if not playing:
+            return
+        notes, echo_notes = playing
+        self.hw.release_notes(notes)
+        if echo_notes:
+            self.hw.release_send(echo_notes)
 
     def snapshot(self):
         p = projectmod.clone(self.project)
