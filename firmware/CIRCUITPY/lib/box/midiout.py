@@ -59,6 +59,8 @@ class MidiOut:
             if status == CC and a in ENDS_ALL_NOTES:
                 self._notes_ended(channel)           # team code sent all notes off itself
             return True
+        if status == CC and a in ENDS_ALL_NOTES:
+            self._lost_all.add(channel)              # the team's own all notes off was lost: this channel is owed one
         if status == NOTE_OFF:
             if sum(1 for entry in self._lost if entry[1] == channel) < KEEP:
                 self._lost.append(key)               # one entry per lost note off, even for the same note

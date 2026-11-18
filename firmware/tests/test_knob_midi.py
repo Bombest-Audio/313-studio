@@ -276,6 +276,15 @@ class MidiOutLimit(unittest.TestCase):
                 self.assertEqual(self.sent, [(NOTE_ON, 60, 100, 1), (CC, number, 0, 1), (NOTE_ON, 60, 100, 1)])
                 self.assertEqual(self.out.wipes(1), 1)
 
+    def test_all_notes_off_from_team_code_that_did_not_go_out_is_sent_when_midi_returns(self):
+        """Team code may end its notes with all notes off and nothing else. If that is lost, the notes hold."""
+        self.out.send(NOTE_ON, 60, 100, 1, paired=True)
+        self.broken = True
+        self.out.send(CC, 123, 0, 1, paired=True)
+        self.broken = False
+        self.out.retry(1000)
+        self.assertEqual(self.sent, [(NOTE_ON, 60, 100, 1), (CC, 123, 0, 1)])
+
     def test_the_limit_on_kept_note_offs_is_per_channel(self):
         """32 lost on channel 1 must not push channel 2 into all notes off for its single lost note off."""
         self.broken = True
