@@ -198,6 +198,38 @@ class MidiComesBack(BoxCase):
         self.assertEqual(self.hw.midi, [(NOTE_ON, 36, 100, 1), (NOTE_OFF, 36, 0, 1),
                                         (NOTE_ON, 36, 100, 1), (NOTE_OFF, 36, 0, 1)])
 
+    def test_a_note_on_never_overtakes_its_own_lost_note_off(self):
+        """MIDI flickers: the old note off fails once more, then writes work. The new note on must not go out
+        ahead of it, or the old note off would arrive later and cut the note being held."""
+        self.hw.press_pad(0)
+        self.box.run(0.05)
+        self.unplug()
+        self.hw.release_pad(0)                     # this note off is lost
+        self.box.run(0.05)
+        real, failures = self.real, [1]
+
+        def fails_once(status, note, velocity, channel):
+            if failures:
+                failures.pop()
+                raise OSError("USB MIDI write failed")
+            real(status, note, velocity, channel)
+        self.hw.midi_send = fails_once
+        self.hw.press_pad(0)                       # the old note off is tried first, and fails
+        self.box.run(0.6)
+        self.assertEqual(self.hw.midi, [(NOTE_ON, 36, 100, 1), (NOTE_OFF, 36, 0, 1)])
+
+    def test_all_notes_off_goes_out_before_a_new_note_on_that_channel(self):
+        self.unplug()
+        for note in range(40):                     # more lost note offs than the box keeps
+            self.engine.send_midi(NOTE_OFF, note, 0)
+        self.plug_in()
+        self.engine.send_midi(NOTE_ON, 60, 100)    # played before the box got round to recovering
+        self.box.run(0.6)
+        kinds = [(m[0], m[1]) for m in self.hw.midi]
+        self.assertEqual(kinds[:2], [(CC, 123), (NOTE_ON, 60)])
+        self.assertEqual(kinds.count((CC, 123)), 1)
+        self.assertEqual([m for m in self.hw.midi if m[0] == NOTE_OFF], [])    # all notes off covered them
+
     def test_two_lost_note_offs_for_one_note_are_both_sent(self):
         """Two pads can send the same note. Each press needs its own note off."""
         self.unplug()
@@ -227,8 +259,7 @@ class MidiComesBack(BoxCase):
             self.engine.send_midi(NOTE_OFF, note, 0)
         self.plug_in()
         self.box.run(0.6)
-        self.assertEqual(len([m for m in self.hw.midi if m[0] == NOTE_OFF]), 32)
-        self.assertIn((CC, 123, 0, 1), self.hw.midi)
+        self.assertEqual(self.hw.midi, [(CC, 123, 0, 1)])      # it covers the kept note offs on that channel too
         logs = [m["log"] for m in self.box.link.messages("log")]
         self.assertTrue(any("all notes off" in text for text in logs), logs)
 

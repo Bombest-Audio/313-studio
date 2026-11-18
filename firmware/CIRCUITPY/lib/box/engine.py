@@ -10,6 +10,7 @@ from . import api, bootanim, hooks, keymodel, mic, toast, validate, view
 from . import project as projectmod
 from .controls import Controls, KNOB_NAMES
 from .knobcc import KnobCC
+from .midiout import MidiOut, NOTE_ON as MIDI_NOTE_ON, NOTE_OFF as MIDI_NOTE_OFF, CC as MIDI_CC
 from .pickup import KnobPickup
 from .link import Link
 from .moves import Moves
@@ -23,12 +24,6 @@ SCREEN_MS = 100
 SCREEN_LATE_MS = 200     # while the beat plays, the screen waits for a step to be sent (see display.py), but never longer
 SPLASH_PATH = "/splash.bin"  # the boot animation, made by tools/make_splash.py
 LOCKED_TOAST_MS = 2000      # a locked key says LOCKED at most this often
-MIDI_NOTE_ON = 0x90
-MIDI_NOTE_OFF = 0x80
-MIDI_CC = 0xB0
-MIDI_RETRY_MS = 250         # how often a note off that did not go out is tried again
-MIDI_LOST_MAX = 32          # the most note offs kept for another try
-MIDI_ALL_NOTES_OFF = 123    # a controller number every synth knows: let go of every note
 MIDI_VELOCITY = 100
 TEMPO_NUDGE = 5             # BPM per tempo gesture
 RANDOM_PADS = 8             # a "randomize" gesture uses the sounds on the first pads
@@ -77,10 +72,6 @@ class Engine:
         self._fx_until = 0                 # when the FX knob's line stops replacing the exit line
         self._fired = set()                # pads whose press fired on_pad, so their release fires on_release
         self._midi_on = set()              # pads whose press sent a MIDI note on, so the note off follows
-        self._midi_failed = False          # the last MIDI write failed (it is logged once, not per message)
-        self._midi_lost_off = []           # (note, channel) of note offs that did not go out: tried again until they do
-        self._midi_lost_all = set()        # channels that lost more note offs than are kept: they get "all notes off"
-        self._next_midi_retry = 0
         self.undo = Undo(self.beat)
         self._live_snap = None             # the beat before this LIVE take began
         self._live_hits = 0
@@ -104,6 +95,8 @@ class Engine:
         self.knobs = KnobPickup(self.controls, self.settings, self.hw.knob, self._knob_turned)
         self.moves = Moves(self.controls, self.settings, self.hw)
         self.knob_cc = KnobCC()
+        # the write is looked up on every call, so hardware that is swapped out (tests do this) is still the one used
+        self.midi_out = MidiOut(lambda status, a, b, channel: self.hw.midi_send(status, a, b, channel), self.log)
         self._actions = self._action_table()
         self._gestures = self._gesture_table()
         self._commands = self._command_table()
@@ -288,7 +281,7 @@ class Engine:
             self.knobs.update()
             self.moves.update()
             self._send_knob_midi()
-            self._retry_midi(now)
+            self.midi_out.retry(now)
         if self.link.watching and now >= self._next_stream:
             self._next_stream = now + SENSOR_STREAM_MS
             self._stream()
@@ -382,52 +375,9 @@ class Engine:
 
     def send_midi(self, status, a, b):
         """One MIDI message out on the project's channel. Pads, knobs and team code (box.midi) all send through
-        here. Returns True if it went out. A USB write can fail (the computer slept, the cable came out): that is
-        logged once and the message is dropped, so it never stops the loop or pauses a team's hook.
-        A dropped note off is the one message that can't just be lost: the synth would hold that note for ever.
-        So each one is kept and tried again (_retry_midi) until it goes out."""
-        channel = self.project["midi"]["channel"]
-        lost = (a, channel)
-        if status == MIDI_NOTE_ON:
-            # This note still has note offs waiting from before. They go first, so every note on the synth got is
-            # matched by its own note off (some synths stack a note that is played twice).
-            while lost in self._midi_lost_off and self._write_midi(MIDI_NOTE_OFF, a, 0, channel):
-                self._midi_lost_off.remove(lost)
-        if self._write_midi(status, a, b, channel):
-            return True
-        if status == MIDI_NOTE_OFF:
-            if len(self._midi_lost_off) < MIDI_LOST_MAX:
-                self._midi_lost_off.append(lost)               # one entry per lost note off, even for the same note
-            else:
-                self._midi_lost_all.add(channel)               # too many to keep: this channel gets "all notes off"
-        return False
-
-    def _write_midi(self, status, a, b, channel):
-        try:
-            self.hw.midi_send(status, a, b, channel)
-            self._midi_failed = False
-            return True
-        except Exception as e:  # noqa: BLE001 (hardware)
-            if not self._midi_failed:
-                self._midi_failed = True
-                self.log("MIDI did not go out (%s). The box keeps playing." % e)
-            return False
-
-    def _retry_midi(self, now):
-        """Send the note offs that did not go out, a few times a second, with nobody touching the box."""
-        if not (self._midi_lost_off or self._midi_lost_all) or now < self._next_midi_retry:
-            return
-        self._next_midi_retry = now + MIDI_RETRY_MS
-        while self._midi_lost_off:
-            note, channel = self._midi_lost_off[0]
-            if not self._write_midi(MIDI_NOTE_OFF, note, 0, channel):
-                return                                         # still down: try again later
-            self._midi_lost_off.pop(0)
-        for channel in list(self._midi_lost_all):
-            if not self._write_midi(MIDI_CC, MIDI_ALL_NOTES_OFF, 0, channel):
-                return
-            self._midi_lost_all.discard(channel)
-            self.log("MIDI is back. More note offs were lost than the box keeps, so it sent all notes off.")
+        here. Returns True if it went out. A write that fails never stops the loop or pauses a team's hook:
+        midiout.py logs it once and keeps what must not be lost."""
+        return self.midi_out.send(status, a, b, self.project["midi"]["channel"])
 
     def _send_pad_midi(self, n, down):
         midi = self.project["midi"]
