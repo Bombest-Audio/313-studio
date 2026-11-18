@@ -90,6 +90,7 @@ class Engine:
         if display is None and self.hw.i2c:
             from .display import Display
             self.display = Display(self.hw.i2c, self.log)
+        self._notes_for = self._load_sound()   # after the screen, so the screen never goes short of memory for it
         self.settings = Settings(self.project, self.beat, self.hw, self.selected_sound)
         self.knobs = KnobPickup(self.controls, self.settings, self.hw.knob, self._knob_turned)
         self.moves = Moves(self.controls, self.settings, self.hw)
@@ -116,6 +117,17 @@ class Engine:
                 return projectmod.load(f.read())
         except OSError:
             return projectmod.default_project(), ["no project.json on the box; using the fallback"]
+
+    def _load_sound(self):
+        """Load the synth voices now. sound.py builds its wave tables when it loads, about half a second on the box,
+        and a first hit must not wait for that. If it can't load (no memory left for the tables), the box still
+        starts: synth sounds stay silent and recorded clips play."""
+        try:
+            from .sound import notes_for
+            return notes_for
+        except (ImportError, MemoryError) as e:
+            self.log("synth sounds are off: the sound module did not load (%s). Recorded clips still play." % e)
+            return None
 
     def _load_hooks(self):
         hooks.reset()
@@ -171,7 +183,8 @@ class Engine:
         if recipe["wave"] == "clip" and recipe.get("clip"):
             self.hw.play_clip(self.root + "/sounds/" + recipe["clip"])
             return
-        from .sound import notes_for
+        if self._notes_for is None:
+            return                                             # the synth voices did not load (see _load_sound)
         old = self.playing_notes.get(name)
         if old:
             self.hw.release_notes(old)
@@ -180,7 +193,7 @@ class Engine:
             for other, notes in self.playing_notes.items():
                 if other != name and self.project["sounds"].get(other, {}).get("choke") == group:
                     self.hw.release_notes(notes)
-        notes = notes_for(recipe, self.hw.synth)
+        notes = self._notes_for(recipe, self.hw.synth)
         self.playing_notes[name] = notes
         self.hw.play_notes(notes)
 
