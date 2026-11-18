@@ -7,6 +7,9 @@ from . import project as projectmod
 from . import validate
 
 
+CACHE_MAX = 48                # most results a memo keeps. When it fills it is emptied, so it can't grow without limit
+
+
 def clamp_swing(value):
     return max(0.0, min(projectmod.SWING_MAX, value))
 
@@ -18,10 +21,19 @@ class Settings:
         self.beat = beat
         self.hw = hw
         self.selected_sound = selected_sound
+        self._paths = {}              # (target, selected sound) -> path. The screen asks for the same few again and again
 
     def path(self, target):
         """The concrete path a mapping target means right now, or None ("none", or nothing selected)."""
-        return mapping.resolve(target, self.selected_sound())
+        if not isinstance(target, str):
+            return None
+        key = (target, self.selected_sound())
+        if key in self._paths:
+            return self._paths[key]
+        if len(self._paths) >= CACHE_MAX:
+            self._paths.clear()
+        path = self._paths[key] = mapping.resolve(target, key[1])
+        return path
 
     def get(self, path):
         """The current value of a numeric setting, or None if there is no such number."""

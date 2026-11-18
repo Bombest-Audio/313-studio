@@ -28,6 +28,7 @@ MIDI_VELOCITY = 100
 TEMPO_NUDGE = 5             # BPM per tempo gesture
 RANDOM_PADS = 8             # a "randomize" gesture uses the sounds on the first pads
 BLINK_MS = 250
+NO_STEPS = (False,) * 16        # the strip of a pad with no sound, or a sound with no row in this pattern. Never changed.
 FLASH_MS = 120              # a pad that fired shows solid on the map for about one step
 GLITCH_MS = 60              # SAVED lands with one glitch frame
 KNOB_FX_MS = 1000           # an FX turn inside a mode shows on the last line this long
@@ -65,6 +66,7 @@ class Engine:
         self._flash_until = 0
         self._rec_flash = (-1, 0)          # (step, until): the step a LIVE hit just landed on
         self._live_last = None             # the sound last hit with LIVE held; the strip shows it
+        self._steps_row, self._steps = None, NO_STEPS    # the last row drawn for the strip, and its steps (see _steps_of)
         self._glitch_until = 0
         self._mic = False                  # recording from the box mic: the chip says MIC
         self._fx_until = 0                 # when the FX knob's line stops replacing the exit line
@@ -678,7 +680,7 @@ class Engine:
         sel = self.selected_sound()
         mode = c.mode
         shown = self._live_last if (c.live and self._live_last) else sel
-        steps = [beat.is_on(shown, s) for s in range(16)] if shown else [False] * 16
+        steps = self._steps_of(shown)
         flash_step, flash_until = self._rec_flash
         pads = self.project["pads"]
         resting = toast.resting(mode, sel, beat.current + 1, beat.tempo, self.project["screen"]["play_view"],
@@ -696,6 +698,17 @@ class Engine:
             "toast": self.toasts.current(now), "resting": resting, "save_bar": c.save_progress(now),
             "glitch": now < self._glitch_until, "sheet": c.sheet_visible(now),
         }
+
+    def _steps_of(self, sound):
+        """The 16 on/off steps of a sound in the current pattern, for the strip. The row string is replaced whenever a step
+        changes, so the same string means the same steps: the list is built again only then (16 reads cost ~4 ms on the box)."""
+        row = self.beat.pattern().get(sound) if sound else None
+        if row is None:
+            return NO_STEPS
+        if row is not self._steps_row:
+            self._steps_row = row
+            self._steps = [c == "x" for c in row]
+        return self._steps
 
     def _beat_count(self):
         """TEMPO mode's bottom row: the quarter note playing, or the taps counted so far."""
