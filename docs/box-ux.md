@@ -228,7 +228,7 @@ Bayer levels 4, 8 and 12 over the step (the splash's dither), and drops fade fra
 |---|---|
 | HOME, LIVE, DEMO | `D` = pad has a sound, `B` = empty, `M` = the selected sound, `X` = muted, `S` = hit now |
 | SOUND | `S` = selected, `O` = other pads with a sound, `B` = empty |
-| PATTERN | `O` = existing pattern, `S` = current pattern, `P` = next free (new pattern), `B` = beyond. With a chain on: chained patterns `S` and the current one `H`. A queued pattern blinks `S` until the bar ends |
+| PATTERN | `O` = existing pattern, `S` = current pattern, `P` = next free (new pattern), `B` = beyond. With a chain on (the engine's `chain` list, 1-based, entries may repeat, at most 16): chained patterns `S` and the current one `H`. A chain ends on any single pick. A queued pattern blinks `S` until the bar ends |
 | TEMPO | Bottom row is the quarter-note counter: `S` = current beat while playing, or taps so far while stopped. The upper 12 tiles are `B` |
 | STEP | The 16 steps of the selected sound, pad 1 = step 1. `S` = on, `O` = off. The playhead tile is `H` on an on step and `C` on an off step |
 | MUTE | `X` = muted, `O` = on, `B` = empty |
@@ -371,12 +371,12 @@ Rules:
 |---|---|
 | Pads | Pad 1 is bottom left. Pads count left to right, then up a row. In code, pad 1 is n = 0. |
 | SOUND | Tap a pad to pick its sound and hear it. The knobs change the sound you picked. |
-| PATTERN | Tap a pad to jump to that pattern. The pad with a plus starts a new empty pattern. |
+| PATTERN | Tap a pad to jump to that pattern. The pad with a plus starts a new empty pattern. Hold PATTERN and tap two or more patterns and they play in that order, round and round. Tap one pattern to go back to just that one. |
 | TEMPO | Tap any pad in time to set the speed. TONE also sets the speed and DECAY adds swing. |
 | STEP | The pads become the 16 steps of your sound. Pad 1 is step 1. Tap to turn a step on or off. |
 | MUTE | Tap a pad to silence its sound. Tap it again to bring it back. |
 | PLAY | Starts and stops the beat. It works in every mode. |
-| LIVE | Hold it while the beat plays and hit pads. Each hit lands on the nearest step. Tilt moves work while you hold it. |
+| LIVE | Hold it while the beat plays and hit pads. Each hit lands on the nearest step. Tilt moves work while you hold it. Hold a pad down while you hold LIVE and it repeats on every step. |
 | SHIFT | Hold it for the second job of a key, a pad or a knob. The jobs are listed below. |
 | SHIFT + PLAY | Hold PLAY for half a second while holding SHIFT to save your work to the box. |
 | SHIFT + STEP | Clear the picked sound from this pattern. |
@@ -387,7 +387,7 @@ Rules:
 | SHIFT + LIVE | Undo the last big change, like a clear or a recording. Press it again to bring it back. |
 | SHIFT + pad | Pick that pad's sound without playing it. |
 | SHIFT + knobs | TONE bends the pitch (PITCH), DECAY sets how loud the sound is (LEVEL), and FX sets the box volume (VOL). |
-| Knobs | After you pick a new sound, a knob waits until it reaches that sound's setting. The arrow shows which way to turn. |
+| Knobs | After you pick a new sound, a knob waits until it reaches that sound's setting. The arrow shows which way to turn. With MIDI on, each knob also sends a controller message as you turn it. |
 | Demo lock | Only the pads and PLAY work. Your code keeps running. |
 | Your code | on_pad runs when a pad plays a sound. It does not run while a key like STEP is on. |
 
