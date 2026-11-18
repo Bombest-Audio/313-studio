@@ -35,3 +35,8 @@ ROLL_OFF_S = 0.025                                 # ignore a neighbour pad in t
 # 313 Studio engine additions
 OLED_DRIVER = "SH1106"     # OPEN: check the 1.3 in module's chip; set "SSD1306" if it isn't an SH1106
 RECOVERY_KEY = "MUTE"      # held at power-on: boot.py leaves the USB drive visible (boot.py hard-codes GP7)
+# Sound out. "i2s": the PCM5102A DAC in J2 (normal). "pwm": no DAC plugged in; the engine plays PWM audio on
+# PWM_AUDIO (the DIN pin of the empty J2 socket). Run one jumper from J2 DIN to J3 L (and R) for the headphone
+# jack. Bench use only: rougher than the DAC, and the amp in J4 is still needed for the speaker.
+AUDIO_OUT = "i2s"
+PWM_AUDIO = I2S_DIN

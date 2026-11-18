@@ -1,7 +1,8 @@
 # Hardware layer: audio out, pads, keys, knobs, sensors, screen, MIDI, add-on scan. CircuitPython only.
 # Every optional part is wrapped so a missing or failed sensor logs a line and the box still plays.
+# Barebones: a P5 board with only the Pico and the screen plugged in (no DAC, amp, mic or sensors) still runs every
+# pad, key, knob and the screen. Sound needs the DAC, or AUDIO_OUT = "pwm" in pins.py and one jumper (see pins.py).
 # UNTESTED ON THE P5 BOARD: this is the first bring-up target. Pin names come from pins.py (= pins_pocket.py).
-import time
 import audiobusio
 import audiomixer
 import analogio
@@ -9,6 +10,8 @@ import digitalio
 import keypad
 import synthio
 from . import pins as P
+from .mapping import dirt_settings, steady
+from .padmap import pad_from_key
 
 RATE = 22050
 FN_NAMES = tuple(P.FN_KEYS.keys()) + tuple(P.SHOULDER.keys())     # SOUND PATTERN TEMPO STEP MUTE PLAY SHIFT LIVE
@@ -16,14 +19,23 @@ ADDON_NAMES = {"MPR121": "touch", "VL53L0X": "distance", "BME280": "weather", "P
                "GAMEPAD": "gamepad", "MAX30102": "heart"}
 
 
+ROLL_OFF_MS = int(P.ROLL_OFF_S * 1000)    # pins.py is shared with the PCB repo, so it keeps seconds
+SENSOR_MS = 20                             # knobs and motion, 50 times a second
+GESTURE_MS = 50
+SHAKE_MS = 600                             # one shake, then quiet for this long
+
+
 class Hardware:
+    # Every `now` here is the time in whole ms from the engine's clock (clock.py), never a float.
     def __init__(self, log):
         self.log = log
         self.addons = {}
         self._knobs = [0.0, 0.0, 0.0]
+        self._knob_state = [(None, None)] * 3     # (smoothed, shown) per knob, for mapping.steady
         self._tilt = (0.0, 0.0)
         self._accel_prev = None
         self._shake_until = 0
+        self._now = 0                  # the last poll time, for shaking()
         self._prox = 0.0
         self._light = 0.0
         self._colour = (0.0, 0.0, 0.0)
@@ -38,27 +50,94 @@ class Hardware:
 
     # ---------- audio ----------
     def _setup_audio(self):
-        self.vbus = digitalio.DigitalInOut(P.VBUS_SENSE)
-        self.vbus.direction = digitalio.Direction.INPUT
-        self.i2s = audiobusio.I2SOut(bit_clock=P.I2S_BCK, word_select=P.I2S_LRCK, data=P.I2S_DIN)
+        self.vbus = None
+        try:
+            self.vbus = digitalio.DigitalInOut(P.VBUS_SENSE)
+            self.vbus.direction = digitalio.Direction.INPUT
+        except (AttributeError, ValueError, RuntimeError) as e:
+            self.log("USB power sense unavailable (%s); assuming USB power" % e)
         self.mixer = audiomixer.Mixer(voice_count=2, sample_rate=RATE, channel_count=1,
                                       bits_per_sample=16, samples_signed=True, buffer_size=1024)
         self.synth = synthio.Synthesizer(sample_rate=RATE)
         self.echo = None
+        self.dirt = self._make_dirt()
+        source = self.dirt if self.dirt else self.synth
         try:
             import audiodelays
             self.echo = audiodelays.Echo(max_delay_ms=500, delay_ms=250, decay=0.3, mix=0.0,
                                          buffer_size=1024, channel_count=1, sample_rate=RATE)
-            self.echo.play(self.synth)
+            self.echo.play(source)
             self.mixer.voice[0].play(self.echo)
         except (ImportError, TypeError, ValueError) as e:
             self.log("echo effect unavailable (%s); playing dry" % e)
-            self.mixer.voice[0].play(self.synth)
-        self.i2s.play(self.mixer)
+            self.mixer.voice[0].play(source)
+        self.out = self._make_output()
+        if self.out:
+            self.out.play(self.mixer)
         self.set_volume(0.6)
 
+    def _make_output(self):
+        """I2S to the PCM5102A DAC (normal), or PWM on one pin for a board without the DAC. Missing: run silent,
+        so the pads, keys, knobs and screen still work."""
+        mode = getattr(P, "AUDIO_OUT", "i2s")
+        try:
+            if mode == "pwm":
+                import audiopwmio
+                return audiopwmio.PWMAudioOut(P.PWM_AUDIO)
+            return audiobusio.I2SOut(bit_clock=P.I2S_BCK, word_select=P.I2S_LRCK, data=P.I2S_DIN)
+        except (ImportError, AttributeError, ValueError, RuntimeError) as e:
+            self.log("audio out (%s) unavailable: %s; the box runs silent" % (mode, e))
+            return None
+
+    def _make_dirt(self):
+        """Drive, then lo-fi, between the synth and the echo: two Distortion stages, because one stage has one mode.
+        Returns the last stage (what the echo plays), or None. If the build has no audiofilters.Distortion, or it
+        rejects these settings, the box plays clean."""
+        self._shape = self._crush = None
+        try:
+            import audiofilters
+
+            mode = audiofilters.DistortionMode
+            self._shape = audiofilters.Distortion(mode=mode.WAVESHAPE, mix=0.0, buffer_size=1024,
+                                                  channel_count=1, sample_rate=RATE)
+            self._crush = audiofilters.Distortion(mode=mode.LOFI, mix=0.0, buffer_size=1024,
+                                                  channel_count=1, sample_rate=RATE)
+            self._shape.play(self.synth)
+            self._crush.play(self._shape)
+            return self._crush
+        except (ImportError, AttributeError, TypeError, ValueError, RuntimeError) as e:
+            self.log("drive and lo-fi unavailable (%s); playing clean" % e)
+            self._shape = self._crush = None
+            return None
+
+    def set_dirt(self, drive=0.0, crush=0.0):
+        """fx.drive and fx.crush, 0..1 each. mapping.dirt_settings says what each one does to its stage."""
+        if not self.dirt:
+            return
+        shape, lofi = dirt_settings(drive, crush)
+        try:
+            self._shape.drive, self._shape.mix = shape
+            self._crush.drive, self._crush.mix = lofi
+        except (AttributeError, TypeError, ValueError) as e:
+            self.log("drive and lo-fi setting refused (%s)" % e)   # keep the stages: they still pass the sound
+
+    def record_samples(self):
+        """Record SAMPLES from the PDM mic. Returns an array('H') of raw samples, or None if the mic is missing.
+        Untested on the board until bring-up. The main loop stops for about two seconds while this runs."""
+        try:
+            from array import array
+            from . import mic
+            pdm = audiobusio.PDMIn(P.PDM_CLK, P.PDM_DATA, sample_rate=mic.RATE, bit_depth=16)
+            buffer = array("H", [0] * mic.SAMPLES)
+            pdm.record(buffer, len(buffer))
+            pdm.deinit()
+            return buffer
+        except (ImportError, AttributeError, TypeError, ValueError, RuntimeError, OSError) as e:
+            self.log("microphone unavailable (%s)" % e)
+            return None
+
     def on_usb_power(self):
-        return self.vbus.value
+        return True if self.vbus is None else self.vbus.value
 
     def set_volume(self, v):
         cap = 1.0 if self.on_usb_power() else P.BATTERY_VOLUME_CAP
@@ -104,8 +183,10 @@ class Hardware:
 
     def _read_knobs(self):
         for i, k in enumerate(self.knob_pins):
-            raw = k.value / 65535 * 3.3 / P.ADC_REF_V
-            self._knobs[i] = 1.0 - max(0.0, min(1.0, raw))   # flip if the board's pots run the other way
+            raw = 1.0 - max(0.0, min(1.0, k.value / 65535 * 3.3 / P.ADC_REF_V))   # flip if the pots run backwards
+            ema, shown = steady(self._knob_state[i][0], self._knob_state[i][1], raw)
+            self._knob_state[i] = (ema, shown)
+            self._knobs[i] = shown
 
     # ---------- sensors ----------
     def _setup_i2c(self):
@@ -115,6 +196,8 @@ class Hardware:
         self.display = None
         try:
             import busio
+            import displayio
+            displayio.release_displays()   # a soft reload leaves the last screen holding GP2/GP3
             self.i2c = busio.I2C(P.SCL, P.SDA, frequency=400000)
         except Exception as e:  # noqa: BLE001 (hardware)
             self.log("I2C bus failed: %s" % e)
@@ -151,7 +234,7 @@ class Hardware:
         return self._tilt
 
     def shaking(self):
-        return time.monotonic() < self._shake_until
+        return self._now < self._shake_until
 
     def proximity(self):
         return self._prox
@@ -170,7 +253,7 @@ class Hardware:
                 self._tilt = (max(-1.0, min(1.0, ax / g)), max(-1.0, min(1.0, ay / g)))
                 mag = (ax * ax + ay * ay + az * az) ** 0.5
                 if self._accel_prev is not None and abs(mag - self._accel_prev) > 1.5 * g and now > self._shake_until:
-                    self._shake_until = now + 0.6
+                    self._shake_until = now + SHAKE_MS
                     events.append(("shake",))
                 self._accel_prev = mag
             except OSError:
@@ -179,7 +262,7 @@ class Hardware:
             try:
                 self._prox = self.gesture.proximity / 255.0
                 if now >= self._next_gesture:
-                    self._next_gesture = now + 0.05
+                    self._next_gesture = now + GESTURE_MS
                     g = self.gesture.gesture()           # 0 none, 1 up, 2 down, 3 left, 4 right
                     if g:
                         events.append(("swipe", ("up", "down", "left", "right")[g - 1]))
@@ -194,10 +277,11 @@ class Hardware:
     # ---------- polling ----------
     def poll(self, now):
         """Return input events: ("pad", n, down), ("key", name, down), ("swipe", dir), ("shake",)."""
+        self._now = now
         events = []
         ev = self.pad_matrix.events.get()
         while ev:
-            n = ev.key_number
+            n = pad_from_key(ev.key_number)        # the matrix counts from the top-left, the box from the bottom-left
             if ev.pressed:
                 if not self._rolled_off(n, now):
                     self._pressed.add(n)
@@ -212,16 +296,16 @@ class Hardware:
             events.append(("key", FN_NAMES[ev.key_number], ev.pressed))
             ev = self.keys.events.get()
         if now >= self._next_sensor:
-            self._next_sensor = now + 0.02
+            self._next_sensor = now + SENSOR_MS
             self._read_knobs()
             self._read_sensors(now, events)
         return events
 
     def _rolled_off(self, n, now):
-        """Ignore a neighbour pad in the same thumb half within ROLL_OFF_S (P5 firmware rule)."""
+        """Ignore a neighbour pad in the same thumb half within ROLL_OFF_MS (P5 firmware rule)."""
         half = P.LEFT_PADS if n in P.LEFT_PADS else P.RIGHT_PADS
         for other in half:
-            if other != n and other in self._pressed and now - self._last_hit.get(other, -1) < P.ROLL_OFF_S:
+            if other != n and other in self._pressed and now - self._last_hit.get(other, -ROLL_OFF_MS) < ROLL_OFF_MS:
                 return True
         self._last_hit[n] = now
         return False

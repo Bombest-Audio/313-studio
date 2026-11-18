@@ -1,0 +1,112 @@
+# The same interface as lib/box/hw.py Hardware, but nothing real is touched. Tests and the live bridge use the
+# press_* and turn_* methods the way a person would use the box; everything the engine does to the box is recorded.
+from .fake_synthio import Synthesizer
+
+
+class FakeHardware:
+    def __init__(self):
+        self.i2c = None                       # no screen: the engine skips the display
+        self.addons = {}
+        self.synth = Synthesizer()
+        self.usb_power = True
+        self.volume = None
+        self.echo = {}
+        self.dirt = {}
+        self.played = []                      # lists of notes the engine played
+        self.released = []
+        self.clips = []
+        self.midi = []                        # (status, note, velocity, channel)
+        self.mic_samples = None               # what record_samples() returns
+        self._events = []
+        self._pressed = set()
+        self._knobs = [0.5, 0.5, 0.5]
+        self._tilt = (0.0, 0.0)
+        self._proximity = 0.0
+        self._light = 0.5
+        self._shaking = False
+
+    # ----- what a person does -----
+    def press_pad(self, n):
+        self._pressed.add(n)
+        self._events.append(("pad", n, True))
+
+    def release_pad(self, n):
+        self._pressed.discard(n)
+        self._events.append(("pad", n, False))
+
+    def press_key(self, name):
+        self._events.append(("key", name, True))
+
+    def release_key(self, name):
+        self._events.append(("key", name, False))
+
+    def swipe(self, direction):
+        self._events.append(("swipe", direction))
+
+    def shake(self):
+        self._events.append(("shake",))
+
+    def turn_knob(self, index, value):
+        self._knobs[index] = value
+
+    def tilt_to(self, x, y):
+        self._tilt = (x, y)
+
+    def hand_at(self, distance):
+        self._proximity = distance
+
+    def plug_in(self, addon):
+        self.addons[addon] = 0x00
+
+    # ----- what the engine asks for (same names as hw.py) -----
+    def poll(self, now):
+        events, self._events = self._events, []
+        return events
+
+    def on_usb_power(self):
+        return self.usb_power
+
+    def set_volume(self, v):
+        self.volume = v
+
+    def set_echo(self, mix=None, time_ms=None, feedback=None):
+        self.echo.update(mix=mix, time_ms=time_ms, feedback=feedback)
+
+    def set_dirt(self, drive=0.0, crush=0.0):
+        self.dirt.update(drive=drive, crush=crush)
+
+    def play_notes(self, notes):
+        self.played.append(notes)
+
+    def release_notes(self, notes):
+        self.released.append(notes)
+
+    def play_clip(self, path):
+        self.clips.append(path)
+
+    def midi_send(self, status, note, velocity, channel):
+        self.midi.append((status, note, velocity, channel))
+
+    def record_samples(self):
+        return self.mic_samples
+
+    def pad_pressed(self, n):
+        return n in self._pressed
+
+    def knob(self, i):
+        return self._knobs[i]
+
+    def tilt(self):
+        return self._tilt
+
+    def shaking(self):
+        return self._shaking
+
+    def proximity(self):
+        return self._proximity
+
+    def light(self):
+        return self._light
+
+    def colour(self):
+        return (0, 0, 0)

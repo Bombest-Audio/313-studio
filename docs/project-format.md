@@ -9,15 +9,16 @@ are `app/src/project/types.ts`. Change all three together.
 | `format` | `1` | Bump only with a migration in project.py and the app |
 | `name`, `personality` | strings | personality: beat_machine, pocket_synth, midi_controller, rhythm_game, addon_mod |
 | `volume` | 0-1 | Firmware caps at half on batteries |
+| `demo_lock` | bool | true: only pads and PLAY work on the box (`controls.py`). Default false |
 | `sounds` | name -> recipe | See below |
-| `pads` | 16 sound names or null | Row-major from the top-left pad |
+| `pads` | 16 sound names or null | 0 is the bottom-left pad, then left to right, then up a row |
 | `beat` | `tempo` 60-180, `swing` 0-0.6, `current`, `chain` [pattern indexes], `patterns` [{sound: "x...x..."}] | Up to 16 patterns of 16 steps |
 | `knobs` | `tone`, `decay`, `fx` -> mapping | Mapping = `{"target", "min", "max"}` |
-| `moves` | `when` "shift"/"always", `tilt_x`, `tilt_y` mappings, `shake`, `tap` actions | Tilt on a pitch target = semitones around the starting pitch |
+| `moves` | `when` "live"/"always" ("shift" loads as "live"), `tilt_x`, `tilt_y` mappings, `shake`, `tap` actions | Tilt on a pitch target = semitones around the starting pitch |
 | `hand` | `swipe_up/down/left/right` actions, `distance` mapping, `colour` | |
-| `fx` | `echo` {mix, time_ms, feedback}, `crush`, `drive` | Echo uses `audiodelays.Echo`; crush/drive are TODO (`audiofilters.Distortion`) |
-| `screen` | `boot_text`, `logo` (32x32 bits, TODO), `play_view` | |
-| `midi` | `enabled`, `channel`, `pad_notes[16]`, `knob_cc[3]` | |
+| `fx` | `echo` {mix, time_ms, feedback}, `crush`, `drive` | Echo uses `audiodelays.Echo`; drive/crush use `audiofilters.Distortion` (untested on the board until bring-up) |
+| `screen` | `boot_text`, `logo` (null, or 32 whole numbers: one per row, top bit = left pixel), `play_view` | |
+| `midi` | `enabled`, `channel` 1-16, `pad_notes[16]`, `knob_cc[3]` (0-127) | Bad values fall back to defaults |
 
 ## Sound recipe
 

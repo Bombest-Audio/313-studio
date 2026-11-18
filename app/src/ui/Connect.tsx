@@ -1,4 +1,4 @@
-export function Connect(props: { supported: boolean; onConnect: () => void; onVirtual: () => void }) {
+export function Connect(props: { supported: boolean; onConnect: () => void; onVirtual: () => void; onSimulator?: () => void }) {
   return (
     <div class="connect">
       <div class="brand"><span class="mark"><i /><i /><i /><i /></span>313 STUDIO</div>
@@ -13,6 +13,7 @@ export function Connect(props: { supported: boolean; onConnect: () => void; onVi
       ) : (
         <p class="hint">This browser can't talk to the box. Open 313 Studio in Chrome on the Chromebook.</p>
       )}
+      {props.onSimulator && <button class="btn" onClick={props.onSimulator}>Connect to the pretend box (developer)</button>}
       <button class="btn" onClick={props.onVirtual}>No box right now? Use the virtual box</button>
       <p class="hint">Chrome asks once for permission. Nothing to install, no account.</p>
     </div>

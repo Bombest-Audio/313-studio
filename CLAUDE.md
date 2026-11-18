@@ -13,6 +13,8 @@ Read `docs/spec.md` first. The full spec doc and the design canvas are linked fr
 ```sh
 # firmware logic tests (CPython, no hardware)
 python3 -m unittest discover -s firmware/tests -v
+# pretend box (no hardware): see firmware/sim/README.md
+python3 firmware/sim/serve.py
 
 # app
 cd app && npm install
@@ -25,6 +27,8 @@ Run both test suites before calling any change done. `.claude/commands/check.md`
 
 ## Architecture (see docs/)
 
+- On-box controls, screens and the boot animation follow `docs/box-ux.md`. Pads count from the bottom-left (pad 1 is
+  `n = 0`). Change that page first, then the code.
 - One USB serial port carries console text, live-link lines (`@313 {json}`) and raw-REPL file saves.
   Protocol: `docs/live-link.md`. Both sides implement it: `lib/box/link.py`, `app/src/serial/link.ts`.
 - Simple mode only edits data: `project.json` (`docs/project-format.md`). Advanced mode edits `my_box.py`.
@@ -67,4 +71,5 @@ Run both test suites before calling any change done. `.claude/commands/check.md`
 
 `docs/build-plan.md` has the weekly gates (Nov 15: works on a fleet Chromebook; Nov 22: missions 1-5 end to end;
 freeze Dec 3; event Dec 5). Open questions: app web address (for Chromebook admin policy), which Google accounts
-students use for Gemini, OLED driver chip (SH1106 vs SSD1306), effect modules in the RP2350-Plus build.
+students use for Gemini. Settled on the first board: the OLED is an SH1106 (`colstart=2`), and the RP2350-Plus
+build has `audiodelays`, `audiofilters`, `synthio` and `ulab`.

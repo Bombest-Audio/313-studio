@@ -1,5 +1,8 @@
 import { useState } from 'preact/hooks';
 import type { Project, SoundRecipe, Wave } from '../project/types';
+import { buildPack, GEMINI_URL } from '../gemini/promptPack';
+import { freshName, parseRecipe } from '../project/soundRecipe';
+import { Recorder } from './Recorder';
 
 const WAVES: Wave[] = ['sine', 'triangle', 'square', 'saw', 'noise'];
 
@@ -16,7 +19,10 @@ const SLIDERS: SliderDef[] = [
   { key: 'pitch', label: 'Pitch', min: 30, max: 9000, step: 1, fmt: (v) => `${v} Hz` },
   { key: 'attack_ms', label: 'Attack', min: 1, max: 200, step: 1, fmt: (v) => `${v} ms` },
   { key: 'decay_ms', label: 'Decay', min: 20, max: 1500, step: 10, fmt: (v) => `${v} ms` },
-  { key: 'tone_hz', label: 'Tone (brightness, 0 = off)', min: 0, max: 9000, step: 100, fmt: (v) => (v ? `${(v / 1000).toFixed(1)} kHz` : 'off') },
+  {
+    key: 'tone_hz', label: 'Tone (brightness, 0 = off)', min: 0, max: 9000, step: 100,
+    fmt: (v) => (v ? `${(v / 1000).toFixed(1)} kHz` : 'off'),
+  },
   { key: 'volume', label: 'Volume', min: 0, max: 1, step: 0.01, fmt: (v) => `${Math.round(v * 100)}%` },
   { key: 'fx', label: 'Effect send', min: 0, max: 1, step: 0.01, fmt: (v) => `${Math.round(v * 100)}%` },
 ];
@@ -26,13 +32,40 @@ export function Sounds(props: {
   connected: boolean;
   onChange: (path: string, value: unknown) => void;
   onPlay: (name: string, where?: 'box' | 'here') => void;
+  onAddSound: (name: string, recipe: SoundRecipe) => void;
+  onClip: (name: string, wav: Uint8Array) => void;
+  onAsk: (request: string, accepted: boolean) => void;
+  code: string;
+  onRecordOnBox: (name: string) => void;
+  boxNote: string;
 }) {
   const names = Object.keys(props.project.sounds);
   const [sel, setSel] = useState(names[0]);
   const [showCode, setShowCode] = useState(true);
+  const [idea, setIdea] = useState('');
+  const [reply, setReply] = useState('');
+  const [note, setNote] = useState('');
   const s = props.project.sounds[sel];
   if (!s) return null;
   const set = (key: string, v: unknown) => props.onChange(`sounds.${sel}.${key}`, v);
+  const parsed = reply.trim() ? parseRecipe(reply) : null;
+
+  function addSound(name: string, recipe: SoundRecipe) {
+    props.onAddSound(name, recipe);
+    setSel(name);
+  }
+
+  async function askGemini() {
+    const pack = buildPack({ request: idea, code: props.code, project: props.project, kind: 'sound' });
+    try {
+      await navigator.clipboard.writeText(pack);
+      setNote('Copied. Paste it into Gemini (Ctrl+V).');
+    } catch {
+      setNote('Could not copy automatically.');
+    }
+    window.open(GEMINI_URL, '_blank', 'noopener');
+    props.onAsk(idea, false);
+  }
 
   return (
     <>
@@ -74,14 +107,53 @@ export function Sounds(props: {
             }} />
         </label>
       </div>
-      <label class="row"><input type="checkbox" checked={showCode} onChange={() => setShowCode(!showCode)} /> Show the code</label>
+      <label class="row">
+        <input type="checkbox" checked={showCode} onChange={() => setShowCode(!showCode)} /> Show the code
+      </label>
       {showCode && (
         <>
           <pre class="code">{`"${sel}": ${JSON.stringify(s, null, 2)}`}</pre>
           <pre class="code">{`box.sounds["${sel}"].decay = ${((s.decay_ms ?? 0) / 1000).toFixed(2)}`}</pre>
         </>
       )}
-      <p class="hint">TODO: record a sound (Chromebook mic, box mic), Describe a sound to Gemini, assign to pad.</p>
+      <div class="row">
+        <button class="btn" onClick={() => addSound(freshName(names), { ...s })}>New sound from this one</button>
+      </div>
+      <div class="grid2">
+        <Recorder boxNote={props.boxNote}
+          onRecordOnBox={props.connected ? () => props.onRecordOnBox(freshName(names, 'box_recording')) : undefined}
+          onClip={(wav) => {
+          const name = freshName(names, 'my_recording');
+          props.onClip(name, wav);
+          addSound(name, { wave: 'clip', pitch: 220, decay_ms: 1000, volume: 0.8, clip: `${name}.wav` });
+        }} />
+        <div class="card" style={{ display: 'grid', gap: '8px' }}>
+          <h2>Describe a sound</h2>
+          <textarea
+            rows={2}
+            value={idea}
+            onInput={(e) => setIdea((e.target as HTMLTextAreaElement).value)}
+            placeholder="A deep bass drum that sounds like a heartbeat"
+          />
+          <button class="btn" disabled={!idea.trim()} onClick={askGemini}>Copy prompt and open Gemini</button>
+          {note && <span class="hint">{note}</span>}
+          <textarea
+            rows={3}
+            value={reply}
+            onInput={(e) => setReply((e.target as HTMLTextAreaElement).value)}
+            placeholder="Paste Gemini's answer here"
+            aria-label="Gemini's answer"
+          />
+          {parsed && !parsed.ok && <span class="hint" role="alert">{parsed.message}</span>}
+          {parsed?.ok && (
+            <button class="btn good" onClick={() => {
+              addSound(freshName(names), parsed.recipe);
+              props.onAsk(idea, true);
+              setReply('');
+            }}>Add this sound</button>
+          )}
+        </div>
+      </div>
     </>
   );
 }

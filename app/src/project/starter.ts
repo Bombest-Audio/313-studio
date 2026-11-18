@@ -24,3 +24,17 @@ export function setPath<T extends object>(obj: T, path: string, value: unknown):
   (node as Record<string, unknown>)[last] = value;
   return copy as T;
 }
+
+import pocketSynth from '../../../firmware/examples/pocket_synth.py?raw';
+import midiController from '../../../firmware/examples/midi_controller.py?raw';
+import rhythmGame from '../../../firmware/examples/rhythm_game.py?raw';
+import addonMod from '../../../firmware/examples/addon_mod.py?raw';
+
+/** The my_box.py that goes with each starting point. The beat machine's is the one that ships on the box. */
+export const STARTING_CODE: Record<string, string> = {
+  beat_machine: STARTER_MY_BOX,
+  pocket_synth: pocketSynth,
+  midi_controller: midiController,
+  rhythm_game: rhythmGame,
+  addon_mod: addonMod,
+};

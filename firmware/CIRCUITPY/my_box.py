@@ -4,7 +4,7 @@ import box
 
 
 @box.on_pad
-def pad_hit(n):                     # n is 0-15, top-left to bottom-right
+def pad_hit(n):                     # n is 0-15, from the bottom-left pad
     if n == 15:
         box.screen.text("DROP!")
         box.beat.next_pattern()

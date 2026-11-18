@@ -4,7 +4,7 @@ Built in the order the day uses it: connect and play first, Gemini last. Each we
 test on a real box with a real A4K Chromebook.
 
 ## Week 1: Nov 9-15, engine v0 + app shell
-- [ ] Flash CircuitPython 10.x (`waveshare_rp2350_plus`) on the first board; confirm `audiodelays`, `audiofilters`, `synthio`, `ulab`
+- [x] Flash CircuitPython 10.x (`waveshare_rp2350_plus`) on the first board; confirm `audiodelays`, `audiofilters`, `synthio`, `ulab` (10.3.2, all four present, Nov 14)
 - [ ] Engine bring-up: audio, pads, keys, knobs, screen (`.claude/commands/bringup.md`)
 - [ ] Live link end to end: hello, pad events, `set`, `play`
 - [ ] Raw-REPL save of `project.json` and `my_box.py` from the app

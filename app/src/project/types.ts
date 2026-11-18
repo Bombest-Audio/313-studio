@@ -36,8 +36,9 @@ export interface Project {
   name: string;
   personality: 'beat_machine' | 'pocket_synth' | 'midi_controller' | 'rhythm_game' | 'addon_mod' | string;
   volume: number;
+  demo_lock?: boolean;                             // only pads and PLAY work, so a demo can't be changed by accident
   sounds: Record<string, SoundRecipe>;
-  pads: (string | null)[];                         // 16 entries, row-major from top-left
+  pads: (string | null)[];                         // 16 entries, 0 = bottom-left, left to right, then up a row
   beat: {
     tempo: number;                                 // 60..180
     swing: number;                                 // 0..0.6
@@ -46,7 +47,7 @@ export interface Project {
     patterns: Record<string, string>[];            // sound -> 16 chars of 'x' / '.'
   };
   knobs: { tone: Mapping; decay: Mapping; fx: Mapping };
-  moves: { when: 'shift' | 'always'; tilt_x: Mapping; tilt_y: Mapping; shake: Action; tap: Action };
+  moves: { when: 'live' | 'always'; tilt_x: Mapping; tilt_y: Mapping; shake: Action; tap: Action };
   hand: {
     swipe_up: Action; swipe_down: Action; swipe_left: Action; swipe_right: Action;
     distance: Mapping; colour: 'none' | 'pick_kit';

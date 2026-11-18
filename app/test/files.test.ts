@@ -1,0 +1,272 @@
+import { describe, expect, it } from 'vitest';
+import { acceptedCount, exportAiLog } from '../src/ai/aiLog';
+import type { AiLogEntry } from '../src/gemini/promptPack';
+import { blankLogo, isBlank, isLit, isValidLogo, togglePixel } from '../src/project/logo';
+import { exportProject, fileNameFor, importProject } from '../src/project/projectFile';
+import { lastWorking, MAX_VERSIONS, remember } from '../src/project/history';
+import { freshName, parseRecipe } from '../src/project/soundRecipe';
+import { findTarget, isMapped, mappingFor } from '../src/project/options';
+import { encodeWav, normalise, prepareClip, resample, trimSilence } from '../src/audio/wav';
+import { parentFolders, writeFileScripts } from '../src/serial/rawRepl';
+import { starter, STARTER_MY_BOX } from '../src/project/starter';
+import { encode, LinkParser } from '../src/serial/link';
+
+const entry = (over: Partial<AiLogEntry> = {}): AiLogEntry => ({
+  at: '2026-12-05T10:00:00.000Z', kind: 'code', request: 'stop the beat on shake', accepted: true, added: 4, removed: 1, ...over,
+});
+
+describe('AI log', () => {
+  it('counts only accepted answers', () => {
+    expect(acceptedCount([entry(), entry({ accepted: false }), entry()])).toBe(2);
+  });
+
+  it('exports a readable text with each question and what happened', () => {
+    const text = exportAiLog('Team Rhythm', [entry(), entry({ kind: 'explain', accepted: false, request: '' })]);
+    expect(text).toContain('AI log for Team Rhythm');
+    expect(text).toContain('2 questions, 1 answers used');
+    expect(text).toContain('Asked: stop the beat on shake');
+    expect(text).toContain('Used the answer: 4 lines added, 1 removed.');
+    expect(text).toContain('Read the explanation.');
+    expect(text).toContain('Asked: (nothing written)');
+  });
+});
+
+describe('pixel logo', () => {
+  it('starts blank with 32 rows', () => {
+    const logo = blankLogo();
+    expect(logo).toHaveLength(32);
+    expect(isBlank(logo)).toBe(true);
+    expect(isValidLogo(logo)).toBe(true);
+  });
+
+  it('toggles a pixel on and off, including the left-most and right-most', () => {
+    let logo = togglePixel(blankLogo(), 0, 5);
+    expect(logo[5]).toBe(2 ** 31);
+    expect(isLit(logo, 0, 5)).toBe(true);
+    expect(isLit(logo, 1, 5)).toBe(false);
+    logo = togglePixel(logo, 31, 5);
+    expect(logo[5]).toBe(2 ** 31 + 1);
+    logo = togglePixel(togglePixel(logo, 0, 5), 31, 5);
+    expect(isBlank(logo)).toBe(true);
+  });
+
+  it('rejects shapes the box would refuse', () => {
+    expect(isValidLogo([1, 2, 3])).toBe(false);
+    expect(isValidLogo(Array(32).fill(-1))).toBe(false);
+    expect(isValidLogo(Array(32).fill(2 ** 32))).toBe(false);
+    expect(isValidLogo(null)).toBe(false);
+  });
+});
+
+describe('project file', () => {
+  it('round-trips project, code and AI log', () => {
+    const text = exportProject(starter(), STARTER_MY_BOX, [entry()]);
+    const result = importProject(text);
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.file.project).toEqual(starter());
+      expect(result.file.code).toBe(STARTER_MY_BOX);
+      expect(result.file.aiLog).toHaveLength(1);
+    }
+  });
+
+  it('gives a plain message for files that are not projects', () => {
+    for (const bad of ['{nope', '{"hello": 1}', JSON.stringify({ kind: '313-studio-project', version: 9 }),
+      JSON.stringify({ kind: '313-studio-project', version: 1, project: { format: 1 } })]) {
+      const result = importProject(bad);
+      expect(result.ok).toBe(false);
+      if (!result.ok) expect(result.message.length).toBeGreaterThan(10);
+    }
+  });
+
+  it('names the download after the project', () => {
+    expect(fileNameFor({ ...starter(), name: 'Team Rhythm!' })).toBe('team-rhythm.313.json');
+    expect(fileNameFor({ ...starter(), name: '???' })).toBe('my-box.313.json');
+  });
+});
+
+describe('run history', () => {
+  it('keeps the newest versions and skips repeats', () => {
+    let h = remember([], 'a', 't1');
+    h = remember(h, 'a', 't2');
+    expect(h).toHaveLength(1);
+    for (let i = 0; i < 15; i++) h = remember(h, `v${i}`, `t${i}`);
+    expect(h).toHaveLength(MAX_VERSIONS);
+    expect(lastWorking(h)?.code).toBe('v14');
+    expect(lastWorking([])).toBeNull();
+  });
+});
+
+describe('describe a sound', () => {
+  const reply = 'Here you go:\n```json\n{"wave":"square","pitch":110,"drop":{"octaves":2,"ms":60},"decay_ms":300,"tone_hz":2000,"volume":0.9}\n```\nBig and low.';
+
+  it('reads a recipe out of a Gemini answer', () => {
+    const r = parseRecipe(reply);
+    expect(r.ok).toBe(true);
+    if (r.ok) {
+      expect(r.recipe.wave).toBe('square');
+      expect(r.recipe.drop).toEqual({ octaves: 2, ms: 60 });
+      expect(r.recipe.layer).toBeNull();
+    }
+  });
+
+  it('pulls out-of-range numbers back in range', () => {
+    const r = parseRecipe('{"wave":"sine","pitch":999999,"volume":5,"decay_ms":-3}');
+    expect(r.ok && [r.recipe.pitch, r.recipe.volume, r.recipe.decay_ms]).toEqual([12000, 1, 5]);
+  });
+
+  it('refuses waves the box does not have and text that is not JSON', () => {
+    expect(parseRecipe('{"wave":"clip","pitch":100}').ok).toBe(false);
+    expect(parseRecipe('make it spooky').ok).toBe(false);
+    expect(parseRecipe('[1,2]').ok).toBe(false);
+  });
+
+  it('keeps a layer and fixes its wave', () => {
+    const r = parseRecipe('{"wave":"sine","layer":{"wave":"banjo","pitch":300}}');
+    expect(r.ok && r.recipe.layer).toEqual({ wave: 'sine', pitch: 300, decay_ms: 200, volume: 0.5 });
+  });
+
+  it('finds a free name', () => {
+    expect(freshName(['kick'])).toBe('my_sound');
+    expect(freshName(['my_sound', 'my_sound_2'])).toBe('my_sound_3');
+  });
+});
+
+describe('mapping options', () => {
+  it('every target is one the box accepts', () => {
+    for (const t of ['none', 'selected.pitch', 'fx.echo.mix', 'beat.tempo', 'volume']) expect(findTarget(t)).toBeDefined();
+  });
+
+  it('gives each target its own range, and tilt-on-pitch is in semitones', () => {
+    expect(mappingFor('beat.tempo')).toEqual({ target: 'beat.tempo', min: 60, max: 180 });
+    expect(mappingFor('selected.pitch', true)).toEqual({ target: 'selected.pitch', min: -12, max: 12 });
+    expect(mappingFor('selected.pitch').max).toBe(880);
+    expect(isMapped(mappingFor('none'))).toBe(false);
+    expect(isMapped(mappingFor('volume'))).toBe(true);
+  });
+});
+
+describe('recording to WAV', () => {
+  const tone = (n: number, level = 0.5) => Float32Array.from({ length: n }, (_, i) => Math.sin(i / 5) * level);
+
+  it('trims silence at both ends but keeps a cushion', () => {
+    const quiet = new Float32Array(1000);
+    const samples = new Float32Array([...quiet, ...tone(500), ...quiet]);
+    const out = trimSilence(samples);
+    expect(out.length).toBeLessThan(samples.length);
+    expect(out.length).toBeGreaterThanOrEqual(500);
+    expect(trimSilence(new Float32Array(100))).toHaveLength(0);
+  });
+
+  it('resamples to the right length', () => {
+    expect(resample(tone(48000), 48000, 16000)).toHaveLength(16000);
+    const same = tone(10);
+    expect(resample(same, 16000, 16000)).toBe(same);
+  });
+
+  it('levels the loudest sample to 0.9', () => {
+    const out = normalise(tone(100, 0.1));
+    expect(Math.max(...out.map(Math.abs))).toBeCloseTo(0.9, 5);
+    expect(normalise(new Float32Array(4))).toEqual(new Float32Array(4));
+  });
+
+  it('writes a valid mono 16-bit header', () => {
+    const wav = encodeWav(new Float32Array([0, 1, -1]), 16000);
+    const view = new DataView(wav.buffer);
+    expect(String.fromCharCode(...wav.slice(0, 4))).toBe('RIFF');
+    expect(String.fromCharCode(...wav.slice(8, 12))).toBe('WAVE');
+    expect(view.getUint16(22, true)).toBe(1);
+    expect(view.getUint32(24, true)).toBe(16000);
+    expect(view.getUint16(34, true)).toBe(16);
+    expect(view.getUint32(40, true)).toBe(6);
+    expect(wav.length).toBe(50);
+    expect(view.getInt16(46, true)).toBe(32767);
+    expect(view.getInt16(48, true)).toBe(-32768);
+  });
+
+  it('caps a long recording at two seconds', () => {
+    const wav = prepareClip(tone(48000 * 5), 48000);
+    expect(wav.length).toBe(44 + 16000 * 2 * 2);
+  });
+});
+
+describe('saving into folders on the box', () => {
+  it('lists the folders a file needs', () => {
+    expect(parentFolders('/project.json')).toEqual([]);
+    expect(parentFolders('/sounds/kick.wav')).toEqual(['/sounds']);
+    expect(parentFolders('/a/b/c.txt')).toEqual(['/a', '/a/b']);
+  });
+
+  it('creates the folder before opening the file, and ignores "already exists"', () => {
+    const first = writeFileScripts({ path: '/sounds/mine.wav', data: new Uint8Array([1, 2, 3]) })[0];
+    expect(first).toContain('os.mkdir("/sounds")');
+    expect(first).toContain('except OSError');
+    expect(first.indexOf('os.mkdir')).toBeLessThan(first.indexOf('open('));
+  });
+});
+
+describe('show the code for actions', () => {
+  it('has a line of code for every action', async () => {
+    const { ACTIONS, actionCode } = await import('../src/project/options');
+    for (const a of ACTIONS) expect(actionCode(a.value).length).toBeGreaterThan(0);
+    expect(actionCode('tempo_up')).toBe('box.beat.tempo += 5');
+  });
+});
+
+describe('autocomplete', () => {
+  it('suggests the top-level names after box.', async () => {
+    const { suggest } = await import('../src/errors/completions');
+    expect(suggest('    box.')?.names).toContain('beat');
+    expect(suggest('box.be')).toEqual({ typed: 'be', names: ['beat'] });
+  });
+
+  it('suggests what each box object can do', async () => {
+    const { suggest } = await import('../src/errors/completions');
+    expect(suggest('box.beat.')?.names).toContain('next_pattern');
+    expect(suggest('box.screen.te')?.names).toEqual(['text']);
+    expect(suggest('x = box.motion.')?.names).toEqual(['tilt_x', 'tilt_y', 'shaking']);
+    expect(suggest('box.sounds["kick"].')?.names).toContain('pitch');
+  });
+
+  it('says nothing for other code', async () => {
+    const { suggest } = await import('../src/errors/completions');
+    expect(suggest('print(')).toBeNull();
+    expect(suggest('box.nothing.')).toBeNull();
+    expect(suggest('box.beat.zzz')?.names).toEqual([]);
+  });
+});
+
+describe('big storage', () => {
+  it('gives the fallback when IndexedDB is not there, and does not throw on save', async () => {
+    const { loadBig, storeBig } = await import('../src/storage');
+    expect(await loadBig('history', ['none'])).toEqual(['none']);
+    await expect(storeBig('history', [])).resolves.toBeUndefined();
+  });
+});
+
+describe('starting points', () => {
+  it('has my_box.py code for every starting point on the Box panel', async () => {
+    const { STARTING_CODE } = await import('../src/project/starter');
+    const { STARTING_POINTS } = await import('../src/ui/Box');
+    for (const [id] of STARTING_POINTS) expect(STARTING_CODE[id], id).toContain('import box');
+  });
+});
+
+describe('box mic over the live link', () => {
+  it('sends the record command and reads the reply', () => {
+    expect(encode({ cmd: 'record', name: 'clap2' })).toBe('@313 {"cmd":"record","name":"clap2"}\n');
+    const parsed = new LinkParser().feed('@313 {"recorded":"clap2","ok":true,"error":null}\n');
+    expect(parsed.messages).toEqual([{ recorded: 'clap2', ok: true, error: null }]);
+  });
+});
+
+describe('pretend box address', () => {
+  it('accepts only this computer', async () => {
+    const { simUrl } = await import('../src/serial/simUrl');
+    expect(simUrl('?sim=ws://localhost:8313')).toBe('ws://localhost:8313');
+    expect(simUrl('?sim=ws://127.0.0.1:8313/')).toBe('ws://127.0.0.1:8313/');
+    for (const bad of ['', '?sim=ws://example.com:8313', '?sim=wss://localhost:8313', '?sim=ws://localhost.evil.com:80', '?sim=http://localhost:80']) {
+      expect(simUrl(bad), bad).toBeNull();
+    }
+  });
+});

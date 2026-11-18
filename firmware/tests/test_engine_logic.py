@@ -23,6 +23,109 @@ def starter_text():
         return f.read()
 
 
+class ProjectSectionTests(unittest.TestCase):
+    def load(self, extra):
+        return P.load('{"sounds": {"a": {}}, "pads": ["a"], %s}' % extra)
+
+    def test_good_logo_is_kept(self):
+        rows = [0] * 31 + [2 ** 32 - 1]
+        p, errors = self.load('"screen": {"logo": %s}' % rows)
+        self.assertEqual(errors, [])
+        self.assertEqual(p["screen"]["logo"], rows)
+
+    def test_bad_logo_is_dropped_with_a_message(self):
+        for bad in ("[1, 2, 3]", '"hi"', "[%s]" % ",".join(["-1"] * 32), "[%s]" % ",".join(["4294967296"] * 32)):
+            p, errors = self.load('"screen": {"logo": %s}' % bad)
+            self.assertIsNone(p["screen"]["logo"], bad)
+            self.assertTrue(any("logo" in e for e in errors), bad)
+
+    def test_boot_text_is_cut_to_fit_the_screen(self):
+        p, _ = self.load('"screen": {"boot_text": "ABCDEFGHIJKLMNOP"}')
+        self.assertEqual(p["screen"]["boot_text"], "ABCDEFGHIJ")
+
+    def test_unknown_play_view_goes_back_to_grid(self):
+        p, errors = self.load('"screen": {"play_view": "disco"}')
+        self.assertEqual(p["screen"]["play_view"], "grid")
+        self.assertTrue(errors)
+
+    def test_crush_and_drive_are_clamped(self):
+        p, errors = self.load('"fx": {"crush": 4, "drive": -1}')
+        self.assertEqual((p["fx"]["crush"], p["fx"]["drive"]), (1, 0))
+        self.assertEqual(len(errors), 2)
+
+    def test_partial_echo_gets_defaults(self):
+        p, errors = self.load('"fx": {"echo": {"mix": 0.5}}')
+        self.assertEqual(errors, [])
+        self.assertEqual(p["fx"]["echo"]["time_ms"], 250)
+
+    def test_midi_channel_and_notes_are_checked(self):
+        p, errors = self.load('"midi": {"channel": 40, "pad_notes": [1, 2], "knob_cc": [1, 2, 300]}')
+        self.assertEqual(p["midi"]["channel"], 16)
+        self.assertEqual(p["midi"]["pad_notes"], list(range(36, 52)))
+        self.assertEqual(p["midi"]["knob_cc"], [74, 71, 91])
+        self.assertEqual(len(errors), 3)
+
+
+class MicTests(unittest.TestCase):
+    def test_file_names_are_safe(self):
+        from box import mic
+        self.assertEqual(mic.clean_name("my_clap_2"), "my_clap_2")
+        for bad in ("", "../x", "a b", "Big", "x" * 30, None, 5):
+            self.assertIsNone(mic.clean_name(bad), repr(bad))
+
+    def test_wav_header_is_44_bytes_and_says_how_long(self):
+        import struct
+        from box import mic
+        head = mic.wav_header(100)
+        self.assertEqual(len(head), 44)
+        self.assertEqual(head[:4], b"RIFF")
+        self.assertEqual(struct.unpack("<I", head[40:44])[0], 200)
+        self.assertEqual(struct.unpack("<I", head[24:28])[0], 16000)
+
+    def test_clip_is_centred_and_levelled(self):
+        from box import mic
+        raw = [32768 + (1000 if i % 2 else -1000) for i in range(100)]
+        clip = mic.to_clip(raw)
+        self.assertEqual(max(clip), int(0.9 * 32767))
+        self.assertLess(abs(sum(clip)), 100)
+
+    def test_a_silent_recording_makes_no_clip(self):
+        from box import mic
+        self.assertIsNone(mic.clip_bytes([32768] * 50))
+        self.assertIsNone(mic.clip_bytes([]))
+
+    def test_finished_file_is_header_plus_two_bytes_per_sample(self):
+        from box import mic
+        data = mic.clip_bytes([32768 + (5000 if i % 2 else -5000) for i in range(40)])
+        self.assertEqual(len(data), 44 + 80)
+
+
+class DemoLockTests(unittest.TestCase):
+    def test_lock_defaults_off_and_only_true_turns_it_on(self):
+        p, _ = P.load('{"sounds": {"a": {}}, "pads": ["a"]}')
+        self.assertFalse(p["demo_lock"])
+        p, _ = P.load('{"sounds": {"a": {}}, "pads": ["a"], "demo_lock": "yes"}')
+        self.assertFalse(p["demo_lock"])
+        p, _ = P.load('{"sounds": {"a": {}}, "pads": ["a"], "demo_lock": true}')
+        self.assertTrue(p["demo_lock"])
+
+    def test_locked_box_ignores_mode_keys_but_plays_pads_and_play(self):
+        c = Controls()
+        c.locked = True
+        self.assertEqual(c.key_down("STEP", 0), [("locked", "STEP")])
+        self.assertEqual(c.key_down("SHIFT", 0), [("locked", "SHIFT")])
+        self.assertIsNone(c.mode)
+        self.assertEqual(c.key_down("PLAY", 0), [("transport",)])
+        self.assertEqual(c.pad_down(0, ["a"] + [None] * 15, 0), [("play_pad", 0)])
+
+    def test_locked_live_key_does_not_record(self):
+        c = Controls()
+        c.key_down("LIVE", 0)
+        c.locked = True                                   # locking drops LIVE
+        self.assertFalse(c.live)
+        self.assertEqual(c.pad_down(0, ["a"] + [None] * 15, 0), [("play_pad", 0)])
+
+
 class ProjectTests(unittest.TestCase):
     def test_starter_project_is_clean(self):
         p, errors = P.load(starter_text())
@@ -68,31 +171,59 @@ class BeatTests(unittest.TestCase):
                 "patterns": [{"kick": "x...x...x...x...", "hat": "xxxxxxxxxxxxxxxx"}]})
         return b
 
+    # Times are whole ms, like clock.py on the box.
     def test_step_length(self):
-        self.assertAlmostEqual(self.make().step_seconds(), 0.125)
+        self.assertAlmostEqual(self.make().step_ms(), 125)
 
     def test_ticks_play_steps_on_time(self):
         b = self.make()
-        b.play(now=0.0)
-        self.assertEqual(b.tick(0.0), [(0, ["kick", "hat"])])
-        self.assertEqual(b.tick(0.1), [])
-        self.assertEqual(b.tick(0.125), [(1, ["hat"])])
+        b.play(now=0)
+        self.assertEqual(b.tick(0), [(0, ["kick", "hat"])])
+        self.assertEqual(b.tick(100), [])
+        self.assertEqual(b.tick(125), [(1, ["hat"])])
 
     def test_stall_does_not_burst(self):
         b = self.make()
-        b.play(now=0.0)
-        b.tick(0.0)
-        self.assertLessEqual(len(b.tick(10.0)), 2)
-        self.assertEqual(b.tick(10.01), [])
+        b.play(now=0)
+        b.tick(0)
+        self.assertLessEqual(len(b.tick(10000)), 2)
+        self.assertEqual(b.tick(10010), [])
 
     def test_swing_delays_the_offbeat(self):
         b = self.make(swing=0.2)
-        b.play(now=0.0)
-        b.tick(0.0)
-        self.assertEqual(b.tick(0.125), [])            # step 1 is late
-        self.assertEqual(len(b.tick(0.150)), 1)        # 0.125 * 1.2
-        self.assertEqual(b.tick(0.249), [])
-        self.assertEqual(len(b.tick(0.250)), 1)        # step 2 back on the grid
+        b.play(now=0)
+        b.tick(0)
+        self.assertEqual(b.tick(125), [])              # step 1 is late
+        self.assertEqual(len(b.tick(150)), 1)          # 125 * 1.2
+        self.assertEqual(b.tick(249), [])
+        self.assertEqual(len(b.tick(250)), 1)          # step 2 back on the grid
+
+    def step_times(self, b, start, steps):
+        """Tick 1 ms at a time and return the time each step fired."""
+        times, t = [], start
+        while len(times) < steps:
+            if b.tick(t):
+                times.append(t)
+            t += 1
+        return times
+
+    def test_uneven_tempo_does_not_drift(self):
+        # 180 BPM: a 16th is 83.33 ms, which isn't a whole number. Three steps must still land on exactly 250 ms,
+        # and 48 steps (one minute's worth of beats is 720) on exactly 4000 ms.
+        b = self.make(tempo=180)
+        b.play(now=0)
+        times = self.step_times(b, 0, 49)
+        self.assertEqual(times[3], 250)
+        self.assertEqual(times[48], 4000)
+        self.assertTrue(all(83 <= b2 - a <= 84 for a, b2 in zip(times, times[1:])))
+
+    def test_timing_is_exact_after_days_switched_on(self):
+        # The reason the clock is ints: 10 days after power-on, steps are still exactly 125 ms apart.
+        start = 10 * 24 * 3600 * 1000
+        b = self.make()
+        b.play(now=start)
+        times = self.step_times(b, start, 33)
+        self.assertEqual({b2 - a for a, b2 in zip(times, times[1:])}, {125})
 
     def test_tempo_is_clamped(self):
         b = self.make()
@@ -105,12 +236,12 @@ class BeatTests(unittest.TestCase):
         b = self.make()
         b.patterns.append({"kick": "." * 16})
         b.chain = [0, 1]
-        b.play(now=0.0)
-        t = 0.0
+        b.play(now=0)
+        t = 0
         b.tick(t)
         self.assertEqual(b.current, 0)
         for _ in range(16):
-            t += 0.125
+            t += 125
             b.tick(t)
         self.assertEqual(b.current, 1)
 
@@ -136,15 +267,18 @@ class ControlsTests(unittest.TestCase):
         c = Controls()
         c.key_down("SOUND", 0)
         acts = c.pad_down(1, self.pads, 0)
-        self.assertIn(("select_sound", 1), acts)
-        self.assertIsNone(c.mode)
+        self.assertIn(("select", 1), acts)
+        self.assertIn(("play_pad", 1), acts)
+        self.assertEqual(c.mode, "SOUND")                 # tap in: the mode stays until you tap it again
         self.assertEqual(c.selected_pad, 1)
 
     def test_step_mode_toggles_steps_of_selected_sound(self):
         c = Controls()
         c.key_down("STEP", 0)
-        self.assertEqual(c.pad_down(5, self.pads, 0), [("toggle_step", "kick", 5)])
-        c.key_down("STEP", 0)
+        c.key_up("STEP", 100)                              # a tap
+        self.assertEqual(c.pad_down(5, self.pads, 200), [("toggle_step", "kick", 5)])
+        c.key_down("STEP", 300)
+        c.key_up("STEP", 400)                              # tap again: out
         self.assertIsNone(c.mode)
 
     def test_mute_toggles(self):
@@ -158,13 +292,50 @@ class ControlsTests(unittest.TestCase):
         c.key_down("TEMPO", 0)
         acts = []
         for i in range(4):
-            acts = c.pad_down(0, self.pads, i * 0.5)
+            acts = c.pad_down(0, self.pads, i * 500)       # a tap every 500 ms = 120 BPM
         self.assertIn(("tempo", 120), acts)
 
     def test_live_records(self):
         c = Controls()
         c.key_down("LIVE", 0)
         self.assertIn(("record", "kick"), c.pad_down(0, self.pads, 0))
+
+
+EXAMPLES = os.path.join(ROOT, "examples")
+
+
+class ExampleTests(unittest.TestCase):
+    """Each starting-point my_box.py must load and run its hooks without hardware."""
+
+    def run_example(self, name):
+        hooks.reset()
+        sys.modules.pop("example_" + name, None)
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("example_" + name, os.path.join(EXAMPLES, name + ".py"))
+        spec.loader.exec_module(importlib.util.module_from_spec(spec))
+        hooks.fire_start()
+        for n in range(16):
+            hooks.fire_pad(n)
+            hooks.fire_release(n)
+        hooks.fire_key("PLAY")
+        hooks.run_timers(1000)
+        hooks.run_timers(2000)
+        self.assertEqual(hooks.errors, [])
+
+    def test_every_example_runs(self):
+        names = sorted(f[:-3] for f in os.listdir(EXAMPLES) if f.endswith(".py"))
+        self.assertEqual(names, ["addon_mod", "midi_controller", "pocket_synth", "rhythm_game"])
+        for name in names:
+            with self.subTest(example=name):
+                self.run_example(name)
+
+    def test_examples_only_import_box(self):
+        for f in os.listdir(EXAMPLES):
+            with open(os.path.join(EXAMPLES, f)) as handle:
+                text = handle.read()
+            for line in text.splitlines():
+                if line.startswith("import ") or line.startswith("from "):
+                    self.assertIn(line.split()[1], ("box", "math", "random"), f)
 
 
 class HookTests(unittest.TestCase):
@@ -199,8 +370,8 @@ class HookTests(unittest.TestCase):
             ticks.append(1)
 
         for i in range(11):
-            hooks.run_timers(i * 0.1 + 1e-9)
-        self.assertGreaterEqual(len(ticks), 10)
+            hooks.run_timers(i * 100)            # the engine passes whole ms; every(0.1) means every 100 ms
+        self.assertEqual(len(ticks), 11)
 
     def test_bad_swipe_direction(self):
         with self.assertRaises(ValueError):

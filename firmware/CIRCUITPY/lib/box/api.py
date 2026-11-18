@@ -142,17 +142,19 @@ class Screen:
 
 
 class Midi:
-    def note_on(self, note, velocity=100):
+    """Sends on the channel set in the MIDI panel (project.json midi.channel)."""
+    def _send(self, status, a, b):
         if _engine:
-            _engine.hw.midi_send(0x90, note, velocity)
+            _engine.hw.midi_send(status, int(a), int(b), _engine.project["midi"]["channel"])
+
+    def note_on(self, note, velocity=100):
+        self._send(0x90, note, velocity)
 
     def note_off(self, note):
-        if _engine:
-            _engine.hw.midi_send(0x80, note, 0)
+        self._send(0x80, note, 0)
 
     def cc(self, number, value):
-        if _engine:
-            _engine.hw.midi_send(0xB0, number, value)
+        self._send(0xB0, number, value)
 
 
 class Addons:

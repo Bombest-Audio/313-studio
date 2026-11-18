@@ -9,7 +9,7 @@ export interface FriendlyError {
   fix?: { from: string; to: string };   // a one-click fix when we're confident
 }
 
-const KNOWN: Record<string, string[]> = {
+export const KNOWN: Record<string, string[]> = {
   Beat: ['tempo', 'swing', 'playing', 'step', 'current', 'patterns', 'play', 'stop', 'toggle_play', 'next_pattern',
     'prev_pattern', 'select', 'toggle', 'set_step', 'is_on', 'clear', 'randomize'],
   Sound: ['pitch', 'decay', 'attack', 'tone', 'volume', 'fx', 'play'],

@@ -12,12 +12,20 @@ export type BoxMessage =
   | { ev: 'tap' }
   | { s: { tilt: [number, number]; prox: number; light: number; knobs: [number, number, number] } }
   | { step: number; pattern: number }
+  | { screen: { view?: unknown; top?: string; big?: string; steps?: boolean[]; splash?: number | null } }
   | { beat: string }
   | { err: { hook: string; line: number | null; text: string } }
   | { log: string }
   | { ack: string; ok: boolean; error: string | null }
   | { project: unknown }
-  | { saved: boolean };
+  | { saved: boolean }
+  | { recorded: string | null; ok: boolean; error: string | null };
+
+/** What a hand does to the pretend box: press or release a pad or key, or turn a knob. Only the pretend box takes these. */
+export type Hand =
+  | { pad: number; on: boolean }
+  | { key: string; on: boolean }
+  | { knob: number; v: number };
 
 export type AppCommand =
   | { cmd: 'hello' }
@@ -27,7 +35,9 @@ export type AppCommand =
   | { cmd: 'pad'; n: number; sound: string | null }
   | { cmd: 'dump' }
   | { cmd: 'save' }
-  | { set: string; v: unknown };
+  | { cmd: 'record'; name: string }
+  | { set: string; v: unknown }
+  | { hand: Hand };
 
 export function encode(msg: AppCommand): string {
   return TAG + JSON.stringify(msg) + '\n';

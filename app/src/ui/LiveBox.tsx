@@ -1,4 +1,7 @@
 import type { Project } from '../project/types';
+import type { Hand } from '../serial/link';
+import { BoxModel } from './BoxModel';
+import type { View } from './Oled';
 
 export interface Live {
   lit: number[];
@@ -8,31 +11,33 @@ export interface Live {
   light: number;
   last: string;
   step: number;
+  keys: string[];
+  screen: View | null;       // what the OLED shows, or null before the box has sent it
+  splash: Uint8Array | null;       // the boot animation frame to show on the screen, while it plays
 }
 
-const label = (s: string | null) => (s ?? '').replace(/_/g, ' ').toUpperCase();
-
 /** The live picture of the box: press a real pad and it lights here. Clicking a pad plays it (virtual or real). */
-export function LiveBox(props: { project: Project; live: Live; onPad: (n: number) => void }) {
+export function LiveBox(props: { project: Project; live: Live; onPad: (n: number) => void; onHand?: (hand: Hand) => void }) {
   const { project, live } = props;
   return (
     <>
       <div class="row" style={{ justifyContent: 'space-between' }}>
         <h1>Your box, live</h1>
-        <span class="hint">Press anything on the box and watch it light up here.</span>
+        <span class="hint">
+          {props.onHand
+            ? 'Press the pads and keys here, and drag a knob up or down.'
+            : 'Press anything on the box and watch it light up here.'}
+        </span>
       </div>
       <div class="row" style={{ alignItems: 'flex-start', gap: '28px' }}>
-        <div class="pads" role="group" aria-label="Pads">
-          {project.pads.map((s, n) => (
-            <button key={n} class={'pad' + (live.lit.includes(n) ? ' lit' : '')} aria-label={`Pad ${n + 1}: ${s ?? 'empty'}`} onClick={() => props.onPad(n)}>
-              {label(s)}
-            </button>
-          ))}
-        </div>
+        <BoxModel project={project} live={live} onPad={props.onPad} onHand={props.onHand} />
         <div style={{ display: 'grid', gap: '12px', minWidth: '260px' }}>
           {(['TONE', 'DECAY', 'FX'] as const).map((k, i) => (
             <div class="card" key={k}>
-              <div class="row" style={{ justifyContent: 'space-between' }}><b>{k}</b><span class="hint">{Math.round(live.knobs[i] * 100)}%</span></div>
+              <div class="row" style={{ justifyContent: 'space-between' }}>
+                <b>{k}</b>
+                <span class="hint">{Math.round(live.knobs[i] * 100)}%</span>
+              </div>
               <div class="meter"><i style={{ width: `${live.knobs[i] * 100}%` }} /></div>
             </div>
           ))}

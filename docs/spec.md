@@ -4,6 +4,8 @@ The full, living spec is the doc **313 Studio: software spec** (https://claude.a
 Screens: **313 Studio screens** design canvas (https://claude.ai/artifact/YRBy23ZXDV5HNWnDh5Jfd1). This page is
 the summary Claude Code works from; if they disagree, the doc wins and this page gets updated.
 
+On-box controls, screens and the boot animation are specified in `docs/box-ux.md`.
+
 ## What it is
 
 A web app (installable PWA) in Chrome on the A4K Chromebooks that programs the 313 Box over its USB-C cable with
@@ -41,6 +43,6 @@ Screen (boot text + 32x32 logo, play view), MIDI, Add-ons (auto-detected), Box (
 
 | Area | Done | Next |
 | --- | --- | --- |
-| Engine pure logic | project load/validate, sequencer, controls, hooks, mapping, link framing, tests | |
-| Engine hardware | written, untested on P5 | Bring-up on the first board (`.claude/commands/bringup.md`) |
-| App | connect, live mirror, Sounds, Beat, Code + Gemini hand-off, friendly errors, raw-REPL save, virtual box, PWA | Missions UI, Pads/Knobs/Moves/Hand/Screen panels, recording, AI-log export, IndexedDB history |
+| Engine pure logic | project load/validate (fx, screen, logo, midi, demo lock), sequencer, controls, hooks, mapping, link framing, 4 starting-point `my_box.py` examples in `firmware/examples/`, tests | |
+| Engine hardware | written, untested on P5. Barebones (Nov 13): every pad, key and knob has a job with only the Pico and the OLED plugged in; knob readings are smoothed; SHIFT + key and TEMPO/SHIFT knob layers; hold-or-tap mode keys, catch pickup for knobs, undo, queued pattern switches and the demo lock (Nov 15, `docs/box-ux.md`; logic tested on CPython, not yet on the board); the screen shows knob values and mode state (muted pads, patterns); LIVE lands on the nearest step; boots with no DAC, VBUS sense or sensors; optional PWM audio (`AUDIO_OUT` in pins.py). Logo draw, drive and lo-fi stage and box-mic recording added (falls back to clean audio if `audiofilters.Distortion` is missing or refuses) | Bring-up on the first board (`.claude/commands/bringup.md`); box mic (`record` command, `mic.py`, `Hardware.record_samples`) |
+| App | connect, live mirror, every simple-mode panel (Sounds with record and describe, Pads, Beat, Knobs, Keys, Moves, Hand, Effects, Screen with pixel logo, MIDI, Add-ons, Box), Code with `box.` autocomplete, error-line marker, Gemini hand-off, run history in IndexedDB, AI log export, project export/import, missions rail, friendly errors, raw-REPL save, virtual box, PWA | Real-box Web Serial test on a fleet Chromebook |

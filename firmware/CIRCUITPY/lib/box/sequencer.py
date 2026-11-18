@@ -1,5 +1,7 @@
 # The beat: 16-step patterns, tempo, swing, chaining. Pure Python (no hardware, no clock of its own):
-# the engine calls tick(now) with time.monotonic() and plays whatever it returns. Tests drive it with fake times.
+# the engine calls tick(now) and plays whatever it returns. Tests drive it with fake times.
+# Times are whole milliseconds (ints) from clock.py. Floats are not used for times: CircuitPython floats
+# lose precision as they grow, so after an hour switched on a float clock only moves in ~1 ms steps, ~30 ms after a day.
 from .project import STEPS, MAX_PATTERNS, TEMPO_MIN, TEMPO_MAX, clamp
 
 
@@ -12,9 +14,12 @@ class Beat:
         self.swing = 0.0
         self.playing = False
         self.step = -1           # last step played, -1 before the first
-        self._next_at = None     # monotonic time of the next step
+        self._next_at = None     # time (ms) of the next step
+        self._last_at = None     # time (ms) the last step played
+        self._carry = 0          # leftover of 15000 / tempo that didn't fit in whole ms (see _step_length)
         self._chain_pos = 0
         self._bars = 0
+        self._queued = None      # pattern to switch to when the bar ends (see queue)
         self.on_change = None    # engine hook: called with (field) when data changes, so the app/screen can refresh
 
     # tempo is a property so hooks can write box.beat.tempo += 5 and stay in range
@@ -38,8 +43,19 @@ class Beat:
         return {"tempo": self._tempo, "swing": self.swing, "current": self.current,
                 "chain": list(self.chain), "patterns": [dict(p) for p in self.patterns]}
 
-    def step_seconds(self):
-        return 60.0 / self._tempo / 4.0          # 16th notes
+    def step_ms(self):
+        """How long one 16th note lasts, in ms (may have a fraction: 83.33 at 180 BPM)."""
+        return 15000.0 / self._tempo            # 60000 ms a minute / tempo / 4 sixteenths a beat
+
+    def _step_length(self):
+        """The next step's length in whole ms. 15000 / tempo rarely divides evenly, so the remainder is carried
+        over and paid out as an extra 1 ms now and then. Over a bar the steps add up exactly; no drift."""
+        length, extra = divmod(15000, self._tempo)
+        self._carry += extra
+        if self._carry >= self._tempo:
+            self._carry -= self._tempo
+            length += 1
+        return length
 
     # transport
     def play(self, now=None):
@@ -47,14 +63,17 @@ class Beat:
             self.playing = True
             self.step = -1
             self._next_at = now
+            self._carry = 0
             self._chain_pos = 0
             self._bars = 0
+            self._queued = None
             self._changed("playing")
 
     def stop(self):
         if self.playing:
             self.playing = False
             self._next_at = None
+            self._queued = None
             self._changed("playing")
 
     def toggle_play(self, now=None):
@@ -70,13 +89,14 @@ class Beat:
         due = []
         while now >= self._next_at and len(due) < 2:
             self._advance()
+            self._last_at = self._next_at
             due.append((self.step, self.sounds_at(self.step)))
-            length = self.step_seconds()
-            # swing: even 16ths (0-based odd steps) arrive late, the following step early by the same amount
-            shift = self.swing * length * (1 if self.step % 2 == 0 else -1)
-            self._next_at += length + shift
+            # swing: even 16ths (0-based odd steps) arrive late, the following step early by the same amount.
+            # A small float is fine here: it is a length, not a time since power-on, and it's rounded straight away.
+            shift = int(round(self.swing * self.step_ms()))
+            self._next_at += self._step_length() + (shift if self.step % 2 == 0 else -shift)
         if now >= self._next_at:                 # still behind after the cap: resync instead of catching up
-            self._next_at = now + self.step_seconds()
+            self._next_at = now + self._step_length()
         return due
 
     def _advance(self):
@@ -87,6 +107,20 @@ class Beat:
                 self._chain_pos = (self._chain_pos + 1) % len(self.chain)
             self.current = self.chain[self._chain_pos]
             self._bars += 1
+            self._queued = None                  # a chain decides the pattern, so a queued switch is dropped
+        elif self.step == 0 and self._queued is not None:
+            self.current = self._queued
+            self._queued = None
+            self._changed("current")
+
+    def nearest_step(self, now):
+        """The step a hit at `now` belongs to: the step playing, or the next one if the hit came closer to it
+        (a hit just before the beat). Stopped: step 0."""
+        if not self.playing or self.step < 0 or self._next_at is None or self._last_at is None:
+            return 0
+        if self._next_at - now < now - self._last_at:
+            return (self.step + 1) % STEPS
+        return self.step
 
     # pattern editing
     def pattern(self, index=None):
@@ -111,6 +145,20 @@ class Beat:
         self.patterns[self.current] = {}
         self._changed("patterns")
 
+    def clear_sound(self, sound):
+        """Take one sound out of the current pattern."""
+        self.pattern().pop(sound, None)
+        self._changed("patterns")
+
+    def copy_pattern(self):
+        """Copy the current pattern into a new one at the end and switch to it. Returns False when all 16 are used."""
+        if len(self.patterns) >= MAX_PATTERNS:
+            return False
+        self.patterns.append(dict(self.pattern()))
+        self.select(len(self.patterns) - 1)
+        self._changed("patterns")
+        return True
+
     def randomize(self, sounds, rng, density=0.3):
         pat = {}
         for name in sounds:
@@ -119,6 +167,7 @@ class Beat:
         self._changed("patterns")
 
     def select(self, index):
+        self._queued = None
         index = clamp(int(index), 0, MAX_PATTERNS - 1)
         while len(self.patterns) <= index:
             self.patterns.append({})
@@ -130,7 +179,43 @@ class Beat:
         self.select((self.current + 1) % len(self.patterns))
 
     def prev_pattern(self):
-        self.select(max(self.current - 1, 0))
+        """Previous existing pattern, wrapping to the last (next_pattern wraps the other way)."""
+        self.select((self.current - 1) % len(self.patterns))
+
+    def queue(self, index):
+        """Switch to an existing pattern when the bar ends (step 1 comes round), so it never cuts a bar in half.
+        Stopped, or asking for the pattern already playing, there is nothing to wait for."""
+        index = clamp(int(index), 0, len(self.patterns) - 1)
+        if not self.playing or index == self.current:
+            self.select(index)
+        else:
+            self._queued = index
+            self._changed("queued")
+
+    @property
+    def queued(self):
+        return self._queued
+
+    def add_empty(self):
+        """Add an empty pattern at the end and switch to it. Returns False when all 16 are used."""
+        if len(self.patterns) >= MAX_PATTERNS:
+            return False
+        self.patterns.append({})
+        self.select(len(self.patterns) - 1)
+        self._changed("patterns")
+        return True
+
+    def snapshot(self):
+        """A copy of every pattern and which one is current, for undo. Patterns hold only strings, so this is deep."""
+        return ([dict(p) for p in self.patterns], self.current)
+
+    def restore(self, snap):
+        patterns, current = snap
+        self.patterns = [dict(p) for p in patterns]
+        self.current = min(current, len(self.patterns) - 1)
+        self._queued = None
+        self._changed("patterns")
+        self._changed("current")
 
     def _changed(self, field):
         if self.on_change:

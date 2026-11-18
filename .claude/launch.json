@@ -1,0 +1,7 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    { "name": "app", "runtimeExecutable": "npm", "runtimeArgs": ["--prefix", "app", "run", "dev"], "port": 5173 },
+    { "name": "sim", "runtimeExecutable": "python3", "runtimeArgs": ["firmware/sim/serve.py"], "port": 8313 }
+  ]
+}
