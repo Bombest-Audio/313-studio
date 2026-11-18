@@ -257,9 +257,22 @@ class Display:
         if self.ok:
             self._send(None)
 
+    def _send_boot(self):
+        """The boot animation draws into its own layers (splash_frame, boot_stage). auto_refresh is off, so nothing reaches
+        the glass until this sends the whole screen (~45-50 ms). The play screen is not drawn until the boot hands off."""
+        self.dirty = False
+        try:
+            self.dev.refresh(target_frames_per_second=None)
+        except Exception as e:  # noqa: BLE001 (hardware: a loose screen must not stop the beat)
+            self.ok = False
+            self._log("screen stopped: %s" % e)
+
     def _send(self, budget):
+        if self._boot is not None:
+            self._send_boot()
+            return
         target = self._target
-        if target is None or self._boot is not None:
+        if target is None:
             self.dirty = False
             return
         old = self._shown
