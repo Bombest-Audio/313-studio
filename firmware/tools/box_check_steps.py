@@ -26,15 +26,15 @@ def run(e, go):
 
     knobs = [None, None, None]                  # None = the real knob. A number = pretend it is turned to there
     real_knob = e.hw.knob
-    midi = []                                   # every MIDI message the engine sends, as (status, a, b, channel)
+    midi = []                                   # every MIDI message the hardware took, as (status, a, b, channel)
     real_midi = e.hw.midi_send
 
     def knob(i):
         return real_knob(i) if knobs[i] is None else knobs[i]
 
     def midi_send(status, a, b, channel=1):
-        midi.append((status, a, b, channel))
-        real_midi(status, a, b, channel)
+        real_midi(status, a, b, channel)        # raises if the message did not go out (nobody is listening)
+        midi.append((status, a, b, channel))    # so only messages the hardware took are counted
 
     def at(ms, *event):
         queue.append((clock() + ms, event))

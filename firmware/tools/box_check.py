@@ -9,7 +9,8 @@ send. Everything is real except the switches: the presses are put in where the h
 So it proves the box's code on the box's own clock, screen, audio path and USB. It does not prove that pad 7 is
 soldered: press every pad and key once for that (.claude/commands/bringup.md).
 
-To hear the MIDI as well, listen while it runs:  receivemidi dev "<the box's MIDI port>"
+The MIDI checks pass only if the box's USB MIDI took the messages, which needs a computer on the other end of the
+cable (this one). To see them arrive as well, listen while it runs:  receivemidi dev "<the box's MIDI port>"
 
 Needs pyserial (pip install pyserial). The box restarts by itself at the end.
 """
@@ -27,7 +28,13 @@ CTRL_A, CTRL_B, CTRL_C, CTRL_D = b"\x01", b"\x02", b"\x03", b"\x04"
 # real clock, and print one line per result for this program to read back.
 RUNNER = r'''
 from box.engine import Engine
-_e = Engine()
+try:
+    _e = Engine()
+except ValueError as _err:
+    # "GP8 in use": an engine from an earlier run is still holding the pins in this REPL. Stopping the box's own
+    # program frees them, so this only happens after a run that was cut off. A restart clears it.
+    print("STUCK", _err)
+    raise
 if _e.boot.playing:
     _e._boot_end()
 def _go(ms, each=None):
@@ -89,6 +96,8 @@ def main():
     for verdict, name, got, want in results:
         print("%s  %s" % (verdict.replace("RESULT ", ""), name) + ("" if "PASS" in verdict else "   got %s, wanted %s" % (got, want)))
     failed = [r for r in results if "FAIL" in r[0]]
+    if "STUCK" in printed:
+        sys.exit("The box is still holding its pins from an earlier run. Unplug it, plug it back in, and run again.")
     if "DONE" not in printed or not results:
         print(printed[-1500:])
         sys.exit("The checks did not finish. What the box printed is above.")

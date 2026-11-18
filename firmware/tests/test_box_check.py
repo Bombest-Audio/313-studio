@@ -40,6 +40,17 @@ class BoxCheckOnThePretendBox(unittest.TestCase):
         failed = [name for ok, name, got, want in results if not ok]
         self.assertTrue(any("roll" in name for name in failed), failed)
 
+    def test_midi_that_does_not_go_out_fails_the_midi_checks(self):
+        """The checks count a MIDI message only if the hardware took it. A box whose USB MIDI is not being listened
+        to must not pass them."""
+        def nobody_listening(status, a, b, channel=1):
+            raise OSError("the computer is not taking MIDI")
+        self.box.hw.midi_send = nobody_listening
+        results = box_check_steps.run(self.box.engine, self.go)
+        failed = [name for ok, name, got, want in results if not ok]
+        self.assertEqual(sorted(failed), ["MIDI: a pad sends its note on and note off",
+                                          "MIDI: each knob sends its controller number"])
+
 
 if __name__ == "__main__":
     unittest.main()
