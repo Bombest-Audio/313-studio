@@ -288,7 +288,8 @@ class Engine:
             if at < now and self.beat.playing and self._steps_left:
                 fired += self._play_beat_sounds(at)
             self._input(ev, now)
-        fired += self._play_beat_sounds(now)
+        if self._steps_left:               # none left: the beat is not asked, so it keeps its time for the next pass
+            fired += self._play_beat_sounds(now)
         stepped = fired > 0
         for action in self.controls.tick(now):         # timed jobs (the SHIFT + PLAY save) come after the steps due,
             self._do(action, now)                      # so a save includes them
