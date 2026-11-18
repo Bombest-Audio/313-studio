@@ -308,7 +308,7 @@ class Hardware:
             n = pad_from_key(ev.key_number)        # the matrix counts from the top-left, the box from the bottom-left
             at = edge_time(now, ticks, ev.timestamp)
             if ev.pressed:
-                if not self._rolled_off(n, now):
+                if not self._rolled_off(n, at):        # by when it was pressed: two presses read late are not "at once"
                     self._pressed.add(n)
                     events.append(("pad", n, True, at))
             else:
