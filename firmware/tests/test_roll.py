@@ -335,6 +335,19 @@ class BoxRoll(BoxCase):
         self.box.run(4 * STEP)
         self.assertEqual(self.row()[6:11], "xxxxx")
 
+    def test_many_inputs_queued_in_one_stall_still_play_at_most_two_late_steps(self):
+        """The beat never fires a burst after a stall: two late steps, then it carries on. Catching up before each
+        queued input must share that limit, not get a fresh one per input."""
+        self.key("PLAY")
+        while self.beat.step != 2:
+            self.box.run(0.01)
+        t = self.box.now_ms()
+        self.hw._events = [("pad", 4, True, t + 500), ("pad", 4, False, t + 750),
+                           ("pad", 5, True, t + 1000), ("pad", 5, False, t + 1250)]
+        self.box.now += 1.3
+        self.engine.tick(self.box.now_ms())
+        self.assertEqual(self.beat.step, 4)
+
     def test_a_muted_sound_still_rolls_out_loud_on_steps_it_already_has(self):
         """A pad you press always sounds, muted or not. The beat stays silent on a muted step, so the roll plays it."""
         self.beat.pattern()["kick"] = "x" * 16

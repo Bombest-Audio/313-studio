@@ -15,6 +15,7 @@ from .pickup import KnobPickup
 from .link import Link
 from .moves import Moves
 from .roll import Roll
+from .sequencer import LATE_STEPS
 from .settings import Settings
 from .undo import Undo
 
@@ -77,6 +78,7 @@ class Engine:
         self._live_snap = None             # the beat before this LIVE take began
         self._live_hits = 0
         self._input_at = 0                 # when the input being handled really happened (see _input)
+        self._steps_left = LATE_STEPS      # how many more steps this pass of the loop may play
         self.roll = Roll()                 # pads held down with LIVE: they repeat on every step
         self._locked_toast_at = -LOCKED_TOAST_MS
         self._skip_once = {}               # LIVE: sound -> upcoming step it was just recorded on (already heard)
@@ -276,18 +278,20 @@ class Engine:
                     self._boot_end()
                 return
             self._boot_end()               # a press skips the animation and is still handled below
-        stepped = False
+        self._steps_left = LATE_STEPS      # one pass plays at most this many steps, however it gets to them
+        fired = 0
         for ev in events:
             # Each pad or key event says when it happened. If the loop is late, the steps that came due before it
             # go first, so everything happens in the order it happened: a roll hit from before LIVE came up is in
             # the take that LIVE closes, and an undo right after removes it too.
             at = ev[3] if len(ev) > 3 else now
-            if at < now and self.beat.playing:
-                stepped = self._play_beat_sounds(at) or stepped
+            if at < now and self.beat.playing and self._steps_left:
+                fired += self._play_beat_sounds(at)
             self._input(ev, now)
         for action in self.controls.tick(now):
             self._do(action, now)
-        stepped = self._play_beat_sounds(now) or stepped
+        fired += self._play_beat_sounds(now)
+        stepped = fired > 0
         hooks.run_timers(now)
         if now >= self._next_map:
             self._next_map = now + MAP_MS
@@ -326,11 +330,14 @@ class Engine:
             self._screen_due = 0
 
     def _play_beat_sounds(self, now):
-        """Play the sounds of every step that is due. Returns True if a step fired."""
+        """Play the sounds of the steps that are due at `now`. Returns how many fired. A pass of the loop may call
+        this more than once (tick() catches up before each late input), and the calls share one limit, _steps_left:
+        after a stall the box plays two late steps, never a burst."""
         if not self.beat.playing:
             self._skip_once = {}
             self.roll.clear()                                  # a roll needs steps to land on
-        due = self.beat.tick(now)
+        due = self.beat.tick(now, self._steps_left)
+        self._steps_left -= len(due)
         for i, (step, sounds) in enumerate(due):
             heard = [n for n, s in self._skip_once.items() if s == step]
             for n in heard:
@@ -350,7 +357,7 @@ class Engine:
                     # After a stall two steps fire at once and the first may belong to the pattern that just
                     # ended, so the hit goes into the pattern this step came from, not the one showing now.
                     self._record_hit(name, step, now, self.beat.due_patterns[i])
-        return bool(due)
+        return len(due)
 
     def _report_team_code_errors(self):
         for hook, line, text in hooks.errors:

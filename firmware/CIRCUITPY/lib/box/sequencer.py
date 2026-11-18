@@ -5,6 +5,9 @@
 from .project import STEPS, MAX_PATTERNS, TEMPO_MIN, TEMPO_MAX, SWING_MAX, clamp, need_number
 
 
+LATE_STEPS = 2           # the most late steps played in one pass of the loop: after a stall, no burst
+
+
 class Beat:
     def __init__(self):
         self.patterns = [{}]
@@ -90,9 +93,9 @@ class Beat:
     def toggle_play(self, now=None):
         self.stop() if self.playing else self.play(now)
 
-    def tick(self, now):
+    def tick(self, now, most=LATE_STEPS):
         """Return a list of (step, [sound names]) whose time has come. Usually zero or one item;
-        more if the loop stalled, capped at 2 so a long stall doesn't fire a burst.
+        more if the loop stalled, capped at `most` (2) so a long stall doesn't fire a burst.
         due_patterns then holds the pattern each returned step belongs to, and due_times when it was meant to play."""
         if not self.playing:
             return []
@@ -101,7 +104,7 @@ class Beat:
         due = []
         self.due_patterns = []
         self.due_times = []
-        while now >= self._next_at and len(due) < 2:
+        while now >= self._next_at and len(due) < most:
             self._advance()
             self._last_at = self._next_at
             due.append((self.step, self.sounds_at(self.step)))
