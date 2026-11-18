@@ -263,8 +263,11 @@ class Engine:
     def tick(self, now):
         """One pass of the main loop. `now` is the time in whole ms (from clock.py)."""
         self._now = now
-        for msg in self.link.poll():
-            self._command(msg)
+        commands = self.link.poll()
+        if commands:
+            for msg in commands:
+                self._command(msg)
+            now = self._now = self.clock()     # a command can take seconds (the mic record): go on with the real time
         events = self._in_time_order(self.hw.poll(now), now)
         if self.boot.playing:
             events = list(events)
@@ -273,11 +276,18 @@ class Engine:
                     self._boot_end()
                 return
             self._boot_end()               # a press skips the animation and is still handled below
+        stepped = False
         for ev in events:
+            # Each pad or key event says when it happened. If the loop is late, the steps that came due before it
+            # go first, so everything happens in the order it happened: a roll hit from before LIVE came up is in
+            # the take that LIVE closes, and an undo right after removes it too.
+            at = ev[3] if len(ev) > 3 else now
+            if at < now and self.beat.playing:
+                stepped = self._play_beat_sounds(at) or stepped
             self._input(ev, now)
         for action in self.controls.tick(now):
             self._do(action, now)
-        stepped = self._play_beat_sounds(now)
+        stepped = self._play_beat_sounds(now) or stepped
         hooks.run_timers(now)
         if now >= self._next_map:
             self._next_map = now + MAP_MS
@@ -512,7 +522,7 @@ class Engine:
         self._live_last = sound                                # the strip follows the last hit while LIVE is held
         if not self.beat.playing:
             return                                             # line A says PLAY TO REC
-        step = self.beat.nearest_step(now)
+        step = self.beat.nearest_step(self._input_at)          # by the time the pad was really hit
         self._record_hit(sound, step, now)
         self.roll.press(action[2], sound, self._input_at)      # if the pad stays down it repeats on every step
         if step != self.beat.step:

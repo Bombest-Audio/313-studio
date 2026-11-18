@@ -274,6 +274,53 @@ class BoxRoll(BoxCase):
         self.engine.tick(self.box.now_ms())
         self.assertEqual(self.row()[6:8], "..")
 
+    def test_undo_queued_with_the_release_takes_the_late_roll_hits_with_it(self):
+        """LIVE up, then SHIFT + LIVE (undo), all waiting while the loop was busy. The steps that came due before
+        LIVE came up belong to the take, so the undo must remove them too."""
+        self.start_recording()
+        self.hw.press_pad(0)
+        while self.beat.step != 5:
+            self.box.run(0.01)
+        self.box.now += 2.5 * STEP                 # steps 7 and 8 come due while the loop is busy
+        self.hw.release_key("LIVE")
+        self.box.now += 0.01
+        self.hw.press_key("SHIFT")
+        self.hw.press_key("LIVE")                  # undo
+        self.box.now += 0.01
+        self.engine.tick(self.box.now_ms())
+        self.assertEqual(self.row().count("x"), 0)
+
+    def test_the_hit_count_includes_steps_that_came_due_before_live_came_up(self):
+        self.start_recording()
+        self.hw.press_pad(0)
+        while self.beat.step != 5:
+            self.box.run(0.01)
+        self.box.now += 2.5 * STEP
+        self.hw.release_key("LIVE")
+        self.box.now += 0.01
+        self.engine.tick(self.box.now_ms())
+        toast = self.engine.toasts.current(self.box.now_ms())
+        self.assertEqual(toast[0], "+%d HITS" % self.row().count("x"))
+
+    def test_a_command_that_takes_a_long_time_does_not_leave_the_loop_on_old_time(self):
+        """A mic recording stops the loop for two seconds inside one pass. What follows in that pass must use the
+        time after it, or a pad pressed during the pause is stamped seconds too early."""
+        seen = []
+        real_poll = self.hw.poll
+
+        def poll(now):
+            seen.append(now)
+            return real_poll(now)
+        self.hw.poll = poll
+
+        def nap(msg):
+            self.box.now += 2.0
+        self.engine._commands["nap"] = nap
+        self.box.link.command({"cmd": "nap"})
+        before = self.box.now_ms()
+        self.engine.tick(before)
+        self.assertEqual(seen[-1], before + 2000)
+
     def test_a_muted_sound_still_rolls_out_loud_on_steps_it_already_has(self):
         """A pad you press always sounds, muted or not. The beat stays silent on a muted step, so the roll plays it."""
         self.beat.pattern()["kick"] = "x" * 16
