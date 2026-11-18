@@ -8,7 +8,9 @@ import sys
 import box
 from . import api, bootanim, hooks, keymodel, mic, toast, validate, view
 from . import project as projectmod
-from .controls import Controls
+from .controls import Controls, KNOB_NAMES
+from .knobcc import KnobCC
+from .midiout import MidiOut, NOTE_ON as MIDI_NOTE_ON, NOTE_OFF as MIDI_NOTE_OFF, CC as MIDI_CC
 from .pickup import KnobPickup
 from .link import Link
 from .moves import Moves
@@ -22,8 +24,6 @@ SCREEN_MS = 100
 SCREEN_LATE_MS = 200     # while the beat plays, the screen waits for a step to be sent (see display.py), but never longer
 SPLASH_PATH = "/splash.bin"  # the boot animation, made by tools/make_splash.py
 LOCKED_TOAST_MS = 2000      # a locked key says LOCKED at most this often
-MIDI_NOTE_ON = 0x90
-MIDI_NOTE_OFF = 0x80
 MIDI_VELOCITY = 100
 TEMPO_NUDGE = 5             # BPM per tempo gesture
 RANDOM_PADS = 8             # a "randomize" gesture uses the sounds on the first pads
@@ -71,7 +71,7 @@ class Engine:
         self._mic = False                  # recording from the box mic: the chip says MIC
         self._fx_until = 0                 # when the FX knob's line stops replacing the exit line
         self._fired = set()                # pads whose press fired on_pad, so their release fires on_release
-        self._midi_on = set()              # pads whose press sent a MIDI note on, so the note off follows
+        self._midi_on = {}                 # pad -> (note, channel, wipes) its press sent, so the matching note off follows
         self.undo = Undo(self.beat)
         self._live_snap = None             # the beat before this LIVE take began
         self._live_hits = 0
@@ -94,6 +94,9 @@ class Engine:
         self.settings = Settings(self.project, self.beat, self.hw, self.selected_sound)
         self.knobs = KnobPickup(self.controls, self.settings, self.hw.knob, self._knob_turned)
         self.moves = Moves(self.controls, self.settings, self.hw)
+        self.knob_cc = KnobCC()
+        # the write is looked up on every call, so hardware that is swapped out (tests do this) is still the one used
+        self.midi_out = MidiOut(lambda status, a, b, channel: self.hw.midi_send(status, a, b, channel), self.log)
         self._actions = self._action_table()
         self._gestures = self._gesture_table()
         self._commands = self._command_table()
@@ -277,6 +280,8 @@ class Engine:
             self._next_map = now + MAP_MS
             self.knobs.update()
             self.moves.update()
+            self._send_knob_midi()
+            self.midi_out.retry(now)
         if self.link.watching and now >= self._next_stream:
             self._next_stream = now + SENSOR_STREAM_MS
             self._stream()
@@ -349,16 +354,13 @@ class Engine:
                 self._do(action, now)
             if fires:
                 self._fired.add(n)
-                self._midi_on.add(n)
                 hooks.fire_pad(n)
-                self._send_pad_midi(n, True)
+                self._pad_note_on(n)
         else:
             if n in self._fired:                               # only presses that fired get a release
                 self._fired.discard(n)
                 hooks.fire_release(n)
-            if n in self._midi_on:
-                self._midi_on.discard(n)
-                self._send_pad_midi(n, False)
+            self._pad_note_off(n)
 
     def _key_event(self, name, down, now):
         self.link.event("key", name=name, on=down)
@@ -368,11 +370,39 @@ class Engine:
         if down:
             hooks.fire_key(name)
 
-    def _send_pad_midi(self, n, down):
+    def send_midi(self, status, a, b):
+        """One MIDI message out on the project's channel, for team code (box.midi) and the knobs. Returns True
+        if it went out. A write that fails never stops the loop or pauses a team's hook:
+        midiout.py logs it once and keeps what must not be lost."""
+        return self.midi_out.send(status, a, b, self.project["midi"]["channel"], paired=True)
+
+    def _pad_note_on(self, n):
+        """A played pad sends its note, if MIDI is on. The note and channel are remembered only if the note on
+        really went out, so the note off that follows always matches something the synth heard."""
         midi = self.project["midi"]
-        if midi["enabled"]:
-            status = MIDI_NOTE_ON if down else MIDI_NOTE_OFF
-            self.hw.midi_send(status, midi["pad_notes"][n], MIDI_VELOCITY if down else 0, midi["channel"])
+        if not midi["enabled"]:
+            return
+        note, channel = midi["pad_notes"][n], midi["channel"]
+        if self.midi_out.send(MIDI_NOTE_ON, note, MIDI_VELOCITY, channel):
+            self._midi_on[n] = (note, channel, self.midi_out.wipes(channel))
+
+    def _pad_note_off(self, n):
+        """The pad came up: end the note its press started, on the channel it started on (the app may have changed
+        the pad's note or the channel while it was down)."""
+        sent = self._midi_on.pop(n, None)
+        if sent and self.midi_out.wipes(sent[1]) == sent[2]:   # unless "all notes off" has ended it already
+            self.midi_out.send(MIDI_NOTE_OFF, sent[0], 0, sent[1])
+
+    def _send_knob_midi(self):
+        """With MIDI on, a knob that moved sends its controller number. This is the raw knob, whatever layer the
+        knobs are in and whether or not the box is locked: like a pad's note, it only leaves the box."""
+        moved = self.knob_cc.changes([self.hw.knob(i) for i in range(len(KNOB_NAMES))])   # read even when off
+        midi = self.project["midi"]
+        if not midi["enabled"]:
+            return
+        for i, value in moved:
+            if not self.send_midi(MIDI_CC, midi["knob_cc"][i], value):
+                self.knob_cc.forget(i)                         # it did not go out: try again on the next look
 
     def _knob_turned(self, i, name, raw, shows_fx):
         """A knob changed a setting (pickup.py)."""

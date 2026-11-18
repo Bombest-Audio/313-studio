@@ -12,6 +12,7 @@ import synthio
 from . import pins as P
 from . import power
 from .mapping import dirt_settings, steady
+from .midiout import wrote_all
 from .padmap import pad_from_key
 
 RATE = 22050
@@ -342,5 +343,10 @@ class Hardware:
             pass
 
     def midi_send(self, status, a, b, channel=1):
-        if self._midi_out:
-            self._midi_out.write(bytes([status | ((channel - 1) & 0x0F), a & 0x7F, b & 0x7F]))
+        """Write one MIDI message to the computer. Raises OSError if there is no USB MIDI port or the write fails,
+        so the sender (midiout.py) knows the message did not go out and can say so."""
+        if not self._midi_out:
+            raise OSError("no USB MIDI port")
+        data = bytes([status | ((channel - 1) & 0x0F), a & 0x7F, b & 0x7F])
+        if not wrote_all(self._midi_out.write(data), len(data)):       # write() returns a count, it does not raise
+            raise OSError("the computer is not taking MIDI")

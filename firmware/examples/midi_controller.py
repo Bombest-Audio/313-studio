@@ -1,25 +1,17 @@
-# MIDI controller: pads send notes, knobs send controller messages. Plug the box into a computer and play any synth.
+# MIDI controller: plug the box into a computer and play any synth.
+# Switch MIDI on in the MIDI panel of 313 Studio. From then on the box itself sends a note for every pad and a
+# controller message for every knob, so this file does not send those. It adds one thing: tilting the box left and
+# right sends the "mod wheel", which most synths turn into a wobble.
 import box
 
-FIRST_NOTE = 36                              # pad 1 sends note 36, pad 2 sends 37, ...
-last_knobs = [-1, -1, -1]
-
-
-@box.on_pad
-def note_down(n):
-    box.midi.note_on(FIRST_NOTE + n)
-
-
-@box.on_release
-def note_up(n):
-    box.midi.note_off(FIRST_NOTE + n)
+MOD_WHEEL = 1                                # controller number 1
+last = -1
 
 
 @box.every(0.05)
-def send_knobs():
-    values = [box.knobs.tone, box.knobs.decay, box.knobs.fx]
-    for i in range(3):
-        number = int(values[i] * 127)
-        if number != last_knobs[i]:
-            last_knobs[i] = number
-            box.midi.cc(74 + i, number)
+def tilt_to_wobble():
+    global last
+    amount = int((box.motion.tilt_x() + 1) * 63)     # tilt is -1 to 1; a controller value is 0 to 127
+    if amount != last:                               # only send when it changes
+        last = amount
+        box.midi.cc(MOD_WHEEL, amount)

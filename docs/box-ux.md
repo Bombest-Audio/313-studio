@@ -134,6 +134,7 @@ Pad priority: **LOCK > SHIFT held > LIVE held > mode > HOME.**
 | Modes, held or latched; SHIFT+pad | no | no | yes | yes | yes |
 
 - The engine keeps `_fired` (hooks) and `_midi_on` sets, so release hooks and note-offs only follow presses that fired, even across a mode change.
+- **Knob MIDI.** With `midi.enabled`, a knob that moves sends its controller number (`midi.knob_cc`, values 0 to 127) on `midi.channel`. It is the raw knob position: the same in every layer and mode, with or without catch pickup, and on a locked box. Nothing is sent until a knob moves, so switching MIDI on never sends where the knobs sit.
 - This fixes the starter's pad 16 changing the pattern in STEP mode.
 
 ### A8. Known problems resolved
