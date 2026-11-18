@@ -244,8 +244,11 @@ class Beat:
         patterns, current = snap
         self.patterns = [dict(p) for p in patterns]
         self.current = min(current, len(self.patterns) - 1)
-        self.chain = [i for i in self.chain if i < len(self.patterns)]     # a pattern in the chain may be gone again
-        self._chain_pos = 0
+        kept = [i for i in self.chain if i < len(self.patterns)]           # a pattern in the chain may be gone again
+        if kept != self.chain:
+            self.chain = kept
+            self._chain_pos = 0            # a shorter chain starts again. An untouched one keeps its place
+            self._bars = 0
         self._queued = None
         self._changed("patterns")
         self._changed("current")

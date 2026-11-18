@@ -98,6 +98,14 @@ class BeatChain(unittest.TestCase):
         b.play(0)
         self.assertEqual(bars(b, 3), [0, 1, 0])    # and it plays without reaching for a missing pattern
 
+    def test_undo_in_the_middle_of_a_chain_does_not_repeat_or_skip_a_bar(self):
+        b = beat_with(3)
+        b.set_chain([0, 1, 2])
+        b.play(0)
+        self.assertEqual(bars(b, 2), [0, 1])       # the second bar (pattern 1) is playing
+        b.restore(b.snapshot())                    # an undo that leaves every pattern in place
+        self.assertEqual(bars(b, 2, 2 * BAR_MS), [2, 0])
+
     def test_the_chain_is_saved_with_the_beat(self):
         b = beat_with(3)
         b.set_chain([2, 1])
