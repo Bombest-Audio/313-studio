@@ -22,6 +22,8 @@ SOUND_RANGES = (
 
 SWING_MAX = 0.6             # most swing the beat allows
 KNOB_CC_MAX = 119           # the highest MIDI controller number a knob may send (see check_midi)
+KNOB_CC_DEFAULT = (74, 71, 91)   # what TONE, DECAY and FX send when a project does not say
+KNOB_LABELS = ("TONE", "DECAY", "FX")
 
 
 def clone(value):
@@ -298,11 +300,17 @@ def check_midi(midi, errors):
         errors.append("midi.pad_notes should be 16 note numbers from 0 to 127; using the default")
         midi["pad_notes"] = list(range(36, 52))
     ccs = midi["knob_cc"]
-    # 120 to 127 are MIDI's channel mode messages (123 is "all notes off"): a knob there would cut held notes
-    if not isinstance(ccs, list) or len(ccs) != 3 or not all(
-            isinstance(n, int) and not isinstance(n, bool) and 0 <= n <= KNOB_CC_MAX for n in ccs):
+    if not isinstance(ccs, list) or len(ccs) != len(KNOB_CC_DEFAULT):
         errors.append("midi.knob_cc should be 3 controller numbers from 0 to %d; using the default" % KNOB_CC_MAX)
-        midi["knob_cc"] = [74, 71, 91]
+        midi["knob_cc"] = list(KNOB_CC_DEFAULT)
+        return
+    # Each knob is checked on its own, so one bad number does not throw away a team's other two choices.
+    # 120 to 127 are MIDI's channel mode messages (123 is "all notes off"): a knob there would cut held notes.
+    for i, n in enumerate(ccs):
+        if not (isinstance(n, int) and not isinstance(n, bool) and 0 <= n <= KNOB_CC_MAX):
+            errors.append("midi.knob_cc for the %s knob should be a controller number from 0 to %d; using %d"
+                          % (KNOB_LABELS[i], KNOB_CC_MAX, KNOB_CC_DEFAULT[i]))
+            ccs[i] = KNOB_CC_DEFAULT[i]
 
 
 DEFAULT_SECTIONS = {
@@ -315,7 +323,7 @@ DEFAULT_SECTIONS = {
              "distance": {"target": "none", "min": 0, "max": 1}, "colour": "none"},
     "fx": {"echo": {"mix": 0, "time_ms": 250, "feedback": 0.3}, "crush": 0, "drive": 0},
     "screen": {"boot_text": "313 READY", "logo": None, "play_view": "grid"},
-    "midi": {"enabled": False, "channel": 1, "pad_notes": list(range(36, 52)), "knob_cc": [74, 71, 91]},
+    "midi": {"enabled": False, "channel": 1, "pad_notes": list(range(36, 52)), "knob_cc": list(KNOB_CC_DEFAULT)},
 }
 
 

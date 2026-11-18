@@ -68,11 +68,20 @@ class KnobNumbers(BoxCase):
         self.assertTrue(self.box.link.messages("ack")[-1]["ok"])
         self.assertEqual(self.knob_cc()[0], 119)
 
-    def test_a_project_file_with_such_a_number_loads_with_the_default_knobs(self):
+    def test_a_project_file_with_such_a_number_keeps_its_other_knobs(self):
+        """A file saved before this rule may have one knob on 123. Only that knob goes back to its default."""
         from box import project as projectmod
-        project, errors = projectmod.load('{"sounds": {"beep": {}}, "midi": {"knob_cc": [74, 123, 91]}}')
-        self.assertEqual(project["midi"]["knob_cc"], [74, 71, 91])
-        self.assertTrue(any("0 to 119" in e for e in errors), errors)
+        project, errors = projectmod.load('{"sounds": {"beep": {}}, "midi": {"knob_cc": [20, 123, 7]}}')
+        self.assertEqual(project["midi"]["knob_cc"], [20, 71, 7])
+        self.assertTrue(any("0 to 119" in e and "DECAY" in e for e in errors), errors)
+
+    def test_a_knob_list_of_the_wrong_shape_goes_back_to_all_three_defaults(self):
+        from box import project as projectmod
+        for bad in ("[1, 2]", '"x"', "[1, 2, 3, 4]"):
+            with self.subTest(bad=bad):
+                project, errors = projectmod.load('{"sounds": {"beep": {}}, "midi": {"knob_cc": %s}}' % bad)
+                self.assertEqual(project["midi"]["knob_cc"], [74, 71, 91])
+                self.assertTrue(errors)
 
 
 class PadNotes(BoxCase):

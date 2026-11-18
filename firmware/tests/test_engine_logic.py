@@ -62,7 +62,7 @@ class ProjectSectionTests(unittest.TestCase):
         p, errors = self.load('"midi": {"channel": 40, "pad_notes": [1, 2], "knob_cc": [1, 2, 300]}')
         self.assertEqual(p["midi"]["channel"], 16)
         self.assertEqual(p["midi"]["pad_notes"], list(range(36, 52)))
-        self.assertEqual(p["midi"]["knob_cc"], [74, 71, 91])
+        self.assertEqual(p["midi"]["knob_cc"], [1, 2, 91])     # only the bad one goes back to its default
         self.assertEqual(len(errors), 3)
 
 
