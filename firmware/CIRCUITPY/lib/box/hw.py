@@ -10,6 +10,7 @@ import digitalio
 import keypad
 import synthio
 from . import pins as P
+from . import power
 from .mapping import dirt_settings, steady
 from .padmap import pad_from_key
 
@@ -137,7 +138,13 @@ class Hardware:
             return None
 
     def on_usb_power(self):
-        return True if self.vbus is None else self.vbus.value
+        """True on USB power, False on batteries (power.py says how the two readings are weighed)."""
+        try:
+            import supervisor
+            talking = supervisor.runtime.usb_connected
+        except (ImportError, AttributeError):
+            talking = False
+        return power.on_usb(None if self.vbus is None else self.vbus.value, talking)
 
     def set_volume(self, v):
         cap = 1.0 if self.on_usb_power() else P.BATTERY_VOLUME_CAP
