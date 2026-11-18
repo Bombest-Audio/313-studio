@@ -53,11 +53,20 @@ class BoxCheckOnThePretendBox(unittest.TestCase):
 
 
 class FakeSerial:
-    def __init__(self):
+    """Stands in for the serial port. `answers` is what the box "says" back, one piece per read."""
+
+    def __init__(self, answers=()):
         self.written = []
+        self.answers = list(answers)
 
     def write(self, data):
         self.written.append(data)
+
+    def read(self, size):
+        return self.answers.pop(0) if self.answers else b""
+
+    def reset_input_buffer(self):
+        pass
 
 
 class LeavingTheBox(unittest.TestCase):
@@ -71,6 +80,23 @@ class LeavingTheBox(unittest.TestCase):
         self.assertTrue(sent.startswith(box_check.CTRL_C), sent)
         self.assertTrue(sent.endswith(box_check.CTRL_D), sent)
         self.assertLess(sent.index(box_check.CTRL_C), sent.index(box_check.CTRL_D))
+
+    def test_a_box_that_never_gives_its_repl_is_still_restarted(self):
+        """The tool stops the box's program before it knows whether the REPL will answer. If it does not, the box
+        must not be left stopped."""
+        import box_check
+        box = FakeSerial()                         # says nothing back
+        with self.assertRaises(SystemExit):
+            box_check.check(box, "steps", pause=0)
+        sent = b"".join(box.written)
+        self.assertTrue(sent.endswith(box_check.CTRL_D), sent)
+
+    def test_results_come_back_from_a_box_that_answers(self):
+        import box_check
+        box = FakeSerial([b"raw REPL; CTRL-B to exit", b"OK", b"RESULT PASS | a check | 1 | 1\r\nDONE\r\n"])
+        printed = box_check.check(box, "steps", pause=0)
+        self.assertIn("RESULT PASS | a check", printed)
+        self.assertTrue(b"".join(box.written).endswith(box_check.CTRL_D))
 
 
 if __name__ == "__main__":

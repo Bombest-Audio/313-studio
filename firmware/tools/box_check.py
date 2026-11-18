@@ -12,7 +12,10 @@ soldered: press every pad and key once for that (.claude/commands/bringup.md).
 The MIDI checks pass only if the box's USB MIDI took the messages, which needs a computer on the other end of the
 cable (this one). To see them arrive as well, listen while it runs:  receivemidi dev "<the box's MIDI port>"
 
-Needs pyserial (pip install pyserial). The box restarts by itself at the end.
+Use it on a bench box, not on one a team is working on: it stops the box's program and restarts it, so any beat or
+setting changed on the box since the last save (SHIFT + PLAY, or Save to box in the app) is lost.
+
+Needs pyserial (pip install pyserial). The box restarts by itself at the end, also when something goes wrong.
 """
 import glob
 import os
@@ -54,20 +57,24 @@ def find_port():
     return ports[0]
 
 
-def raw_repl(port):
-    """Stop whatever the box is running and get its raw REPL: the mode that takes a whole program at once."""
+def open_port(port):
     import serial                       # pyserial. Imported here so the rest of this file loads without it
-    box = serial.Serial(port, 115200, timeout=0.2)
+    return serial.Serial(port, 115200, timeout=0.2)
+
+
+def raw_repl(box, pause=0.6):
+    """Stop whatever the box is running and get its raw REPL: the mode that takes a whole program at once.
+    Returns False if the box does not answer."""
     box.write(CTRL_C + CTRL_C)
-    time.sleep(0.6)
+    time.sleep(pause)
     box.write(b"\r\n")                  # after Ctrl-C the box waits for a key before it shows the REPL
-    time.sleep(0.6)
+    time.sleep(pause)
     box.write(CTRL_A)
-    time.sleep(0.5)
+    time.sleep(pause)
     if b"raw REPL" not in box.read(4096):
-        sys.exit("The box did not give its REPL. Is another program (313 Studio?) holding the port?")
+        return False
     box.reset_input_buffer()
-    return box
+    return True
 
 
 def run_on_box(box, code, seconds):
@@ -93,16 +100,24 @@ def restart(box, pause=0.5):
     box.write(CTRL_D)
 
 
+def check(box, steps, pause=0.5, seconds=90):
+    """Run the steps on the box and return what it printed. However this ends, the box is restarted: its own
+    program was stopped at the very first step, before the tool knew whether anything else would work."""
+    try:
+        if not raw_repl(box, pause):
+            sys.exit("The box did not give its REPL. Is another program (313 Studio?) holding the port?")
+        return run_on_box(box, steps + RUNNER, seconds)
+    finally:
+        restart(box, pause)
+
+
 def main():
     port = sys.argv[1] if len(sys.argv) > 1 else find_port()
     with open(os.path.join(HERE, "box_check_steps.py")) as f:
         steps = f.read()
-    print("Checking the box on %s (about half a minute)..." % port)
-    box = raw_repl(port)
-    try:
-        printed = run_on_box(box, steps + RUNNER, seconds=90)
-    finally:
-        restart(box)                     # the box runs its own engine again, even if a check hung
+    print("Checking the box on %s (about half a minute)." % port)
+    print("This restarts the box: anything on it not saved with SHIFT + PLAY is lost.")
+    printed = check(open_port(port), steps)
     results = [line.split(" | ") for line in printed.splitlines() if line.startswith("RESULT")]
     for verdict, name, got, want in results:
         print("%s  %s" % (verdict.replace("RESULT ", ""), name) + ("" if "PASS" in verdict else "   got %s, wanted %s" % (got, want)))
