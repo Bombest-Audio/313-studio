@@ -212,10 +212,12 @@ class Engine:
         and the sound has a send. Returns the copy's notes, or None. The copy is an extra: if it can't be made on
         this hit (no memory left for its notes), the sound itself has already played, the box says so once, and
         the loop goes on."""
-        copy = fxsend.recipe(recipe) if self.hw.send_synth else None
-        if not copy:
+        if not self.hw.send_synth:
             return None
         try:
+            copy = fxsend.recipe(recipe)
+            if not copy:
+                return None
             echo_notes = self._notes_for(copy, self.hw.send_synth)
             self.hw.play_send(echo_notes)
             self._send_failed = False

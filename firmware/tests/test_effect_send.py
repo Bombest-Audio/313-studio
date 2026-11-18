@@ -118,6 +118,19 @@ class BoxSend(BoxCase):
         self.box.run(0.4)
         self.assertGreater(self.engine.beat.step, 0)
 
+    def test_working_out_the_copy_can_fail_too_and_the_box_still_plays(self):
+        """Even the small recipe for the copy needs memory."""
+        self.send("kick", 0.5)
+        real = fxsend.recipe
+
+        def no_room(sound):
+            raise MemoryError("memory allocation failed")
+        fxsend.recipe = no_room
+        self.addCleanup(setattr, fxsend, "recipe", real)
+        self.pad(0)
+        self.assertEqual(len(self.hw.played), 1)
+        self.assertEqual(self.hw.sent, [])
+
 
 if __name__ == "__main__":
     unittest.main()
