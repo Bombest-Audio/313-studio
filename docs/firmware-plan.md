@@ -48,13 +48,23 @@ changing their code blind.
 
 | # | Problem | Why it matters | Fix |
 | --- | --- | --- | --- |
-| 1 | USB power reads False on this board | Half volume, always | Also trust "USB data is connected" |
+| 1 | USB power reads False on this board | Half volume, always | Also trust "a computer is talking over USB". See the limit below. |
 | 2 | Team code can store a wrong kind of value: `box.sounds["kick"].pitch = "high"` | The box stops later, far from the line that caused it | Check the value where it is set. A wrong kind raises a plain error on the student's line. A number out of range is pulled into range. |
 | 3 | The first hit of a sound waits about an eighth of a second | The sound module loads on the first note | Load it during the boot |
-| 4 | `midi.knob_cc` is in the project and the app, but the knobs never send it | The MIDI controller starting point needs team code for something the panel promises | Send a controller message when a knob moves and MIDI is on |
+| 4 | `midi.knob_cc` is in the project and the app, but the knobs never send it | The MIDI controller starting point needs team code for something the panel promises | Send a controller message when a knob moves and MIDI is on. The starter drops its own sender in the same PR. |
 | 5 | A pattern chain can only be made in the app | A chain is how a beat becomes a song | Hold PATTERN and tap the patterns in order |
 | 6 | No way to repeat a hit | Hat rolls and fills are half the fun of a drum machine | With LIVE held, a pad that stays down repeats on every step |
 | 7 | The "Effect send" setting of a sound does nothing | A slider that does nothing teaches the wrong lesson | Give the echo its own synth, and send each sound to it by its setting |
+
+**The limit of fix 1.** With the sense pin dead, the box can only tell it is on USB when a computer is talking to it.
+On a phone charger or a power-only cable it still looks like batteries, so the volume stays capped at half. That is
+the safe side to be wrong on, and at D-Hack the boxes hang off Chromebooks. The real fix is a sense pin that works,
+which is a pin-map question for the `313-box-breadboard` repo, not something the engine can guess.
+
+**One owner for MIDI (fix 4).** `firmware/examples/midi_controller.py` sends notes and knob messages from team code
+today, whether MIDI is on or not. Once the engine sends the knobs, that starter would send everything twice, and on
+different controller numbers (74, 75, 76 against the project's 74, 71, 91). So the same PR turns the starter into
+"switch MIDI on in the project, the engine does the sending", and tests that one pad press is one note.
 
 Left alone on purpose:
 
