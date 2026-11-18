@@ -127,17 +127,27 @@ class ReadingTheResults(unittest.TestCase):
 
 
 class FindingTheBox(unittest.TestCase):
-    def test_one_box_is_found(self):
-        import box_check
-        self.assertEqual(box_check.pick_port(["/dev/cu.usbmodem1201"]), "/dev/cu.usbmodem1201")
+    """The tool stops and restarts whatever it talks to, so it only picks a port by itself when the device there
+    says it is a 313 Box (boot.py gives the box that USB name)."""
 
-    def test_two_possible_boxes_means_the_tool_asks_which(self):
-        """It stops and restarts whatever it talks to, so it must never guess between two devices."""
+    BOX = ("/dev/cu.usbmodem1201", "313 Box")
+    OTHER = ("/dev/cu.usbmodem1301", "Pico W")
+
+    def test_the_one_313_box_is_found(self):
+        import box_check
+        self.assertEqual(box_check.pick_port([self.OTHER, self.BOX]), "/dev/cu.usbmodem1201")
+
+    def test_another_board_on_its_own_is_never_taken_for_the_box(self):
         import box_check
         with self.assertRaises(SystemExit):
-            box_check.pick_port(["/dev/cu.usbmodem1201", "/dev/cu.usbmodem1301"])
+            box_check.pick_port([self.OTHER])
 
-    def test_no_box_is_an_error(self):
+    def test_two_boxes_means_the_tool_asks_which(self):
+        import box_check
+        with self.assertRaises(SystemExit):
+            box_check.pick_port([self.BOX, ("/dev/cu.usbmodem1401", "313 Box")])
+
+    def test_no_device_is_an_error(self):
         import box_check
         with self.assertRaises(SystemExit):
             box_check.pick_port([])

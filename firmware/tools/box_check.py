@@ -1,6 +1,6 @@
 """Run the box checks on a real 313 Box plugged into this computer.
 
-    python3 firmware/tools/box_check.py                      # finds the box by itself
+    python3 firmware/tools/box_check.py                      # finds the box by its USB name, "313 Box"
     python3 firmware/tools/box_check.py /dev/cu.usbmodem1201
 
 It stops the engine on the box, starts a fresh one from the REPL, and drives it with the presses in
@@ -17,7 +17,6 @@ setting changed on the box since the last save (SHIFT + PLAY, or Save to box in 
 
 Needs pyserial (pip install pyserial). The box restarts by itself at the end, also when something goes wrong.
 """
-import glob
 import os
 import sys
 import time
@@ -51,19 +50,25 @@ print("DONE", len(_results))
 '''
 
 
-def pick_port(candidates):
-    """The serial port to use, from the ones that look like a box. With more than one the tool will not guess: it
-    stops and restarts whatever it talks to, and the wrong device could be a box someone is working on."""
-    if not candidates:
-        sys.exit("No box found. Plug it in, or give the serial port: box_check.py /dev/cu.usbmodem1201")
-    if len(candidates) > 1:
-        sys.exit("More than one device could be the box:\n  %s\nSay which: box_check.py <port>"
-                 % "\n  ".join(candidates))
-    return candidates[0]
+BOX_NAME = "313 Box"                # the USB product name boot.py gives the box
+
+
+def pick_port(devices):
+    """The serial port of the box, from (port, USB product name) pairs for everything plugged in.
+    The tool stops and restarts whatever it talks to, so it never guesses: it takes a port by itself only when
+    exactly one device says it is a 313 Box. Anything else, name the port yourself."""
+    boxes = [port for port, product in devices if product == BOX_NAME]
+    if len(boxes) == 1:
+        return boxes[0]
+    if not boxes:
+        sys.exit("No 313 Box found on USB. Plug it in, or if this board has no USB name yet, give its serial "
+                 "port: box_check.py /dev/cu.usbmodem1201")
+    sys.exit("More than one 313 Box is plugged in:\n  %s\nSay which: box_check.py <port>" % "\n  ".join(boxes))
 
 
 def find_port():
-    return pick_port(sorted(glob.glob("/dev/cu.usbmodem*") + glob.glob("/dev/ttyACM*")))
+    from serial.tools import list_ports     # pyserial
+    return pick_port([(p.device, p.product) for p in list_ports.comports()])
 
 
 def read_results(printed):
