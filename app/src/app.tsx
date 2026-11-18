@@ -48,6 +48,7 @@ export function App() {
   const errorCount = useRef(0);
   const connRef = useRef<BoxConnection | null>(null);      // box messages arrive through a handler made at connect time, so it reads the connection here
   const sentSets = useRef<Record<string, number>>({});       // paths this page sent that the box has not answered yet; an ack for anything else is ignored
+  const dumpWaiter = useRef<((boxProject: unknown) => void) | null>(null);   // Save to box waits here for the box's project
   const refusedPaths = useRef<string[]>([]);               // sets the box refused, waiting for its project to copy the real values from
   const [boxNote, setBoxNote] = useState('');
   const playBoot = useBootSplash((frame) => setLive((live) => ({ ...live, splash: frame })));
@@ -120,6 +121,8 @@ export function App() {
   }
 
   function onBoxProject(boxProject: unknown) {
+    dumpWaiter.current?.(boxProject);
+    dumpWaiter.current = null;
     const paths = refusedPaths.current;
     refusedPaths.current = [];
     if (paths.length) setProject((p) => paths.reduce((next, path) => adoptFromBox(next, path, boxProject), p));
@@ -211,12 +214,30 @@ export function App() {
   const clipFiles = (): BoxFile[] =>
     Object.entries(clips).map(([name, wav]) => ({ path: `/sounds/${name}.wav`, data: wav }));
 
-  const saveAll = () =>
-    writeToBox(
-      [...clipFiles(), { path: '/project.json', data: JSON.stringify(project, null, 1) }, { path: '/my_box.py', data: code }],
+  /** Edits made on the box (steps, LIVE takes, new patterns, chains) exist only there until the box is asked.
+   *  Ask for its project and take its beat, or Save to box would write the page's older beat over them. */
+  async function projectWithBoxBeat(p: Project): Promise<Project> {
+    if (!conn) return p;
+    const reply = new Promise<unknown>((resolve) => {
+      dumpWaiter.current = resolve;
+      setTimeout(() => resolve(null), 1500);
+    });
+    await conn.send({ cmd: 'dump' });
+    const boxProject = await reply;
+    dumpWaiter.current = null;
+    const beat = boxProject !== null && typeof boxProject === 'object' ? (boxProject as { beat?: unknown }).beat : undefined;
+    return beat !== null && typeof beat === 'object' ? { ...p, beat: structuredClone(beat) as Project['beat'] } : p;
+  }
+
+  async function saveAll() {
+    const saved = await projectWithBoxBeat(projectRef.current);
+    setProject(saved);
+    await writeToBox(
+      [...clipFiles(), { path: '/project.json', data: JSON.stringify(saved, null, 1) }, { path: '/my_box.py', data: code }],
       'Save to box',
       { saved: true, ranCode: true },
     );
+  }
   const runCode = () => writeToBox([{ path: '/my_box.py', data: code }], 'Run', { ranCode: true });
 
   function addSound(name: string, recipe: SoundRecipe) {

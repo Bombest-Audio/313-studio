@@ -83,7 +83,10 @@ export function Box(props: {
             class="card choice"
             role="radio"
             aria-checked={project.personality === id}
-            onClick={() => props.onChange('personality', id)}
+            onClick={() => {
+              props.onChange('personality', id);
+              if (id === 'midi_controller') props.onChange('midi.enabled', true);   // its code relies on the engine sending MIDI
+            }}
           >
             <b>{title}</b><span class="hint">{text}</span>
           </button>

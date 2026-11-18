@@ -5,6 +5,9 @@ import { checkedOf } from './fromEvent';
 
 const NAMES = ['TONE', 'DECAY', 'FX'];
 
+// The box refuses 120 to 127: those are channel mode messages (123 is all notes off).
+const MAX_KNOB_CC = 119;
+
 function number(e: Event, lo: number, hi: number): number {
   const v = Math.round(Number((e.target as HTMLInputElement).value));
   return Math.min(hi, Math.max(lo, Number.isFinite(v) ? v : lo));
@@ -45,8 +48,8 @@ export function Midi(props: { project: Project; onChange: (path: string, value: 
         {midi.knob_cc.map((cc, i) => (
           <label key={i} class="slider"><span>{NAMES[i]}</span>
             <input
-              type="number" min={0} max={127} value={cc}
-              onChange={(e) => props.onChange(`midi.knob_cc.${i}`, number(e, 0, 127))}
+              type="number" min={0} max={MAX_KNOB_CC} value={cc}
+              onChange={(e) => props.onChange(`midi.knob_cc.${i}`, number(e, 0, MAX_KNOB_CC))}
             />
           </label>
         ))}
