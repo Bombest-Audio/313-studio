@@ -139,6 +139,17 @@ class Beat:
             self._queued = None
             self._changed("current")
 
+    def next_bar_pattern(self):
+        """The pattern that plays when this bar ends: the chain's next one, a queued one, or the same again.
+        _advance() makes the same choice when it gets there. A LIVE hit just before the downbeat belongs to that
+        bar, so the engine asks ahead."""
+        if self.chain:
+            ahead = self._chain_pos + 1 if self._bars > 0 else self._chain_pos
+            return self.chain[ahead % len(self.chain)]
+        if self._queued is not None:
+            return self._queued
+        return self.current
+
     def nearest_step(self, now):
         """The step a hit at `now` belongs to: the step playing, or the next one if the hit came closer to it
         (a hit just before the beat). Stopped: step 0."""

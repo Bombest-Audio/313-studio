@@ -162,6 +162,40 @@ class BeatChain(unittest.TestCase):
         self.assertEqual(b.dump()["chain"], [2, 1])
 
 
+class NextBar(unittest.TestCase):
+    """Which pattern plays when the bar ends: the beat knows before it gets there."""
+
+    def test_with_no_chain_and_nothing_queued_it_is_the_same_pattern(self):
+        b = beat_with(3)
+        b.play(0)
+        b.tick(0)
+        self.assertEqual(b.next_bar_pattern(), 0)
+
+    def test_a_queued_pattern_is_next(self):
+        b = beat_with(3)
+        b.play(0)
+        b.tick(0)
+        b.queue(2)
+        self.assertEqual(b.next_bar_pattern(), 2)
+
+    def test_a_chain_says_its_next_pattern_and_wraps(self):
+        b = beat_with(3)
+        b.set_chain([0, 1, 2])
+        b.play(0)
+        seen = []
+        for bar in range(4):
+            bars(b, 1, bar * BAR_MS)                # play one whole bar
+            seen.append((b.current, b.next_bar_pattern()))
+        self.assertEqual(seen, [(0, 1), (1, 2), (2, 0), (0, 1)])
+
+    def test_a_chain_set_while_another_pattern_plays_starts_with_its_first(self):
+        b = beat_with(3)
+        b.play(0)
+        b.tick(0)
+        b.set_chain([1, 2])
+        self.assertEqual(b.next_bar_pattern(), 1)
+
+
 class BoxChain(BoxCase):
     """The same rules through the real keys and pads, on the pretend box."""
 
@@ -262,6 +296,42 @@ class BoxChain(BoxCase):
         self.assertEqual(self.beat.current, 2)
         self.box.run(2.0)
         self.assertEqual(self.beat.current, 2)
+
+    def hit_the_kick_just_before_the_bar_ends(self):
+        """With LIVE already held, press pad 1 about 100 ms into step 16 (a step is 125 ms): nearer to the downbeat
+        than to step 16, and the bar has not ended yet."""
+        self.down("LIVE")
+        while self.beat.step != 15:
+            self.box.run(0.01)
+        self.box.run(0.09)
+        self.hw.press_pad(0)
+        self.box.run(0.01)
+        self.assertEqual(self.beat.step, 15)        # still the old bar when the hit was handled
+
+    def test_a_live_hit_just_before_the_bar_ends_lands_in_the_pattern_that_plays_next(self):
+        """A hit a moment before the downbeat belongs to step 1 of the bar that is about to start. With a chain
+        that bar is another pattern, so that is where the hit must go."""
+        self.beat.patterns[0] = {}                  # the starter beat has a kick on step 1: start from empty
+        self.beat.set_chain([0, 1])
+        self.key("PLAY")
+        self.hit_the_kick_just_before_the_bar_ends()
+        self.assertEqual(self.beat.patterns[1].get("kick", "." * 16)[0], "x")
+        self.assertEqual(self.beat.patterns[0].get("kick", "." * 16)[0], ".")
+
+    def test_the_same_with_a_queued_pattern(self):
+        self.beat.patterns[0] = {}
+        self.key("PLAY")
+        self.box.run(0.2)
+        self.beat.queue(2)
+        self.hit_the_kick_just_before_the_bar_ends()
+        self.assertEqual(self.beat.patterns[2].get("kick", "." * 16)[0], "x")
+        self.assertEqual(self.beat.patterns[0].get("kick", "." * 16)[0], ".")
+
+    def test_with_one_pattern_looping_an_early_hit_stays_in_it(self):
+        self.beat.patterns[0] = {}
+        self.key("PLAY")
+        self.hit_the_kick_just_before_the_bar_ends()
+        self.assertEqual(self.beat.patterns[0]["kick"][0], "x")
 
     def test_the_screen_is_told_the_chain_counting_from_1(self):
         self.hold_pattern_and_tap(1, 2)
