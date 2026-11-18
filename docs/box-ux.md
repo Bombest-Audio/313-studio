@@ -10,7 +10,7 @@ directly. The screen designs are mocked in Claude Design and signed off before t
   0-based, so pad 1 is `n = 0`. The starter kick is on pad 1 and MIDI note 36 is on pad 1.
 - SOUND, PATTERN, TEMPO, STEP and MUTE all work the same way: tap to stay in the mode, or hold, use the pads and let go
   to go back.
-- The screen has a header chip, the sound name, a 4x4 pad map that mirrors the real pads, and the 16-step strip.
+- The screen is the 4x4 pad grid that mirrors the real pads, with the splash's 16-step row under it. Exact values show only as a brief takeover (see B).
 - A pattern chosen while the beat plays starts at the end of the bar.
 - Save is SHIFT + PLAY held for half a second.
 - Tilt moves work only while LIVE is held, or always if the project says so. A project that says "shift" loads as
@@ -168,148 +168,135 @@ Pad priority: **LOCK > SHIFT held > LIVE held > mode > HOME.**
 
 ## B. Screen spec (128x64; page p = rows 8p to 8p+7)
 
+This section follows `docs/superpowers/specs/2026-11-17-minimal-ui-design.md`. It replaces the first screen design (header chip, status line,
+big line, info lines, help sheet). The home screen shows the beat and nothing else.
+
 ### B1. Fonts
 
-- **F57:** 5x7 glyphs in 6x8 tiles, scale 1.
-  - Characters: A-Z, 0-9, ` +-%>:<./!?#=/`, plus icons: play, stop, rec dot, inverted S, mute.
-- **F57B:** the same glyphs in 6x7 tiles. Used at scale 2 (12x14) for the big line and team card, and at scale 3 for the short card.
+- **F57:** 5x7 glyphs in 6x8 tiles, scale 1. Characters: A-Z, 0-9, ` +-%>:<./!?#=/`, plus icons: inverted S, mute.
+- **F57B:** the same glyphs in 6x7 tiles. Scale 3 for takeover values (18x21 per character), scale 2 for the team card.
 - **F35:** 3x5 font, boot tagline only.
-- **Implementation:**
-  - All fonts are pure row data in `pixfont.py`, built into one Bitmap each at boot.
-  - A shim provides `get_glyph().tile_index`, so `TextGrid` works unchanged.
+- All fonts are pure row data in `pixfont.py`. A shim provides `get_glyph().tile_index`, so `TextGrid` works unchanged.
 - **terminalio is dropped**, because its 12-px glyphs straddle pages.
 
 ### B2. Regions
 
-| Area | x, y, w, h | Pages | Built from |
-|---|---|---|---|
-| Mode chip | 0, 0, 46, 9 | 0-1 | 1 TileGrid; pre-rendered 46x9 chip sheet, F57 text at x2, y1 (7 characters) |
-| Status | 48, 0, 60, 8 | 0 | TextGrid, 10 columns: `P1  120BPM` (format `P%-2d %3dBPM`) |
-| Flags | 108, 0, 12, 8 | 0 | TextGrid, 2 columns: col 0 = inverted S while SHIFT is held; col 1 = `!` while any hook is paused (`hooks._disabled`) |
-| Transport | 122, 0, 6, 8 | 0 | Its own 1-tile TileGrid: stop / play / rec dot; an inverted play tile for one step on steps 1, 5, 9, 13 |
-| Big line | 4, 9, 120, 14 | 1-2 | TextGrid, 10 columns, F57B scale 2. Error: palette swap (white bar, black text) |
-| Rule | 0, 23, 128, 1 | 2 | Static |
-| Pad map | 2, 24, 32, 32 | 3-6 | 16 separate 8x8 TileGrids. Pad n at x = 2 + 8(n%4), y = 24 + 8(3 - n//4): pad 1 at (2,48), pad 16 at (26,24) |
-| Line A (hint) | 40, 24, 84, 8 | 3 | TextGrid, 14 columns |
-| Lines B, C, D | 40, 32 / 40 / 48, 84, 8 | 4 / 5 / 6 | TextGrid, 14 columns each: knob lines `LABEL(5) value(8, right-aligned) arrow(1)` |
-| Step strip | 0, 56, 128, 8 | 7 | 16 TileGrids of 8x8 at x = 8s |
-| Overlay | 0, 0, 128, 64 | all | 16x8 grid of 8x8 Bayer tiles (5 levels); only in the group during boot and hand-off |
+| Area | x, y, w, h | Built from |
+|---|---|---|
+| Pad grid | 37, 0, 54, 54 | 16 TileGrids of 12x12, 14 px pitch. Pad n at x = 37 + 14(n % 4), y = 14(3 - n // 4). Pad 1 (`n = 0`) is at (37, 42), pad 16 at (79, 0) |
+| Step row | 0, 58, 128, 6 | 16 TileGrids of 6x6 at x = 1 + 8k, y58 |
+| Left strip | 0, 0, 37, 54 | Label TextGrid (6 columns, F57) at y2, note TextGrid (6 columns) at y12 |
+| Right strip | 92, 0, 36, 54 | Marks TextGrid: inverted `S` at y2 while SHIFT is held, `!` at y12 while a hook is paused |
+| Takeover | 0, 0, 128, 54 | One group: label TextGrid (F57) centred at y8, value TextGrid (F57B scale 3) centred at y20, bar TileGrid at y36. Shown or hidden whole. The step row stays visible |
 
-### B3. Header chip per state
+### B3. The View (the contract between the engine, the box and the app)
 
-| State | Chip |
-|---|---|
-| HOME | plain text "HOME" |
-| Latched mode | white fill, black text: SOUND / PATTERN / TEMPO / STEP / MUTE |
-| Held mode | 1-px outline, white text |
-| LIVE held, stopped | outline "LIVE" |
-| LIVE held, playing | fill "REC" (transport shows the rec dot) |
-| DEMO | fill "DEMO" |
-| Mic record | fill "MIC" |
-
-- That is 15 chip tiles in all.
-- SHIFT never takes over the chip; it is only the badge. So mode, SHIFT and LIVE can all show at once.
-
-### B4. Map tiles and meaning
-
-Tiles (art 7x7 inside 8x8):
-
-| Tile | Look |
-|---|---|
-| BLANK | nothing |
-| DOT | 3x3 in the centre |
-| OUTLINE | 1-px outline |
-| SOLID | filled |
-| MARK | outline + 3x3 centre |
-| HOLE | solid with a 3x3 hole |
-| MUTED | outline + X |
-| PLUS | outline + plus |
-
-| Mode | Meaning |
-|---|---|
-| HOME / LIVE / DEMO | OUTLINE = has a sound, DOT = empty, MARK = selected, MUTED = muted. A pad whose sound fires (hit or beat) shows SOLID for one step, at most 8 cell changes per tick. |
-| SOUND | SOLID = selected, OUTLINE = others, DOT = empty |
-| PATTERN | SOLID = current, OUTLINE = exists, PLUS = next free, BLANK = beyond |
-| TEMPO | Bottom row is a quarter-note counter: SOLID = current beat while playing, or taps so far while stopped. Upper 12 cells OUTLINE. |
-| STEP | SOLID = on, OUTLINE = off; playhead HOLE on a lit step, MARK on an unlit one |
-| MUTE | MUTED = muted, OUTLINE = on, DOT = empty |
-
-### B5. Step strip
-
-- **What it shows:** always the selected sound in this pattern. While LIVE is held, the last-hit sound.
-- **Tiles** (rows 0-7, art at x1-6):
-
-| Tile | Look |
-|---|---|
-| OFF | row 7 |
-| OFF_BEAT (steps 1, 5, 9, 13) | rows 6-7 |
-| ON | rows 3-7 |
-| ON_DIM | rows 3-7 in a 50% Bayer pattern (selected sound muted) |
-| HEAD_OFF, HEAD_OFF_BEAT, HEAD_ON, HEAD_ON_DIM | the same, plus a cap at rows 0-1 (row 2 left as a gap) |
-| FLASH | rows 0-7 solid, for one step after a LIVE record |
-
-- The playhead is the only thing that ever uses rows 0-1, and it is drawn only while playing.
-
-### B6. Info lines by state
-
-| State | A | B | C | D |
-|---|---|---|---|---|
-| HOME | PADS PLAY | TONE 2400HZ | DECAY 350MS | ECHO 0% |
-| SOUND | PAD = PICK | knob | knob | TAP AGAIN=EXIT (latched) / LET GO = BACK (held) |
-| PATTERN | PAD = PATTERN | knob | knob | exit line |
-| TEMPO | TAP IN TIME | BPM 120 | SWING 0% | exit line |
-| STEP | PAD = STEP | knob | knob | exit line |
-| MUTE | PAD = MUTE | knob | knob | exit line |
-| LIVE | HITS RECORD / PLAY TO REC | knob | knob | knob |
-| DEMO | PADS + PLAY | (blank) | KNOBS LOCKED | (blank) |
-| SHIFT held | SHIFT=2ND JOB | PITCH +0 | LEVEL 90% | VOL 60% |
-
-- An FX turn inside a mode shows its line on D for 1000 ms, then D goes back to the exit text.
-- Knob turns never toast.
-
-**SHIFT help sheet** (after 400 ms unused):
-- Covers y9-55 with three opaque bands (pages 1-2, 3-4, 5-6), added one band per refresh as a top-down wipe and removed the same way.
-- Five F57 lines at y16, 24, 32, 40, 48, starting at x1:
+`view.build(state)` returns this dict. `softscreen.py`, `display.py`, `oledView.ts` and `oledRender.ts` all draw it.
 
 ```
-PLAY=SAVE  LIVE=UNDO
-STEP=CLEAR PATRN=COPY
-MUTE=ALL ON PAD=PICK
-SOUND/TEMPO=RESET
-KNOBS PITCH LEVEL VOL
+View = {
+  "label": [text, style],     # left strip. text up to 6 characters, "" on home. style "plain" or "inv"
+  "note":  text,              # up to 6 characters, "" when none
+  "marks": {"shift": bool, "hook": bool},
+  "grid":  16-character string, pad 1 first
+  "row":   16 ints, flags ON = 1 (the pattern has a hit on this step) and HEAD = 4 (the playhead)
+  "take":  None, or {"label": text, "value": text, "arrow": "" or "<" or ">",
+                     "style": "plain" or "inv", "bar": float or None, "glitch": bool}
+}
 ```
 
-- The header and strip stay visible.
+Grid codes (each tile is 12x12):
 
-### B7. Big line and toasts (one slot, in the big line, pure `toast.py`)
+| Code | Look |
+|---|---|
+| B | blank |
+| D | 2x2 dot in the centre |
+| O | 1 px outline |
+| S | solid |
+| M | dot with a 1 px outline around the tile |
+| H | solid with a 4x4 hole in the centre |
+| C | outline with a 4x4 solid centre |
+| X | 5x5 X in the centre (muted) |
+| P | plus in the centre |
 
-**Resting text (priority 0):**
-- HOME follows `play_view`: grid or sound = sound name; bpm = "120 BPM"; message = the last team text.
-- SOUND, STEP, MUTE, LIVE: the sound name.
-- PATTERN: "PATTERN 2".
-- TEMPO: "120 BPM".
+`S` on the home grid means this pad hit on this step. The View stays a pure function of the state: the renderer fades the tile through
+Bayer levels 4, 8 and 12 over the step (the splash's dither), and drops fade frames first when the refresh budget is tight.
+
+### B4. The grid in each mode
+
+| Mode | Grid |
+|---|---|
+| HOME, LIVE, DEMO | `D` = pad has a sound, `B` = empty, `M` = the selected sound, `X` = muted, `S` = hit now |
+| SOUND | `S` = selected, `O` = other pads with a sound, `B` = empty |
+| PATTERN | `O` = existing pattern, `S` = current pattern, `P` = next free (new pattern), `B` = beyond. With a chain on: chained patterns `S` and the current one `H`. A queued pattern blinks `S` until the bar ends |
+| TEMPO | Bottom row is the quarter-note counter: `S` = current beat while playing, or taps so far while stopped. The upper 12 tiles are `B` |
+| STEP | The 16 steps of the selected sound, pad 1 = step 1. `S` = on, `O` = off. The playhead tile is `H` on an on step and `C` on an off step |
+| MUTE | `X` = muted, `O` = on, `B` = empty |
+
+### B5. Step row
+
+- 16 cells at x = 1 + 8k, y58, the splash's step art: the playhead is a solid 6x6, a step where any sound in the current pattern plays is a
+  6x6 outline, an empty step is a 6x1 line at y63.
+- It shows every sound in the current pattern, in every mode. While stopped there is no solid playhead.
+
+### B6. Labels, note line and marks
+
+| State | Label |
+|---|---|
+| HOME | empty |
+| SOUND, STEP, MUTE | `SOUND`, `STEP`, `MUTE` |
+| PATTERN | `PAT 2` (the current pattern) |
+| TEMPO | the BPM, `120BPM` |
+| DEMO | `DEMO` |
+| Mic record | `MIC` (inverted) |
+| LIVE held, stopped | `LIVE` |
+| LIVE held, playing | `REC` (inverted) |
+
+- A latched mode label is inverted (white tile, black text). A held mode label is plain text.
+- **Note line:** replies to a pad tap inside a mode do not take over. They show for 1000 ms under the label, 6 characters at most:
+  the sound name on a SOUND pick or SHIFT+pad (`SNARE`), `OFF` / `ON` in MUTE, `TAP 2` in TEMPO, `NEW P4`, `NO P9`, `CHN 4`
+  in PATTERN, `EMPTY` for an empty pad. Names are upper-cased, underscores become spaces, and long ones are cut.
+- **Marks:** inverted `S` while SHIFT is held, `!` while a team hook is paused after an error. Nothing else is ever in the right strip.
+- SHIFT never changes the label, so mode, SHIFT and LIVE can show at once.
+
+### B7. Takeover and toasts (one slot, pure `toast.py`)
+
+A takeover replaces the grid and both strips with one message, and the step row stays.
+
+```
+          T O N E            label, F57, centred, y8
+         2 4 0 0             value, F57B scale 3, centred, y20
+ []_[]_[]_[]_ ...            step row
+```
+
+Shown for:
+- a knob turn: label and value, until 1000 ms after the last move. An uncaught knob shows `<` or `>` beside the value until it catches.
+  SHIFT knobs are labelled `PITCH`, `LEVEL` and `VOL`.
+- every message below except the note-line replies above;
+- team text from `box.screen.text` and `box.screen.number`, with no label;
+- the save hold: label `SAVE` and a bar that fills over 500 ms.
 
 | Priority | Kind | Time | Examples |
 |---|---|---|---|
-| 3 | Error (inverted) | 2500 ms | ERR L12, NO SAVE, NO SOUND |
-| 2 | Confirm / team | 1500 ms (team: their seconds) | SAVED, CLR KICK, COPY>PAT 2, UNDO, RESET KICK, LOCKED, GOT CLIP, RECORD 2S, `box.screen.text` |
-| 1 | Event | 1000 ms | NEW PAT 4, NO PAT 9, SNARE OFF, ALL ON, TAP AGAIN, +6 HITS, gestures, CHAIN ON, LET GO LIVE |
+| 3 | Error (inverted: white band, black text) | 2500 ms | ERR L12, NO SAVE, NO SOUND |
+| 2 | Confirm or team | 1500 ms (team: their seconds) | SAVED (with glitch), CLR KICK, COPY>PAT 2, UNDO, RESET KICK, LOCKED, GOT CLIP, RECORD 2S, `box.screen.text` |
+| 1 | Event | 1000 ms | ALL ON, +6 HITS, gestures, LET GO LIVE |
 
 Rules:
-- A new toast replaces the current one if its priority is the same or higher, or if the current one has expired. With equal priority the newest wins.
-- A lower-priority toast is dropped, except team text, which is queued one deep.
-- Mode changes never toast.
-- Text is cut to 10 characters.
-- Toasts never touch the chip, status, flags, transport, map, lines A-D or strip.
+- A new message replaces the current one if its priority is the same or higher, or if the current one has expired. With equal priority the newest wins.
+- A lower-priority message is dropped, except team text, which is queued one deep.
+- An error replaces a knob takeover, and the knob takeover does not come back after it.
+- Mode changes never post. Text is cut to 10 characters.
 - `box.screen.clear()` clears priority 2 and below.
+- The home screen never keeps text. `play_view` is kept in `project.json` for old projects and ignored: every value shows the home grid.
 
-### B8. Transitions
+### B8. Motion
 
-- **Bayer dither** (4x4 matrix `[[0,8,2,10],[12,4,14,6],[3,11,1,9],[15,7,13,5]]`, 4 frames of 50 ms):
-  - Only at boot and hand-off, with the beat stopped.
-  - Done by writing overlay tile indexes (128 writes per frame).
-- **Glitch** (big-line Group x +2 for one refresh, then back, plus an XOR scanline): only on SAVED and the hand-off chip.
-- Everything else is a hard cut.
+- **Hit fade:** a pad that fires is solid on its step, then fades through Bayer levels 4, 8 and 12 (4x4 matrix `[[0,8,2,10],[12,4,14,6],[3,11,1,9],[15,7,13,5]]`).
+  Fade frames are the first thing dropped under budget, and a hit with none is a one-step flash.
+- **Takeover in and out:** while stopped, a hard cut in and a dither out. While playing, a top-down wipe in 4 bands of 2 pages over 4 refreshes.
+- **Glitch** (value group x +2 for one refresh, plus an XOR scanline): only on SAVED.
+- Mode changes and grid changes are hard cuts.
 
 ### B9. Boot and hand-off (pure `bootanim.py`; runs as a frame state machine in the main loop, beat stopped, input polled)
 
@@ -317,71 +304,63 @@ Rules:
 |---|---|
 | 0-2000 | The approved animation, unchanged. "313" is F57 at scale 6 (102x42 at x13, y4). |
 | 2000-2200 | "313" dithers out; the y51 rule and y56 tagline stay. |
-| 2200-2400 | Team card dithers in. With a logo: logo at x48, y0 (pages 0-3) and text F57B scale 2 centred at y34 (pages 4-5). No logo: up to 7 characters at scale 3, centred at y15; otherwise scale 2 at y18. |
+| 2200-2400 | Team card dithers in. With a logo: logo at x48, y0 and text F57B scale 2 centred at y34. No logo: up to 7 characters at scale 3, centred at y15; otherwise scale 2 at y18. |
 | 2400-3600 | Hold |
 | 3600-3800 | Card and tagline dither out |
-| 3800-3990 | The rule drops from y51 and splits into 16 dashes, becoming the strip baseline (the boot squash in reverse) |
-| ~3990 | One full play-screen draw, then 2 frames of chip glitch-in. Ready at about 4.1 s. |
+| 3800-3990 | The rule drops from y51 and splits into 16 cells, landing as the step row at y58 |
+| ~3990 | The pad grid dithers in above the step row (4 frames of 50 ms). Ready at about 4.2 s. |
 
-- The card is shown only if `boot_text` is not "" or "313 READY", or a logo is set. With no card, the hand-off starts at 2000 and the screen is ready at about 2.5 s.
-- Any pad or key during boot jumps straight to the play screen (one full redraw), and the input is still handled.
-- Queued toasts (on_start text, load errors) start their timers then.
-- The old boot `screen_text` and the centred logo overlay are removed.
+- The card is shown only if `boot_text` is not "" or "313 READY", or a logo is set. With no card, the hand-off starts at 2000 and the screen is ready at about 2.7 s.
+- Any pad or key during boot jumps straight to the home screen (one full redraw), and the input is still handled.
+- Queued messages (on_start text, load errors) start their timers when the boot ends.
 
 ### B10. Screen states to mock
 
 1. Boot at 0 / 400 / 800 / 900 / 1020 / 1450 ms
 2. Card with logo; card with text only
-3. Hand-off mid-dither and mid-drop
+3. Hand-off: rule dropping, grid dithering in
 4. HOME stopped
-5. HOME playing: head on a lit step and on an unlit step, a map flash, the downbeat transport pulse
-6. SOUND latched and held
-7. PATTERN latched (with PLUS), held, NO PAT 9, CHAIN ON
-8. TEMPO latched, TAP AGAIN, BPM knob lines
-9. STEP latched and held, map playhead
-10. MUTE latched (MUTED cells, ON_DIM strip) and held
-11. SHIFT held: badge, relabelled knob lines, inside latched STEP
-12. SHIFT help sheet
-13. LIVE stopped (PLAY TO REC); LIVE REC with FLASH; +6 HITS
-14. Knob caught; knob uncaught with arrow; TONE OFF; PITCH +3
-15. SAVED with glitch frame; NO SAVE
-16. ERR L12 inverted with the `!` flag
-17. DEMO idle; LOCKED
-18. Gestures: 125 BPM, PAT 2, NEW BEAT, CLEARED
-19. UNDO / REDO / NO UNDO; RESET KICK; RESET 120
-20. MIC + RECORD 2S, then GOT CLIP / NO SOUND
-21. Team DROP!, and on_start text right after the hand-off
-22. `play_view` = bpm
+5. HOME playing: playhead on a lit step and on an empty step, a hit solid, hit at fade 1, 2 and 3
+6. SOUND latched and held, with a note line (`SNARE`)
+7. PATTERN latched (with `P`), held, with a chain on, `NEW P4`, `NO P9`, a queued pattern blinking
+8. TEMPO latched with `120BPM`, `TAP 2`, the counter while playing
+9. STEP latched and held, playhead hole and centre
+10. MUTE latched (`X` tiles) and held, `OFF` and `ON`
+11. SHIFT held: the `S` mark, inside latched STEP
+12. LIVE stopped; REC with a hit; +6 HITS takeover
+13. Knob caught; knob uncaught with `<` and `>`; TONE OFF; PITCH +3
+14. SAVE hold bar at 0, 50 and 100 percent; SAVED with glitch; NO SAVE
+15. ERR L12 inverted with the `!` mark
+16. DEMO idle; LOCKED
+17. Gestures: 125 BPM, PAT 2, NEW BEAT, CLEARED
+18. UNDO / REDO / NO UNDO; RESET KICK; RESET 120
+19. MIC and RECORD 2S, then GOT CLIP and NO SOUND
+20. Team DROP! and `on_start` text right after the hand-off
+21. A takeover over a playing beat: wipe in at bands 1 to 4, wipe out
 
 ## C. Cost check
 
-- **Model:** 0.2 ms per area + 0.042 ms per page-column. This gives 8x8 = 0.55, 128x8 = 5.6, full screen about 45 ms.
-- **Budget:** `REFRESH_BUDGET_MS = 12`. `view.plan(old, new, budget)` writes TileGrids in priority order: chip/status/transport, then line A, then map/strip, then big line, then lines B-D, then map flashes (dropped first).
-- **Pacing:** the rest goes out on the next refresh, which is after the next step while playing, or the next loop pass while stopped.
+- **Model:** 0.2 ms per area + 0.042 ms per page-column. The numbers below are estimates until the day-1 bench on the box.
+- **Budget:** `REFRESH_BUDGET_MS = 12`. `view.plan(old, new, budget)` writes areas in priority order: step row and marks, then label and note, then grid
+  tiles, then the takeover, then hit fades (dropped first). The rest goes out on the next refresh.
 
 | Event | Areas | Estimate |
 |---|---|---|
-| Step tick, HOME | 2 strip cells (1.1) + up to 8 map flashes (4.4) + transport on beats (0.45) | 1.1-6.0 ms |
-| Step tick, STEP | 2 strip + 2 map | 2.2 ms |
-| Step tick, TEMPO | 2 strip + 2 counter cells on quarter notes | 1.1-2.2 ms |
-| Knob turn (at most every 100 ms or per step) | 3-6 characters of one line (≤36 columns) | 1.0-1.7 ms |
-| Tempo knob or tap | header 3 digits (1.0) + big line 3 digits (36 columns x 2 pages, 3.2) + knob line (1.7) | about 6 ms |
-| Mode change | chip 4.1 + A 3.7, then map ≤16 cells 8.8, then big line 10.3, then D 3.7 | 4 frames: 7.8 / 8.8 / 10.3 / 3.7 |
-| Sound pick | big line 10.3; then 2 map + strip ≤16 (≤9.9); then 3 knob arrows (≤3) | 3 frames |
-| SHIFT down / up | badge 0.45 + lines A-D (4 x 3.7) | 2 frames: 7.9 / 7.4 |
-| Help sheet in or out | 3 bands of 2 pages (11.2 each) | 3 frames |
-| Toast in or out | big line, changed span only | 2-10.3 ms |
-| Error | inverted big line 10.3 + flag 0.45 | 10.8 ms |
-| Play / stop | transport + 1-2 strip cells | 1.0-1.6 ms |
-| Mic pre-record | forced unbudgeted send of chip + big line | about 14 ms, beat irrelevant |
+| Step tick, home | up to 4 pad tiles (a 12x12 tile spans 2 or 3 pages, about 1.7 ms each) + 2 row cells (0.45 each) | 1-8 ms |
+| Hit fade frame | the fading tiles, between steps | up to 7 ms |
+| Mode change | label (about 2 ms), then up to 16 grid tiles (about 27 ms) | 3 refreshes, about 10 ms each |
+| Takeover in or out | x0-127, y0-55 (7 pages of 128 columns, about 38 ms) | while playing: 4 bands over 4 refreshes. While stopped: at once |
+| Knob turn in a takeover | the changed digits only (18x21 each, about 2.5 ms) | 3-8 ms |
 | Boot, hand-off | full frames | 45-50 ms each, beat stopped only |
 
-- At 180 BPM a step is 83 ms, and no refresh while playing goes over 12 ms.
-- **First job on day 1:** check per-TileGrid areas with `probe_screen.py`.
+- At 180 BPM a step is 83 ms, and no refresh while playing may go over 12 ms.
+- **Fallback:** if the day-1 bench shows the wipe is too slow, keep the strips and grid outside the takeover and draw the value over the grid area only (x37-90), about 16 ms, so 2 refreshes.
+- **First job on day 1:** measure the per-TileGrid area cost with `probe_screen.py`. If page-aligned grid rows save real time, the grid may move to
+  page-aligned rows, as long as pad 1 stays bottom left and the step row stays at y58.
 
 ## D. Keys panel copy
 
-**Intro:** Every mode key works two ways. Tap it to stay in that mode. Hold it, use the pads, then let go to go back. The screen always says what the pads do.
+**Intro:** Every mode key works two ways. Tap it to stay in that mode. Hold it, use the pads, then let go to go back. The pads on the screen show what the pads do.
 
 | Key | Text |
 |---|---|
@@ -393,7 +372,7 @@ Rules:
 | MUTE | Tap a pad to silence its sound. Tap it again to bring it back. |
 | PLAY | Starts and stops the beat. It works in every mode. |
 | LIVE | Hold it while the beat plays and hit pads. Each hit lands on the nearest step. Tilt moves work while you hold it. |
-| SHIFT | Hold it for the second job of a key, a pad or a knob. Keep holding and the screen lists them all. |
+| SHIFT | Hold it for the second job of a key, a pad or a knob. The jobs are listed below. |
 | SHIFT + PLAY | Hold PLAY for half a second while holding SHIFT to save your work to the box. |
 | SHIFT + STEP | Clear the picked sound from this pattern. |
 | SHIFT + PATTERN | Copy this pattern into a new one and go there. |
@@ -402,12 +381,16 @@ Rules:
 | SHIFT + TEMPO | Put the speed and swing back the way they were saved. |
 | SHIFT + LIVE | Undo the last big change, like a clear or a recording. Press it again to bring it back. |
 | SHIFT + pad | Pick that pad's sound without playing it. |
-| SHIFT + knobs | TONE bends the pitch, DECAY sets how loud the sound is, and FX sets the box volume. |
+| SHIFT + knobs | TONE bends the pitch (PITCH), DECAY sets how loud the sound is (LEVEL), and FX sets the box volume (VOL). |
 | Knobs | After you pick a new sound, a knob waits until it reaches that sound's setting. The arrow shows which way to turn. |
 | Demo lock | Only the pads and PLAY work. Your code keeps running. |
 | Your code | on_pad runs when a pad plays a sound. It does not run while a key like STEP is on. |
 
 ## E. Implementation outline
+
+The screen items in this section describe the first screen design. The minimal design is built from
+`docs/superpowers/plans/2026-11-17-minimal-ui.md` instead. Section A's wording about the chip, hint and help sheet is
+left for the controls work to update.
 
 ### New pure modules (CPython-testable)
 
