@@ -1,0 +1,100 @@
+"""Run the box checks on a real 313 Box plugged into this computer.
+
+    python3 firmware/tools/box_check.py                      # finds the box by itself
+    python3 firmware/tools/box_check.py /dev/cu.usbmodem1201
+
+It stops the engine on the box, starts a fresh one from the REPL, and drives it with the presses in
+box_check_steps.py: a chain made with PATTERN, a roll with LIVE, tap and hold, MIDI from pads and knobs, an effect
+send. Everything is real except the switches: the presses are put in where the hardware hands them to the engine.
+So it proves the box's code on the box's own clock, screen, audio path and USB. It does not prove that pad 7 is
+soldered: press every pad and key once for that (.claude/commands/bringup.md).
+
+To hear the MIDI as well, listen while it runs:  receivemidi dev "<the box's MIDI port>"
+
+Needs pyserial (pip install pyserial). The box restarts by itself at the end.
+"""
+import glob
+import os
+import sys
+import time
+
+import serial
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+CTRL_A, CTRL_B, CTRL_C, CTRL_D = b"\x01", b"\x02", b"\x03", b"\x04"
+
+# What runs on the box after the steps file: start the engine, give the steps a `go` that runs the real loop on the
+# real clock, and print one line per result for this program to read back.
+RUNNER = r'''
+from box.engine import Engine
+_e = Engine()
+if _e.boot.playing:
+    _e._boot_end()
+def _go(ms, each=None):
+    start = _e.clock()
+    while _e.clock() - start < ms:
+        _e.tick(_e.clock())
+        if each:
+            each()
+for _ok, _name, _got, _want in run(_e, _go):
+    print("RESULT", "PASS" if _ok else "FAIL", "|", _name, "|", repr(_got), "|", repr(_want))
+print("DONE")
+'''
+
+
+def find_port():
+    ports = sorted(glob.glob("/dev/cu.usbmodem*") + glob.glob("/dev/ttyACM*"))
+    if not ports:
+        sys.exit("No box found. Plug it in, or give the serial port: box_check.py /dev/cu.usbmodem1201")
+    return ports[0]
+
+
+def raw_repl(port):
+    """Stop whatever the box is running and get its raw REPL: the mode that takes a whole program at once."""
+    box = serial.Serial(port, 115200, timeout=0.2)
+    box.write(CTRL_C + CTRL_C)
+    time.sleep(0.6)
+    box.write(b"\r\n")                  # after Ctrl-C the box waits for a key before it shows the REPL
+    time.sleep(0.6)
+    box.write(CTRL_A)
+    time.sleep(0.5)
+    if b"raw REPL" not in box.read(4096):
+        sys.exit("The box did not give its REPL. Is another program (313 Studio?) holding the port?")
+    box.reset_input_buffer()
+    return box
+
+
+def run_on_box(box, code, seconds):
+    """Send a program, let it run, and return what it printed."""
+    box.write(code.encode() + CTRL_D)
+    out = b""
+    end = time.time() + seconds
+    while time.time() < end and b"DONE" not in out and b"Traceback" not in out:
+        out += box.read(4096)
+    out += box.read(4096)
+    return out.decode(errors="replace")
+
+
+def main():
+    port = sys.argv[1] if len(sys.argv) > 1 else find_port()
+    with open(os.path.join(HERE, "box_check_steps.py")) as f:
+        steps = f.read()
+    print("Checking the box on %s (about half a minute)..." % port)
+    box = raw_repl(port)
+    try:
+        printed = run_on_box(box, steps + RUNNER, seconds=90)
+    finally:
+        box.write(CTRL_B + CTRL_D)       # leave the raw REPL and restart the box, so it runs its engine again
+    results = [line.split(" | ") for line in printed.splitlines() if line.startswith("RESULT")]
+    for verdict, name, got, want in results:
+        print("%s  %s" % (verdict.replace("RESULT ", ""), name) + ("" if "PASS" in verdict else "   got %s, wanted %s" % (got, want)))
+    failed = [r for r in results if "FAIL" in r[0]]
+    if "DONE" not in printed or not results:
+        print(printed[-1500:])
+        sys.exit("The checks did not finish. What the box printed is above.")
+    print("%d checks, %d failed" % (len(results), len(failed)))
+    sys.exit(1 if failed else 0)
+
+
+if __name__ == "__main__":
+    main()

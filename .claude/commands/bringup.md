@@ -29,4 +29,8 @@ replies showing what passed.
     audio glitches; then Save to box and Run (raw REPL) and a power cycle.
 11. **Timing**: beat at 180 BPM with swing and two `@box.every(0.05)` hooks; no late steps or clicks.
 
+12. **The controls, hands free**: `python3 firmware/tools/box_check.py` drives the real engine on the box with pads,
+    keys and knobs put in after the switches (chain, roll, tap and hold, MIDI, effect send). All of it must pass.
+    It does not replace steps 4 to 6: only a finger proves a switch.
+
 Record what changed and anything still open in `docs/spec.md` (Status) when done.
