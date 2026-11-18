@@ -66,11 +66,11 @@ class PickupTests(BoxCase):
 
     def test_uncaught_shows_the_way_to_turn(self):
         self.turn(1, 0.9)
-        self.assertEqual(self.engine._knob_arrow[1], "<")      # the setting is below the knob: turn down
+        self.assertEqual(self.engine.knobs.arrow[1], "<")      # the setting is below the knob: turn down
         self.box.run(0.11)
         self.assertTrue(self.box.display.snapshot()["view"]["lines"][2].endswith("<"))      # on the knob's own line
         self.turn(1, 0.0)                                      # crossing catches it
-        self.assertEqual(self.engine._knob_arrow[1], "")
+        self.assertEqual(self.engine.knobs.arrow[1], "")
 
     def test_rearms_on_sound_change(self):
         self.turn(1, 0.1)
@@ -81,23 +81,23 @@ class PickupTests(BoxCase):
         self.up("SHIFT")
         self.box.run(0.1)
         snare = self.engine.project["sounds"]["snare"]["decay_ms"]
-        self.assertFalse(self.engine._knob_caught[1])          # the knob sits at 0, the snare's decay is 80 ms (0.04)
+        self.assertFalse(self.engine.knobs.caught[1])          # the knob sits at 0, the snare's decay is 80 ms (0.04)
         self.turn(1, 0.0)
         self.assertEqual(self.engine.project["sounds"]["snare"]["decay_ms"], snare)
-        self.assertEqual(self.engine._knob_arrow[1], ">")      # turn up to catch it
+        self.assertEqual(self.engine.knobs.arrow[1], ">")      # turn up to catch it
 
     def test_rearms_on_layer_change(self):
         self.turn(1, 0.1)
-        self.assertTrue(self.engine._knob_caught[1])
+        self.assertTrue(self.engine.knobs.caught[1])
         self.key("TEMPO")
-        self.assertFalse(self.engine._knob_caught[1])          # DECAY is swing now and must catch swing (0)
+        self.assertFalse(self.engine.knobs.caught[1])          # DECAY is swing now and must catch swing (0)
 
     def test_rearms_after_reset_and_undo(self):
         self.turn(1, 0.1)
         self.down("SHIFT")
         self.key("SOUND")
         self.up("SHIFT")
-        self.assertFalse(self.engine._knob_caught[1])
+        self.assertFalse(self.engine.knobs.caught[1])
 
     def test_tone_top_is_off(self):
         self.turn(0, 1.0)                                      # TONE starts at 0 = open = top of the knob

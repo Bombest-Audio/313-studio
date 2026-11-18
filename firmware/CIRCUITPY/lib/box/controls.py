@@ -22,6 +22,7 @@ SAVE_HOLD_MS = 500           # SHIFT + PLAY must be held this long to save
 TAP_RESET_MS = 2000          # TEMPO taps further apart than this start a new count
 TAP_KEEP = 5                 # the BPM is the average of the last few taps
 BEND_SEMITONES = 24          # SHIFT + TONE: a full turn of the knob is two octaves of pitch
+KNOB_NAMES = ("tone", "decay", "fx")     # the knobs in order, as project.json names them
 # Fixed knob jobs per layer, in knob order TONE, DECAY, FX. None = use the project's own mapping for that knob.
 KNOB_LAYERS = {
     "tempo": ({"target": "beat.tempo", "min": TEMPO_MIN, "max": TEMPO_MAX},
@@ -169,7 +170,7 @@ class Controls:
             return "tempo"
         return "normal"
 
-    def knob_spec(self, i, project_knobs, names=("tone", "decay", "fx")):
+    def knob_spec(self, i, project_knobs, names=KNOB_NAMES):
         """The mapping knob i uses in the current layer."""
         fixed = KNOB_LAYERS.get(self.knob_layer())
         if fixed and fixed[i] is not None:

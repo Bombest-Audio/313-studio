@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Make app/test/fixtures/oled-frames.json: a dozen Views and the exact pixels softscreen.py draws for each.
 
-The app's renderFrame() (app/src/ui/Oled.tsx) must draw the same pixels. app/test/oled.test.ts checks that, so the
+The app's renderFrame() (app/src/ui/oledRender.ts) must draw the same pixels. app/test/oled.test.ts checks that, so the
 two renderers cannot drift apart. Run from the repo root after changing view.py or softscreen.py:
     python3 firmware/tools/dump_oled_frames.py
 """

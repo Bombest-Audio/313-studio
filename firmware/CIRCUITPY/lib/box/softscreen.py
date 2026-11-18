@@ -1,6 +1,6 @@
 # Draws a View (view.py) into a 128 x 64 grid of pixels, in plain Python. The box draws with TileGrids instead
 # (display.py); this is the reference picture. Tests use it to check where things land, and tools/make_pixfont_ts.py
-# ships the same tables to the app, whose Oled.tsx draws the same layout. Pure Python.
+# ships the same tables to the app, whose oledRender.ts draws the same layout. Pure Python.
 from . import pixfont as F
 from . import view as V
 

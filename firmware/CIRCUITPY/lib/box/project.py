@@ -30,31 +30,45 @@ def clamp(x, lo, hi):
     return lo if x < lo else hi if x > hi else x
 
 
-def _num(d, key, lo, hi, errors, where):
+def _num(d, key, lo, hi, errors, where, default=None):
+    """Check a number setting. A value that is not a number is replaced by default (lo when none is given),
+    so a hand-edited or imported file can never leave text where the engine does arithmetic."""
     v = d.get(key)
-    if not isinstance(v, (int, float)) or isinstance(v, bool):
+    if not isinstance(v, (int, float)) or isinstance(v, bool) or v != v or v in (float("inf"), float("-inf")):
         errors.append("%s.%s should be a number" % (where, key))
+        d[key] = clamp(lo if default is None else default, lo, hi)
         return
     if v < lo or v > hi:
         errors.append("%s.%s is %s; allowed %s to %s" % (where, key, v, lo, hi))
         d[key] = clamp(v, lo, hi)
 
 
+def _dict(value, errors, where):
+    """value if it is a group of settings, else an empty one (with a message)."""
+    if value is None:
+        return {}
+    if not isinstance(value, dict):
+        errors.append("%s should be a group of settings; using the defaults" % where)
+        return {}
+    return value
+
+
 def normalize_sound(raw, name, errors):
     s = clone(SOUND_DEFAULTS)
-    s.update(raw or {})
     where = "sounds." + name
+    s.update(_dict(raw, errors, where))
     if s["wave"] not in WAVES:
         errors.append("%s.wave '%s' is not one of %s" % (where, s["wave"], ", ".join(WAVES)))
         s["wave"] = "sine"
     if s["wave"] == "clip" and not s.get("clip"):
         errors.append(where + " uses wave 'clip' but names no clip file")
-    _num(s, "pitch", 20, 12000, errors, where)
-    _num(s, "attack_ms", 0, 2000, errors, where)
-    _num(s, "decay_ms", 5, 5000, errors, where)
-    _num(s, "volume", 0, 1, errors, where)
-    _num(s, "fx", 0, 1, errors, where)
-    _num(s, "tone_hz", 0, 20000, errors, where)
+    _num(s, "pitch", 20, 12000, errors, where, SOUND_DEFAULTS["pitch"])
+    _num(s, "attack_ms", 0, 2000, errors, where, SOUND_DEFAULTS["attack_ms"])
+    _num(s, "decay_ms", 5, 5000, errors, where, SOUND_DEFAULTS["decay_ms"])
+    _num(s, "volume", 0, 1, errors, where, SOUND_DEFAULTS["volume"])
+    _num(s, "fx", 0, 1, errors, where, SOUND_DEFAULTS["fx"])
+    _num(s, "tone_hz", 0, 20000, errors, where, SOUND_DEFAULTS["tone_hz"])
+    _num(s, "resonance", 0.1, 10, errors, where, SOUND_DEFAULTS["resonance"])         # the filter's Q; synthio needs a number above 0
     if s["drop"] is not None:
         d = s["drop"]
         if not isinstance(d, dict):
@@ -63,24 +77,24 @@ def normalize_sound(raw, name, errors):
         else:
             d.setdefault("octaves", 1)
             d.setdefault("ms", 60)
-            _num(d, "octaves", 0, 6, errors, where + ".drop")
-            _num(d, "ms", 1, 2000, errors, where + ".drop")
+            _num(d, "octaves", 0, 6, errors, where + ".drop", 1)
+            _num(d, "ms", 1, 2000, errors, where + ".drop", 60)
     if s["layer"] is not None:
         layer = clone(LAYER_DEFAULTS)
-        layer.update(s["layer"])
+        layer.update(_dict(s["layer"], errors, where + ".layer"))
         if layer["wave"] not in WAVES or layer["wave"] == "clip":
             errors.append(where + ".layer.wave must be a synth wave")
             layer["wave"] = "sine"
-        _num(layer, "pitch", 20, 12000, errors, where + ".layer")
-        _num(layer, "decay_ms", 5, 5000, errors, where + ".layer")
-        _num(layer, "volume", 0, 1, errors, where + ".layer")
+        _num(layer, "pitch", 20, 12000, errors, where + ".layer", LAYER_DEFAULTS["pitch"])
+        _num(layer, "decay_ms", 5, 5000, errors, where + ".layer", LAYER_DEFAULTS["decay_ms"])
+        _num(layer, "volume", 0, 1, errors, where + ".layer", LAYER_DEFAULTS["volume"])
         s["layer"] = layer
     return s
 
 
 def normalize_pattern(raw, sound_names, errors, where):
     out = {}
-    for name, steps in (raw or {}).items():
+    for name, steps in _dict(raw, errors, where).items():
         if name not in sound_names:
             errors.append("%s uses unknown sound '%s'" % (where, name))
             continue
@@ -103,12 +117,15 @@ def load(text):
         return default_project(), ["project.json is not valid JSON: %s" % e]
     if not isinstance(raw, dict):
         return default_project(), ["project.json should hold one object"]
-    return normalize(raw, errors), errors
+    try:
+        return normalize(raw, errors), errors
+    except Exception as e:          # a shape normalize() did not expect: boot on the fallback rather than not at all
+        return default_project(), errors + ["project.json has a value the engine cannot read (%s); using a fallback" % e]
 
 
 def _normalize_sounds(p, errors):
     sounds = {}
-    for name, sound in (p.get("sounds") or {}).items():
+    for name, sound in _dict(p.get("sounds"), errors, "sounds").items():
         sounds[name] = normalize_sound(sound, name, errors)
     if not sounds:
         errors.append("project has no sounds; using one sine beep")
@@ -117,23 +134,31 @@ def _normalize_sounds(p, errors):
 
 
 def _normalize_pads(p, sounds, errors):
-    pads = (list(p.get("pads") or []) + [None] * PAD_COUNT)[:PAD_COUNT]
+    raw = p.get("pads")
+    if raw is not None and not isinstance(raw, list):
+        errors.append("pads should be a list of 16 sound names; using none")
+        raw = []
+    pads = (list(raw or []) + [None] * PAD_COUNT)[:PAD_COUNT]
     for i, name in enumerate(pads):
-        if name is not None and name not in sounds:
+        if name is not None and not (isinstance(name, str) and name in sounds):
             errors.append("pad %d plays unknown sound '%s'" % (i + 1, name))
             pads[i] = None
     return pads
 
 
 def _normalize_beat(p, sound_names, errors):
-    beat = p.get("beat") or {}
+    beat = _dict(p.get("beat"), errors, "beat")
     beat.setdefault("tempo", 120)
     beat.setdefault("swing", 0)
     beat.setdefault("current", 0)
     beat.setdefault("chain", [])
-    _num(beat, "tempo", TEMPO_MIN, TEMPO_MAX, errors, "beat")
-    _num(beat, "swing", 0, SWING_MAX, errors, "beat")
-    patterns = beat.get("patterns") or [{}]
+    _num(beat, "tempo", TEMPO_MIN, TEMPO_MAX, errors, "beat", 120)
+    _num(beat, "swing", 0, SWING_MAX, errors, "beat", 0)
+    patterns = beat.get("patterns")
+    if not isinstance(patterns, list) or not patterns:
+        if patterns is not None:
+            errors.append("beat.patterns should be a list of patterns; using one empty pattern")
+        patterns = [{}]
     if len(patterns) > MAX_PATTERNS:
         errors.append("more than %d patterns; extra ones dropped" % MAX_PATTERNS)
         patterns = patterns[:MAX_PATTERNS]
@@ -141,8 +166,16 @@ def _normalize_beat(p, sound_names, errors):
         normalize_pattern(pt, sound_names, errors, "beat.patterns[%d]" % i) for i, pt in enumerate(patterns)
     ]
     count = len(beat["patterns"])
-    beat["current"] = clamp(int(beat["current"]), 0, count - 1)
-    beat["chain"] = [i for i in beat["chain"] if isinstance(i, int) and 0 <= i < count]
+    current = beat["current"]
+    if not isinstance(current, (int, float)) or isinstance(current, bool) or current != current \
+            or current in (float("inf"), float("-inf")):
+        errors.append("beat.current should be a whole number; using 0")
+        current = 0
+    beat["current"] = clamp(int(current), 0, count - 1)
+    chain = beat["chain"] if isinstance(beat["chain"], list) else []
+    if chain is not beat["chain"]:
+        errors.append("beat.chain should be a list of pattern numbers; using none")
+    beat["chain"] = [i for i in chain if isinstance(i, int) and not isinstance(i, bool) and 0 <= i < count]
     return beat
 
 
@@ -155,7 +188,7 @@ def normalize(raw, errors):
     p.setdefault("personality", "beat_machine")
     p.setdefault("volume", 0.6)
     p["demo_lock"] = p.get("demo_lock") is True
-    _num(p, "volume", 0, 1, errors, "project")
+    _num(p, "volume", 0, 1, errors, "project", 0.6)
 
     p["sounds"] = _normalize_sounds(p, errors)
     p["pads"] = _normalize_pads(p, p["sounds"], errors)
@@ -163,8 +196,9 @@ def normalize(raw, errors):
 
     for key in ("knobs", "moves", "hand", "fx", "screen", "midi"):
         merged = clone(DEFAULT_SECTIONS[key])
-        merged.update(p.get(key) or {})
+        merged.update(_dict(p.get(key), errors, key))
         p[key] = merged
+    check_mappings(p, errors)
     check_moves(p["moves"], errors)
     check_fx(p["fx"], errors)
     check_screen(p["screen"], errors)
@@ -173,6 +207,29 @@ def normalize(raw, errors):
 
 
 MOVES_WHEN = ("live", "always")
+
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and v == v and v not in (float("inf"), float("-inf"))
+
+
+def check_mappings(p, errors):
+    for name in list(p["knobs"].keys()):
+        if name in DEFAULT_SECTIONS["knobs"]:
+            check_mapping_default(p["knobs"], name, DEFAULT_SECTIONS["knobs"][name], errors)
+        else:
+            check_mapping_default(p["knobs"], name, None, errors)
+    for name in ("tilt_x", "tilt_y"):
+        check_mapping_default(p["moves"], name, DEFAULT_SECTIONS["moves"][name], errors)
+    check_mapping_default(p["hand"], "distance", DEFAULT_SECTIONS["hand"]["distance"], errors)
+
+
+def check_mapping_default(section, name, default, errors):
+    m = section.get(name)
+    if isinstance(m, dict) and isinstance(m.get("target"), str) and _is_num(m.get("min")) and _is_num(m.get("max")):
+        return
+    errors.append("%s should be a group with target, min and max; using the default" % name)
+    section[name] = clone(default) if default else {"target": "none", "min": 0, "max": 1}
 
 
 def check_moves(moves, errors):
@@ -191,11 +248,11 @@ LOGO_SIZE = 32
 
 def check_fx(fx, errors):
     echo = clone(DEFAULT_SECTIONS["fx"]["echo"])
-    echo.update(fx["echo"] or {})
+    echo.update(_dict(fx["echo"], errors, "fx.echo"))
     fx["echo"] = echo
-    _num(echo, "mix", 0, 1, errors, "fx.echo")
-    _num(echo, "time_ms", 20, 500, errors, "fx.echo")
-    _num(echo, "feedback", 0, 0.95, errors, "fx.echo")
+    _num(echo, "mix", 0, 1, errors, "fx.echo", 0)
+    _num(echo, "time_ms", 20, 500, errors, "fx.echo", 250)
+    _num(echo, "feedback", 0, 0.95, errors, "fx.echo", 0.3)
     _num(fx, "crush", 0, 1, errors, "fx")
     _num(fx, "drive", 0, 1, errors, "fx")
 
@@ -216,7 +273,7 @@ def check_screen(screen, errors):
 
 
 def check_midi(midi, errors):
-    _num(midi, "channel", 1, 16, errors, "midi")
+    _num(midi, "channel", 1, 16, errors, "midi", 1)
     midi["channel"] = int(midi["channel"])
     notes = midi["pad_notes"]
     if not isinstance(notes, list) or len(notes) != PAD_COUNT or not all(isinstance(n, int) and 0 <= n <= 127 for n in notes):
@@ -275,3 +332,17 @@ def set_path(project, path, value):
         return "no such setting: " + path
     node[last] = value
     return None
+
+
+def write_file(path, project):
+    """Write a project to a file on the box. Raises OSError if the disk can't be written (boot.py decides that).
+    Written to a .tmp file first, so a save that is cut short leaves the old file alone."""
+    import json
+    import os
+    with open(path + ".tmp", "w") as f:
+        f.write(json.dumps(project))
+    try:
+        os.remove(path)                 # FAT can't rename over an existing file
+    except OSError:
+        pass
+    os.rename(path + ".tmp", path)

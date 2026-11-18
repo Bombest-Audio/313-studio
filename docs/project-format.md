@@ -28,7 +28,7 @@ are `app/src/project/types.ts`. Change all three together.
 | `pitch` | 220 | Hz (for noise: brightness of the noise) |
 | `drop` | null | `{"octaves": 2, "ms": 62}` = start 2 octaves up, fall to `pitch` in 62 ms (kick and tom punch) |
 | `attack_ms`, `decay_ms` | 1, 200 | Envelope; sustain is always 0, so every hit fades out by itself |
-| `tone_hz`, `resonance` | 0, 0.7 | Low-pass filter, 0 = off |
+| `tone_hz`, `resonance` | 0, 0.7 | Low-pass filter, 0 = off. `tone_hz` 0 to 20000, `resonance` 0.1 to 10 |
 | `volume`, `fx` | 0.8, 0 | Level and effect send |
 | `layer` | null | A second voice: `{"wave", "pitch", "decay_ms", "volume"}` (snare = sine body + noise) |
 | `choke` | null | Sounds sharing a choke group cut each other off (closed hat stops open hat) |
@@ -41,3 +41,17 @@ decay_ms, attack_ms, tone_hz, volume, fx; or `fx.echo.mix`, `fx.echo.feedback`, 
 `beat.tempo`, `beat.swing`, `volume`. Source: `lib/box/mapping.py`.
 
 Actions: none, tempo_up, tempo_down, next_pattern, prev_pattern, randomize, clear, toggle_play.
+
+## A file that is wrong
+
+The box always boots. A value of the wrong kind (text where a number goes, a group that is not a group) is replaced
+by its default and listed in the boot errors. If the loader still meets a shape it cannot read, the box starts on
+a small fallback project and says so. The app is stricter: Import refuses a project file whose beat, mappings or
+sounds have the wrong shape, so a bad file is never written to the box.
+
+## Project file (the app's Export and Import)
+
+One `.313.json` file holds `project`, `code`, `aiLog` and `clips`. `clips` maps a name to a base64 WAV, one per
+recorded sound the app holds. Audio recorded on the box itself stays on the box, so Export names those sounds.
+Files from before clips were packed have no `clips` and import as they are. Import drops a clip with an unsafe
+name, audio that is not a WAV, or more than 200 KB.

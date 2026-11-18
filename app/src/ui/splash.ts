@@ -2,6 +2,8 @@
 // file the box plays (made by firmware/tools/make_splash.py), so the picture and the real screen cannot drift apart.
 // Layout of the file: see that script. Timing: lib/box/bootanim.py.
 
+import { pixelPath } from './oledRender';
+
 export const SPLASH_WIDTH = 128;
 export const SPLASH_HEIGHT = 64;
 export const SPLASH_TOTAL_MS = 2000;       // the animation, then a short hold on the last frame
@@ -36,17 +38,7 @@ export function splashFrameAt(splash: Splash, ms: number): number {
 
 /** The lit pixels of one frame as a single path, one rectangle per run along a row. The leftmost pixel is the top bit. */
 export function framePath(frame: Uint8Array): string {
-  let path = '';
-  for (let y = 0; y < SPLASH_HEIGHT; y++) {
-    let x = 0;
-    while (x < SPLASH_WIDTH) {
-      if (!lit(frame, x, y)) { x++; continue; }
-      const start = x;
-      while (x < SPLASH_WIDTH && lit(frame, x, y)) x++;
-      path += `M${start} ${y}h${x - start}v1h${-(x - start)}z`;
-    }
-  }
-  return path;
+  return pixelPath(SPLASH_WIDTH, SPLASH_HEIGHT, (x, y) => lit(frame, x, y));
 }
 
 function lit(frame: Uint8Array, x: number, y: number): boolean {

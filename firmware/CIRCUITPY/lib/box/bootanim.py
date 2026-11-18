@@ -117,3 +117,61 @@ def card_layout(text, has_logo):
     else:
         scale, y = 2, 18
     return scale, (128 - len(text) * 6 * scale) // 2, y, text
+
+
+class Player:
+    """Plays the boot on a screen (display.py, or the simulator's stand-in), one stage per call. The engine decides
+    when to call; this decides what goes up. It never waits: a late frame is skipped, not shown late."""
+
+    def __init__(self, display):
+        self._display = display
+        self._run = None               # (started at ms, frame count, ms per frame, has a team card) while it plays
+        self._last = None              # the last stage shown
+        self._ready = False            # has the play screen gone up under the glitch frames?
+
+    @property
+    def playing(self):
+        return self._run is not None
+
+    def begin(self, path, boot_text, logo, now):
+        """Start the animation in the splash file at `path`. Returns False if there is no screen or no usable file."""
+        info = self._display.splash_begin(path) if self._display else None
+        if info is None:
+            return False
+        card = has_card(boot_text, logo)
+        if card:
+            self._display.boot_card(boot_text, logo)
+        self._run = (now, info[0], info[1], card)
+        self._last = None
+        self._ready = False
+        return True
+
+    def step(self, now, draw):
+        """Show what belongs to this moment. draw(now) puts the play screen up, for the hand-off.
+        Returns True once the boot has run its course; the caller then calls end()."""
+        started, count, ms, card = self._run
+        t = now - started
+        if finished(t, card):
+            return True
+        st = stage(t, card, count, ms)
+        last = self._last
+        if st == last:
+            return False
+        self._last = st
+        display = self._display
+        if last is None or st[0] != last[0]:
+            display.splash_frame(st[0])
+        if st[6] and not self._ready:
+            self._ready = True         # the play screen goes up under the glitch: draw all of it now
+            draw(now)
+            display.boot_stage(st)
+            display.force()
+            return False
+        display.boot_stage(st)
+        display.refresh()
+        return False
+
+    def end(self):
+        """The boot is over, or a press skipped it: take the boot layers off."""
+        self._run = None
+        self._display.splash_end()

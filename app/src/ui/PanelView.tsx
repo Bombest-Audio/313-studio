@@ -11,7 +11,8 @@ import { Effects } from './Effects';
 import { Hand } from './Hand';
 import { Keys } from './Keys';
 import { Knobs } from './Knobs';
-import { LiveBox, type Live } from './LiveBox';
+import type { Live } from './live';
+import { LiveBox } from './LiveBox';
 import { Midi } from './Midi';
 import { Moves } from './Moves';
 import { Pads } from './Pads';
@@ -54,7 +55,7 @@ export interface PanelViewProps {
   onAskSound: (request: string, accepted: boolean) => void;
   onBeatTransport: (action: 'play' | 'stop') => void;
   onHand?: (hand: HandAction) => void;
-  onExportProject: () => void;
+  onExportProject: () => string | null;
   onImportProject: (text: string) => string | null;
   onExportAiLog: () => void;
 }

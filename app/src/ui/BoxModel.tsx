@@ -10,8 +10,9 @@ import {
   dragKnob, FACE_KEYS, FACE_KEY_SIZE, KNOBS, KNOB_SIZE, OLED_SCREEN, PAD_SIZE, PADS, PICTURE, SHOULDER_KEYS,
   SHOULDER_SIZE, stepKnob,
 } from './boxLayout';
-import type { Live } from './LiveBox';
-import { idleScreen, Oled } from './Oled';
+import type { Live } from './live';
+import { Oled } from './Oled';
+import { idleScreen } from './oledView';
 
 const KNOB_SWEEP_DEGREES = 270;
 

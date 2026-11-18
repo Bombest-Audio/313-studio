@@ -41,7 +41,18 @@ Code: `firmware/CIRCUITPY/lib/box/link.py` (box) and `app/src/serial/link.ts` (a
 | `{"cmd":"record","name":"clap2"}` | Record 2 s from the box mic to `/sounds/<name>.wav` (lowercase letters, numbers, `_`, up to 24). The engine pauses while it records |
 | `{"cmd":"save"}` | Box writes its live project to `/project.json` (same as holding SHIFT + PLAY for half a second) |
 
-Unknown paths are refused (`ack` with `ok:false`) so a typo can't grow the file.
+A `set` is refused (`ack` with `ok:false` and a plain `error`) when the path does not exist, so a typo can't grow
+the file, or when the value is the wrong kind or out of range: text where a number goes, a tempo of 500, a sound
+name the project does not have. A refused set changes nothing. `lib/box/validate.py` holds the rules, the same ones
+the box applies when it loads `project.json`. Setting `wave` to `clip` before `clip` is allowed, because the two
+arrive as two messages.
+
+When the app gets an `ack` with `ok:false` it shows the error, sends `{"cmd":"dump"}`, and copies the box's value for
+that path into its own project (`app/src/project/adopt.ts`), so a later Save to box can't write the refused value.
+
+Any other command with a wrong kind of field (`pad` with `n: "x"`, `play` with no sound name) is dropped and the box
+sends a `log` line saying what it wanted. A command that fails inside the box is logged and dropped too, so the
+engine keeps running. `set` always gets its `ack`, even then.
 
 ## Saving files (raw REPL)
 

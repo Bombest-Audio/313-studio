@@ -9,11 +9,15 @@ export function starter(): Project {
 
 export const STARTER_MY_BOX: string = starterHooks;
 
+/** Keys that reach Object.prototype instead of the project. A path with one of these is never a setting. */
+export const isUnsafeKey = (key: string) => key === '__proto__' || key === 'prototype' || key === 'constructor';
+
 /** Set a dotted path like "sounds.kick.decay_ms" on a copy of the project. Every parent must exist; the last key may
  *  be new (the starter file leaves optional fields like `drop` out, and the box fills them with defaults). */
 export function setPath<T extends object>(obj: T, path: string, value: unknown): T {
   const copy = structuredClone(obj) as Record<string, unknown>;
   const parts = path.split('.');
+  if (parts.some(isUnsafeKey)) throw new Error(`no such setting: ${path}`);
   let node: Record<string, unknown> | unknown[] = copy;
   for (const key of parts.slice(0, -1)) {
     const next = (node as Record<string, unknown>)[key];

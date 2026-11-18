@@ -44,10 +44,21 @@ def fit(text, width, right=False):
     return gap + text if right else text + gap
 
 
+_KLINES = {}          # (label, value, arrow) -> line. A draw makes the same few lines again and again, and each one costs ~1 ms on the box
+CACHE_MAX = 48        # most results a memo keeps. When one fills it is emptied, so it can't grow without limit
+
+
 def kline(label, value, arrow=""):
     """A knob line: LABEL(5) value(8, right-aligned) arrow(1). The arrow says which way to turn an uncaught knob."""
-    return (fit(label[:KNOB_LABEL_COLS], KNOB_LABEL_COLS) + fit(str(value)[:KNOB_VALUE_COLS], KNOB_VALUE_COLS, True)
-            + (arrow or " "))[:LINE_COLS]
+    key = (label, value, arrow)
+    line = _KLINES.get(key)
+    if line is None:
+        if len(_KLINES) >= CACHE_MAX:
+            _KLINES.clear()
+        line = (fit(label[:KNOB_LABEL_COLS], KNOB_LABEL_COLS) + fit(str(value)[:KNOB_VALUE_COLS], KNOB_VALUE_COLS, True)
+                + (arrow or " "))[:LINE_COLS]
+        _KLINES[key] = line
+    return line
 
 
 def status_text(pattern, queued, tempo):
@@ -208,14 +219,19 @@ def _span(a, b, width):
     return (idx[0], idx[-1]) if idx else None
 
 
+def blank():
+    """The View of a screen nothing has been drawn on. Every area of a real View differs from it."""
+    return {"chip": None, "status": "", "shift": None, "hook": None, "transport": None, "big": "", "bigStyle": None,
+            "bar": None, "glitch": None, "lines": ["", "", "", ""], "map": " " * 16, "strip": [None] * 16,
+            "sheet": False}
+
+
 def areas(old, new):
     """What differs between two Views, as (priority, key, ms) in send order. Lower priority numbers go first.
     Keys: chip, status, flags, transport, line.0..3, map.n, strip.n, big. Map flashes get the last priority."""
     out = []
     if old is None:
-        old = {"chip": None, "status": "", "shift": None, "hook": None, "transport": None, "big": "", "bigStyle": None,
-               "bar": None, "glitch": None, "lines": ["", "", "", ""], "map": " " * 16, "strip": [None] * 16,
-               "sheet": False}
+        old = blank()
     if old["chip"] != new["chip"]:
         out.append((0, "chip", cost(46, 2)))
     sp = _span(old["status"], new["status"], 10)
@@ -264,3 +280,40 @@ def plan(old, new, budget=REFRESH_BUDGET_MS):
         else:
             later.append(a)
     return now, later
+
+
+BIG_KEYS = ("big", "bigStyle", "bar", "glitch")
+
+
+def merge(old, target, sent, sheet_done=True):
+    """The View the screen holds after some areas were sent: old (or None for a blank screen), with the parts named
+    in `sent` taken from target. sent: areas() entries. sheet_done: False while the help sheet is still wiping."""
+    if old is None:
+        old = blank()
+    shown = dict(old)
+    lines = shown["lines"] = list(old["lines"])
+    strip = shown["strip"] = list(old["strip"])
+    tiles = list(old["map"])
+    for area in sent:
+        key = area[1]
+        if key == "flags":
+            shown["shift"], shown["hook"] = target["shift"], target["hook"]
+        elif key == "big":
+            for k in BIG_KEYS:
+                shown[k] = target[k]
+        elif key == "sheet":
+            if sheet_done:
+                shown["sheet"] = target["sheet"]
+        elif key.startswith("line."):
+            i = int(key[5:])
+            lines[i] = target["lines"][i]
+        elif key.startswith("map."):
+            n = int(key[4:])
+            tiles[n] = target["map"][n]
+        elif key.startswith("strip."):
+            n = int(key[6:])
+            strip[n] = target["strip"][n]
+        elif key in ("chip", "status", "transport"):
+            shown[key] = target[key]
+    shown["map"] = "".join(tiles)
+    return shown
