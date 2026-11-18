@@ -17,7 +17,7 @@ import type { AiLogEntry } from './gemini/promptPack';
 import { adoptFromBox } from './project/adopt';
 import { acceptedCount, exportAiLog } from './ai/aiLog';
 import { upgradeProject } from './project/upgrade';
-import { exportProject, fileNameFor, importProject } from './project/projectFile';
+import { exportProject, fileNameFor, importProject, missingClips } from './project/projectFile';
 import { lastWorking, remember, type Version } from './project/history';
 import { sensorWasUsed, type MissionState } from './missions/missions';
 import { downloadText } from './download';
@@ -223,10 +223,19 @@ export function App() {
     setProject((p) => ({ ...p, sounds: { ...p.sounds, [name]: recipe } }));
   }
 
+  /** Download the project file. Returns a note when a recorded sound's audio is not in this app, so not in the file. */
+  function exportFile(): string | null {
+    downloadText(fileNameFor(project), exportProject(project, code, aiLog, clips));
+    const missing = missingClips(project, clips);
+    if (!missing.length) return null;
+    return `Saved. The audio for ${missing.join(', ')} is only on the box, so it is not in this file. Record it again here to keep it.`;
+  }
+
   function importFile(text: string): string | null {
     const result = importProject(text);
     if (!result.ok) return result.message;
     setProject(result.file.project);
+    setClips(result.clips);
     if (result.file.code) setCode(result.file.code);
     setAiLog(result.file.aiLog);
     return null;
@@ -293,7 +302,7 @@ export function App() {
             onAskSound={logSoundIdea}
             onBeatTransport={(action) => conn?.send({ cmd: 'beat', action })}
             onHand={conn ? (conn.simulated ? (hand) => conn.send({ hand }) : undefined) : virtualHand}
-            onExportProject={() => downloadText(fileNameFor(project), exportProject(project, code, aiLog))}
+            onExportProject={exportFile}
             onImportProject={importFile}
             onExportAiLog={() => downloadText('ai-log.txt', exportAiLog(project.name, aiLog), 'text/plain')}
           />

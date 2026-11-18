@@ -55,7 +55,7 @@ export interface PanelViewProps {
   onAskSound: (request: string, accepted: boolean) => void;
   onBeatTransport: (action: 'play' | 'stop') => void;
   onHand?: (hand: HandAction) => void;
-  onExportProject: () => void;
+  onExportProject: () => string | null;
   onImportProject: (text: string) => string | null;
   onExportAiLog: () => void;
 }

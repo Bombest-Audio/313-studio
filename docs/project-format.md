@@ -41,3 +41,17 @@ decay_ms, attack_ms, tone_hz, volume, fx; or `fx.echo.mix`, `fx.echo.feedback`, 
 `beat.tempo`, `beat.swing`, `volume`. Source: `lib/box/mapping.py`.
 
 Actions: none, tempo_up, tempo_down, next_pattern, prev_pattern, randomize, clear, toggle_play.
+
+## A file that is wrong
+
+The box always boots. A value of the wrong kind (text where a number goes, a group that is not a group) is replaced
+by its default and listed in the boot errors. If the loader still meets a shape it cannot read, the box starts on
+a small fallback project and says so. The app is stricter: Import refuses a project file whose beat, mappings or
+sounds have the wrong shape, so a bad file is never written to the box.
+
+## Project file (the app's Export and Import)
+
+One `.313.json` file holds `project`, `code`, `aiLog` and `clips`. `clips` maps a name to a base64 WAV, one per
+recorded sound the app holds. Audio recorded on the box itself stays on the box, so Export names those sounds.
+Files from before clips were packed have no `clips` and import as they are. Import drops a clip with an unsafe
+name, audio that is not a WAV, or more than 200 KB.

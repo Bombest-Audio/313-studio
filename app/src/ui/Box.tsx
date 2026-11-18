@@ -16,7 +16,7 @@ export function Box(props: {
   project: Project;
   aiCount: number;
   onChange: (path: string, value: unknown) => void;
-  onExport: () => void;
+  onExport: () => string | null;
   onImport: (text: string) => string | null;
   onExportAiLog: () => void;
   onLoadCode: (code: string) => void;
@@ -24,6 +24,7 @@ export function Box(props: {
   const { project } = props;
   const picker = useRef<HTMLInputElement>(null);
   const [importError, setImportError] = useState<string | null>(null);
+  const [exportNote, setExportNote] = useState<string | null>(null);
 
   async function chosen(e: Event) {
     const file = (e.target as HTMLInputElement).files?.[0];
@@ -91,12 +92,13 @@ export function Box(props: {
 
       <h2>Keep your work</h2>
       <div class="row">
-        <button class="btn" onClick={props.onExport}>Export project file</button>
+        <button class="btn" onClick={() => setExportNote(props.onExport())}>Export project file</button>
         <button class="btn" onClick={() => picker.current?.click()}>Import project file</button>
         <button class="btn" disabled={props.aiCount === 0} onClick={props.onExportAiLog}>Export AI log ({props.aiCount})</button>
         <input ref={picker} type="file" accept=".json,application/json" hidden onChange={chosen} />
       </div>
       {importError && <div class="errcard" role="alert">{importError}</div>}
+      {exportNote && <p class="hint" role="status">{exportNote}</p>}
       <ShowCode
         lines={[`"name": "${project.name}",`, `"volume": ${project.volume},`, `"demo_lock": ${project.demo_lock === true}`]}
       />

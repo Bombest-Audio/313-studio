@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { acceptedCount, exportAiLog } from '../src/ai/aiLog';
 import type { AiLogEntry } from '../src/gemini/promptPack';
 import { blankLogo, isBlank, isLit, isValidLogo, togglePixel } from '../src/project/logo';
-import { exportProject, fileNameFor, importProject } from '../src/project/projectFile';
+import { exportProject, fileNameFor, importProject, missingClips, toBase64 } from '../src/project/projectFile';
 import { lastWorking, MAX_VERSIONS, remember } from '../src/project/history';
 import { freshName, parseRecipe } from '../src/project/soundRecipe';
 import { findTarget, isMapped, mappingFor } from '../src/project/options';
@@ -77,6 +77,64 @@ describe('project file', () => {
       expect(result.ok).toBe(false);
       if (!result.ok) expect(result.message.length).toBeGreaterThan(10);
     }
+  });
+
+  it('refuses a project the box could not boot from', () => {
+    const wrap = (change: (p: any) => void) => {
+      const project: any = JSON.parse(JSON.stringify(starter()));
+      change(project);
+      return JSON.stringify({ kind: '313-studio-project', version: 1, project, code: '', aiLog: [] });
+    };
+    const damaged: ((p: any) => void)[] = [
+      (p) => { p.beat.current = 'abc'; }, (p) => { p.beat.tempo = 'fast'; }, (p) => { p.beat.swing = null; },
+      (p) => { p.beat.current = 1.5; }, (p) => { p.beat.chain = 'a'; }, (p) => { p.beat.chain = [0, 'x']; },
+      (p) => { p.beat.patterns = []; }, (p) => { p.beat.patterns = [5]; }, (p) => { p.beat.patterns = [{ kick: 7 }]; },
+      (p) => { p.volume = 'loud'; }, (p) => { p.sounds = []; }, (p) => { p.sounds.kick = 5; },
+      (p) => { p.pads[3] = 7; }, (p) => { p.knobs.tone = 5; }, (p) => { p.knobs.tone.min = 'a'; },
+      (p) => { p.moves.tilt_x = null; }, (p) => { p.hand.distance = []; }, (p) => { p.fx = 3; }, (p) => { p.midi = null; },
+    ];
+    for (const change of damaged) expect(importProject(wrap(change)).ok).toBe(false);
+    expect(importProject(wrap(() => {})).ok).toBe(true);
+  });
+
+  it('packs recorded clips into the file and brings them back', () => {
+    const wav = encodeWav(new Float32Array(200).fill(0.3));
+    const project = starter();
+    project.sounds.mine = { wave: 'clip', pitch: 220, decay_ms: 1000, volume: 0.8, clip: 'mine.wav' };
+    const text = exportProject(project, '', [], { mine: wav, unused: wav });
+    const result = importProject(text);
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(Object.keys(result.clips)).toEqual(['mine']);
+      expect(Array.from(result.clips.mine)).toEqual(Array.from(wav));
+    }
+  });
+
+  it('leaves out clips with unsafe names, bad audio or too much of it', () => {
+    const wav = encodeWav(new Float32Array(200).fill(0.3));
+    const file = JSON.parse(exportProject(starter(), '', []));
+    const b64 = (b: Uint8Array) => toBase64(b);
+    file.clips = {
+      '../evil': b64(wav), ok_one: b64(wav), notwav: b64(new Uint8Array(100)), huge: b64(new Uint8Array(300_000).fill(82)),
+      broken: '%%%', number: 5,
+    };
+    const result = importProject(JSON.stringify(file));
+    expect(result.ok && Object.keys(result.clips)).toEqual(['ok_one']);
+  });
+
+  it('reads an older file that has no clips', () => {
+    const file = JSON.parse(exportProject(starter(), '', []));
+    delete file.clips;
+    const result = importProject(JSON.stringify(file));
+    expect(result.ok && result.clips).toEqual({});
+  });
+
+  it('names the recorded sounds whose audio the app does not hold', () => {
+    const project = starter();
+    project.sounds.mine = { wave: 'clip', pitch: 220, decay_ms: 1000, volume: 0.8, clip: 'mine.wav' };
+    project.sounds.box_recording = { wave: 'clip', pitch: 220, decay_ms: 1000, volume: 0.8, clip: 'box_recording.wav' };
+    expect(missingClips(project, { mine: new Uint8Array(1) })).toEqual(['box_recording']);
+    expect(missingClips(starter(), {})).toEqual([]);
   });
 
   it('names the download after the project', () => {
