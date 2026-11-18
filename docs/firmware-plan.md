@@ -95,13 +95,42 @@ the knobs are in. A locked box still sends, like the pads do.
 
 | # | Fix | State |
 | --- | --- | --- |
-| 1 | USB power | Merged (PR 6). Checked on the board: the hello message says `usb_power` true on a laptop. The sense pin floats, so it is not wired to USB power on this board. |
+| 1 | USB power | Merged (PR 6). On the board the hello message now says `usb_power` true on a laptop. The sense pin floats, so on this board it is not wired to USB power. |
 | 2 | Team code values | Merged (PR 7). |
 | 3 | First hit | Merged (PR 8). Measured on the board: loading the sound module takes about half a second, building a note 1 ms, and 206 KB is free with everything up. |
-| 4 | Knobs over MIDI | PR 9. |
-| 5 | Chain | PR 10. |
-| 6 | Roll | PR 11. |
+| 4 | Knobs over MIDI | Merged (PR 9). On the board, notes and controller messages from the box reach a computer. A knob still has to be turned by hand. |
+| 5 | Chain | Merged (PR 10). On the board, a chain set over the live link plays its patterns in order. Holding PATTERN and tapping pads has only run on the pretend box. |
+| 6 | Roll | Merged (PR 11). Only on the pretend box so far: it needs a thumb on a pad. |
 | 7 | Effect send | Not started. See above. |
+
+Two things came out of the reviews that are bigger than the fix they were found in:
+
+- **MIDI that does not go out** (`lib/box/midiout.py`). On USB a failed write is not an error: it quietly sends too few bytes. Every MIDI message now goes through one sender that notices, keeps the note offs that were lost and sends them again, so a synth is never left holding a note.
+- **A late pass of the main loop** (`Engine.tick`). Pad and key events carry the time they happened, and a pass handles events, steps, timed jobs and app commands in the order they happened. Holds are timed by when the key really moved.
+
+## What still needs hands on a box
+
+Nothing below can be checked over the cable. Each is a minute with the box in your hands and the app open.
+
+| Check | What you should see |
+| --- | --- |
+| Turn each knob with MIDI on, a synth or MIDI monitor listening | Controller 74, 71 and 91, values 0 to 127 |
+| Hold PATTERN, tap two or three pattern pads, let go, press PLAY | The patterns play in that order, round and round. The screen says "CHN 3" |
+| With a chain running, tap one pattern | It sticks. The screen says "NO CHN" |
+| Hold LIVE with the beat playing, hold a pad down for a bar | The pad repeats on every step and the steps stay in the pattern |
+| The same, but tap the pad quickly | One hit, not two. If taps double up, `HOLD_MS` in `lib/box/roll.py` wants raising from 200 |
+| SHIFT + LIVE after a roll | The whole roll is gone in one undo |
+| Tap a mode key, then hold one for half a second | The tap latches the mode, the hold goes back when you let go |
+| Two neighbouring pads, one just after the other | Both sound (the roll-off rule now goes by when each was pressed) |
+| With a DAC fitted: first pad press after power-on | It sounds at once |
+| On a phone charger or power bank | Volume is capped at half. That is the known limit of fix 1 |
+
+## Passed to the app
+
+Two findings live in `app/`, which another session owns:
+
+- Save to box writes the app's copy of the project and never asks the box for its beat first, so steps, recordings and chains made on the box are overwritten. The box sends a `beat` notice whenever its beat changes, and `docs/live-link.md` says the app's copy is stale after one until it sends `dump`.
+- Picking the "MIDI controller" starting point loads the code but does not switch MIDI on. The MIDI panel still lets a knob be set to controller 120 to 127. The box refuses those and says why.
 
 ## How each change is built
 
