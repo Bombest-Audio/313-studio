@@ -90,6 +90,15 @@ class BeatChain(unittest.TestCase):
         b.set_chain([0, 1, 2])
         self.assertEqual(bars(b, 2, 2 * BAR_MS), [2, 0])
 
+    def test_a_chain_that_only_starts_the_same_is_a_different_chain(self):
+        """[1, 2, 3] is playing its second bar and is replaced by [1, 2, 4]: that is a new chain, from the top."""
+        b = beat_with(4)
+        b.set_chain([0, 1, 2])
+        b.play(0)
+        self.assertEqual(bars(b, 2), [0, 1])
+        b.set_chain([0, 1, 3])
+        self.assertEqual(bars(b, 3, 2 * BAR_MS), [0, 1, 3])
+
     def test_a_different_chain_starts_from_its_own_first_pattern(self):
         b = beat_with(3)
         b.set_chain([0, 1])

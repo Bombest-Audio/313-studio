@@ -182,10 +182,10 @@ class Beat:
         chain = [i for i in indexes if isinstance(i, int) and not isinstance(i, bool) and 0 <= i < len(self.patterns)]
         # step is -1 between PLAY and the first step: no bar has been heard yet, so nothing counts as played.
         heard = self.playing and self.step >= 0
-        played = self.chain[:self._chain_pos + 1]          # the part of the old chain that has been played so far
-        if heard and self._bars > 0 and played and chain[:len(played)] == played:
-            # The same chain again, or the same chain made longer (a third pad while PATTERN is held).
-            # It keeps its place: the bars already played still count.
+        old = self.chain
+        if heard and self._bars > 0 and old and chain[:len(old)] == old:
+            # The same chain again, or the same chain with more on the end (a third pad while PATTERN is held).
+            # It keeps its place: the bars already played still count. Anything else is a new chain.
             self.chain = chain
         else:
             self.chain = chain
