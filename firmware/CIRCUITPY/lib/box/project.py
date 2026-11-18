@@ -13,6 +13,12 @@ SOUND_DEFAULTS = {
     "tone_hz": 0, "resonance": 0.7, "volume": 0.8, "fx": 0, "layer": None, "choke": None, "clip": None,
 }
 LAYER_DEFAULTS = {"wave": "sine", "pitch": 220, "decay_ms": 200, "volume": 0.5}
+# The number settings of a sound and the range each one allows, in the order they are checked.
+SOUND_RANGES = (
+    ("pitch", 20, 12000), ("attack_ms", 0, 2000), ("decay_ms", 5, 5000), ("volume", 0, 1), ("fx", 0, 1),
+    ("tone_hz", 0, 20000),
+    ("resonance", 0.1, 10),      # the filter's Q; synthio needs a number above 0
+)
 
 SWING_MAX = 0.6             # most swing the beat allows
 
@@ -30,11 +36,31 @@ def clamp(x, lo, hi):
     return lo if x < lo else hi if x > hi else x
 
 
+def is_number(v):
+    """A real number: an int or a float, but not True/False, NaN or infinity."""
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and v == v and v not in (float("inf"), float("-inf"))
+
+
+def need_number(what, value, example):
+    """For values that come from team code. Returns value, or raises a TypeError a student can act on."""
+    if not is_number(value):
+        raise TypeError("%s needs a number, like %s. It got %r." % (what, example, value))
+    return value
+
+
+def sound_range(key):
+    """(lowest, highest) allowed for a number setting of a sound, such as "pitch"."""
+    for name, lo, hi in SOUND_RANGES:
+        if name == key:
+            return lo, hi
+    raise KeyError(key)
+
+
 def _num(d, key, lo, hi, errors, where, default=None):
     """Check a number setting. A value that is not a number is replaced by default (lo when none is given),
     so a hand-edited or imported file can never leave text where the engine does arithmetic."""
     v = d.get(key)
-    if not isinstance(v, (int, float)) or isinstance(v, bool) or v != v or v in (float("inf"), float("-inf")):
+    if not is_number(v):
         errors.append("%s.%s should be a number" % (where, key))
         d[key] = clamp(lo if default is None else default, lo, hi)
         return
@@ -62,13 +88,8 @@ def normalize_sound(raw, name, errors):
         s["wave"] = "sine"
     if s["wave"] == "clip" and not s.get("clip"):
         errors.append(where + " uses wave 'clip' but names no clip file")
-    _num(s, "pitch", 20, 12000, errors, where, SOUND_DEFAULTS["pitch"])
-    _num(s, "attack_ms", 0, 2000, errors, where, SOUND_DEFAULTS["attack_ms"])
-    _num(s, "decay_ms", 5, 5000, errors, where, SOUND_DEFAULTS["decay_ms"])
-    _num(s, "volume", 0, 1, errors, where, SOUND_DEFAULTS["volume"])
-    _num(s, "fx", 0, 1, errors, where, SOUND_DEFAULTS["fx"])
-    _num(s, "tone_hz", 0, 20000, errors, where, SOUND_DEFAULTS["tone_hz"])
-    _num(s, "resonance", 0.1, 10, errors, where, SOUND_DEFAULTS["resonance"])         # the filter's Q; synthio needs a number above 0
+    for key, lo, hi in SOUND_RANGES:
+        _num(s, key, lo, hi, errors, where, SOUND_DEFAULTS[key])
     if s["drop"] is not None:
         d = s["drop"]
         if not isinstance(d, dict):
@@ -209,10 +230,6 @@ def normalize(raw, errors):
 MOVES_WHEN = ("live", "always")
 
 
-def _is_num(v):
-    return isinstance(v, (int, float)) and not isinstance(v, bool) and v == v and v not in (float("inf"), float("-inf"))
-
-
 def check_mappings(p, errors):
     for name in list(p["knobs"].keys()):
         if name in DEFAULT_SECTIONS["knobs"]:
@@ -226,7 +243,7 @@ def check_mappings(p, errors):
 
 def check_mapping_default(section, name, default, errors):
     m = section.get(name)
-    if isinstance(m, dict) and isinstance(m.get("target"), str) and _is_num(m.get("min")) and _is_num(m.get("max")):
+    if isinstance(m, dict) and isinstance(m.get("target"), str) and is_number(m.get("min")) and is_number(m.get("max")):
         return
     errors.append("%s should be a group with target, min and max; using the default" % name)
     section[name] = clone(default) if default else {"target": "none", "min": 0, "max": 1}

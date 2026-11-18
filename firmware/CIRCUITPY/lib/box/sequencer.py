@@ -2,7 +2,7 @@
 # the engine calls tick(now) and plays whatever it returns. Tests drive it with fake times.
 # Times are whole milliseconds (ints) from clock.py. Floats are not used for times: CircuitPython floats
 # lose precision as they grow, so after an hour switched on a float clock only moves in ~1 ms steps, ~30 ms after a day.
-from .project import STEPS, MAX_PATTERNS, TEMPO_MIN, TEMPO_MAX, clamp
+from .project import STEPS, MAX_PATTERNS, TEMPO_MIN, TEMPO_MAX, SWING_MAX, clamp, need_number
 
 
 class Beat:
@@ -11,7 +11,7 @@ class Beat:
         self.current = 0
         self.chain = []
         self._tempo = 120
-        self.swing = 0.0
+        self._swing = 0.0
         self.playing = False
         self.step = -1           # last step played, -1 before the first
         self._next_at = None     # time (ms) of the next step
@@ -22,25 +22,34 @@ class Beat:
         self._queued = None      # pattern to switch to when the bar ends (see queue)
         self.on_change = None    # engine hook: called with (field) when data changes, so the app/screen can refresh
 
-    # tempo is a property so hooks can write box.beat.tempo += 5 and stay in range
+    # tempo and swing are properties so hooks can write box.beat.tempo += 5 and stay in range, and so a value
+    # that is not a number is refused on the line that set it instead of stopping the beat later
     @property
     def tempo(self):
         return self._tempo
 
     @tempo.setter
     def tempo(self, bpm):
-        self._tempo = clamp(int(round(bpm)), TEMPO_MIN, TEMPO_MAX)
+        self._tempo = clamp(int(round(need_number("tempo", bpm, "120"))), TEMPO_MIN, TEMPO_MAX)
         self._changed("tempo")
+
+    @property
+    def swing(self):
+        return self._swing
+
+    @swing.setter
+    def swing(self, amount):
+        self._swing = clamp(need_number("swing", amount, "0.2"), 0, SWING_MAX)
 
     def load(self, beat_section):
         self.patterns = [dict(p) for p in beat_section["patterns"]] or [{}]
         self.current = beat_section["current"]
         self.chain = list(beat_section["chain"])
         self._tempo = beat_section["tempo"]
-        self.swing = beat_section["swing"]
+        self._swing = beat_section["swing"]
 
     def dump(self):
-        return {"tempo": self._tempo, "swing": self.swing, "current": self.current,
+        return {"tempo": self._tempo, "swing": self._swing, "current": self.current,
                 "chain": list(self.chain), "patterns": [dict(p) for p in self.patterns]}
 
     def step_ms(self):

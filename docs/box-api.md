@@ -55,3 +55,5 @@ def bend():
 - No `while True` loops and no `time.sleep()`: use `@box.every` instead, or the box stops responding.
 - Only `import box` (plus `math` or `random` if you need them).
 - If your code crashes, the beat keeps playing; that hook pauses until you press Run again.
+- Settings need numbers. `box.sounds["kick"].pitch = "high"` stops that hook and the error names the line. A number
+  that is too big or too small is pulled into range.

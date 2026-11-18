@@ -18,8 +18,7 @@ KIND_WORDS = {
 TAILS = ("; using ", "; logo ignored")   # what the file loader does next; a refused set does nothing
 
 
-def is_number(v):
-    return isinstance(v, (int, float)) and not isinstance(v, bool) and v == v and v not in (float("inf"), float("-inf"))
+is_number = projectmod.is_number
 
 
 def is_index(v):
