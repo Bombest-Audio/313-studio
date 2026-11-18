@@ -66,6 +66,13 @@ today, whether MIDI is on or not. Once the engine sends the knobs, that starter 
 different controller numbers (74, 75, 76 against the project's 74, 71, 91). So the same PR turns the starter into
 "switch MIDI on in the project, the engine does the sending", and tests that one pad press is one note.
 
+**Fix 7 is waiting for sound I can hear.** The per-sound "Effect send" needs a second synth and a change to how
+the echo is wired in `hw.py`. This board has no DAC fitted, so I could not listen to the result, and I am not
+rewiring the audio path blind for the same reason I am not touching the sensor code. There is also a question for
+the owner in it: today the FX knob's echo works on every sound with no setup. With a real send, a sound only echoes
+if its send is up, so either every sound's send starts at full, or the FX knob does nothing until a team raises a
+send. Until that is settled the setting stays as it is, doing nothing.
+
 Left alone on purpose:
 
 - `moves.tap` and `hand.colour`. They need the sensors. They stay documented as not built.
@@ -83,6 +90,18 @@ up, and each hit is recorded. One take is still one undo.
 
 **Knobs over MIDI.** When MIDI is on, each knob sends its controller number as it turns, 0 to 127, whatever layer
 the knobs are in. A locked box still sends, like the pads do.
+
+## Where it stands (Nov 18)
+
+| # | Fix | State |
+| --- | --- | --- |
+| 1 | USB power | Merged (PR 6). Checked on the board: the hello message says `usb_power` true on a laptop. The sense pin floats, so it is not wired to USB power on this board. |
+| 2 | Team code values | Merged (PR 7). |
+| 3 | First hit | Merged (PR 8). Measured on the board: loading the sound module takes about half a second, building a note 1 ms, and 206 KB is free with everything up. |
+| 4 | Knobs over MIDI | PR 9. |
+| 5 | Chain | PR 10. |
+| 6 | Roll | PR 11. |
+| 7 | Effect send | Not started. See above. |
 
 ## How each change is built
 
