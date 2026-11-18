@@ -57,6 +57,15 @@ class BeatChain(unittest.TestCase):
         self.assertEqual(first, [0, 0])
         self.assertEqual(bars(b, 3, 2 * BAR_MS + 2 * STEP_MS)[:2], [1, 2])
 
+    def test_the_bar_that_is_playing_counts_when_it_is_the_chains_first_pattern(self):
+        """Pattern 1 is playing and you chain 1 then 2: the next bar is 2, not 1 over again."""
+        b = beat_with(3)
+        b.play(0)
+        b.tick(0)
+        b.tick(STEP_MS)
+        b.set_chain([0, 1])
+        self.assertEqual(bars(b, 3, 2 * STEP_MS), [1, 0, 1])
+
     def test_patterns_that_do_not_exist_are_left_out_of_a_chain(self):
         b = beat_with(2)
         b.set_chain([0, 7, 1, -1])
@@ -185,6 +194,22 @@ class BoxChain(BoxCase):
             self.box.run(2.0)
             seen.append(self.beat.current)
         self.assertEqual(seen, [1, 2, 1, 2])
+
+    def test_a_bar_that_ends_between_the_first_and_second_pad_is_not_played_twice(self):
+        """Slow fingers: the first pad's pattern has already started when the second pad lands."""
+        self.key("PLAY")
+        self.box.run(0.3)
+        self.down("PATTERN")
+        self.pad(1)                                # pattern 2 is queued for the end of the bar
+        self.box.run(2.0)                          # the bar ends: pattern 2 is playing
+        self.assertEqual(self.beat.current, 1)
+        self.pad(2)                                # now the chain is 2 then 3
+        self.up("PATTERN")
+        seen = []
+        for _ in range(3):
+            self.box.run(2.0)
+            seen.append(self.beat.current)
+        self.assertEqual(seen, [2, 1, 2])          # straight on to pattern 3, not pattern 2 again
 
     def test_a_pick_while_a_chain_plays_sticks(self):
         """Before, a pad pressed while a chain ran did not stick: the chain took the next bar anyway."""

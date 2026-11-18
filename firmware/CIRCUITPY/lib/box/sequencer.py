@@ -178,11 +178,13 @@ class Beat:
     def set_chain(self, indexes):
         """Play these patterns in order, one bar each, round and round. An empty list turns the chain off.
         Patterns that don't exist are left out. Stopped, the first one shows at once. Playing, the bar that is
-        playing finishes and the chain starts from its first pattern at the next bar."""
+        playing finishes first, and the chain carries on from there."""
         chain = [i for i in indexes if isinstance(i, int) and not isinstance(i, bool) and 0 <= i < len(self.patterns)]
         self.chain = chain
         self._chain_pos = 0
-        self._bars = 0
+        # If the bar that is playing already is the chain's first pattern, it counts as the chain's first bar,
+        # so the next bar is the second pattern. Otherwise the chain starts from its first pattern at the next bar.
+        self._bars = 1 if chain and self.playing and self.current == chain[0] else 0
         self._queued = None
         if chain and not self.playing:
             self.current = chain[0]
