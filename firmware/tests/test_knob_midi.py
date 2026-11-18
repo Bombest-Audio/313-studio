@@ -295,6 +295,17 @@ class MidiOutLimit(unittest.TestCase):
         self.out.send(NOTE_ON, 60, 100, 1)                      # the same note: the lost note off goes first
         self.assertEqual(self.sent, [(NOTE_ON, 60, 100, 1), (NOTE_OFF, 60, 0, 1), (NOTE_ON, 60, 100, 1)])
 
+    def test_nothing_is_kept_about_a_team_note_once_it_has_ended(self):
+        """The box has little memory. A note that was played and ended, or lost and ended, leaves nothing behind."""
+        for note in range(128):
+            self.out.send(NOTE_ON, note, 100, 1, paired=True)
+            self.out.send(NOTE_OFF, note, 0, 1, paired=True)
+        self.broken = True
+        self.out.send(NOTE_ON, 60, 100, 2, paired=True)
+        self.broken = False
+        self.out.send(NOTE_OFF, 60, 0, 2, paired=True)
+        self.assertEqual(self.out._team, {})
+
     def test_the_limit_on_kept_note_offs_is_per_channel(self):
         """32 lost on channel 1 must not push channel 2 into all notes off for its single lost note off."""
         self.broken = True

@@ -48,11 +48,14 @@ class MidiOut:
         key = (a, channel)
         if paired and status == NOTE_OFF:
             counts = self._team.get(key)
-            if counts and counts[0]:
-                counts[0] -= 1                       # one of this note's note ons is sounding: the note off ends it
-            elif counts and counts[1]:
-                counts[1] -= 1
-                return True                          # none of them is sounding on the synth: nothing to end
+            sounding = bool(counts and counts[0])
+            if counts:
+                counts[0 if sounding else 1] -= 1
+                if counts[0] <= 0 and counts[1] <= 0:
+                    del self._team[key]              # nothing left open for this note: keep nothing about it
+                if not sounding:
+                    return True                      # none of its note ons is sounding on the synth: nothing to end
+            # (sounding: the note off below ends one of them. No counts at all: an unmatched note off is just sent.)
         ok = (status != NOTE_ON or self._settle(a, channel)) and self._write(status, a, b, channel)
         if paired and status == NOTE_ON:
             counts = self._team.setdefault(key, [0, 0])
