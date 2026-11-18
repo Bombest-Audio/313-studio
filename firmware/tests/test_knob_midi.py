@@ -285,6 +285,16 @@ class MidiOutLimit(unittest.TestCase):
         self.out.retry(1000)
         self.assertEqual(self.sent, [(NOTE_ON, 60, 100, 1), (CC, 123, 0, 1)])
 
+    def test_numbers_are_brought_into_midi_range_before_anything_is_remembered(self):
+        """A MIDI note is 0 to 127. Team code can pass 188, which goes out as 60. What is remembered about the
+        note must be about 60 too, or its lost note off is not sent before the next note on at 60."""
+        self.out.send(NOTE_ON, 188, 100, 1)
+        self.broken = True
+        self.out.send(NOTE_OFF, 188, 0, 1)                      # lost
+        self.broken = False
+        self.out.send(NOTE_ON, 60, 100, 1)                      # the same note: the lost note off goes first
+        self.assertEqual(self.sent, [(NOTE_ON, 60, 100, 1), (NOTE_OFF, 60, 0, 1), (NOTE_ON, 60, 100, 1)])
+
     def test_the_limit_on_kept_note_offs_is_per_channel(self):
         """32 lost on channel 1 must not push channel 2 into all notes off for its single lost note off."""
         self.broken = True

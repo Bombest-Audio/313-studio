@@ -41,6 +41,8 @@ class MidiOut:
         and none went out, the note off is dropped: it has nothing of its own to end, and could end someone else's
         note at that pitch. When it can't be known, the note off is sent: a held note is worse than a short one.
         (Pads don't need this: the engine sends a pad's note off only if its note on went out.)"""
+        a, b = a & 0x7F, b & 0x7F                    # a MIDI value is 0 to 127: remember exactly what goes out
+        channel = ((channel - 1) & 0x0F) + 1         # and a channel is 1 to 16
         if status == NOTE_ON and b == 0:
             status = NOTE_OFF                        # MIDI's other way to end a note: it must be kept like a note off
         key = (a, channel)
