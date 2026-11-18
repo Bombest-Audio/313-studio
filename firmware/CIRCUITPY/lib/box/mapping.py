@@ -157,9 +157,23 @@ _PARTS = {"tone_hz": "TONE", "decay_ms": "DECAY", "attack_ms": "ATTACK", "pitch"
           "beat.swing": "SWING", "beat.tempo": "BPM"}
 
 
+_PARTS_MEMO = {}          # (path, value, semitones) -> (label, value). The screen asks again every draw, ~0.5 ms each on the box
+PARTS_MEMO_MAX = 48       # when it fills it is emptied, so it can't grow without limit
+
+
 def knob_parts(path, value, semitones=None):
     """A knob line's (label, value) for the screen: label up to 5 characters, value up to 8. See view.kline().
     Examples: ("TONE", "2400HZ"), ("TONE", "OFF"), ("DECAY", "350MS"), ("ECHO", "40%"), ("PITCH", "+3")."""
+    key = (path, value, semitones)
+    parts = _PARTS_MEMO.get(key)
+    if parts is None:
+        if len(_PARTS_MEMO) >= PARTS_MEMO_MAX:
+            _PARTS_MEMO.clear()
+        parts = _PARTS_MEMO[key] = _knob_parts(path, value, semitones)
+    return parts
+
+
+def _knob_parts(path, value, semitones):
     if path == "beat.tempo":
         return "BPM", "%d" % round(value)
     if path == "volume":

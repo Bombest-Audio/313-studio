@@ -6,7 +6,7 @@ import random
 import sys
 
 import box
-from . import api, bootanim, hooks, keymodel, mic, toast, view
+from . import api, bootanim, hooks, keymodel, mic, toast, validate, view
 from . import project as projectmod
 from .controls import Controls
 from .pickup import KnobPickup
@@ -28,6 +28,7 @@ MIDI_VELOCITY = 100
 TEMPO_NUDGE = 5             # BPM per tempo gesture
 RANDOM_PADS = 8             # a "randomize" gesture uses the sounds on the first pads
 BLINK_MS = 250
+NO_STEPS = (False,) * 16        # the strip of a pad with no sound, or a sound with no row in this pattern. Never changed.
 FLASH_MS = 120              # a pad that fired shows solid on the map for about one step
 GLITCH_MS = 60              # SAVED lands with one glitch frame
 KNOB_FX_MS = 1000           # an FX turn inside a mode shows on the last line this long
@@ -65,6 +66,7 @@ class Engine:
         self._flash_until = 0
         self._rec_flash = (-1, 0)          # (step, until): the step a LIVE hit just landed on
         self._live_last = None             # the sound last hit with LIVE held; the strip shows it
+        self._steps_row, self._steps = None, NO_STEPS    # the last row drawn for the strip, and its steps (see _steps_of)
         self._glitch_until = 0
         self._mic = False                  # recording from the box mic: the chip says MIC
         self._fx_until = 0                 # when the FX knob's line stops replacing the exit line
@@ -203,8 +205,14 @@ class Engine:
         return True
 
     def assign_pad(self, n, name):
-        if 0 <= n < projectmod.PAD_COUNT and (name is None or name in self.project["sounds"]):
-            self.project["pads"][n] = name
+        """Put a sound on a pad (name None empties it). Returns False, and changes nothing, if n is not a pad
+        number or name is not one of this project's sounds."""
+        if not validate.is_index(n) or not 0 <= n < projectmod.PAD_COUNT:
+            return False
+        if name is not None and not (isinstance(name, str) and name in self.project["sounds"]):
+            return False
+        self.project["pads"][int(n)] = name
+        return True
 
     def screen_text(self, text, seconds):
         """box.screen.text: team text in the big line for `seconds`. Empty text with 0 seconds is box.screen.clear()."""
@@ -563,12 +571,19 @@ class Engine:
         }
 
     def _command(self, msg):
+        """One command from the app. The app can send anything, so a command that fails is logged and dropped:
+        it must never stop the loop. (KeyboardInterrupt and a reload are not Exceptions, so they still get through.)"""
+        if not isinstance(msg, dict):
+            return
         cmd = msg.get("cmd")
         handler = self._commands.get(cmd) if isinstance(cmd, str) else None
-        if handler:
-            handler(msg)
-        elif "set" in msg:
-            self._cmd_set(msg["set"], msg.get("v"))
+        try:
+            if handler:
+                handler(msg)
+            elif "set" in msg:
+                self._cmd_set(msg["set"], msg.get("v"))
+        except Exception as e:
+            self.log("command %s failed: %s" % (cmd if handler else "set", e))
 
     def _cmd_hello(self, msg):
         self.send_hello()
@@ -577,7 +592,11 @@ class Engine:
         self.link.watching = bool(msg.get("on", True))
 
     def _cmd_play(self, msg):
-        self.play_sound(msg.get("sound", ""))
+        sound = msg.get("sound")
+        if isinstance(sound, str):
+            self.play_sound(sound)
+        else:
+            self.log("play needs a sound name, like {\"cmd\": \"play\", \"sound\": \"kick\"}")
 
     def _cmd_beat(self, msg):
         action = msg.get("action")
@@ -587,7 +606,9 @@ class Engine:
             self.beat.stop()
 
     def _cmd_pad(self, msg):
-        self.assign_pad(int(msg.get("n", -1)), msg.get("sound"))
+        if not self.assign_pad(msg.get("n"), msg.get("sound")):
+            self.log("pad needs n from 0 to %d and a sound name or null, got n=%s sound=%s"
+                     % (projectmod.PAD_COUNT - 1, msg.get("n"), msg.get("sound")))
 
     def _cmd_dump(self, msg):
         """The app pulls edits made on the box (STEP mode, LIVE recording)."""
@@ -597,7 +618,11 @@ class Engine:
         self.link.send({"saved": self.save()})
 
     def _cmd_set(self, path, value):
-        err = self.settings.set(path, value)
+        try:
+            err = self.settings.set(path, value)
+        except Exception as e:                          # the app is waiting for this ack, so it always gets one
+            err = "could not set %s: %s" % (path, e)
+            self.log(err)
         if not err and path == "demo_lock":
             self._set_lock(value is True)
         self.link.send({"ack": path, "ok": err is None, "error": err})
@@ -655,7 +680,7 @@ class Engine:
         sel = self.selected_sound()
         mode = c.mode
         shown = self._live_last if (c.live and self._live_last) else sel
-        steps = [beat.is_on(shown, s) for s in range(16)] if shown else [False] * 16
+        steps = self._steps_of(shown)
         flash_step, flash_until = self._rec_flash
         pads = self.project["pads"]
         resting = toast.resting(mode, sel, beat.current + 1, beat.tempo, self.project["screen"]["play_view"],
@@ -673,6 +698,17 @@ class Engine:
             "toast": self.toasts.current(now), "resting": resting, "save_bar": c.save_progress(now),
             "glitch": now < self._glitch_until, "sheet": c.sheet_visible(now),
         }
+
+    def _steps_of(self, sound):
+        """The 16 on/off steps of a sound in the current pattern, for the strip. The row string is replaced whenever a step
+        changes, so the same string means the same steps: the list is built again only then (16 reads cost ~4 ms on the box)."""
+        row = self.beat.pattern().get(sound) if sound else None
+        if row is None:
+            return NO_STEPS
+        if row is not self._steps_row:
+            self._steps_row = row
+            self._steps = [c == "x" for c in row]
+        return self._steps
 
     def _beat_count(self):
         """TEMPO mode's bottom row: the quarter note playing, or the taps counted so far."""

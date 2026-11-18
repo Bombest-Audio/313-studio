@@ -14,6 +14,7 @@ import { PanelView, PANELS, type Panel } from './ui/PanelView';
 import { MissionsRail } from './ui/MissionsRail';
 import { asView } from './ui/oledView';
 import type { AiLogEntry } from './gemini/promptPack';
+import { adoptFromBox } from './project/adopt';
 import { acceptedCount, exportAiLog } from './ai/aiLog';
 import { upgradeProject } from './project/upgrade';
 import { exportProject, fileNameFor, importProject } from './project/projectFile';
@@ -45,6 +46,9 @@ export function App() {
   const projectRef = useRef(project);
   projectRef.current = project;
   const errorCount = useRef(0);
+  const connRef = useRef<BoxConnection | null>(null);      // box messages arrive through a handler made at connect time, so it reads the connection here
+  const sentSets = useRef<Record<string, number>>({});       // paths this page sent that the box has not answered yet; an ack for anything else is ignored
+  const refusedPaths = useRef<string[]>([]);               // sets the box refused, waiting for its project to copy the real values from
   const [boxNote, setBoxNote] = useState('');
   const playBoot = useBootSplash((frame) => setLive((live) => ({ ...live, splash: frame })));
 
@@ -106,6 +110,21 @@ export function App() {
     setConsoleText((t) => t + text + '\n');
   }
 
+  function onAck(m: Extract<BoxMessage, { ack: string }>) {
+    if (typeof m.ack !== 'string' || !(sentSets.current[m.ack] > 0)) return;     // only answers to what we asked
+    sentSets.current[m.ack]--;
+    if (m.ok) return;
+    setBoxNote(`The box did not take that change (${m.ack}): ${m.error ?? 'refused'}. The page now shows what the box has.`);
+    refusedPaths.current.push(m.ack);
+    connRef.current?.send({ cmd: 'dump' });
+  }
+
+  function onBoxProject(boxProject: unknown) {
+    const paths = refusedPaths.current;
+    refusedPaths.current = [];
+    if (paths.length) setProject((p) => paths.reduce((next, path) => adoptFromBox(next, path, boxProject), p));
+  }
+
   function onMessage(m: BoxMessage) {
     if ('hello' in m) {
       setHello({ engine: m.hello.engine, project: m.hello.project, addons: m.hello.addons });
@@ -116,6 +135,8 @@ export function App() {
     else if ('ev' in m && m.ev === 'knob') mark({ knob: true });
     else if ('ev' in m && (m.ev === 'swipe' || m.ev === 'shake' || m.ev === 'tap')) onGesture(m);
     else if ('recorded' in m) onRecorded(m);
+    else if ('ack' in m) onAck(m);
+    else if ('project' in m) onBoxProject(m.project);
     else if ('s' in m) onSensors(m.s);
     else if ('step' in m) setLive((live) => ({ ...live, step: m.step }));
     else if ('screen' in m) setLive((live) => ({ ...live, screen: asView(m.screen.view) }));
@@ -131,9 +152,13 @@ export function App() {
       c.onMessage = onMessage;
       c.onConsole = (text) => setConsoleText((t) => (t + text).slice(-20000));
       c.onClose = () => {
+        connRef.current = null;
+        refusedPaths.current = [];
+        sentSets.current = {};
         setConn(null);
         setHello(null);
       };
+      connRef.current = c;
       setConn(c);
       setVirtual(false);
       await c.send({ cmd: 'hello' });
@@ -146,6 +171,7 @@ export function App() {
   function change(path: string, value: unknown) {
     try {
       setProject((p) => setPath(p, path, value));
+      if (conn) sentSets.current[path] = (sentSets.current[path] ?? 0) + 1;
       conn?.send({ set: path, v: value });
     } catch (e) {
       console.warn(e);

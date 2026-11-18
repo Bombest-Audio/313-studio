@@ -44,10 +44,21 @@ def fit(text, width, right=False):
     return gap + text if right else text + gap
 
 
+_KLINES = {}          # (label, value, arrow) -> line. A draw makes the same few lines again and again, and each one costs ~1 ms on the box
+CACHE_MAX = 48        # most results a memo keeps. When one fills it is emptied, so it can't grow without limit
+
+
 def kline(label, value, arrow=""):
     """A knob line: LABEL(5) value(8, right-aligned) arrow(1). The arrow says which way to turn an uncaught knob."""
-    return (fit(label[:KNOB_LABEL_COLS], KNOB_LABEL_COLS) + fit(str(value)[:KNOB_VALUE_COLS], KNOB_VALUE_COLS, True)
-            + (arrow or " "))[:LINE_COLS]
+    key = (label, value, arrow)
+    line = _KLINES.get(key)
+    if line is None:
+        if len(_KLINES) >= CACHE_MAX:
+            _KLINES.clear()
+        line = (fit(label[:KNOB_LABEL_COLS], KNOB_LABEL_COLS) + fit(str(value)[:KNOB_VALUE_COLS], KNOB_VALUE_COLS, True)
+                + (arrow or " "))[:LINE_COLS]
+        _KLINES[key] = line
+    return line
 
 
 def status_text(pattern, queued, tempo):

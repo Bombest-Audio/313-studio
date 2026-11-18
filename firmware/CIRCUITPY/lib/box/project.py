@@ -55,6 +55,7 @@ def normalize_sound(raw, name, errors):
     _num(s, "volume", 0, 1, errors, where)
     _num(s, "fx", 0, 1, errors, where)
     _num(s, "tone_hz", 0, 20000, errors, where)
+    _num(s, "resonance", 0.1, 10, errors, where)         # the filter's Q; synthio needs a number above 0
     if s["drop"] is not None:
         d = s["drop"]
         if not isinstance(d, dict):

@@ -43,7 +43,7 @@ Run both test suites before calling any change done. `.claude/commands/check.md`
 ## Firmware rules (CircuitPython, not CPython)
 
 - Keep hardware-free logic in pure modules (`project`, `sequencer`, `controls`, `keymodel`, `hooks`, `mapping`, `link`,
-  `api`, `view`, `toast`, `bootanim`, `settings`, `pickup`, `moves`, `undo`) and test it on CPython. Hardware lives
+  `api`, `view`, `toast`, `bootanim`, `settings`, `pickup`, `moves`, `undo`, `validate`) and test it on CPython. Hardware lives
   only in `hw.py`, `display.py`, `sound.py`, `engine.py`.
 - `engine.py` is the main loop and the wiring. A new job gets its own pure module that the engine calls: `settings`
   (read and write a setting by path), `pickup` (knobs), `moves` (tilt, hand distance), `undo`, `bootanim.Player`.
