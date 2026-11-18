@@ -71,7 +71,7 @@ class Engine:
         self._mic = False                  # recording from the box mic: the chip says MIC
         self._fx_until = 0                 # when the FX knob's line stops replacing the exit line
         self._fired = set()                # pads whose press fired on_pad, so their release fires on_release
-        self._midi_on = set()              # pads whose press sent a MIDI note on, so the note off follows
+        self._midi_on = {}                 # pad -> (note, channel) its press sent, so the matching note off follows
         self.undo = Undo(self.beat)
         self._live_snap = None             # the beat before this LIVE take began
         self._live_hits = 0
@@ -354,16 +354,13 @@ class Engine:
                 self._do(action, now)
             if fires:
                 self._fired.add(n)
-                self._midi_on.add(n)
                 hooks.fire_pad(n)
-                self._send_pad_midi(n, True)
+                self._pad_note_on(n)
         else:
             if n in self._fired:                               # only presses that fired get a release
                 self._fired.discard(n)
                 hooks.fire_release(n)
-            if n in self._midi_on:
-                self._midi_on.discard(n)
-                self._send_pad_midi(n, False)
+            self._pad_note_off(n)
 
     def _key_event(self, name, down, now):
         self.link.event("key", name=name, on=down)
@@ -379,11 +376,22 @@ class Engine:
         midiout.py logs it once and keeps what must not be lost."""
         return self.midi_out.send(status, a, b, self.project["midi"]["channel"])
 
-    def _send_pad_midi(self, n, down):
+    def _pad_note_on(self, n):
+        """A played pad sends its note, if MIDI is on. The note and channel are remembered only if the note on
+        really went out, so the note off that follows always matches something the synth heard."""
         midi = self.project["midi"]
-        if midi["enabled"]:
-            status = MIDI_NOTE_ON if down else MIDI_NOTE_OFF
-            self.send_midi(status, midi["pad_notes"][n], MIDI_VELOCITY if down else 0)
+        if not midi["enabled"]:
+            return
+        note, channel = midi["pad_notes"][n], midi["channel"]
+        if self.midi_out.send(MIDI_NOTE_ON, note, MIDI_VELOCITY, channel):
+            self._midi_on[n] = (note, channel)
+
+    def _pad_note_off(self, n):
+        """The pad came up: end the note its press started, on the channel it started on (the app may have changed
+        the pad's note or the channel while it was down)."""
+        sent = self._midi_on.pop(n, None)
+        if sent:
+            self.midi_out.send(MIDI_NOTE_OFF, sent[0], 0, sent[1])
 
     def _send_knob_midi(self):
         """With MIDI on, a knob that moved sends its controller number. This is the raw knob, whatever layer the

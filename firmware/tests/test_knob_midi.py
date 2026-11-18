@@ -75,6 +75,54 @@ class KnobNumbers(BoxCase):
         self.assertTrue(any("0 to 119" in e for e in errors), errors)
 
 
+class PadNotes(BoxCase):
+    """A pad's note off must match the note on that really went out: same note, same channel, and only if it did."""
+
+    def setUp(self):
+        super().setUp()
+        self.box.send(**{"set": "midi.enabled", "v": True})
+        self.box.run(0.1)
+
+    def test_a_pad_whose_note_on_failed_sends_no_note_off(self):
+        """Two pads on one note. B's note on is lost. B's release must not end the note A is still holding."""
+        self.box.send(**{"set": "midi.pad_notes.2", "v": 36})        # pad 3 sends the same note as pad 1
+        real = self.hw.midi_send
+        self.hw.press_pad(0)                       # A: note on goes out
+        self.box.run(0.05)
+
+        def broken(status, note, velocity, channel):
+            raise OSError("USB MIDI write failed")
+        self.hw.midi_send = broken
+        self.hw.press_pad(2)                       # B: note on is lost
+        self.box.run(0.05)
+        self.hw.midi_send = real
+        self.hw.release_pad(2)                     # B comes up: nothing to end
+        self.box.run(0.3)
+        self.assertEqual(self.hw.midi, [(NOTE_ON, 36, 100, 1)])
+        self.hw.release_pad(0)
+        self.box.run(0.05)
+        self.assertEqual(self.hw.midi, [(NOTE_ON, 36, 100, 1), (NOTE_OFF, 36, 0, 1)])
+
+    def test_the_note_off_uses_the_note_and_channel_the_note_on_used(self):
+        """The app can change them while the pad is down."""
+        self.hw.press_pad(0)
+        self.box.run(0.05)
+        self.box.send(**{"set": "midi.channel", "v": 5})
+        self.box.send(**{"set": "midi.pad_notes.0", "v": 60})
+        self.hw.release_pad(0)
+        self.box.run(0.05)
+        self.assertEqual(self.hw.midi, [(NOTE_ON, 36, 100, 1), (NOTE_OFF, 36, 0, 1)])
+
+    def test_a_pad_pressed_while_midi_was_off_sends_no_note_off_when_it_is_switched_on(self):
+        self.box.send(**{"set": "midi.enabled", "v": False})
+        self.hw.press_pad(0)
+        self.box.run(0.05)
+        self.box.send(**{"set": "midi.enabled", "v": True})
+        self.hw.release_pad(0)
+        self.box.run(0.05)
+        self.assertEqual(self.hw.midi, [])
+
+
 class MidiOutLimit(unittest.TestCase):
     """midiout.MidiOut on its own, with a port that can be broken and mended."""
 
