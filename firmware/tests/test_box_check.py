@@ -52,5 +52,26 @@ class BoxCheckOnThePretendBox(unittest.TestCase):
                                           "MIDI: each knob sends its controller number"])
 
 
+class FakeSerial:
+    def __init__(self):
+        self.written = []
+
+    def write(self, data):
+        self.written.append(data)
+
+
+class LeavingTheBox(unittest.TestCase):
+    def test_the_box_is_stopped_before_it_is_restarted(self):
+        """If a check hangs, the program on the box is still running when the tool gives up. A restart is only
+        obeyed at the REPL, so the tool must stop the program first (Ctrl-C), or the box is left stuck."""
+        import box_check
+        box = FakeSerial()
+        box_check.restart(box, pause=0)
+        sent = b"".join(box.written)
+        self.assertTrue(sent.startswith(box_check.CTRL_C), sent)
+        self.assertTrue(sent.endswith(box_check.CTRL_D), sent)
+        self.assertLess(sent.index(box_check.CTRL_C), sent.index(box_check.CTRL_D))
+
+
 if __name__ == "__main__":
     unittest.main()
