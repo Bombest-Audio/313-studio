@@ -66,6 +66,13 @@ class BeatChain(unittest.TestCase):
         b.set_chain([0, 1])
         self.assertEqual(bars(b, 3, 2 * STEP_MS), [1, 0, 1])
 
+    def test_a_chain_set_between_play_and_the_first_step_still_starts_with_its_first_pattern(self):
+        """PLAY has been pressed but no step has sounded yet: no bar of pattern 1 has been heard to count."""
+        b = beat_with(3)
+        b.play(0)
+        b.set_chain([0, 1])
+        self.assertEqual(bars(b, 3), [0, 1, 0])
+
     def test_patterns_that_do_not_exist_are_left_out_of_a_chain(self):
         b = beat_with(2)
         b.set_chain([0, 7, 1, -1])

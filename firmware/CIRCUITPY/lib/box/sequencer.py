@@ -184,7 +184,9 @@ class Beat:
         self._chain_pos = 0
         # If the bar that is playing already is the chain's first pattern, it counts as the chain's first bar,
         # so the next bar is the second pattern. Otherwise the chain starts from its first pattern at the next bar.
-        self._bars = 1 if chain and self.playing and self.current == chain[0] else 0
+        # (step is -1 between PLAY and the first step: no bar has been heard yet, so nothing counts.)
+        heard = self.playing and self.step >= 0
+        self._bars = 1 if chain and heard and self.current == chain[0] else 0
         self._queued = None
         if chain and not self.playing:
             self.current = chain[0]
