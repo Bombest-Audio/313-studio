@@ -60,6 +60,7 @@ class Engine:
         self.beat.on_change = self._beat_changed
         self.controls = Controls()
         self.controls.locked = self.project["demo_lock"]
+        self._send_failed = False          # the last effect send copy could not be made (logged once, not per hit)
         self.playing_notes = {}            # sound name -> (notes, its echo copy's notes), so a re-hit or choke releases cleanly
         self.toasts = toast.Toasts()       # the big line's one message slot
         self.toasts.hold()                 # nothing is said until the boot is over
@@ -200,14 +201,30 @@ class Engine:
                 if other != name and self.project["sounds"].get(other, {}).get("choke") == group:
                     self._release(playing)
         notes = self._notes_for(recipe, self.hw.synth)
+        self.playing_notes[name] = (notes, None)               # tracked before anything else can go wrong
         self.hw.play_notes(notes)
-        # The effect send: a quieter copy of the sound goes to the echo path, if the box has one (hw.send_synth).
-        echo_notes = None
+        echo_notes = self._play_send(recipe)
+        if echo_notes:
+            self.playing_notes[name] = (notes, echo_notes)
+
+    def _play_send(self, recipe):
+        """The effect send: play a quieter copy of the sound into the echo path, if the box has one (hw.send_synth)
+        and the sound has a send. Returns the copy's notes, or None. The copy is an extra: if it can't be made on
+        this hit (no memory left for its notes), the sound itself has already played, the box says so once, and
+        the loop goes on."""
         copy = fxsend.recipe(recipe) if self.hw.send_synth else None
-        if copy:
+        if not copy:
+            return None
+        try:
             echo_notes = self._notes_for(copy, self.hw.send_synth)
             self.hw.play_send(echo_notes)
-        self.playing_notes[name] = (notes, echo_notes)
+            self._send_failed = False
+            return echo_notes
+        except Exception as e:  # noqa: BLE001 (hardware, memory)
+            if not self._send_failed:
+                self._send_failed = True
+                self.log("the effect send missed a hit (%s); the sound itself still plays" % e)
+            return None
 
     def _release(self, playing):
         """Let go of a sound that is playing: its own notes, and its copy in the echo if it has one."""

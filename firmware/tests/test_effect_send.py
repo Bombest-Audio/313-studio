@@ -96,6 +96,28 @@ class BoxSend(BoxCase):
         self.assertEqual(len(self.hw.played), 1)
         self.assertEqual(self.hw.sent, [])
 
+    def test_a_copy_that_can_not_be_made_does_not_stop_the_box(self):
+        """Building the copy needs memory. If there is none left on one hit, the sound itself still plays and is
+        still tracked (so the next hit can cut it), the box says so once, and the loop goes on."""
+        self.send("kick", 0.5)
+        real = self.engine._notes_for
+
+        def no_room_for_the_copy(recipe, synth):
+            if synth is self.hw.send_synth:
+                raise MemoryError("memory allocation failed")
+            return real(recipe, synth)
+        self.engine._notes_for = no_room_for_the_copy
+        self.pad(0)
+        self.pad(0)
+        self.assertEqual(len(self.hw.played), 2)
+        self.assertEqual(self.hw.sent, [])
+        self.assertEqual(len(self.hw.released), 1)             # the second hit let go of the first
+        logs = [m["log"] for m in self.box.link.messages("log")]
+        self.assertEqual(len([t for t in logs if "effect send" in t]), 1)
+        self.key("PLAY")
+        self.box.run(0.4)
+        self.assertGreater(self.engine.beat.step, 0)
+
 
 if __name__ == "__main__":
     unittest.main()
