@@ -185,8 +185,8 @@ big line, info lines, help sheet). The home screen shows the beat and nothing el
 |---|---|---|
 | Pad grid | 37, 0, 54, 54 | 16 TileGrids of 12x12, 14 px pitch. Pad n at x = 37 + 14(n % 4), y = 14(3 - n // 4). Pad 1 (`n = 0`) is at (37, 42), pad 16 at (79, 0) |
 | Step row | 0, 58, 128, 6 | 16 TileGrids of 6x6 at x = 1 + 8k, y58 |
-| Left strip | 0, 0, 37, 54 | Label TextGrid (6 columns, F57) at y2, note TextGrid (6 columns) at y12 |
-| Right strip | 92, 0, 36, 54 | Marks TextGrid: inverted `S` at y2 while SHIFT is held, `!` at y12 while a hook is paused |
+| Left strip | 0, 0, 37, 54 | Label TextGrid (6 columns, F57) at y0, note TextGrid (6 columns) at y10 |
+| Right strip | 92, 0, 36, 54 | Marks TextGrid at x122: inverted `S` at y0 while SHIFT is held, `!` at y10 while a hook is paused |
 | Takeover | 0, 0, 128, 54 | One group: label TextGrid (F57) centred at y8, value TextGrid (F57B scale 3) centred at y20, bar TileGrid at y36. Shown or hidden whole. The step row stays visible |
 
 ### B3. The View (the contract between the engine, the box and the app)
@@ -252,11 +252,13 @@ Bayer levels 4, 8 and 12 over the step (the splash's dither), and drops fade fra
 | LIVE held, stopped | `LIVE` |
 | LIVE held, playing | `REC` (inverted) |
 
-- A latched mode label is inverted (white tile, black text). A held mode label is plain text.
+- A latched mode label is inverted: a white 36x9 tile at x0, y0 (always six columns wide) with black text. A held mode label is plain text.
+  Label glyphs sit at y1, note glyphs at y11, and both start at x0.
 - **Note line:** replies to a pad tap inside a mode do not take over. They show for 1000 ms under the label, 6 characters at most:
   the sound name on a SOUND pick or SHIFT+pad (`SNARE`), `OFF` / `ON` in MUTE, `TAP 2` in TEMPO, `NEW P4`, `NO P9`, `CHN 4`
   in PATTERN, `EMPTY` for an empty pad. Names are upper-cased, underscores become spaces, and long ones are cut.
-- **Marks:** inverted `S` while SHIFT is held, `!` while a team hook is paused after an error. Nothing else is ever in the right strip.
+- **Marks:** inverted `S` (a white 6x9 tile at x122, y0) while SHIFT is held, and `!` (glyph at x122, y11) while a team hook is paused after an error.
+  Nothing else is ever in the right strip.
 - SHIFT never changes the label, so mode, SHIFT and LIVE can show at once.
 
 ### B7. Takeover and toasts (one slot, pure `toast.py`)
@@ -268,6 +270,9 @@ A takeover replaces the grid and both strips with one message, and the step row 
          2 4 0 0             value, F57B scale 3, centred, y20
  []_[]_[]_[]_ ...            step row
 ```
+
+The value is F57B at scale 3 up to 6 characters (5 when an arrow is shown), else scale 2 (y24). The arrow is F57B scale 2 at x3 (`<`) or x113 (`>`), y24.
+An inverted takeover is a white band across the screen from y4 to y43 with black text. The save bar is a 100x12 outline at x14, y24 with a fill inside.
 
 Shown for:
 - a knob turn: label and value, until 1000 ms after the last move. An uncaught knob shows `<` or `>` beside the value until it catches.
@@ -330,7 +335,7 @@ Rules:
 12. LIVE stopped; REC with a hit; +6 HITS takeover
 13. Knob caught; knob uncaught with `<` and `>`; TONE OFF; PITCH +3
 14. SAVE hold bar at 0, 50 and 100 percent; SAVED with glitch; NO SAVE
-15. ERR L12 inverted with the `!` mark
+15. ERR L12 inverted; then the grid with the `!` mark after it ends
 16. DEMO idle; LOCKED
 17. Gestures: 125 BPM, PAT 2, NEW BEAT, CLEARED
 18. UNDO / REDO / NO UNDO; RESET KICK; RESET 120

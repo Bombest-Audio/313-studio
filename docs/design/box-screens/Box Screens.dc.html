@@ -46,7 +46,7 @@
         <div class="wrap">
           <div class="fx col gap8">
             <h1 class="title">313 Box screens</h1>
-            <div class="mono">128 × 64 · 1-bit · SH1106 · every state in docs/box-ux.md B10 · same fonts, tiles and layout the box will use</div>
+            <div class="mono">128 × 64 · 1-bit · SH1106 · the minimal design · every state in docs/box-ux.md B10 · same fonts, tiles and layout the box will use</div>
           </div>
           <div class="bar">
             <button class="btn" id="btn-pause" onClick="{{ togglePause }}">Pause</button>
@@ -143,12 +143,12 @@
           const ready = window.BOX && window.BOX.groups;
           return {
             notes: [
-              'The pixel type is new. F57 is drawn for the first time in 23a and 23b. Say if any letter looks wrong.',
-              'The big line sits flush under the chip and above the rule. Say if you want a pixel of air or the text centred.',
-              'While a pattern is queued the header reads P1>3 120, without BPM, to fit 10 columns (7e).',
-              'A knob that has not caught up shows an arrow on its line (14b). The box shows a toast for this today. The build removes it.',
-              'The mute icon is dropped from the font. The MUTED map tile does that job.',
-              'The mic state has blank lines because the spec has no copy for them (20a). Tell me what they should say.'
+              'The home screen (4a, 5a) has no text at all. Say if the grid is too sparse or the step row too quiet.',
+              'A hit goes solid then fades out inside its step (5d to 5g). Say if the fade reads, or if a one-frame flash is enough.',
+              'Knob values and messages take over the whole screen for a second (13a to 13f, 17a to 18e). Say if losing the grid for that long is fine.',
+              'Tap replies inside a mode are a six-letter note under the label (6b, 7d, 7e, 8b, 10c) so the grid stays.',
+              'The SHIFT help sheet is gone from the box. The app lists every SHIFT job (11a).',
+              'The ! for a paused hook only shows on the grid screen, after an error has gone (15b).'
             ],
             groups: ready ? window.BOX.groups.map(g => ({
               title: g.title, blurb: g.blurb,

@@ -1,5 +1,5 @@
-/* 313 Box screen renderer: F57 pixel type, map and strip tiles, the play screen, and the boot sequence.
-   Everything draws into a 128x64 byte array (1 = lit). Mirrors docs/box-ux.md section B. */
+/* 313 Box screen renderer: F57 pixel type, pad tiles, the step row, the takeover, and the boot sequence.
+   Everything draws into a 128x64 byte array (1 = lit). Mirrors docs/box-ux.md section B (the minimal design). */
 (function () {
   'use strict';
   var W = 128, H = 64;
@@ -86,101 +86,97 @@
     for (var i = 0; i < str.length; i++) glyph(fb, str.charAt(i), x + i * 6 * s, y, s, v == null ? 1 : v);
   }
 
-  /* ---------- map tiles (art 7x7 inside 8x8) and strip tiles ---------- */
-  function mapTileAt(fb, x, y, code) {
+  /* ---------- pad tiles (12x12), the step row, the strips and the takeover ---------- */
+  var BAYER = [[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]];
+  var GX = 37, GP = 14, TS = 12;           // grid origin x, pitch, tile size
+  var ROW_Y = 58;                          // step row top
+  function padXY(n) { return [GX + GP * (n % 4), GP * (3 - Math.floor(n / 4))]; }
+  // Hide the pixels of an area whose Bayer value is below `level` (0, 4, 8, 12 or 16).
+  function dither(fb, x, y, w, h, level) {
+    for (var j = 0; j < h; j++) for (var i = 0; i < w; i++) if (BAYER[(y + j) & 3][(x + i) & 3] < level) px(fb, x + i, y + j, 0);
+  }
+  function padTileAt(fb, x, y, code, fade) {
     switch (code) {
-      case 'D': rect(fb, x + 2, y + 2, 3, 3, 1); break;
-      case 'O': rectO(fb, x, y, 7, 7); break;
-      case 'S': rect(fb, x, y, 7, 7, 1); break;
-      case 'M': rectO(fb, x, y, 7, 7); rect(fb, x + 2, y + 2, 3, 3, 1); break;
-      case 'H': rect(fb, x, y, 7, 7, 1); rect(fb, x + 2, y + 2, 3, 3, 0); break;
-      case 'X': rectO(fb, x, y, 7, 7); for (var i = 1; i < 6; i++) { px(fb, x + i, y + i, 1); px(fb, x + i, y + 6 - i, 1); } break;
-      case 'P': rectO(fb, x, y, 7, 7); for (var k = 1; k < 6; k++) { px(fb, x + 3, y + k, 1); px(fb, x + k, y + 3, 1); } break;
+      case 'D': rect(fb, x + 5, y + 5, 2, 2, 1); break;
+      case 'O': rectO(fb, x, y, TS, TS); break;
+      case 'S': rect(fb, x, y, TS, TS, 1); if (fade) dither(fb, x, y, TS, TS, fade * 4); break;
+      case 'M': rectO(fb, x, y, TS, TS); rect(fb, x + 5, y + 5, 2, 2, 1); break;
+      case 'H': rect(fb, x, y, TS, TS, 1); rect(fb, x + 4, y + 4, 4, 4, 0); break;
+      case 'C': rectO(fb, x, y, TS, TS); rect(fb, x + 4, y + 4, 4, 4, 1); break;
+      case 'X': for (var i = 0; i < 5; i++) { px(fb, x + 3 + i, y + 3 + i, 1); px(fb, x + 7 - i, y + 3 + i, 1); } break;
+      case 'P': rect(fb, x + 3, y + 6, 7, 1, 1); rect(fb, x + 6, y + 3, 1, 7, 1); break;
       default: break;
     }
   }
-  function mapTile(fb, n, code) { mapTileAt(fb, 2 + 8 * (n % 4), 24 + 8 * (3 - Math.floor(n / 4)), code); }
-  function stripTileAt(fb, x0, y0, o) {
-    if (o.flash) { rect(fb, x0 + 1, y0, 6, 8, 1); return; }
-    if (o.on) {
-      for (var j = 3; j < 8; j++) for (var i = 0; i < 6; i++) if (!o.dim || ((i + j) & 1) === 0) px(fb, x0 + 1 + i, y0 + j, 1);
-    } else {
-      rect(fb, x0 + 1, y0 + 7, 6, 1, 1);
-      if (o.beat) rect(fb, x0 + 1, y0 + 6, 6, 1, 1);
+  // flags: ON = 1, HEAD = 4. The splash's step art, moved down to y58.
+  function rowCellAt(fb, k, flags) {
+    var x = 1 + 8 * k;
+    if (flags & 4) rect(fb, x, ROW_Y, 6, 6, 1);
+    else if (flags & 1) rectO(fb, x, ROW_Y, 6, 6);
+    else rect(fb, x, ROW_Y + 5, 6, 1, 1);
+  }
+
+  function drawTake(fb, tk, dx) {
+    dx = dx || 0;
+    var label = String(tk.label || '').slice(0, 10), value = String(tk.value || '').slice(0, 10), inv = tk.style === 'inv';
+    var arrow = tk.arrow || '';
+    if (inv) rect(fb, 0, 4, 128, 40, 1);
+    var v = inv ? 0 : 1;
+    if (label) {
+      var lx = Math.round((128 - label.length * 6) / 2);
+      for (var i = 0; i < label.length; i++) glyph(fb, label.charAt(i), lx + i * 6 + dx, 9, 1, v);
     }
-    if (o.head) rect(fb, x0 + 1, y0, 6, 2, 1);
-  }
-
-  /* ---------- the play screen ---------- */
-  function pad2L(n) { n = String(n); return n.length < 2 ? n + ' ' : n; }
-  function pad3(n) { n = String(n); while (n.length < 3) n = ' ' + n; return n; }
-  function statusText(v) {
-    if (v.queue != null) return ('P' + v.pat + '>' + v.queue + ' ' + pad3(v.bpm)).slice(0, 10);
-    return 'P' + pad2L(v.pat) + ' ' + pad3(v.bpm) + 'BPM';
-  }
-  var SHEET = ['PLAY=SAVE  LIVE=UNDO', 'STEP=CLEAR PATRN=COPY', 'MUTE=ALL ON PAD=PICK', 'SOUND/TEMPO=RESET', 'KNOBS PITCH LEVEL VOL'];
-  var SHEET_Y = [16, 24, 32, 40, 48], SHEET_BAND = [0, 1, 1, 2, 2];
-  var BAND_Y = [[9, 24], [24, 40], [40, 56]];
-
-  function drawChip(fb, text, kind, dx) {
-    text = String(text).slice(0, 7);
-    if (kind === 'fill') {
-      rect(fb, dx, 0, 46, 9, 1);
-      for (var i = 0; i < text.length; i++) glyph(fb, text.charAt(i), 2 + dx + i * 6, 1, 1, 0);
-    } else if (kind === 'outline') {
-      rectO(fb, dx, 0, 46, 9);
-      t57(fb, text, 2 + dx, 0, false);
-    } else {
-      t57(fb, text, 2 + dx, 0, false);
+    if (tk.bar != null) {
+      rectO(fb, 14, 24, 100, 12);
+      var fw = Math.round(96 * tk.bar);
+      rect(fb, 16, 26, fw, 8, 1);
     }
+    if (value) {
+      var s = value.length <= (arrow ? 5 : 6) ? 3 : 2;
+      var vx = Math.round((128 - value.length * 6 * s) / 2), vy = s === 3 ? 20 : 24;
+      t57b(fb, value, vx + dx, vy, s, v);
+    }
+    if (arrow) t57b(fb, arrow, arrow === '<' ? 3 : 113, 24, 2, v);
   }
 
+  // View = {label:[text,style], note, marks:{shift,hook}, grid, row, take}; extras for the mock only:
+  // fade (0-3) fades the solid pads, wipe (0-4) shows the takeover in that many top-down bands, glitch on take.
   function drawView(fb, v) {
     fb.fill(0);
-    drawChip(fb, v.chip[0], v.chip[1], v.chipDx || 0);
-    if (v.chipXor >= 0) for (var cx = 0; cx < 46; cx++) xr(fb, cx, v.chipXor);
-    t57(fb, statusText(v), 48, 0, false);
-    if (v.shift) t57(fb, 'S', 108, 0, true);
-    if (v.hook) t57(fb, '!', 114, 0, false);
-    if (v.transport === 'play') t57(fb, PLAY, 122, 0, false);
-    else if (v.transport === 'playinv') t57(fb, PLAY, 122, 0, true);
-    else if (v.transport === 'rec') t57(fb, REC, 122, 0, false);
-    else t57(fb, STOP, 122, 0, false);
-
-    var text = String(v.big).slice(0, 10);
-    if (v.bigBar >= 0) {
-      rectO(fb, 4, 9, 120, 14);
-      t57b(fb, text, Math.round((128 - text.length * 12) / 2), 9, 2, 1);
-      var fw = Math.round(118 * v.bigBar);
-      for (var by = 10; by < 22; by++) for (var bx = 5; bx < 5 + fw; bx++) xr(fb, bx, by);
-    } else if (v.bigInv) {
-      rect(fb, 4, 9, 120, 14, 1);
-      t57b(fb, text, 4, 9, 2, 0);
-    } else {
-      t57b(fb, text, 4 + (v.bigDx || 0), 9, 2, 1);
+    if (v.take && v.wipe >= 0 && v.wipe < 4 && !(v.wipeOut >= 0)) {
+      // Takeover wiping in over a playing beat: the top `wipe` bands (14 rows each) show it, the rest still shows the grid.
+      var g = new Uint8Array(W * H), t = new Uint8Array(W * H);
+      drawBody(g, v, false); drawBody(t, v, true);
+      var cut = v.wipe * 14;
+      for (var i = 0; i < W * H; i++) fb[i] = (i < cut * W || i >= 56 * W) ? (i >= 56 * W ? g[i] : t[i]) : g[i];
+      return;
     }
-    if (v.bigXor >= 0) for (var gx = 4; gx < 124; gx++) xr(fb, gx, v.bigXor);
-    rect(fb, 0, 23, 128, 1, 1);
-
-    for (var n = 0; n < 16; n++) mapTile(fb, n, v.map.charAt(n));
-    for (var li = 0; li < 4; li++) t57(fb, v.lines[li] || '', 40, 24 + 8 * li, false);
-    for (var s = 0; s < 16; s++) {
-      stripTileAt(fb, 8 * s, 56, {
-        on: v.steps.indexOf(s) >= 0, beat: s % 4 === 0, dim: v.dim,
-        head: v.head === s, flash: v.flash === s
-      });
+    if (v.take && v.wipeOut >= 0 && v.wipeOut < 4) {
+      // Takeover wiping out: the top `wipeOut` bands already show the grid again.
+      var g2 = new Uint8Array(W * H), t2 = new Uint8Array(W * H);
+      drawBody(g2, v, false); drawBody(t2, v, true);
+      var cut2 = v.wipeOut * 14;
+      for (var j = 0; j < W * H; j++) fb[j] = (j < cut2 * W || j >= 56 * W) ? g2[j] : t2[j];
+      return;
     }
-    if (v.bands) {
-      for (var b = 0; b < 3; b++) {
-        if (!v.bands[b]) continue;
-        rect(fb, 0, BAND_Y[b][0], 128, BAND_Y[b][1] - BAND_Y[b][0], 0);
-      }
-      for (var l = 0; l < 5; l++) if (v.bands[SHEET_BAND[l]]) t57(fb, SHEET[l], 1, SHEET_Y[l], false);
+    drawBody(fb, v, !!v.take);
+  }
+  function drawBody(fb, v, takeover) {
+    for (var k = 0; k < 16; k++) rowCellAt(fb, k, v.row[k]);
+    if (takeover) { drawTake(fb, v.take, v.take.glitch ? 2 : 0); if (v.take.glitch) for (var gx = 0; gx < 128; gx++) xr(fb, gx, 15); return; }
+    for (var n = 0; n < 16; n++) { var p = padXY(n); padTileAt(fb, p[0], p[1], v.grid.charAt(n), v.fade || 0); }
+    var lab = v.label;
+    if (lab && lab[0]) {
+      var text = String(lab[0]).slice(0, 6), inv = lab[1] === 'inv';
+      if (inv) rect(fb, 0, 0, 36, 9, 1);     // an inverted label is always a 36x9 tile, six columns wide
+      for (var i = 0; i < text.length; i++) glyph(fb, text.charAt(i), i * 6, 1, 1, inv ? 0 : 1);
     }
+    if (v.note) for (var q = 0; q < Math.min(6, v.note.length); q++) glyph(fb, v.note.charAt(q), q * 6, 11, 1, 1);
+    if (v.marks && v.marks.shift) { rect(fb, 122, 0, 6, 9, 1); glyph(fb, 'S', 122, 1, 1, 0); }
+    if (v.marks && v.marks.hook) glyph(fb, '!', 122, 11, 1, 1);
   }
 
   /* ---------- boot ---------- */
-  var BAYER = [[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]];
   var G3 = ['####.', '....#', '....#', '.###.', '....#', '....#', '####.'];
   var G1 = ['..#..', '.##..', '..#..', '..#..', '..#..', '..#..', '.###.'];
   var LOGO = [G3, G1, G3];
@@ -256,10 +252,6 @@
     }
   }
 
-  // Hide the pixels of an area whose Bayer value is below `level` (0..16 in steps of 4: the 5 overlay tiles).
-  function dither(fb, x, y, w, h, level) {
-    for (var j = 0; j < h; j++) for (var i = 0; i < w; i++) if (BAYER[(y + j) & 3][(x + i) & 3] < level) px(fb, x + i, y + j, 0);
-  }
   function lvl(p) { p = Math.max(0, Math.min(1, p)); return Math.round(p * 4) * 4; }
 
   // The team card: logo (placeholder) with text under it, or big text alone.
@@ -310,13 +302,13 @@
       return;
     }
     var dt = t - play;
-    home(fb, dt < 50 ? 3 : (dt < 100 ? 1 : 0));
+    home(fb, dt < 50 ? 12 : (dt < 100 ? 8 : (dt < 150 ? 4 : 0)));
   }
 
   BOX.R = {
     W: W, H: H, GL: GL, PLAY: PLAY, STOP: STOP, REC: REC,
     px: px, xr: xr, rect: rect, rectO: rectO, t57: t57, t57b: t57b,
-    mapTileAt: mapTileAt, stripTileAt: stripTileAt, drawView: drawView,
+    padTileAt: padTileAt, rowCellAt: rowCellAt, padXY: padXY, drawView: drawView,
     animD: animD, bootFrame: bootFrame, drawCard: drawCard, dither: dither
   };
 }());

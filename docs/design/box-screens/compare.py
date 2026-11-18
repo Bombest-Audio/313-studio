@@ -1,7 +1,9 @@
 """Checks the firmware against the mock, pixel for pixel.
 
-1. Every play-screen tile: the mock's view is turned into a firmware View and drawn by softscreen.render();
-   the result must equal the mock's own pixels.
+1. Every play-screen tile: the mock's view (the View contract in docs/box-ux.md B3, plus the mock-only fade, wipe
+   and wipeOut) is drawn by softscreen.render(view, fade); the result must equal the mock's own pixels. Frames
+   with wipe or wipeOut are display-level (display.py draws them in bands) and are skipped.
+   This needs the minimal-design softscreen.render(view, fade=0), built in plan Task 5.
 2. Boot tiles 1a, 1b, 1c, 1d, 1f: the matching frame of firmware/CIRCUITPY/splash.bin must equal the mock's pixels.
 
 Not covered: the team card and hand-off (display.py draws them with displayio), and the box's own TileGrid drawing.
@@ -19,33 +21,16 @@ import sys
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
 sys.path.insert(0, os.path.join(ROOT, "firmware", "CIRCUITPY", "lib"))
 from box import softscreen as S  # noqa: E402
-from box import view as V  # noqa: E402
 
 BOOT_TILES = (("1a", 0), ("1b", 400), ("1c", 800), ("1d", 900), ("1f", 1450))
 
 
+CONTRACT = ("label", "note", "marks", "grid", "row", "take")
+
+
 def to_firmware_view(v):
-    """The mock's view dict as a firmware View. Returns (view, help sheet bands)."""
-    strip = []
-    for i in range(16):
-        f = 0
-        if i in v["steps"]:
-            f |= V.ON | (V.DIM if v["dim"] else 0)
-        if v["head"] == i:
-            f |= V.HEAD
-        if v["flash"] == i:
-            f |= V.FLASH
-        strip.append(f)
-    bands = v["bands"]
-    return {
-        "chip": v["chip"],
-        "status": V.status_text(v["pat"], v["queue"], v["bpm"]),
-        "shift": v["shift"], "hook": v["hook"], "transport": v["transport"], "big": v["big"],
-        "bigStyle": "bar" if v["bigBar"] >= 0 else ("inv" if v["bigInv"] else "plain"),
-        "bar": max(v["bigBar"], 0), "glitch": v["bigDx"] == 2 and v["bigXor"] == 15,
-        "lines": (list(v["lines"]) + ["", "", "", ""])[:4],
-        "map": v["map"], "strip": strip, "sheet": bool(bands),
-    }, (tuple(bands) if bands else (True, True, True))
+    """The mock's view dict as a firmware View: the contract keys only."""
+    return {k: v[k] for k in CONTRACT}, int(v.get("fade") or 0)
 
 
 def frame_bits(fb):
@@ -53,18 +38,17 @@ def frame_bits(fb):
 
 
 def play_screens(data):
-    compared, tiles, skipped, bad, unsupported = 0, set(), set(), [], set()
+    compared, tiles, skipped, bad = 0, set(), set(), []
     for d in data:
         v = d["view"]
         if not v:
             skipped.add(d["id"])
             continue
-        if (v["bigDx"], v["bigXor"]) not in ((0, -1), (2, 15)):
-            unsupported.add((d["id"], "bigDx/bigXor"))
-        if v["chipXor"] not in (-1, 4):
-            unsupported.add((d["id"], "chipXor"))
-        fw, bands = to_firmware_view(v)
-        mine = frame_bits(S.render(fw, bands, v["chipDx"], v["chipXor"] == 4))
+        if v.get("wipe") is not None and v["wipe"] >= 0 or v.get("wipeOut") is not None and v["wipeOut"] >= 0:
+            skipped.add(d["id"] + " (wipe)")
+            continue
+        fw, fade = to_firmware_view(v)
+        mine = frame_bits(S.render(fw, fade))
         compared += 1
         tiles.add(d["id"])
         if mine != d["bits"]:
@@ -72,9 +56,7 @@ def play_screens(data):
             bad.append("%s at %d ms: %d pixels differ" % (d["id"], d["t"], n))
     print("play screens: %d frames, %d tiles compared" % (compared, len(tiles)))
     print("  not play-screen views, skipped:", ", ".join(sorted(skipped)))
-    if unsupported:
-        print("  not expressible in a firmware View:", sorted(unsupported))
-    return bad + ["not expressible: %s %s" % u for u in sorted(unsupported)]
+    return bad
 
 
 def boot_frames(data):
