@@ -203,29 +203,36 @@ class BoxRoll(BoxCase):
         self.assertEqual(self.beat.step, 6)
         self.assertEqual(self.row()[4:7], "x.x")
 
-    def test_a_pad_let_go_during_a_stall_keeps_the_steps_it_was_down_for(self):
+    # The loop can be late. A press or release then waits in the hardware's queue, stamped with the time it really
+    # happened, and is handled before the steps that came due meanwhile. The roll goes by the stamp.
+    def stall_from_step_5(self, let_go, steps_before_let_go):
         self.start_recording()
         self.hw.press_pad(0)
         while self.beat.step != 5:
             self.box.run(0.01)
-        self.hw.release_pad(0)                     # the release waits in the queue while the loop stalls
-        self.box.now += 2 * STEP
-        self.engine.tick(self.box.now_ms())
-        self.assertEqual(self.row()[6:8], "xx")
-        self.box.run(3 * STEP)
-        self.assertEqual(self.row()[8:11], "...")  # and then it has stopped
+        self.box.now += steps_before_let_go * STEP
+        let_go()
+        self.box.now += (3 - steps_before_let_go) * STEP - 0.01
+        self.engine.tick(self.box.now_ms())        # steps 7 and 8 come due together (the beat catches up two)
 
-    def test_live_let_go_during_a_stall_keeps_the_steps_it_was_down_for(self):
-        self.start_recording()
-        self.hw.press_pad(0)
-        while self.beat.step != 5:
-            self.box.run(0.01)
-        self.hw.release_key("LIVE")
-        self.box.now += 2 * STEP
-        self.engine.tick(self.box.now_ms())
+    def test_a_pad_let_go_before_a_stall_does_not_roll_into_it(self):
+        self.stall_from_step_5(lambda: self.hw.release_pad(0), 0)
+        self.assertEqual(self.row()[6:8], "..")
+
+    def test_a_pad_let_go_late_in_a_stall_keeps_the_steps_it_was_down_for(self):
+        self.stall_from_step_5(lambda: self.hw.release_pad(0), 2.5)
         self.assertEqual(self.row()[6:8], "xx")
+        hits = self.row().count("x")
         self.box.run(3 * STEP)
-        self.assertEqual(self.row()[8:11], "...")
+        self.assertEqual(self.row().count("x"), hits)  # and then it has stopped
+
+    def test_live_let_go_before_a_stall_does_not_roll_into_it(self):
+        self.stall_from_step_5(lambda: self.hw.release_key("LIVE"), 0)
+        self.assertEqual(self.row()[6:8], "..")
+
+    def test_live_let_go_late_in_a_stall_keeps_the_steps_it_was_down_for(self):
+        self.stall_from_step_5(lambda: self.hw.release_key("LIVE"), 2.5)
+        self.assertEqual(self.row()[6:8], "xx")
 
     def test_a_muted_sound_still_rolls_out_loud_on_steps_it_already_has(self):
         """A pad you press always sounds, muted or not. The beat stays silent on a muted step, so the roll plays it."""

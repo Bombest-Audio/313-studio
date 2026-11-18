@@ -76,6 +76,7 @@ class Engine:
         self.undo = Undo(self.beat)
         self._live_snap = None             # the beat before this LIVE take began
         self._live_hits = 0
+        self._input_at = 0                 # when the input being handled really happened (see _input)
         self.roll = Roll()                 # pads held down with LIVE: they repeat on every step
         self._locked_toast_at = -LOCKED_TOAST_MS
         self._skip_once = {}               # LIVE: sound -> upcoming step it was just recorded on (already heard)
@@ -343,6 +344,9 @@ class Engine:
     # ---------- inputs ----------
     def _input(self, ev, now):
         kind = ev[0]
+        # A pad or key event says when it really happened (hw.poll). The loop may be handling it late, and a roll
+        # has to know whether a pad came up before or after the steps that came due meanwhile.
+        self._input_at = ev[3] if len(ev) > 3 else now
         if kind == "pad":
             self._pad_event(ev[1], ev[2], now)
         elif kind == "key":
@@ -370,7 +374,7 @@ class Engine:
                 hooks.fire_pad(n)
                 self._pad_note_on(n)
         else:
-            self.roll.release(n, now)
+            self.roll.release(n, self._input_at)
             if n in self._fired:                               # only presses that fired get a release
                 self._fired.discard(n)
                 hooks.fire_release(n)
@@ -502,7 +506,7 @@ class Engine:
             return                                             # line A says PLAY TO REC
         step = self.beat.nearest_step(now)
         self._record_hit(sound, step, now)
-        self.roll.press(action[2], sound, now)                 # if the pad stays down it repeats on every step
+        self.roll.press(action[2], sound, self._input_at)      # if the pad stays down it repeats on every step
         if step != self.beat.step:
             self._skip_once[sound] = step                      # it was heard just now; don't play it again a moment later
 
@@ -518,7 +522,7 @@ class Engine:
             self._live_snap = self.beat.snapshot() if self.beat.playing else None
             self._live_hits = 0
             return
-        self.roll.release_all(now)                             # LIVE came up: a pad still down stops repeating
+        self.roll.release_all(self._input_at)                  # LIVE came up: a pad still down stops repeating
         if self._live_hits:
             self.undo.remember(self._live_snap)
             self._event("+%d HITS" % self._live_hits)

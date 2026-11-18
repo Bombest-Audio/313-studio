@@ -29,3 +29,17 @@ def make_clock(ticks_ms):
         return base + t
 
     return now_ms
+
+
+EDGE_MAX_AGE = 10000    # ms. An input edge older than this (or from the future) has a bad stamp: treat it as "now"
+
+
+def edge_time(now, ticks_now, ticks_edge):
+    """When a pad or key edge really happened, in the engine's time.
+    keypad stamps each edge with supervisor.ticks_ms() as it happens. The engine may only read it later (the loop was
+    busy), so `now` would be too late. ticks_now is ticks_ms() read now; ticks_edge is the stamp. Both wrap at
+    PERIOD, and the subtraction is done so the wrap does not matter."""
+    age = (ticks_now - ticks_edge) % PERIOD
+    if age > EDGE_MAX_AGE:
+        return now
+    return max(0, now - age)
