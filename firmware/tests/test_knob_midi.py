@@ -12,6 +12,7 @@ from box.knobcc import KnobCC  # noqa: E402
 
 CC = 0xB0
 NOTE_ON = 0x90
+NOTE_OFF = 0x80
 
 
 class KnobCCTests(unittest.TestCase):
@@ -148,7 +149,7 @@ class MidiComesBack(BoxCase):
     def plug_in(self):
         self.hw.midi_send = self.real
 
-    def test_a_lost_note_off_is_made_up_for_with_all_notes_off(self):
+    def test_a_lost_note_off_is_sent_again_with_nobody_touching_the_box(self):
         """Otherwise the synth holds that note for ever."""
         self.hw.press_pad(0)                       # the note on gets through
         self.box.run(0.05)
@@ -156,10 +157,10 @@ class MidiComesBack(BoxCase):
         self.hw.release_pad(0)                     # the note off is lost
         self.box.run(0.05)
         self.plug_in()
-        self.pad(1)
-        self.assertEqual(self.hw.midi[:3], [(NOTE_ON, 36, 100, 1), (CC, 123, 0, 1), (NOTE_ON, 37, 100, 1)])
+        self.box.run(0.6)                          # no pad, no knob: the box sends it by itself
+        self.assertEqual(self.hw.midi, [(NOTE_ON, 36, 100, 1), (NOTE_OFF, 36, 0, 1)])
 
-    def test_all_notes_off_goes_to_the_channel_the_note_was_on(self):
+    def test_the_lost_note_off_goes_to_the_channel_the_note_was_on(self):
         """The app can change the channel while the cable is out."""
         self.hw.press_pad(0)
         self.box.run(0.05)
@@ -168,8 +169,40 @@ class MidiComesBack(BoxCase):
         self.box.run(0.05)
         self.box.send(**{"set": "midi.channel", "v": 5})
         self.plug_in()
-        self.pad(1)
-        self.assertEqual(self.hw.midi[:3], [(NOTE_ON, 36, 100, 1), (CC, 123, 0, 1), (NOTE_ON, 37, 100, 5)])
+        self.box.run(0.6)
+        self.assertEqual(self.hw.midi, [(NOTE_ON, 36, 100, 1), (NOTE_OFF, 36, 0, 1)])
+
+    def test_only_the_lost_note_is_let_go_and_other_held_notes_keep_sounding(self):
+        self.hw.press_pad(0)
+        self.hw.press_pad(2)                       # two notes held (pads in different halves, so no roll-off)
+        self.box.run(0.05)
+        self.unplug()
+        self.hw.release_pad(0)                     # only this note off is lost
+        self.box.run(0.05)
+        self.plug_in()
+        self.box.run(0.6)
+        self.assertEqual([m for m in self.hw.midi if m[0] != NOTE_ON], [(NOTE_OFF, 36, 0, 1)])
+
+    def test_a_note_played_again_is_not_cut_by_its_old_lost_note_off(self):
+        self.hw.press_pad(0)
+        self.box.run(0.05)
+        self.unplug()
+        self.hw.release_pad(0)                     # this note off is lost
+        self.box.run(0.05)
+        self.plug_in()
+        self.hw.press_pad(0)                       # played again before the box got to send the old note off
+        self.box.run(0.6)                          # still held: nothing may end it
+        self.assertEqual(self.hw.midi, [(NOTE_ON, 36, 100, 1), (NOTE_ON, 36, 100, 1)])
+
+    def test_it_keeps_trying_while_midi_is_still_down(self):
+        self.hw.press_pad(0)
+        self.box.run(0.05)
+        self.unplug()
+        self.hw.release_pad(0)
+        self.box.run(2.0)                          # down for a long time
+        self.plug_in()
+        self.box.run(0.6)
+        self.assertEqual(self.hw.midi[-1], (NOTE_OFF, 36, 0, 1))
 
     def test_a_lost_knob_message_does_not_cut_notes_that_are_held(self):
         self.hw.press_pad(0)                       # a note is held the whole time
@@ -178,7 +211,7 @@ class MidiComesBack(BoxCase):
         self.turn(0, 0.2)                          # only a knob message is lost
         self.plug_in()
         self.turn(0, 1.0)
-        self.assertNotIn(123, [m[1] for m in self.hw.midi if m[0] == CC])
+        self.assertEqual([m for m in self.hw.midi if m[0] == NOTE_OFF], [])
 
     def test_a_knob_turned_while_midi_was_down_is_sent_when_it_comes_back(self):
         """The knob does not move again, but the synth must still end up where the knob is."""
