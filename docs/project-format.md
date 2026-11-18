@@ -12,7 +12,7 @@ are `app/src/project/types.ts`. Change all three together.
 | `demo_lock` | bool | true: only pads and PLAY work on the box (`controls.py`). Default false |
 | `sounds` | name -> recipe | See below |
 | `pads` | 16 sound names or null | 0 is the bottom-left pad, then left to right, then up a row |
-| `beat` | `tempo` 60-180, `swing` 0-0.6, `current`, `chain` [pattern indexes], `patterns` [{sound: "x...x..."}] | Up to 16 patterns of 16 steps |
+| `beat` | `tempo` 60-180, `swing` 0-0.6, `current`, `chain` [pattern indexes], `patterns` [{sound: "x...x..."}] | Up to 16 patterns of 16 steps. A chain plays its patterns in order, one bar each; an empty chain is off |
 | `knobs` | `tone`, `decay`, `fx` -> mapping | Mapping = `{"target", "min", "max"}` |
 | `moves` | `when` "live"/"always" ("shift" loads as "live"), `tilt_x`, `tilt_y` mappings, `shake`, `tap` actions | Tilt on a pitch target = semitones around the starting pitch |
 | `hand` | `swipe_up/down/left/right` actions, `distance` mapping, `colour` | |
