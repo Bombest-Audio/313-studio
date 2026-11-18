@@ -370,7 +370,7 @@ class Engine:
                 hooks.fire_pad(n)
                 self._pad_note_on(n)
         else:
-            self.roll.release(n)
+            self.roll.release(n, now)
             if n in self._fired:                               # only presses that fired get a release
                 self._fired.discard(n)
                 hooks.fire_release(n)
@@ -518,7 +518,7 @@ class Engine:
             self._live_snap = self.beat.snapshot() if self.beat.playing else None
             self._live_hits = 0
             return
-        self.roll.clear()                                      # LIVE came up: a pad still down stops repeating
+        self.roll.release_all(now)                             # LIVE came up: a pad still down stops repeating
         if self._live_hits:
             self.undo.remember(self._live_snap)
             self._event("+%d HITS" % self._live_hits)
