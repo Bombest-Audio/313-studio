@@ -105,7 +105,7 @@ the knobs are in. A locked box still sends, like the pads do.
 
 Two things came out of the reviews that are bigger than the fix they were found in:
 
-- **MIDI that does not go out** (`lib/box/midiout.py`). On USB a failed write is not an error: it quietly sends too few bytes. Every MIDI message now goes through one sender that notices, keeps the note offs that were lost and sends them again, so a synth is never left holding a note.
+- **MIDI that does not go out** (`lib/box/midiout.py`). On USB a failed write is not an error: it quietly sends too few bytes. Every MIDI message now goes through one sender that notices, keeps the note offs that were lost and sends them when MIDI is back. While the computer is not listening a note can still hold on the synth. It ends as soon as a write gets through again.
 - **A late pass of the main loop** (`Engine.tick`). Pad and key events carry the time they happened, and a pass handles events, steps, timed jobs and app commands in the order they happened. Holds are timed by when the key really moved.
 
 ## What still needs hands on a box
