@@ -270,8 +270,8 @@ class Engine:
         self._now = now
         self._steps_left = LATE_STEPS      # one pass plays at most this many steps, however it gets to them
         fired = 0
+        events = self._in_time_order(self.hw.poll(now), now)   # first, while `now` is fresh: it dates each event
         commands = self.link.poll()
-        events = self._in_time_order(self.hw.poll(now), now)
         if self.boot.playing:
             self._run_commands(commands)   # the link still answers during the boot (the beat is stopped)
             commands = ()

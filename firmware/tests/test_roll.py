@@ -421,6 +421,23 @@ class BoxRoll(BoxCase):
         self.box.run(0.01)
         self.assertEqual(self.beat.step, 0)
 
+    def test_the_pads_and_keys_are_read_before_the_serial_link(self):
+        """hw.poll turns each event's raw time stamp into engine time using the `now` the pass started with.
+        Reading the serial link first could take a while and make every stamp look earlier than it was."""
+        order = []
+        real_hw, real_link = self.hw.poll, self.box.link.poll
+
+        def hw_poll(now):
+            order.append("pads and keys")
+            return real_hw(now)
+
+        def link_poll():
+            order.append("link")
+            return real_link()
+        self.hw.poll, self.box.link.poll = hw_poll, link_poll
+        self.engine.tick(self.box.now_ms())
+        self.assertEqual(order, ["pads and keys", "link"])
+
     def test_a_muted_sound_still_rolls_out_loud_on_steps_it_already_has(self):
         """A pad you press always sounds, muted or not. The beat stays silent on a muted step, so the roll plays it."""
         self.beat.pattern()["kick"] = "x" * 16
