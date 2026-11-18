@@ -143,6 +143,15 @@ class MidiOutLimit(unittest.TestCase):
         self.assertEqual(len(self.logs), 1)
         self.assertEqual(self.sent, [])
 
+    def test_a_note_on_with_no_velocity_is_a_note_off_and_is_kept_like_one(self):
+        """MIDI lets a note be ended with a note on at velocity 0. Team code can send that: box.midi.note_on(60, 0)."""
+        self.out.send(NOTE_ON, 60, 100, 1)
+        self.broken = True
+        self.out.send(NOTE_ON, 60, 0, 1)           # the note's ending is lost
+        self.broken = False
+        self.out.retry(1000)
+        self.assertEqual(self.sent, [(NOTE_ON, 60, 100, 1), (NOTE_OFF, 60, 0, 1)])
+
     def test_the_limit_on_kept_note_offs_is_per_channel(self):
         """32 lost on channel 1 must not push channel 2 into all notes off for its single lost note off."""
         self.broken = True

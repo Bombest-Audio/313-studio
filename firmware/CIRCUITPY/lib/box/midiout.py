@@ -25,6 +25,8 @@ class MidiOut:
         The order the synth sees must stay right, so a note on waits its turn: anything still owed for that note
         (its old note offs, or the channel's all notes off) goes first. If that can't go out, neither does the note
         on. A late note off arriving after the new note on would cut the note being held."""
+        if status == NOTE_ON and b == 0:
+            status = NOTE_OFF                        # MIDI's other way to end a note: it must be kept like a note off
         if status == NOTE_ON and not self._settle(a, channel):
             return False
         if self._write(status, a, b, channel):
