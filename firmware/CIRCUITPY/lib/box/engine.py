@@ -388,6 +388,7 @@ class Engine:
         return {
             "play_pad": self._act_play_pad, "transport": self._act_transport, "save": self._act_save,
             "toast": self._act_toast, "select_pattern": self._act_select_pattern,
+            "chain": self._act_chain,
             "new_pattern": self._act_new_pattern, "toggle_step": self._act_toggle_step, "mute": self._act_mute,
             "tempo": self._act_tempo, "record": self._act_record, "live": self._act_live,
             "clear_sound": self._act_clear_sound, "copy_pattern": self._act_copy_pattern,
@@ -422,10 +423,17 @@ class Engine:
             self._event(action[1])
 
     def _act_select_pattern(self, action, now):
-        """A pattern pad: switch now when stopped, or at the end of the bar while playing."""
+        """A pattern pad: switch now when stopped, or at the end of the bar while playing. One pattern picked on its
+        own means "play this one", so a chain stops (the beat does that) and the box says so."""
+        had_chain = bool(self.beat.chain)
         self.beat.queue(action[1])                             # the header shows P1>3 while it waits for the bar to end
-        if self.beat.chain:
-            self._event("CHAIN ON")                            # the chain picks the pattern each bar, so the pad may not stick
+        if had_chain:
+            self._event("NO CHN")
+
+    def _act_chain(self, action, now):
+        """PATTERN held and a second, third... pad tapped: those patterns now play in that order, round and round."""
+        self.beat.set_chain(list(action[1]))
+        self._event("CHN %d" % len(self.beat.chain))           # how many bars long
 
     def _act_new_pattern(self, action, now):
         snap = self.beat.snapshot()
@@ -707,6 +715,7 @@ class Engine:
             "shift": c.shift, "live": c.live, "locked": c.locked, "mic": self._mic, "playing": beat.playing,
             "step": beat.step, "head": beat.step, "pattern": beat.current + 1,
             "queued": None if queued is None else queued + 1, "pattern_count": len(beat.patterns),
+            "chain": [i + 1 for i in beat.chain],
             "tempo": beat.tempo, "steps": steps, "sel_muted": bool(sel and sel in c.muted),
             "fired": self._flash if now < self._flash_until else (), "flash": flash_step if now < flash_until else -1,
             "blink": (now // BLINK_MS) % 2 == 0, "beat_count": self._beat_count(), "knobs": self.knobs.lines(),

@@ -1,0 +1,207 @@
+"""A chain plays patterns in order, one bar each, round and round: how a beat becomes a song.
+On the box: hold PATTERN and tap two or more pattern pads. Picking one pattern on its own turns the chain off
+(docs/box-ux.md A3).
+Run from the repo root: python3 -m unittest discover -s firmware/tests -v"""
+import os
+import sys
+import unittest
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+from boxcase import BoxCase  # noqa: E402
+from box.sequencer import Beat  # noqa: E402
+
+STEP_MS = 125                    # 120 BPM
+BAR_MS = 16 * STEP_MS
+
+
+def beat_with(patterns):
+    b = Beat()
+    for _ in range(patterns - 1):
+        b.patterns.append({})
+    return b
+
+
+def bars(b, count, now=0):
+    """Play `count` bars from `now`. Returns the pattern that was current at step 1 of each bar."""
+    seen = []
+    for _ in range(count * 16):
+        b.tick(now)
+        if b.step == 0:
+            seen.append(b.current)
+        now += STEP_MS
+    return seen
+
+
+class BeatChain(unittest.TestCase):
+    def test_a_chain_plays_its_patterns_in_order_one_bar_each_and_starts_again(self):
+        b = beat_with(3)
+        b.set_chain([2, 0, 0, 1])
+        b.play(0)
+        self.assertEqual(bars(b, 6), [2, 0, 0, 1, 2, 0])
+
+    def test_stopped_the_first_pattern_of_a_new_chain_shows_at_once(self):
+        b = beat_with(3)
+        b.set_chain([2, 1])
+        self.assertEqual(b.current, 2)
+        self.assertEqual(b.chain, [2, 1])
+
+    def test_a_chain_made_in_the_middle_of_a_bar_starts_from_its_first_pattern_at_the_next_bar(self):
+        b = beat_with(3)
+        b.play(0)
+        first = bars(b, 2)                         # two bars of pattern 0, no chain yet
+        b.tick(2 * BAR_MS)                         # into bar 3
+        b.tick(2 * BAR_MS + STEP_MS)
+        b.set_chain([1, 2])
+        self.assertEqual(b.current, 0)             # the bar that is playing is not cut short
+        self.assertEqual(first, [0, 0])
+        self.assertEqual(bars(b, 3, 2 * BAR_MS + 2 * STEP_MS)[:2], [1, 2])
+
+    def test_patterns_that_do_not_exist_are_left_out_of_a_chain(self):
+        b = beat_with(2)
+        b.set_chain([0, 7, 1, -1])
+        self.assertEqual(b.chain, [0, 1])
+
+    def test_an_empty_chain_is_no_chain_and_the_pattern_stays(self):
+        b = beat_with(3)
+        b.set_chain([2, 1])
+        b.set_chain([])
+        self.assertEqual(b.chain, [])
+        self.assertEqual(b.current, 2)
+
+    def test_picking_one_pattern_turns_the_chain_off(self):
+        for pick in (lambda b: b.select(1), lambda b: b.next_pattern(), lambda b: b.prev_pattern(),
+                     lambda b: b.queue(1)):
+            with self.subTest(pick=pick):
+                b = beat_with(3)
+                b.set_chain([2, 0])
+                pick(b)
+                self.assertEqual(b.chain, [])
+
+    def test_a_pattern_queued_while_a_chain_plays_ends_the_chain_and_arrives_at_the_bar(self):
+        b = beat_with(3)
+        b.set_chain([2, 0])
+        b.play(0)
+        b.tick(0)
+        b.tick(STEP_MS)
+        b.queue(1)
+        self.assertEqual(b.chain, [])
+        self.assertEqual(bars(b, 2, 2 * STEP_MS)[-1], 1)
+
+    def test_undo_drops_chain_entries_for_patterns_that_are_gone(self):
+        b = beat_with(2)
+        snap = b.snapshot()
+        b.add_empty()                              # pattern 2
+        b.set_chain([0, 2, 1])
+        b.restore(snap)                            # pattern 2 is gone again
+        self.assertEqual(b.chain, [0, 1])
+        b.play(0)
+        self.assertEqual(bars(b, 3), [0, 1, 0])    # and it plays without reaching for a missing pattern
+
+    def test_the_chain_is_saved_with_the_beat(self):
+        b = beat_with(3)
+        b.set_chain([2, 1])
+        self.assertEqual(b.dump()["chain"], [2, 1])
+
+
+class BoxChain(BoxCase):
+    """The same rules through the real keys and pads, on the pretend box."""
+
+    def setUp(self):
+        super().setUp()
+        self.beat = self.engine.beat
+        self.beat.add_empty()
+        self.beat.add_empty()
+        self.beat.select(0)                        # three patterns, the first one showing
+
+    def hold_pattern_and_tap(self, *pads):
+        self.down("PATTERN")
+        for n in pads:
+            self.pad(n)
+        self.up("PATTERN")
+
+    def said(self):
+        """The message in the big line right now, or None."""
+        toast = self.engine.toasts.current(self.box.now_ms())
+        return toast[0] if toast else None
+
+    def test_hold_pattern_and_tap_two_pads_makes_a_chain(self):
+        self.hold_pattern_and_tap(2, 0)
+        self.assertEqual(self.beat.chain, [2, 0])
+        self.assertEqual(self.said(), "CHN 2")
+
+    def test_the_same_pattern_can_be_in_a_chain_more_than_once(self):
+        self.hold_pattern_and_tap(0, 0, 1)
+        self.assertEqual(self.beat.chain, [0, 0, 1])
+
+    def test_one_pad_in_a_hold_is_a_plain_pick_and_turns_a_chain_off(self):
+        self.beat.set_chain([0, 1])
+        self.hold_pattern_and_tap(2)
+        self.assertEqual(self.beat.chain, [])
+        self.assertEqual(self.beat.current, 2)
+        self.assertEqual(self.said(), "NO CHN")
+
+    def test_a_plain_pick_with_no_chain_says_nothing(self):
+        self.hold_pattern_and_tap(2)
+        self.assertIsNone(self.said())
+
+    def test_taps_with_pattern_latched_never_make_a_chain(self):
+        self.key("PATTERN")                        # a tap: the mode stays on
+        self.pad(1)
+        self.pad(2)
+        self.assertEqual(self.beat.chain, [])
+        self.assertEqual(self.beat.current, 2)
+
+    def test_each_hold_starts_a_new_chain(self):
+        self.hold_pattern_and_tap(0, 1)
+        self.hold_pattern_and_tap(2, 1)
+        self.assertEqual(self.beat.chain, [2, 1])
+
+    def test_the_new_pattern_pad_is_not_part_of_a_chain(self):
+        self.hold_pattern_and_tap(0, 3)            # pad 4 is the "new pattern" pad when there are three
+        self.assertEqual(len(self.beat.patterns), 4)
+        self.assertEqual(self.beat.chain, [])
+        self.assertEqual(self.beat.current, 3)
+
+    def test_a_chain_is_at_most_16_bars(self):
+        self.hold_pattern_and_tap(*([0, 1] * 10))
+        self.assertEqual(len(self.beat.chain), 16)
+
+    def test_the_chain_plays_in_order_and_the_playing_bar_is_not_cut(self):
+        self.key("PLAY")
+        self.box.run(0.3)                          # pattern 1 is playing
+        self.hold_pattern_and_tap(1, 2)
+        self.assertEqual(self.beat.current, 0)     # still the bar that was playing
+        seen = []
+        for _ in range(4):                         # a bar is 2 s at 120 BPM
+            self.box.run(2.0)
+            seen.append(self.beat.current)
+        self.assertEqual(seen, [1, 2, 1, 2])
+
+    def test_a_pick_while_a_chain_plays_sticks(self):
+        """Before, a pad pressed while a chain ran did not stick: the chain took the next bar anyway."""
+        self.hold_pattern_and_tap(0, 1)
+        self.key("PLAY")
+        self.box.run(0.3)
+        self.hold_pattern_and_tap(2)
+        self.box.run(2.0)
+        self.assertEqual(self.beat.current, 2)
+        self.box.run(2.0)
+        self.assertEqual(self.beat.current, 2)
+
+    def test_the_screen_is_told_the_chain_counting_from_1(self):
+        self.hold_pattern_and_tap(1, 2)
+        self.assertEqual(self.engine._view_state(self.box.now_ms())["chain"], [2, 3])
+
+    def test_the_app_sets_a_chain_the_same_way(self):
+        self.box.send(set="beat.chain", v=[1, 2])
+        self.assertEqual(self.beat.chain, [1, 2])
+        self.assertEqual(self.beat.current, 1)
+
+    def test_the_chain_is_saved(self):
+        self.hold_pattern_and_tap(1, 2)
+        self.assertEqual(self.engine.snapshot()["beat"]["chain"], [1, 2])
+
+
+if __name__ == "__main__":
+    unittest.main()

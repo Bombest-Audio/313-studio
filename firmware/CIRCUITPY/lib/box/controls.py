@@ -1,6 +1,7 @@
 # What the 8 keys do in the beat machine. Pure state machine: events in, actions out; the engine performs them.
 # The full rules are in docs/box-ux.md. The short version:
 #   SOUND, PATTERN, TEMPO, STEP, MUTE   tap to stay in the mode (tap again to leave), or hold, use the pads, let go
+#   PATTERN held + two or more pads     a chain: those patterns play in that order, one bar each, round and round
 #   PLAY                                start or stop the beat
 #   LIVE (held)                         pads play and are recorded on the nearest step while the beat plays
 #   SHIFT (held)                        the second job of every key (below), and pads pick a sound quietly
@@ -21,6 +22,7 @@ SHIFT_JOBS = {"STEP": "clear_sound", "PATTERN": "copy_pattern", "MUTE": "unmute_
 SAVE_HOLD_MS = 500           # SHIFT + PLAY must be held this long to save
 TAP_RESET_MS = 2000          # TEMPO taps further apart than this start a new count
 TAP_KEEP = 5                 # the BPM is the average of the last few taps
+MAX_CHAIN = 16               # the most bars a chain made on the box can hold
 BEND_SEMITONES = 24          # SHIFT + TONE: a full turn of the knob is two octaves of pitch
 KNOB_NAMES = ("tone", "decay", "fx")     # the knobs in order, as project.json names them
 # Fixed knob jobs per layer, in knob order TONE, DECAY, FX. None = use the project's own mapping for that knob.
@@ -41,6 +43,7 @@ class Controls:
         self.muted = set()        # sound names
         self._locked = False      # demo lock: pads play and PLAY works, nothing else changes the box
         self._taps = []
+        self._take = []           # the pattern pads tapped during this hold of PATTERN: two or more make a chain
         self._save_at = None      # when SHIFT + PLAY began, while it is being held
         self._save_done = False
 
@@ -125,6 +128,8 @@ class Controls:
         if km.live:
             km.ignore_up(name)
             return [("toast", "LET GO LIVE")]
+        if name == "PATTERN":
+            self._take = []                                  # each hold of PATTERN starts a new chain
         return self._mode_actions(km.mode_down(name, now))
 
     def key_up(self, name, now):
@@ -225,11 +230,18 @@ class Controls:
         return [("select", n), ("play_pad", n)] if play else [("select", n)]
 
     def _pattern_pad(self, n, count):
-        if count is None or n < count:
-            return [("select_pattern", n)]
-        if n == count and count < MAX_PATTERNS:
-            return [("new_pattern", n)]
-        return [("toast", "NO PAT %d" % (n + 1))]
+        if count is not None and n >= count:
+            self._take = []                                  # a new pattern (or a gap) is never part of a chain
+            if n == count and count < MAX_PATTERNS:
+                return [("new_pattern", n)]
+            return [("toast", "NO PAT %d" % (n + 1))]
+        if self.km.held != "PATTERN":
+            return [("select_pattern", n)]                   # PATTERN is latched: every tap is a plain pick
+        if len(self._take) < MAX_CHAIN:
+            self._take.append(n)
+        if len(self._take) == 1:
+            return [("select_pattern", n)]                   # one pad so far: a plain pick, which ends any chain
+        return [("chain", tuple(self._take))]
 
     def _tap(self, now):
         """Tap tempo. Returns a BPM from the second tap on, averaged over the last few taps."""

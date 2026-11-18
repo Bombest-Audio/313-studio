@@ -175,7 +175,28 @@ class Beat:
         self.patterns[self.current] = pat
         self._changed("patterns")
 
+    def set_chain(self, indexes):
+        """Play these patterns in order, one bar each, round and round. An empty list turns the chain off.
+        Patterns that don't exist are left out. Stopped, the first one shows at once. Playing, the bar that is
+        playing finishes and the chain starts from its first pattern at the next bar."""
+        chain = [i for i in indexes if isinstance(i, int) and not isinstance(i, bool) and 0 <= i < len(self.patterns)]
+        self.chain = chain
+        self._chain_pos = 0
+        self._bars = 0
+        self._queued = None
+        if chain and not self.playing:
+            self.current = chain[0]
+            self._changed("current")
+        self._changed("chain")
+
+    def _end_chain(self):
+        """Picking one pattern means "play this one": a chain would move on from it at the next bar."""
+        if self.chain:
+            self.chain = []
+            self._changed("chain")
+
     def select(self, index):
+        self._end_chain()
         self._queued = None
         index = clamp(int(index), 0, MAX_PATTERNS - 1)
         while len(self.patterns) <= index:
@@ -198,6 +219,7 @@ class Beat:
         if not self.playing or index == self.current:
             self.select(index)
         else:
+            self._end_chain()
             self._queued = index
             self._changed("queued")
 
@@ -222,6 +244,8 @@ class Beat:
         patterns, current = snap
         self.patterns = [dict(p) for p in patterns]
         self.current = min(current, len(self.patterns) - 1)
+        self.chain = [i for i in self.chain if i < len(self.patterns)]     # a pattern in the chain may be gone again
+        self._chain_pos = 0
         self._queued = None
         self._changed("patterns")
         self._changed("current")

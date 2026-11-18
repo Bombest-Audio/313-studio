@@ -95,14 +95,17 @@ class QueueTests(unittest.TestCase):
         b.select(0)
         self.assertIsNone(b.queued)
 
-    def test_a_chain_wins(self):
+    def test_a_queued_pattern_ends_a_chain(self):
+        """Picking one pattern means "play this one", so the chain stops and the pick arrives at the bar
+        (test_chain.py has the rest of the chain rules)."""
         b = beat_with(3)
-        b.chain = [2, 0]
+        b.set_chain([2, 0])
         b.play(0)
         now = run_to_step(b, 3, 0)
         b.queue(1)
         run_to_step(b, 0, now)
-        self.assertEqual(b.current, 0)                         # chain[1], not the queued 1
+        self.assertEqual(b.current, 1)
+        self.assertEqual(b.chain, [])
         self.assertIsNone(b.queued)
 
 
