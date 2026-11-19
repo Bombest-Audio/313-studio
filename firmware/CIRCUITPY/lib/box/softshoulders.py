@@ -1,6 +1,6 @@
 # Temporary shoulder-key substitute for the first board. Pure event adapter: face-key chords produce virtual
 # SHIFT/LIVE edges before the regular Controls state machine sees them. The real GP1/GP0 edges still pass through.
-CHORD_MS = 120
+CHORD_MS = 250
 CHORDS = {frozenset(("SOUND", "PATTERN")): "SHIFT", frozenset(("STEP", "MUTE")): "LIVE"}
 CHORD_KEYS = frozenset(("SOUND", "PATTERN", "STEP", "MUTE"))
 
