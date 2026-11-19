@@ -99,6 +99,41 @@ class LeavingTheBox(unittest.TestCase):
         self.assertTrue(b"".join(box.written).endswith(box_check.CTRL_D))
 
 
+class TheHandsCheckTalks(unittest.TestCase):
+    """With --hands the box asks for one press at a time. The person has to see each ask as it comes, not at the end."""
+
+    def test_each_ask_is_passed_on_as_it_arrives(self):
+        import box_check
+        heard = []
+        box = FakeSerial([b"raw REPL; CTRL-B to exit", b"OK",
+                          b"ASK PAD 1\r\n", b"ASK KEY SOU", b"ND\r\nRESULT PASS | pad 1 | 'pad 1' | 'pad 1'\r\n",
+                          b"DONE 1\r\n"])
+        printed = box_check.check(box, "steps", pause=0, on_line=heard.append)
+        self.assertEqual([line for line in heard if line.startswith("ASK")], ["ASK PAD 1", "ASK KEY SOUND"])
+        self.assertIn("DONE 1", printed)
+
+    def test_the_first_line_is_read_even_though_the_box_puts_ok_in_front_of_it(self):
+        """The raw REPL answers "OK" and then the program's output, with no line break between. A board with every
+        part fitted prints nothing before its first result, so that result comes glued to the OK."""
+        import box_check
+        box = FakeSerial([b"raw REPL; CTRL-B to exit", b"OKRESULT PASS | first | 1 | 1\r\nDONE 1\r\n"])
+        printed = box_check.check(box, "steps", pause=0)
+        self.assertEqual(box_check.read_results(printed), [("PASS", "first", "1", "1")])
+
+    def test_an_ask_becomes_a_sentence_for_the_person(self):
+        import box_check
+        self.assertEqual(box_check.for_the_person("ASK PAD 7"), "Press pad 7: second row, third from the left")
+        self.assertEqual(box_check.for_the_person("ASK KEY PLAY"), "Press the PLAY key")
+        self.assertIsNone(box_check.for_the_person("RESULT PASS | pad 1 | 'pad 1' | 'pad 1'"))
+
+    def test_the_port_and_the_mode_are_read_from_the_command_line(self):
+        import box_check
+        self.assertEqual(box_check.arguments(["--hands", "/dev/cu.usbmodem1201"]), (True, "/dev/cu.usbmodem1201"))
+        self.assertEqual(box_check.arguments(["/dev/cu.usbmodem1201"]), (False, "/dev/cu.usbmodem1201"))
+        self.assertEqual(box_check.arguments(["--hands"]), (True, None))
+        self.assertEqual(box_check.arguments([]), (False, None))
+
+
 class ReadingTheResults(unittest.TestCase):
     """The box prints one line per check and then how many there were. The tool only trusts a run it saw all of."""
 
@@ -124,6 +159,105 @@ class ReadingTheResults(unittest.TestCase):
         import box_check
         with self.assertRaises(ValueError):
             box_check.read_results("RESULT PASS | first | 1 | 1\r\nRESULT PASS | first | 1 | 1\r\nDONE 2\r\n")
+
+
+    def test_a_run_of_no_checks_is_not_trusted(self):
+        """"DONE 0" with nothing before it is a run that checked nothing, not a run with nothing wrong."""
+        import box_check
+        with self.assertRaises(ValueError):
+            box_check.read_results("DONE 0\r\n")
+
+    def test_the_tool_knows_which_checks_it_wants(self):
+        """The box must not decide by itself how many checks make a pass: a box that skips one must not pass."""
+        import box_check
+        self.assertEqual(len(box_check.read_results(self.GOOD, expected=["first", "second"])), 2)
+        with self.assertRaises(ValueError):
+            box_check.read_results(self.GOOD, expected=["first", "second", "third"])
+        with self.assertRaises(ValueError):
+            box_check.read_results(self.GOOD, expected=["first", "other"])
+
+    def test_the_hands_check_wants_every_pad_chord_key_and_knob(self):
+        import box_hands_steps
+        names = box_hands_steps.expected()
+        self.assertEqual(len(names), 1 + 16 + 2 + 8 + 3 + 1)
+        self.assertIn("pad 16", names)
+        self.assertIn("pads 16, 13, 4 together", names)
+        self.assertIn("key LIVE", names)
+        self.assertIn("knob FX", names)
+
+
+class FakeClock:
+    """Stands in for the time module: each read of the serial port moves the clock on by `step` seconds."""
+
+    def __init__(self, step):
+        self.now, self.step = 0.0, step
+
+    def time(self):
+        return self.now
+
+    def sleep(self, seconds):
+        self.now += seconds
+
+
+class SlowSerial(FakeSerial):
+    def __init__(self, clock, answers):
+        FakeSerial.__init__(self, answers)
+        self.clock = clock
+
+    def read(self, size):
+        self.clock.now += self.clock.step
+        return FakeSerial.read(self, size)
+
+
+class WaitingForAPerson(unittest.TestCase):
+    """A person may take up to 15 s for each of about 35 asks. The tool must wait as long as the box keeps talking,
+    and give up only when the box goes quiet."""
+
+    def setUp(self):
+        import box_check
+        self.box_check = box_check
+        self.clock = FakeClock(step=5.0)
+        real = box_check.time
+        box_check.time = self.clock
+        self.addCleanup(setattr, box_check, "time", real)
+
+    def test_a_long_run_that_keeps_talking_is_read_to_the_end(self):
+        lines = [b"ASK PAD %d\r\n" % n for n in range(1, 41)]          # 40 reads, 5 s each: 200 s in all
+        box = SlowSerial(self.clock, lines + [b"RESULT PASS | a | 1 | 1\r\nDONE 1\r\n"])
+        printed = self.box_check.run_on_box(box, "code", seconds=30, quiet=True)
+        self.assertIn("DONE 1", printed)
+
+    def test_a_box_that_goes_quiet_is_given_up_on(self):
+        box = SlowSerial(self.clock, [b"ASK PAD 1\r\n"])            # then nothing, ever
+        printed = self.box_check.run_on_box(box, "code", seconds=30, quiet=True)
+        self.assertNotIn("DONE", printed)
+        self.assertLess(self.clock.now, 60)
+
+
+    def test_a_box_that_keeps_printing_but_never_moves_on_is_given_up_on(self):
+        """A stalled program that prints the same log line over and over is not a person thinking."""
+        box = NoisySerial(self.clock, b"MIDI did not go out\r\n")
+        printed = self.box_check.run_on_box(box, "code", seconds=30, quiet=True)
+        self.assertNotIn("DONE", printed)
+        self.assertLess(self.clock.now, 60)
+
+    def test_a_box_that_asks_forever_is_given_up_on_in_the_end(self):
+        box = NoisySerial(self.clock, b"ASK PAD 1\r\n")
+        printed = self.box_check.run_on_box(box, "code", seconds=30, quiet=True, most=600)
+        self.assertNotIn("DONE", printed)
+        self.assertLess(self.clock.now, 700)
+
+
+class NoisySerial(SlowSerial):
+    """Says the same thing on every read, forever."""
+
+    def __init__(self, clock, line):
+        SlowSerial.__init__(self, clock, [])
+        self.line = line
+
+    def read(self, size):
+        self.clock.now += self.clock.step
+        return self.line
 
 
 class FindingTheBox(unittest.TestCase):

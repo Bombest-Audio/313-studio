@@ -137,12 +137,47 @@ including that it reports a failure when something is broken.
 
 ## What still needs hands on a box
 
-The checker can't press a switch, turn a pot or listen. These are left, a minute each:
+The checker can't press a switch, turn a pot or listen. For the switches and pots there is a second mode that asks
+a person to:
+
+```sh
+python3 firmware/tools/box_check.py --hands
+```
+
+It says what to press, one thing at a time (the box's screen says it too), and checks the box saw that one and
+nothing else: 16 pads, two chords of three corner pads held together, 8 keys, each knob slowly to the left and then
+to the right, about two minutes. It names what is
+wrong:
+
+| It says | What that means |
+| --- | --- |
+| "nothing happened" | The pad or key is not connected. |
+| "pad 2 answered" (pad 1 was asked for) | Two pads are wired the wrong way round. |
+| "pad 6 answered too" | One press fires two switches: a short. |
+| "pad 3 stayed down" | The switch sticks. |
+| "pad 16 answered too" (pads 1, 4, 13 held) | A pad diode lets current back: a ghost press. |
+| "never all down at once" | The three pads of a chord were not held together. Try again. |
+| "left 0.00, right 0.70" | The knob does not reach its end. |
+| "backwards: left 1.00, right 0.00" | The knob is wired the wrong way round. |
+| "nothing read between 0.40 and 0.60" | Turned slowly, the knob skips part of its travel: a worn track or a loose wiper. |
+| "fell back from 0.65 to 0.30 on the way" | Turned steadily right, the reading went back down: a dirty track. |
+| "knob DECAY moved too" (TONE was turned) | Two knobs share a wire. |
+| "the box lost some presses: run it again" | Too much came in at once to be sure. Not a fault by itself. |
+
+Presses are only watched, not acted on. While it runs, the rule that ignores a pad brushed by the same thumb
+(`rolloff.py`) is switched off, because here a second pad answering is exactly what it is looking for. Run with
+nobody touching the first board, it reports "nothing is pressed by itself" as a pass, so no pad or key is stuck.
+
+**First board hands check, Nov 18:** 27 of 29 checks passed. All 16 pads, six face keys, three knobs and both quiet
+checks passed. SHIFT and LIVE each answered "nothing happened". Thomas reports no SHIFT control on this unit. The
+two shoulder controls are mapped to GP1 and GP0 in `pins.py`; this run did not verify either one. Until those inputs
+work, LIVE recording and every SHIFT job are unavailable from the hardware, even though the injected-input checker
+passes their engine logic.
+
+What is left after that needs ears or parts this board does not have:
 
 | Check | What you should see |
 | --- | --- |
-| Press every pad and key once, app open | Each one shows in the app, the right pad, the right key name |
-| Turn each knob end to end | The app's knob moves 0 to 1, the right way round |
 | Two neighbouring pads, one just after the other | Both sound (the roll-off rule now goes by when each was pressed) |
 | A roll with a real thumb | A normal tap is still one hit. If taps double up, raise `HOLD_MS` in `lib/box/roll.py` from 200 |
 | With a DAC fitted: the first pad press after power-on | It sounds at once |

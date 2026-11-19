@@ -16,6 +16,7 @@ from .clock import edge_time
 from .mapping import dirt_settings, steady
 from .midiout import wrote_all
 from .padmap import pad_from_key
+from .rolloff import RollOff
 
 RATE = 22050
 FN_NAMES = tuple(P.FN_KEYS.keys()) + tuple(P.SHOULDER.keys())     # SOUND PATTERN TEMPO STEP MUTE PLAY SHIFT LIVE
@@ -45,7 +46,7 @@ class Hardware:
         self._light = 0.0
         self._colour = (0.0, 0.0, 0.0)
         self._pressed = set()
-        self._last_hit = {}            # pad -> time, for the roll-off rule
+        self.roll_off = RollOff(P.LEFT_PADS, P.RIGHT_PADS, ROLL_OFF_MS)
         self._next_sensor = 0
         self._next_gesture = 0
         self._next_power = 0
@@ -350,7 +351,8 @@ class Hardware:
             n = pad_from_key(ev.key_number)        # the matrix counts from the top-left, the box from the bottom-left
             at = edge_time(now, ticks, ev.timestamp)
             if ev.pressed:
-                if not self._rolled_off(n, at):        # by when it was pressed: two presses read late are not "at once"
+                # Judged by when it was pressed: two presses read late are not "at once".
+                if not self.roll_off.brushed(n, at, self._pressed):
                     self._pressed.add(n)
                     events.append(("pad", n, True, at))
             else:
@@ -383,15 +385,6 @@ class Hardware:
             return False
         queue.clear_overflow()
         return True
-
-    def _rolled_off(self, n, now):
-        """Ignore a neighbour pad in the same thumb half within ROLL_OFF_MS (P5 firmware rule)."""
-        half = P.LEFT_PADS if n in P.LEFT_PADS else P.RIGHT_PADS
-        for other in half:
-            if other != n and other in self._pressed and now - self._last_hit.get(other, -ROLL_OFF_MS) < ROLL_OFF_MS:
-                return True
-        self._last_hit[n] = now
-        return False
 
     # ---------- MIDI ----------
     def _setup_midi(self):
