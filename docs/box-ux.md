@@ -24,7 +24,8 @@ On the first board, GP1 SHIFT and GP0 LIVE have no fitted switches. SOUND + PATT
 SHIFT; STEP + MUTE pressed together toggles LIVE. Repeat the same chord to leave that layer. While SHIFT is on,
 STEP + MUTE runs undo once instead of latching LIVE. Entering SHIFT ends a LIVE take. The four chord keys wait up
 to 250 ms before doing their normal job, so a chord does not also reset, copy, clear or mute. PLAY and TEMPO do not
-wait. The physical shoulder switches keep their original jobs when fitted.
+wait. The physical shoulder switches keep their original jobs when fitted. The screen says "SHIFT ON/OFF" or
+"LIVE ON/OFF" when a chord changes the layer.
 
 ### A1. Pad numbering
 

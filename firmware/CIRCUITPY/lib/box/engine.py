@@ -422,6 +422,8 @@ class Engine:
             self._pad_event(ev[1], ev[2], now)
         elif kind == "key":
             self._key_event(ev[1], ev[2], now)
+        elif kind == "soft":
+            self._event("%s %s" % (ev[1], "ON" if ev[2] else "OFF"))
         elif kind == "lost_input":
             self._input_lost()
         elif kind == "swipe":

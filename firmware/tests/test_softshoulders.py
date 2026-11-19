@@ -30,18 +30,22 @@ class SoftShoulderTests(unittest.TestCase):
 
     def test_shift_chord_toggles_without_running_either_key(self):
         self.s.feed([key("SOUND", True, 0)], 0)
-        self.assertEqual(self.s.feed([key("PATTERN", True, 40)], 40), [key("SHIFT", True, 40)])
+        self.assertEqual(self.s.feed([key("PATTERN", True, 40)], 40),
+                         [key("SHIFT", True, 40), ("soft", "SHIFT", True, 40)])
         self.assertEqual(self.s.feed([key("SOUND", False, 80), key("PATTERN", False, 90)], 90), [])
         self.s.feed([key("PATTERN", True, 1000)], 1000)
-        self.assertEqual(self.s.feed([key("SOUND", True, 1040)], 1040), [key("SHIFT", False, 1040)])
+        self.assertEqual(self.s.feed([key("SOUND", True, 1040)], 1040),
+                         [key("SHIFT", False, 1040), ("soft", "SHIFT", False, 1040)])
 
     def test_live_chord_toggles_and_shift_live_is_one_undo(self):
         self.s.feed([key("STEP", True, 0)], 0)
-        self.assertEqual(self.s.feed([key("MUTE", True, 40)], 40), [key("LIVE", True, 40)])
+        self.assertEqual(self.s.feed([key("MUTE", True, 40)], 40),
+                         [key("LIVE", True, 40), ("soft", "LIVE", True, 40)])
         self.s.feed([key("STEP", False, 50), key("MUTE", False, 60)], 60)
         self.s.feed([key("SOUND", True, 1000)], 1000)
         self.assertEqual(self.s.feed([key("PATTERN", True, 1040)], 1040),
-                         [key("LIVE", False, 1040), key("SHIFT", True, 1040)])
+                         [key("LIVE", False, 1040), ("soft", "LIVE", False, 1040),
+                          key("SHIFT", True, 1040), ("soft", "SHIFT", True, 1040)])
         self.s.feed([key("SOUND", False, 1050), key("PATTERN", False, 1060)], 1060)
         self.s.feed([key("STEP", True, 2000)], 2000)
         self.assertEqual(self.s.feed([key("MUTE", True, 2040)], 2040),
@@ -82,6 +86,7 @@ class EngineChordTests(unittest.TestCase):
         self.chord("SOUND", "PATTERN")
         self.assertTrue(self.box.engine.controls.shift)
         self.assertIsNone(self.box.engine.controls.mode)
+        self.assertEqual(self.box.engine.toasts.current(self.box.now_ms())[0], "SHIFT ON")
         self.box.engine.beat.set_step("kick", 0, True)
         self.box.hw.press_key("STEP")
         self.box.run(.3)
@@ -95,6 +100,7 @@ class EngineChordTests(unittest.TestCase):
         self.chord("STEP", "MUTE")
         self.assertTrue(self.box.engine.controls.live)
         self.assertIsNone(self.box.engine.controls.mode)
+        self.assertEqual(self.box.engine.toasts.current(self.box.now_ms())[0], "LIVE ON")
         self.box.hw.press_pad(0)
         self.box.run(.04)
         self.box.hw.release_pad(0)
