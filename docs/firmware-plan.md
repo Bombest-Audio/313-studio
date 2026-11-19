@@ -174,6 +174,11 @@ two shoulder controls are mapped to GP1 and GP0 in `pins.py`; this run did not v
 work, LIVE recording and every SHIFT job are unavailable from the hardware, even though the injected-input checker
 passes their engine logic.
 
+The temporary face-key chords in `docs/box-ux.md` now reach those jobs without the shoulder switches. The on-box
+checker passes 24 of 24 checks, including four injected chord transitions. A raw capture of real STEP + MUTE presses
+showed both key edges 10-29 ms apart and LIVE changing state. The screen now names each chord's on/off result; a
+person still needs to confirm that message is readable on the OLED.
+
 What is left after that needs ears or parts this board does not have:
 
 | Check | What you should see |

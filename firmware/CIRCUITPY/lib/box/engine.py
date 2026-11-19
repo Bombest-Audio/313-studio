@@ -17,6 +17,7 @@ from .moves import Moves
 from .roll import Roll
 from .sequencer import LATE_STEPS
 from .settings import Settings
+from .softshoulders import SoftShoulders
 from .undo import Undo
 
 PROJECT_PATH = "/project.json"
@@ -59,6 +60,7 @@ class Engine:
         self.beat.stop()                   # a restart always begins stopped (matters on a computer, where box.beat lives on)
         self.beat.on_change = self._beat_changed
         self.controls = Controls()
+        self.soft_shoulders = SoftShoulders()
         self.controls.locked = self.project["demo_lock"]
         self._send_failed = False          # the last effect send copy could not be made (logged once, not per hit)
         self.playing_notes = {}            # sound name -> (notes, its echo copy's notes), so a re-hit or choke releases cleanly
@@ -303,6 +305,7 @@ class Engine:
         self._steps_left = LATE_STEPS      # one pass plays at most this many steps, however it gets to them
         fired = 0
         events = self._in_time_order(self.hw.poll(now), now)   # first, while `now` is fresh: it dates each event
+        events = self.soft_shoulders.feed(events, now, self.controls.locked)
         commands = self.link.poll()
         if self.boot.playing:
             self._run_commands(commands)   # the link still answers during the boot (the beat is stopped)
@@ -422,6 +425,8 @@ class Engine:
             self._pad_event(ev[1], ev[2], now)
         elif kind == "key":
             self._key_event(ev[1], ev[2], now)
+        elif kind == "soft":
+            self._event("%s %s" % (ev[1], "ON" if ev[2] else "OFF"))
         elif kind == "lost_input":
             self._input_lost()
         elif kind == "swipe":
@@ -445,6 +450,7 @@ class Engine:
             self._act_live(("live", False), self._now)     # close the take, so its hits are one undo as usual
         self.roll.clear()
         self.controls.all_keys_up()
+        self.soft_shoulders.reset()
         for n in list(self._fired):
             self._pad_event(n, False, self._now)           # the release hook and the note off each press is owed
 
@@ -806,7 +812,13 @@ class Engine:
 
     def _set_lock(self, locked):
         was = self.controls.locked
+        if locked and self.controls.live:
+            # A LIVE take still open (LIVE held, or latched by its face-key chord) ends here, so its hits stay one
+            # undo. Locking lets every key go, and a lock would otherwise end the take without closing it.
+            self._act_live(("live", False), self._now)
         self.controls.locked = locked
+        if locked:
+            self.soft_shoulders.reset()                # the lock lets every key go: a latched SHIFT or LIVE too
         self.roll.clear()
         if was and not locked:
             self.knobs.rearm()                         # unlocked: the knobs must catch their settings again
