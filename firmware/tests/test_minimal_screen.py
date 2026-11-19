@@ -104,6 +104,15 @@ class EngineScreenTests(BoxCase):
         self.box.run(2.0)
         self.assertIsNone(self.shown()["take"])
 
+    def test_the_beat_plays_with_no_screen(self):
+        """A loose screen must not stop the beat: with no display at all, steps and pad presses still work."""
+        self.engine.display = None
+        self.key("PLAY")
+        self.box.run(0.6)
+        self.pad(0)
+        self.box.run(0.2)
+        self.assertTrue(self.engine.beat.playing)
+
     def test_uncaught_knob_shows_its_arrow(self):
         self.turn(1, 0.95)                      # far above decay's 350 ms: not caught
         take = self.shown()["take"]

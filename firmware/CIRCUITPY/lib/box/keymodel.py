@@ -37,8 +37,6 @@ class KeyModel:
         self.held_at = 0
         self.used = False         # did anything happen while that key was down?
         self.shift = False
-        self.shift_at = 0
-        self.shift_used = False
         self.live = False
         self._skip_up = set()     # keys whose next release means nothing (a SHIFT job, or a hold that was taken over)
 
@@ -87,11 +85,10 @@ class KeyModel:
         Then letting go of the key goes back, however short the press was."""
         if self.held is not None:
             self.used = True
-        self.shift_used = True
 
     # ---------- SHIFT ----------
     def shift_down(self, now):
-        self.shift, self.shift_at, self.shift_used = True, now, False
+        self.shift = True
 
     def shift_up(self):
         self.shift = False

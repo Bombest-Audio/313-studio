@@ -264,6 +264,16 @@ class DisplayStubTests(unittest.TestCase):
         self.assertEqual(self.d._fade[0], 0)
         self.assertEqual(self.d._hit_at[0], 1100)
 
+    def test_hits_are_not_kept_when_nothing_will_send_them(self):
+        self.d.ok = False
+        for _ in range(100):
+            self.d.hit((0, 1, 2))
+        self.assertEqual(self.d._rehit, [])
+        self.d.ok = True
+        for _ in range(100):
+            self.d.hit((0, 1, 2))
+        self.assertLessEqual(len(self.d._rehit), 35)
+
     def test_a_hit_fade_ends_when_a_mode_takes_the_grid(self):
         self.d.step_ms = 100
         self.d.show(V.build(state(fired=(0,))))

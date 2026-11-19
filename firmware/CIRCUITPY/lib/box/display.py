@@ -300,6 +300,8 @@ class Display:
 
     def hit(self, pads):
         """These pads were just hit. A tile that is already solid (a hit on the step before) starts its fade again."""
+        if not self.ok or self._boot is not None or len(self._rehit) > 32:
+            return                                    # nothing will send them: the list must not grow
         self._rehit.extend(pads)
         self.dirty = True
 
@@ -341,7 +343,7 @@ class Display:
                 if faded or self._redraw:
                     self._redraw = False
                     self.dev.refresh(target_frames_per_second=None)
-                self.dirty = self.fading
+                self.dirty = self.fading and old.get("take") is None   # under a takeover the fades wait
             except Exception as e:  # noqa: BLE001 (hardware)
                 self.ok = False
                 self._log("screen stopped: %s" % e)
@@ -383,11 +385,20 @@ class Display:
                     self._fade[n] = 0
             return sent
         for n in rehit:
-            if shown["grid"][n] == "S" and self._fade[n]:
-                self._hit_at[n] = now
-                self._fade[n] = 0
-                self._grid[n][0] = V.GRID_CODES.index("S")
-                sent = True
+            if shown["grid"][n] != "S":
+                continue
+            was = self._fade[n]
+            self._hit_at[n] = now                     # the new hit's time, even if the tile is still solid
+            self._fade[n] = 0
+            if was:                                   # the tile was dimmed: draw it solid again, and pay for it
+                ms = V.TILE_MS[n]
+                if room is None or room >= ms:
+                    self._grid[n][0] = V.GRID_CODES.index("S")
+                    sent = True
+                    if room is not None:
+                        room -= ms
+                else:
+                    self._fade[n] = was               # no room now: the dim tile stays until the next send has room
         step = max(1, self.step_ms)
         for n in range(16):
             at = self._hit_at[n]

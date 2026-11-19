@@ -398,7 +398,8 @@ class Engine:
             self._flash = set(n for n, name in enumerate(self.project["pads"])
                               if name and (name in sounds or name in rolled))
             self._flash_until = now + int(self.beat.step_ms())
-            self.display.hit(self._flash)
+            if self.display:
+                self.display.hit(self._flash)
             for name in playing:
                 self.play_sound(name)
             for name in rolled:
@@ -561,7 +562,8 @@ class Engine:
             self._flash = set()
         self._flash.add(n)
         self._flash_until = max(self._flash_until, now + FLASH_MS)
-        self.display.hit((n,))
+        if self.display:
+            self.display.hit((n,))
 
     def _act_transport(self, action, now):
         self.beat.toggle_play(now)
