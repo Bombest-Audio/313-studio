@@ -5,7 +5,6 @@
 #   Hold a mode key, use pads, let go: you go back to where you were.
 #   Hold it for a long time without using anything: a peek, you go back too.
 TAP_MS = 350                 # a press shorter than this, with nothing used, is a tap
-SHEET_MS = 400               # SHIFT held this long with nothing used shows the help sheet
 MODE_KEYS = ("SOUND", "PATTERN", "TEMPO", "STEP", "MUTE")
 
 # What still works on a demo-locked box. Everything not listed here is blocked (docs/box-ux.md A6).
@@ -97,5 +96,3 @@ class KeyModel:
     def shift_up(self):
         self.shift = False
 
-    def sheet_visible(self, now):
-        return self.shift and not self.shift_used and now - self.shift_at >= SHEET_MS

@@ -92,6 +92,18 @@ class EngineScreenTests(BoxCase):
         self.box.run(2.6)
         self.assertIsNone(self.shown()["take"])
 
+    def test_a_failing_midi_send_does_not_pin_the_knob_takeover(self):
+        self.box.send(**{"set": "midi.enabled", "v": True})
+
+        def broken(status, note, velocity, channel):
+            raise OSError("USB MIDI write failed")
+        self.hw.midi_send = broken
+        self.turn(1, 0.22)
+        self.turn(1, 0.6)
+        self.assertIsNotNone(self.shown()["take"])
+        self.box.run(2.0)
+        self.assertIsNone(self.shown()["take"])
+
     def test_uncaught_knob_shows_its_arrow(self):
         self.turn(1, 0.95)                      # far above decay's 350 ms: not caught
         take = self.shown()["take"]

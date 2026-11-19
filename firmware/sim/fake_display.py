@@ -30,6 +30,9 @@ class FakeDisplay:
             self._view = view
             self.dirty = True
 
+    def hit(self, pads):
+        """The real screen restarts a fade here. The pretend box draws no fades, so there is nothing to do."""
+
     def refresh(self, now=None):
         if self.dirty:
             self.dirty = False

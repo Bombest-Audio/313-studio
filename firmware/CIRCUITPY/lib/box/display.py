@@ -47,6 +47,8 @@ class _Font:
         if i < 0:
             i = self.chars.find(ch.upper())
         if i < 0:
+            i = self.chars.find(" ")                  # a character the font lacks is a blank, as in pixfont.glyph57
+        if i < 0:
             return None
         return _Glyph(i + (self._n if inverted else 0))
 
@@ -96,6 +98,7 @@ class Display:
         self._hit_at = [None] * 16         # when each pad tile turned solid on a home grid, for its fade
         self._fade = [0] * 16              # the fade level each solid tile shows now
         self._bar = 0                      # columns of the save bar filled
+        self._rehit = []                   # pads hit again while their tile was still solid: the fade starts over
         self._redraw = False               # a boot layer changed: send even if the View did not
         self._sent_for = None              # the target the last plan was made for, when nothing of it was left
         self._take_set = {}                # what the takeover's pieces hold now, so a change touches only what moved
@@ -290,6 +293,16 @@ class Display:
         """True while a hit on the home grid still has fade frames to show."""
         return any(t is not None and f < FADE_TILES for t, f in zip(self._hit_at, self._fade))
 
+    @property
+    def fades_only(self):
+        """True when the only thing left to send is hit fades: cheap, so the loop may send them between steps."""
+        return self.fading and self._target is not None and self._target is self._sent_for
+
+    def hit(self, pads):
+        """These pads were just hit. A tile that is already solid (a hit on the step before) starts its fade again."""
+        self._rehit.extend(pads)
+        self.dirty = True
+
     def refresh(self, now=None):
         """Send as much of the change as fits the 12 ms budget. Stops the main loop while it is sent.
         now (ms) ages the hit fades; without it they stay solid."""
@@ -321,10 +334,12 @@ class Display:
             self.dirty = False
             return
         old = self._shown
-        if target is self._sent_for:
-            # Nothing new to plan: only hit fades are left. Planning costs ~4 ms on the box, so skip it.
+        if target is self._sent_for and old is not None:
+            # Nothing new to plan: only hit fades (and a boot layer that changed) are left. Planning costs ~4 ms on the box.
             try:
-                if self._age_fades(old, now, budget):
+                faded = self._age_fades(old, now, budget)
+                if faded or self._redraw:
+                    self._redraw = False
                     self.dev.refresh(target_frames_per_second=None)
                 self.dirty = self.fading
             except Exception as e:  # noqa: BLE001 (hardware)
@@ -333,7 +348,7 @@ class Display:
             return
         try:
             if budget is None:
-                send, later = V.areas(old, target), []
+                send, later = V.areas(old, target, True), []
             else:
                 send, later = V.plan(old, target, budget)
             for _, key, _ in send:
@@ -354,9 +369,25 @@ class Display:
     def _age_fades(self, shown, now, room):
         """Move each solid hit tile on to the fade level its age asks for, while there is room in the budget.
         Fades are the first thing dropped: a tile that gets no room just stays solid a little longer."""
+        rehit, self._rehit = self._rehit, []
         if now is None or shown.get("take") is not None:
             return False
         sent = False
+        if not V.fades(shown):
+            for n in range(16):                       # a mode took the grid over: a hit's fade is over, the tile is plain
+                if self._hit_at[n] is not None:
+                    if self._fade[n]:
+                        self._grid[n][0] = V.GRID_CODES.index(shown["grid"][n])
+                        sent = True
+                    self._hit_at[n] = None
+                    self._fade[n] = 0
+            return sent
+        for n in rehit:
+            if shown["grid"][n] == "S" and self._fade[n]:
+                self._hit_at[n] = now
+                self._fade[n] = 0
+                self._grid[n][0] = V.GRID_CODES.index("S")
+                sent = True
         step = max(1, self.step_ms)
         for n in range(16):
             at = self._hit_at[n]
@@ -454,7 +485,7 @@ class Display:
     def _set_bar(self, bar):
         for i, part in enumerate(self._bar_parts):
             self._put("bar%d" % i, part, "hidden", bar is None)
-        want = 0 if bar is None else int(96 * bar + 0.5)
+        want = 0 if bar is None else int(96 * min(1.0, max(0.0, bar)) + 0.5)
         have = self._bar
         if want == have:
             return
@@ -575,6 +606,7 @@ class Display:
         if self._boot is not None:
             self._boot = None                         # from here the play screen is drawn as usual
             self._shown = None                        # everything is drawn again under the dither
+            self._sent_for = None
 
     def splash_end(self):
         if self._splash is None:
@@ -593,6 +625,7 @@ class Display:
         for cell in self._row:
             cell.y = softscreen.ROW_Y
         self._shown = None                            # draw the whole play screen
+        self._sent_for = None
         self._redraw = True
         self.dirty = True
 

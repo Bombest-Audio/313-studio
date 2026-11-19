@@ -69,8 +69,6 @@ class Engine:
         self._now = self.clock()           # the time of this pass, for messages posted from anywhere
         self._flash = set()                # pads shown solid on the map: they fired a moment ago
         self._flash_until = 0
-        self._rec_flash = (-1, 0)          # (step, until): the step a LIVE hit just landed on
-        self._live_last = None             # the sound last hit with LIVE held; the strip shows it
         self._steps_row, self._steps = None, NO_STEPS    # the last row drawn for the strip, and its steps (see _steps_of)
         self._glitch_until = 0
         self._mic = False                  # recording from the box mic: the chip says MIC
@@ -376,7 +374,7 @@ class Engine:
             return
         if not self._screen_due:
             self._screen_due = now + SCREEN_LATE_MS
-        if stepped or not self.beat.playing or now >= self._screen_due or getattr(self.display, "fading", False):
+        if stepped or not self.beat.playing or now >= self._screen_due or getattr(self.display, "fades_only", False):
             self.display.refresh(now)
             self._screen_due = 0
 
@@ -400,6 +398,7 @@ class Engine:
             self._flash = set(n for n, name in enumerate(self.project["pads"])
                               if name and (name in sounds or name in rolled))
             self._flash_until = now + int(self.beat.step_ms())
+            self.display.hit(self._flash)
             for name in playing:
                 self.play_sound(name)
             for name in rolled:
@@ -517,8 +516,8 @@ class Engine:
         """With MIDI on, a knob that moved sends its controller number. This is the raw knob, whatever layer the
         knobs are in and whether or not the box is locked: like a pad's note, it only leaves the box."""
         moved = self.knob_cc.changes([self.hw.knob(i) for i in range(len(KNOB_NAMES))])   # read even when off
-        if moved and not self.controls.locked:
-            self._knob_seen = (moved[-1][0], self._now)        # caught or not, a turn shows on the screen
+        if self.knob_cc.fresh and not self.controls.locked:
+            self._knob_seen = (self.knob_cc.fresh[-1], self._now)   # caught or not, a turn shows on the screen
         midi = self.project["midi"]
         if not midi["enabled"]:
             return
@@ -533,8 +532,8 @@ class Engine:
         self._knob_seen = (i, self._now)
 
     # ---------- actions: what controls.py asks for ----------
-    # Each action is a tuple, its name first. "mode", "shift" and "select" only change state in controls, so they
-    # have no entry here. Modes never toast.
+    # Each action is a tuple, its name first. "mode" and "shift" only change state in controls, so they have no
+    # entry here. "select" has one: it posts the sound's name on the note line. Modes never toast.
     def _action_table(self):
         return {
             "play_pad": self._act_play_pad, "transport": self._act_transport, "save": self._act_save,
@@ -562,6 +561,7 @@ class Engine:
             self._flash = set()
         self._flash.add(n)
         self._flash_until = max(self._flash_until, now + FLASH_MS)
+        self.display.hit((n,))
 
     def _act_transport(self, action, now):
         self.beat.toggle_play(now)
@@ -620,7 +620,6 @@ class Engine:
     def _act_record(self, action, now):
         """LIVE + pad: put the hit on the nearest step. Only while the beat plays, so there is a step to land on."""
         sound = action[1]
-        self._live_last = sound                                # the strip follows the last hit while LIVE is held
         if not self.beat.playing:
             return                                             # line A says PLAY TO REC
         step = self.beat.nearest_step(self._input_at)          # by the time the pad was really hit
@@ -634,10 +633,9 @@ class Engine:
             self._skip_once[sound] = (step, pattern)           # heard just now: don't play it again a moment later
 
     def _record_hit(self, sound, step, now, pattern=None):
-        """Put one LIVE hit into the current pattern (or the one given), count it for this take and flash its step."""
+        """Put one LIVE hit into the current pattern (or the one given), count it for this take."""
         self.beat.set_step(sound, step, True, pattern)
         self._live_hits += 1
-        self._rec_flash = (step, now + int(self.beat.step_ms()))
 
     def _act_live(self, action, now):
         """LIVE goes down or up. A take is one undo step: the beat as it was when LIVE went down."""

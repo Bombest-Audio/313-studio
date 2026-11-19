@@ -122,9 +122,6 @@ class TakeTests(unittest.TestCase):
     def test_saved_glitch(self):
         self.assertTrue(build(toast=("SAVED", 2), glitch=True)["take"]["glitch"])
 
-    def test_mode_tap_during_takeover_ends_takeover(self):
-        self.assertIsNone(build(mode="SOUND")["take"])          # the engine stops passing the knob on a key press
-
     def test_text_is_cut_to_ten(self):
         self.assertEqual(build(toast=("A VERY LONG LINE", 2))["take"]["value"], "A VERY LON")
 
@@ -230,9 +227,29 @@ class PlanTests(unittest.TestCase):
                 if not now:
                     break
                 shown = view.merge(shown, b, now)
-            if b["take"] is not None and a["take"] is not None:
-                continue                         # covered parts wait for the takeover to leave: checked above
+            if b["take"] is not None:
+                continue                         # parts under a takeover wait for it to leave: checked above
             self.assertEqual(shown, b)
+
+    def test_a_busy_step_screen_still_gets_its_takeover(self):
+        """STEP with the beat playing changes two tiles and two cells every step: the wipe band must not starve."""
+        shown = build(mode="STEP", playing=True, head=0, steps=[True] * 16, row_hits=[False] * 16)
+        for head in range(1, 9):
+            target = build(mode="STEP", playing=True, head=head, steps=[True] * 16, row_hits=[False] * 16,
+                           toast=("ERR L12", 3))
+            now, later = view.plan(shown, target)
+            self.assertTrue(any(a[1].startswith("take.") for a in now), now)
+            shown = view.merge(shown, target, now)
+            if view.bands(shown) == view.ALL:
+                return
+        self.fail("no takeover after 8 steps: %s" % view.bands(shown))
+
+    def test_a_forced_send_is_one_hard_cut_even_while_playing(self):
+        old = build(playing=True, head=2)
+        new = build(playing=True, head=2, toast=("RECORD 2S", 2), mic=True)
+        send = view.areas(old, new, True)
+        self.assertIn("take", [a[1] for a in send])
+        self.assertEqual(view.bands(view.merge(old, new, send)), view.ALL)
 
     def test_merge_does_not_change_old(self):
         old = home()

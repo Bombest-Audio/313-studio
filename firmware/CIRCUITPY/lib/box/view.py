@@ -12,7 +12,6 @@ LABEL_COLS = 6        # the left strip: label and note line
 TAKE_COLS = 10        # a takeover holds at most 10 characters
 BIG_COLS = 6          # up to this many characters use the scale 3 value (5 when an arrow shows)
 PLAIN, INV = "plain", "inv"
-HOME_GRIDS = (None, "LIVE")   # grids where S means "hit on this step", which the renderer fades
 
 
 def fit(text, width, right=False):
@@ -230,10 +229,11 @@ def _take_change_ms(a, b):
     return ms or AREA_MS
 
 
-def areas(old, new):
+def areas(old, new, whole=False):
     """What differs between two Views, as (priority, key, ms) in send order. Lower priority numbers go first.
-    Keys: row.n and marks (0), label and note (1), grid.n (2, or 5 for a hit fade on a home grid), take (3),
-    take.b for one band of a takeover wiping in or out while the beat plays (3). Both wipes run top down.
+    Keys: row.n, take.b and marks (0), label and note (1), grid.n (2, or 5 for a hit fade on a home grid), take (3).
+    take.b is one band of a takeover wiping in or out while the beat plays, top down. It goes right after the row
+    cells so the busy screens (STEP, with tiles changing every step) cannot starve it. whole: no wipe, one hard cut.
     While a takeover covers the screen the grid, strips and marks under it are not sent: they go when it leaves."""
     if old is None:
         old = blank()
@@ -242,6 +242,10 @@ def areas(old, new):
         if old["row"][n] != new["row"][n]:
             out.append((0, "row.%d" % n, ROW_MS))
     shown, want = bands(old), bands(new)
+    wipe = shown != want and playing(new) and not whole
+    if wipe:
+        b = shown.index("0" if want == ALL else "1")            # the top band still to change
+        out.append((0, "take.%d" % b, BAND_MS[b]))
     if not (want == ALL and shown == ALL):
         if old["marks"] != new["marks"]:
             out.append((0, "marks", MARKS_MS))
@@ -259,11 +263,8 @@ def areas(old, new):
     if shown == want:
         if want == ALL and old["take"] != new["take"]:
             out.append((3, "take", _take_change_ms(old["take"], new["take"])))
-    elif playing(new):
-        b = shown.index("0" if want == ALL else "1")            # the top band still to change
-        out.append((3, "take.%d" % b, BAND_MS[b]))
-    else:
-        out.append((3, "take", TAKE_MS))                        # stopped: a hard cut
+    elif not wipe:
+        out.append((3, "take", TAKE_MS))                        # stopped, or forced: a hard cut
     out.sort(key=lambda a: a[0])
     return out
 

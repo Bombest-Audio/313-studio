@@ -221,6 +221,66 @@ class DisplayStubTests(unittest.TestCase):
         self.assertEqual(self.d.dev.refreshes, 1)
         self.assertEqual(self.d._shown, self.d._target)
 
+    def test_a_forced_takeover_while_playing_is_whole(self):
+        self.d.show(V.build(state(playing=True, head=3)))
+        self.d.force()
+        v = V.build(state(playing=True, head=3, mic=True, toast=("RECORD 2S", 2)))
+        self.d.show(v)
+        self.d.force()
+        self.assertEqual(compose(self.d.root), softscreen.render(v))
+        self.assertFalse(self.d.dirty)
+
+    def test_the_first_refresh_after_the_boot_hand_off_keeps_working(self):
+        """The boot's last stage re-draws the play screen: a View that did not change must not stop the screen."""
+        self.d.show(V.build(state()))
+        self.d.force()
+        self.d._boot = object()
+        self.d.dirty = True
+        self.d._ready()
+        self.d._redraw = True
+        self.d.refresh(1000)
+        self.assertTrue(self.d.ok, self.logs)
+        self.assertEqual(compose(self.d.root), softscreen.render(V.build(state())))
+
+    def test_a_layer_changed_by_the_boot_is_sent_even_if_the_view_is_the_same(self):
+        self.d.show(V.build(state()))
+        self.send_all(1000)
+        n = self.d.dev.refreshes
+        self.d._redraw = True
+        self.d.dirty = True
+        self.d.refresh(1100)
+        self.assertEqual(self.d.dev.refreshes, n + 1)
+
+    def test_a_hit_on_a_tile_that_is_already_solid_fades_again(self):
+        self.d.step_ms = 100
+        v = V.build(state(playing=True, head=0, fired=(0,)))
+        self.d.show(v)
+        self.send_all(1000)
+        self.d.refresh(1090)                         # (the fade is down to its last level)
+        self.d._age_fades(self.d._shown, 1090, None)
+        self.assertGreater(self.d._fade[0], 0)
+        self.d.hit((0,))
+        self.d._age_fades(self.d._shown, 1100, None)
+        self.assertEqual(self.d._fade[0], 0)
+        self.assertEqual(self.d._hit_at[0], 1100)
+
+    def test_a_hit_fade_ends_when_a_mode_takes_the_grid(self):
+        self.d.step_ms = 100
+        self.d.show(V.build(state(fired=(0,))))
+        self.send_all(1000)
+        self.d._age_fades(self.d._shown, 1075, None)
+        self.assertGreater(self.d._fade[0], 0)
+        self.d.show(V.build(state(mode="SOUND", sel=0)))
+        self.send_all(1080)
+        self.d._age_fades(self.d._shown, 1090, None)
+        self.assertEqual(compose(self.d.root), softscreen.render(V.build(state(mode="SOUND", sel=0))))
+
+    def test_a_missing_character_is_a_blank_like_the_reference(self):
+        v = V.build(state(knob=("DON'T", "A~", "")))
+        self.d.show(v)
+        self.d.force()
+        self.assertEqual(compose(self.d.root), softscreen.render(v))
+
     def test_a_step_tick_writes_only_the_cells_that_changed(self):
         self.d.show(V.build(state(playing=True, head=0)))
         self.d.force()

@@ -311,7 +311,7 @@ Rules:
 
 - **Hit fade:** a pad that fires is solid on its step, then fades through Bayer levels 4, 8 and 12 (4x4 matrix `[[0,8,2,10],[12,4,14,6],[3,11,1,9],[15,7,13,5]]`).
   Fade frames are the first thing dropped under budget, and a hit with none is a one-step flash.
-- **Takeover in and out:** while stopped, a hard cut in and a dither out. While playing, a top-down wipe in 4 bands of 2 pages over 4 refreshes.
+- **Takeover in and out:** while stopped, a hard cut both ways. While playing, a top-down wipe in 4 bands of 2 pages over 4 refreshes.
 - **Glitch** (value group x +2 for one refresh, plus an XOR scanline): only on SAVED.
 - Mode changes and grid changes are hard cuts.
 
