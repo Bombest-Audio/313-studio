@@ -3,6 +3,16 @@
 
 export const MAX_BODY_BYTES = 40_000;
 export const MODEL = 'claude-opus-5-5';
+export function dailyLimit(value: string | undefined, fallback: number): number {
+  const parsed = Number(value);
+  return value && Number.isSafeInteger(parsed) && parsed > 0 ? parsed : fallback;
+}
+export const MAX_TOKENS: Record<AskBody['kind'], number> = {
+  code: 4096,
+  fix: 4096,
+  explain: 1024,
+  sound: 1024,
+};
 
 export const SYSTEM_PROMPT =
   'You are the AI helper inside 313 Studio, used by high school students (ages 14 to 18) at the D-Hack event. ' +
@@ -20,8 +30,10 @@ export interface AskBody {
 export interface AskDeps {
   teams: Set<string>;               // the allowed team codes
   limit: number;                    // asks per team per day
+  globalLimit: number;              // asks across all teams per day
   count: (team: string) => Promise<number>;  // adds one ask for this team today and returns the new total
-  complete: (pack: string) => Promise<{ text: string; refused: boolean }>;
+  countGlobal: () => Promise<number>;
+  complete: (pack: string, kind: AskBody['kind']) => Promise<{ text: string; refused: boolean }>;
 }
 
 export interface AskResult {
@@ -62,12 +74,16 @@ export async function handleAsk(raw: string, deps: AskDeps): Promise<AskResult> 
   if (!deps.teams.has(body.team)) {
     return { status: 401, body: { error: 'That team code is not right. Check the card a mentor gave you.' } };
   }
-  const used = await deps.count(body.team);
-  if (used > deps.limit) {
-    return { status: 429, body: { error: 'Your team used all its asks for today. Ask a mentor.' } };
-  }
   try {
-    const { text, refused } = await deps.complete(body.pack);
+    const used = await deps.count(body.team);
+    if (used > deps.limit) {
+      return { status: 429, body: { error: 'Your team used all its asks for today. Ask a mentor.' } };
+    }
+    const globalUsed = await deps.countGlobal();
+    if (globalUsed > deps.globalLimit) {
+      return { status: 429, body: { error: 'The helper used all its asks for today. Ask a mentor, or use Copy prompt.' } };
+    }
+    const { text, refused } = await deps.complete(body.pack, body.kind);
     if (refused) {
       return { status: 200, body: { reply: 'The helper cannot help with that one. Try asking about your box in a different way.' } };
     }

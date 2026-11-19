@@ -3,24 +3,31 @@
 // team per day, and returns the reply. The logic is in _ask.ts so it can be tested.
 import Anthropic from '@anthropic-ai/sdk';
 import { Redis } from '@upstash/redis';
-import { handleAsk, MODEL, SYSTEM_PROMPT, type AskDeps } from './_ask';
+import { dailyLimit, handleAsk, MAX_TOKENS, MODEL, SYSTEM_PROMPT, type AskDeps } from './_ask';
 
 const client = new Anthropic();
 const redis = Redis.fromEnv();
 
 const deps: AskDeps = {
   teams: new Set((process.env.TEAM_CODES ?? '').split(',').map((c) => c.trim().toUpperCase()).filter(Boolean)),
-  limit: Number(process.env.ASK_LIMIT ?? 60),
+  limit: dailyLimit(process.env.ASK_LIMIT, 60),
+  globalLimit: dailyLimit(process.env.ASK_GLOBAL_LIMIT, 800),
   async count(team) {
     const key = `asks:${team}:${new Date().toISOString().slice(0, 10)}`;
     const total = await redis.incr(key);
     if (total === 1) await redis.expire(key, 60 * 60 * 36);
     return total;
   },
-  async complete(pack) {
+  async countGlobal() {
+    const key = `asks:all:${new Date().toISOString().slice(0, 10)}`;
+    const total = await redis.incr(key);
+    if (total === 1) await redis.expire(key, 60 * 60 * 36);
+    return total;
+  },
+  async complete(pack, kind) {
     const stream = client.beta.messages.stream({
       model: MODEL,
-      max_tokens: 16000,
+      max_tokens: MAX_TOKENS[kind],
       system: SYSTEM_PROMPT,
       output_config: { effort: 'medium' },
       betas: ['server-side-fallback-2026-07-01'],

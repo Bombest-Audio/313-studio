@@ -1,13 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { handleAsk, MAX_BODY_BYTES, type AskDeps } from '../api/_ask';
+import { dailyLimit, handleAsk, MAX_BODY_BYTES, MAX_TOKENS, type AskDeps } from '../api/_ask';
 import { askAi } from '../src/ai/askAi';
 
 function deps(over: Partial<AskDeps> = {}): AskDeps {
   let n = 0;
+  let global = 0;
   return {
     teams: new Set(['TEAM1']),
     limit: 2,
+    globalLimit: 10,
     count: async () => ++n,
+    countGlobal: async () => ++global,
     complete: async () => ({ text: 'hello', refused: false }),
     ...over,
   };
@@ -39,6 +42,27 @@ describe('the AI helper server side', () => {
     const r = await handleAsk(body(), d);
     expect(r.status).toBe(429);
     expect(JSON.stringify(r.body)).toContain('mentor');
+  });
+  it('stops all teams at the daily event budget before calling Claude', async () => {
+    let calls = 0;
+    const d = deps({ globalLimit: 1, limit: 10, complete: async () => { calls++; return { text: 'ok', refused: false }; } });
+    expect((await handleAsk(body(), d)).status).toBe(200);
+    expect((await handleAsk(body(), d)).status).toBe(429);
+    expect(calls).toBe(1);
+  });
+  it('sets shorter reply budgets for explanations and sound recipes', () => {
+    expect(MAX_TOKENS.explain).toBeLessThan(MAX_TOKENS.code);
+    expect(MAX_TOKENS.sound).toBeLessThan(MAX_TOKENS.fix);
+    expect(MAX_TOKENS.code).toBeLessThan(16000);
+  });
+  it('does not turn a bad limit setting into an unlimited helper', () => {
+    for (const value of ['0', '-1', 'NaN', 'Infinity', '1.5']) expect(dailyLimit(value, 60)).toBe(60);
+    expect(dailyLimit('25', 60)).toBe(25);
+  });
+  it('returns a friendly error if the daily counter is unavailable', async () => {
+    const r = await handleAsk(body(), deps({ countGlobal: async () => { throw new Error('Redis credential'); } }));
+    expect(r.status).toBe(500);
+    expect(JSON.stringify(r.body)).not.toContain('Redis credential');
   });
   it('turns a refusal into a plain sentence, not an error', async () => {
     const r = await handleAsk(body(), deps({ complete: async () => ({ text: '', refused: true }) }));
