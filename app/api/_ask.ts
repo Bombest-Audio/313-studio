@@ -1,5 +1,7 @@
 // The AI helper's server side, as plain functions so it can be tested with no network. api/ask.ts wires in the real
-// Claude client and the real counter. This file never touches app/src, so the browser bundle cannot pull it in.
+// Claude client and the real counters. The browser never imports this file. It builds the prompt itself from the
+// ask's fields (src/ai/packText.ts), so a team code only buys help with the box, not a free prompt.
+import { buildPackText, readAskInput, type AskInput, type AskKind } from '../src/ai/packText.js';
 
 export const MAX_BODY_BYTES = 40_000;
 export const MODEL = 'claude-opus-5-5';
@@ -7,7 +9,8 @@ export function dailyLimit(value: string | undefined, fallback: number): number 
   const parsed = Number(value);
   return value && Number.isSafeInteger(parsed) && parsed > 0 ? parsed : fallback;
 }
-export const MAX_TOKENS: Record<AskBody['kind'], number> = {
+export const MIN_CODE_LENGTH = 8;
+export const MAX_TOKENS: Record<AskKind, number> = {
   code: 4096,
   fix: 4096,
   explain: 1024,
@@ -23,17 +26,21 @@ export const SYSTEM_PROMPT =
 
 export interface AskBody {
   team: string;
-  kind: 'code' | 'explain' | 'sound' | 'fix';
-  pack: string;
+  input: AskInput;
 }
 
 export interface AskDeps {
-  teams: Set<string>;               // the allowed team codes
+  teams: Set<string>;               // the allowed team codes, from teamCodes()
+  setupProblem: string | null;      // from teamCodes(): set when TEAM_CODES is missing or too easy to guess
+  cheatSheet: string;               // docs/box-api.md
   limit: number;                    // asks per team per day
   globalLimit: number;              // asks across all teams per day
+  failLimit: number;                // wrong team codes per network address per hour, then that address waits
   count: (team: string) => Promise<number>;  // adds one ask for this team today and returns the new total
   countGlobal: () => Promise<number>;
-  complete: (pack: string, kind: AskBody['kind']) => Promise<{ text: string; refused: boolean }>;
+  fails: (who: string) => Promise<number>;     // wrong codes from this address this hour, without adding one
+  addFail: (who: string) => Promise<number>;   // adds one wrong code and returns the new total
+  complete: (pack: string, kind: AskKind) => Promise<{ text: string; refused: boolean }>;
 }
 
 export interface AskResult {
@@ -41,7 +48,17 @@ export interface AskResult {
   body: { reply: string } | { error: string };
 }
 
-const KINDS = new Set(['code', 'explain', 'sound', 'fix']);
+/**
+ * Read TEAM_CODES (comma separated). A code shorter than MIN_CODE_LENGTH can be guessed, so the helper refuses to run
+ * until the cards use long random codes (scripts/team-codes.mjs makes them). The problem text never names a code.
+ */
+export function teamCodes(value: string | undefined): { teams: Set<string>; problem: string | null } {
+  const codes = (value ?? '').split(',').map((c) => c.trim().toUpperCase()).filter(Boolean);
+  if (!codes.length) return { teams: new Set(), problem: 'TEAM_CODES is not set.' };
+  const short = codes.filter((c) => c.length < MIN_CODE_LENGTH).length;
+  if (short) return { teams: new Set(), problem: `${short} team code(s) are shorter than ${MIN_CODE_LENGTH} characters.` };
+  return { teams: new Set(codes), problem: null };
+}
 
 export function parseBody(raw: string): AskBody | null {
   let data: unknown;
@@ -51,10 +68,10 @@ export function parseBody(raw: string): AskBody | null {
     return null;
   }
   if (typeof data !== 'object' || data === null) return null;
-  const { team, kind, pack } = data as Record<string, unknown>;
-  if (typeof team !== 'string' || typeof kind !== 'string' || typeof pack !== 'string') return null;
-  if (!KINDS.has(kind) || !pack.trim()) return null;
-  return { team: team.trim().toUpperCase(), kind: kind as AskBody['kind'], pack };
+  const team = (data as Record<string, unknown>).team;
+  if (typeof team !== 'string') return null;
+  const input = readAskInput(data);
+  return input ? { team: team.trim().toUpperCase(), input } : null;
 }
 
 /** Anything that goes wrong becomes a sentence a student can act on. Nothing here echoes an error from Claude. */
@@ -65,16 +82,24 @@ export function friendlyFailure(error: unknown): AskResult {
   return { status: 500, body: { error: 'The helper could not answer. Try again, or use Copy prompt.' } };
 }
 
-export async function handleAsk(raw: string, deps: AskDeps): Promise<AskResult> {
+/** `who` is the caller's network address, used only to slow down guessing team codes. */
+export async function handleAsk(raw: string, deps: AskDeps, who: string): Promise<AskResult> {
+  if (deps.setupProblem) return { status: 503, body: { error: 'The helper is not set up yet. Ask a mentor, or use Copy prompt.' } };
   if (new TextEncoder().encode(raw).length > MAX_BODY_BYTES) {
     return { status: 413, body: { error: 'That request is too big. Ask about a smaller part of your code.' } };
   }
   const body = parseBody(raw);
-  if (!body) return { status: 400, body: { error: 'That request was not readable. Reload the page and try again.' } };
-  if (!deps.teams.has(body.team)) {
-    return { status: 401, body: { error: 'That team code is not right. Check the card a mentor gave you.' } };
+  if (!body) {
+    return { status: 400, body: { error: 'Part of that ask is missing or too long. Ask about a smaller part of your code.' } };
   }
   try {
+    if ((await deps.fails(who)) >= deps.failLimit) {
+      return { status: 429, body: { error: 'Too many wrong team codes from this Wi-Fi. Ask a mentor, or use Copy prompt.' } };
+    }
+    if (!deps.teams.has(body.team)) {
+      await deps.addFail(who);
+      return { status: 401, body: { error: 'That team code is not right. Check the card a mentor gave you.' } };
+    }
     const used = await deps.count(body.team);
     if (used > deps.limit) {
       return { status: 429, body: { error: 'Your team used all its asks for today. Ask a mentor.' } };
@@ -83,7 +108,8 @@ export async function handleAsk(raw: string, deps: AskDeps): Promise<AskResult> 
     if (globalUsed > deps.globalLimit) {
       return { status: 429, body: { error: 'The helper used all its asks for today. Ask a mentor, or use Copy prompt.' } };
     }
-    const { text, refused } = await deps.complete(body.pack, body.kind);
+    const pack = buildPackText(body.input, deps.cheatSheet);
+    const { text, refused } = await deps.complete(pack, body.input.kind);
     if (refused) {
       return { status: 200, body: { reply: 'The helper cannot help with that one. Try asking about your box in a different way.' } };
     }

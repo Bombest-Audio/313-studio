@@ -2,6 +2,7 @@ import { useState } from 'preact/hooks';
 import type { Project } from '../project/types';
 import type { FriendlyError } from '../errors/friendly';
 import { buildPack, extractBlock, lineDiff, type AiLogEntry } from '../ai/promptPack';
+import { projectFacts, type AskInput } from '../ai/packText';
 import { askAi } from '../ai/askAi';
 import { getTeamCode } from '../ai/teamCode';
 import { Editor } from './Editor';
@@ -33,17 +34,17 @@ export function Code(props: {
   const proposed = reply ? extractBlock(reply) : null;
   const diff = proposed ? lineDiff(props.code, proposed) : [];
 
-  function packFor(kind: 'code' | 'explain' | 'fix') {
-    return buildPack({
-      request: kind === 'fix' ? `Fix this error: ${props.error?.message}` : request,
+  function inputFor(kind: 'code' | 'explain' | 'fix'): AskInput {
+    return {
+      kind,
+      request: kind === 'code' ? request : '',
       code: props.code,
-      project: props.project,
-      kind: kind === 'explain' ? 'explain' : 'code',
+      facts: projectFacts(props.project),
       selection: kind === 'explain' ? selection : undefined,
       error: kind === 'fix' && props.error
         ? { message: props.error.message, traceback: props.error.traceback, line: props.error.line }
         : undefined,
-    });
+    };
   }
 
   function logAsk(kind: 'code' | 'explain' | 'fix') {
@@ -55,7 +56,7 @@ export function Code(props: {
     setAsking(true);
     setNote('Thinking about it. This can take a minute.');
     try {
-      const result = await askAi(getTeamCode(), kind, packFor(kind));
+      const result = await askAi(getTeamCode(), inputFor(kind));
       if (!result.ok) {
         setNote(result.message);
         return;
@@ -76,7 +77,7 @@ export function Code(props: {
   // The fallback for when the helper is out of reach: copy the pack, use any AI chat, paste the answer below.
   async function copyPack(kind: 'code' | 'explain' | 'fix') {
     try {
-      await navigator.clipboard.writeText(packFor(kind));
+      await navigator.clipboard.writeText(buildPack(inputFor(kind)));
       setNote('Copied. Paste it into any AI chat (Ctrl+V), then paste the answer in the box below.');
     } catch {
       setNote('Could not copy automatically: select the pack text and copy it.');

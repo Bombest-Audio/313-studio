@@ -62,9 +62,13 @@ Run both test suites before calling any change done. `.claude/commands/check.md`
 
 - Chrome on ChromeOS is the only target. Web Serial needs a user click for the first `requestPort()`.
 - No student accounts, no analytics. The only network call besides loading the app is the AI helper:
-  `POST /api/ask` (`app/api/ask.ts`, a Vercel function; logic in `app/api/_ask.ts`). It sends the request and
-  `my_box.py` and nothing else. The Claude key lives only in the Vercel env var `ANTHROPIC_API_KEY`: never in
-  `app/src`, the bundle, the repo or a project file. Teams use a card code (`TEAM_CODES`), limited per day (`ASK_LIMIT`).
+  `POST /api/ask` (`app/api/ask.ts`, a Vercel function; logic in `app/api/_ask.ts`). It sends plain fields (the
+  request, `my_box.py`, a few project facts, the error or selection; `app/src/ai/packText.ts`), never prompt text: the
+  server builds the prompt, so a team code buys help with the box and nothing else. The Claude key lives only in the
+  Vercel env var `ANTHROPIC_API_KEY`: never in `app/src`, the bundle, the repo or a project file. Teams use a card
+  code (`TEAM_CODES`, 8+ random characters from `app/scripts/team-codes.mjs`; the helper stays off with shorter
+  ones), limited per day (`ASK_LIMIT`, `ASK_GLOBAL_LIMIT`), and wrong codes per address per hour (`ASK_FAIL_LIMIT`).
+  The server reads `docs/box-api.md` from `app/api/_cheatsheet.gen.ts`, which build, test and typecheck regenerate.
   The browser side is `app/src/ai/askAi.ts`; "Copy prompt" stays as the no-Wi-Fi fallback for any AI chat.
 - Storage is per Chromebook (localStorage today, IndexedDB planned) and the box; guard every storage call.
 - Accessibility: real `<button>`/`<input>`/`<label>`, visible focus, 4.5:1 text contrast, 44 px touch targets.

@@ -6,10 +6,10 @@
   "description": "Web app (PWA) for programming the 313 Box from a Chromebook over Web Serial",
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit && tsc --noEmit -p api && vite build",
+    "build": "node scripts/cheatsheet.mjs && tsc --noEmit && tsc --noEmit -p api && vite build",
     "preview": "vite preview",
-    "test": "vitest run",
-    "typecheck": "tsc --noEmit"
+    "test": "node scripts/cheatsheet.mjs && vitest run",
+    "typecheck": "node scripts/cheatsheet.mjs && tsc --noEmit && tsc --noEmit -p api"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.10.0",

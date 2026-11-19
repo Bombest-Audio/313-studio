@@ -1,6 +1,7 @@
 import { useState } from 'preact/hooks';
 import type { Project, SoundRecipe, Wave } from '../project/types';
 import { buildPack } from '../ai/promptPack';
+import { projectFacts, type AskInput } from '../ai/packText';
 import { askAi } from '../ai/askAi';
 import { getTeamCode } from '../ai/teamCode';
 import { freshName, parseRecipe } from '../project/soundRecipe';
@@ -58,15 +59,15 @@ export function Sounds(props: {
     setSel(name);
   }
 
-  function packFor() {
-    return buildPack({ request: idea, code: props.code, project: props.project, kind: 'sound' });
+  function inputFor(): AskInput {
+    return { kind: 'sound', request: idea, code: props.code, facts: projectFacts(props.project) };
   }
 
   async function askHelper() {
     setAsking(true);
     setNote('Thinking about it...');
     try {
-      const result = await askAi(getTeamCode(), 'sound', packFor());
+      const result = await askAi(getTeamCode(), inputFor());
       if (!result.ok) {
         setNote(result.message);
         return;
@@ -82,7 +83,7 @@ export function Sounds(props: {
   // The fallback for when the helper is out of reach: copy the pack, use any AI chat, paste the answer below.
   async function copyPack() {
     try {
-      await navigator.clipboard.writeText(packFor());
+      await navigator.clipboard.writeText(buildPack(inputFor()));
       setNote('Copied. Paste it into any AI chat (Ctrl+V), then paste the answer below.');
     } catch {
       setNote('Could not copy automatically.');

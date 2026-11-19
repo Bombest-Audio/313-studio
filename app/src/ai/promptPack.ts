@@ -1,59 +1,11 @@
-// The prompt pack: everything an AI needs to help with the box. askAi.ts sends it to the AI helper; "Copy prompt" puts
-// it on the clipboard for any AI chat. Either way the reply comes back as text and we show it as a diff.
+// The prompt pack: everything an AI needs to help with the box. "Copy prompt" puts it on the clipboard for any AI
+// chat. The AI helper builds the same pack on the server from the same AskInput (packText.ts), so the browser never
+// sends prompt text of its own. Either way the reply comes back as text and we show it as a diff.
 import cheatSheet from '../../../docs/box-api.md?raw';
-import type { Project } from '../project/types';
+import { buildPackText, type AskInput } from './packText';
 
-export interface PackInput {
-  request: string;
-  code: string;                 // current my_box.py
-  project: Project;
-  error?: { message: string; traceback: string; line: number | null };
-  kind?: 'code' | 'explain' | 'sound';
-  selection?: string;           // for "explain"
-}
-
-function projectSummary(p: Project): string {
-  const pads = p.pads.map((s, i) => `${i}:${s ?? '-'}`).join(' ');
-  return [
-    `Starting point: ${p.personality}`,
-    `Sounds: ${Object.keys(p.sounds).join(', ')}`,
-    `Pads (0-15, 0 = bottom left): ${pads}`,
-    `Tempo ${p.beat.tempo} BPM, ${p.beat.patterns.length} pattern(s)`,
-    `Knobs: TONE -> ${p.knobs.tone.target}, DECAY -> ${p.knobs.decay.target}, FX -> ${p.knobs.fx.target}`,
-    `Tilt left/right -> ${p.moves.tilt_x.target}; shake -> ${p.moves.shake}; swipes -> up ${p.hand.swipe_up}, down ${p.hand.swipe_down}, left ${p.hand.swipe_left}, right ${p.hand.swipe_right}`,
-  ].join('\n');
-}
-
-export function buildPack(input: PackInput): string {
-  const kind = input.kind ?? 'code';
-  const parts: string[] = [];
-  parts.push('You are helping a high school team at D-Hack program their 313 Box, a handheld beat machine that runs CircuitPython.');
-  parts.push('The box already runs an engine that plays pads, the beat and the knobs. The team adds behaviour in one file, my_box.py, using only the `box` API below.');
-  if (kind === 'code') {
-    parts.push(
-      'Rules for your answer:\n' +
-        '1. Reply with ONE complete my_box.py in a single ```python code block (keep everything that already works).\n' +
-        '2. Use only the box API described below and plain Python. No other imports, no while True loops, no time.sleep.\n' +
-        '3. After the code, give at most three short bullets saying what you changed, in words a 15-year-old would use.',
-    );
-  } else if (kind === 'explain') {
-    parts.push('Explain the selected lines to a high schooler in 3-5 short sentences. Do not rewrite the code.');
-  } else {
-    parts.push(
-      'Design a sound. Reply with ONE JSON object in a ```json block using these fields: ' +
-        'wave (sine|triangle|square|saw|noise), pitch (Hz), drop ({"octaves":n,"ms":n} or null), attack_ms, decay_ms, ' +
-        'tone_hz (0 = off), volume (0-1), layer (null or {"wave","pitch","decay_ms","volume"}). Then one sentence on why it sounds that way.',
-    );
-  }
-  parts.push(`## What the team wants\n${input.request.trim() || '(not written yet)'}`);
-  if (input.error) {
-    parts.push(`## The error they got\n${input.error.message}\n\nTraceback:\n${input.error.traceback.trim()}`);
-  }
-  if (input.selection) parts.push(`## Selected lines\n\`\`\`python\n${input.selection}\n\`\`\``);
-  parts.push(`## Their project\n${projectSummary(input.project)}`);
-  parts.push(`## Their my_box.py now\n\`\`\`python\n${input.code.trimEnd()}\n\`\`\``);
-  parts.push(`## The box API\n${cheatSheet.trim()}`);
-  return parts.join('\n\n');
+export function buildPack(input: AskInput): string {
+  return buildPackText(input, cheatSheet);
 }
 
 /** Pull the first fenced block of the given language out of a reply; fall back to the whole reply if it looks like code. */
