@@ -145,8 +145,8 @@ python3 firmware/tools/box_check.py --hands
 ```
 
 It says what to press, one thing at a time (the box's screen says it too), and checks the box saw that one and
-nothing else: 16 pads, two chords of three corner pads held together, 8 keys, each knob to the left and then to
-the right, about two minutes. It names what is
+nothing else: 16 pads, two chords of three corner pads held together, 8 keys, each knob slowly to the left and then
+to the right, about two minutes. It names what is
 wrong:
 
 | It says | What that means |
@@ -159,6 +159,8 @@ wrong:
 | "never all down at once" | The three pads of a chord were not held together. Try again. |
 | "left 0.00, right 0.70" | The knob does not reach its end. |
 | "backwards: left 1.00, right 0.00" | The knob is wired the wrong way round. |
+| "nothing read between 0.40 and 0.60" | Turned slowly, the knob skips part of its travel: a worn track or a loose wiper. |
+| "knob DECAY moved too" (TONE was turned) | Two knobs share a wire. |
 | "the box lost some presses: run it again" | Too much came in at once to be sure. Not a fault by itself. |
 
 Presses are only watched, not acted on. While it runs, the rule that ignores a pad brushed by the same thumb

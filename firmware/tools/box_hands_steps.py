@@ -1,7 +1,8 @@
 # The hands check: box_check.py --hands asks a person to press every pad and key and turn every knob, one at a time,
 # and this file checks that the box saw the right one. It finds what no program can: a pad that is not soldered, two
 # pads wired the wrong way round, a key with the wrong name, a switch that sticks or fires its neighbour too, a pad
-# diode that lets three held pads make a fourth answer, a knob that does not reach its ends or turns backwards.
+# diode that lets three held pads make a fourth answer, a knob that does not reach its ends, turns backwards, skips
+# part of its travel or moves another knob.
 #
 # Like box_check_steps.py it runs on the box itself (CircuitPython) and on a computer (the tests use a pretend
 # person), so it uses nothing that only one of them has.
@@ -16,6 +17,8 @@ PAD_COUNT = 16
 KEYS = ("SOUND", "PATTERN", "TEMPO", "STEP", "MUTE", "PLAY", "SHIFT", "LIVE")
 KNOBS = ("TONE", "DECAY", "FX")
 LOW, HIGH = 0.05, 0.95          # a knob must read this low turned all the way left and this high all the way right
+BANDS = (0.2, 0.4, 0.6, 0.8)    # turned slowly right, it must read something in each of these stretches
+STEADY = 0.15                   # the other knobs may not move further than this while one is turned
 QUIET_MS = 1000                 # first, this long with hands off: nothing may report a press by itself
 SETTLE_MS = 300                 # after a press is let go, this long for anything else to answer
 SHOW_MS = 200                   # OK or NO stays on the screen this long before the next ask
@@ -58,7 +61,7 @@ def describe(text):
     if words[0] == "KEY":
         return "Press the %s key" % words[1]
     if words[0] == "KNOB":
-        return "Turn the %s knob all the way %s" % (words[1], words[2].lower())
+        return "Turn the %s knob slowly all the way %s" % (words[1], words[2].lower())
     return "Take your hands off the box for a moment"
 
 
@@ -187,18 +190,38 @@ def run(e, go, say, wait_ms=15000):
         return (got == "quiet", what, got, "quiet")
 
     def turn(i, name, end, label, there):
-        """Ask for one knob to be turned to one end. Returns the reading it settled on: the first one that is
-        there(), or the last one seen if the wait runs out. Read on every pass, so a quick turn is not missed."""
-        seen = [None]
+        """Ask for one knob to be turned slowly to one end. Returns (where it settled, every reading on the way,
+        the lowest and highest reading of each other knob). It waits until a reading is there(), then a moment
+        more for the knob to come to rest, or until the wait runs out. Read on every pass, so nothing is missed."""
+        readings = []
+        others = {}
 
         def look():
-            if seen[0] is None or not there(seen[0]):
-                seen[0] = e.hw.knob(i)
+            readings.append(e.hw.knob(i))
+            for j in range(len(KNOBS)):
+                if j != i:
+                    value = e.hw.knob(j)
+                    low, high = others.get(j, (value, value))
+                    others[j] = (min(low, value), max(high, value))
 
         say("KNOB %s %s" % (name, end))
         e.screen_text(label, wait_ms / 1000)
-        wait_until(lambda: seen[0] is not None and there(seen[0]), look)
-        return e.hw.knob(i) if seen[0] is None else seen[0]
+        look()
+        if wait_until(lambda: there(readings[-1]), look):
+            go(SETTLE_MS, look)
+        return readings[-1], readings, others
+
+    def gap(readings):
+        """The stretch between 0.2 and 0.8 with no reading in it, as (from, to), or None. A knob that skips part of
+        its travel cannot be set there."""
+        missing = [k for k in range(len(BANDS) - 1)
+                   if not [v for v in readings if BANDS[k] <= v < BANDS[k + 1]]]
+        if not missing:
+            return None
+        first = last = missing[0]
+        while last + 1 in missing:
+            last += 1
+        return BANDS[first], BANDS[last + 1]
 
     e.hw.poll = poll
     e.hw.roll_off.on = False                    # in play a neighbour pad a moment later is ignored: here it is a fault
@@ -214,17 +237,26 @@ def run(e, go, say, wait_ms=15000):
         for name in KEYS:
             ask_for("key", name, "KEY %s" % name)
         for i, name in enumerate(KNOBS):
-            left = turn(i, name, "LEFT", "<< %s" % name, lambda value: value <= LOW)
+            left, _, still_left = turn(i, name, "LEFT", "<< %s" % name, lambda value: value <= LOW)
             # A knob that would not read low on the left: wait for either end on the right, so a pot wired
             # backwards (it reads low on the right) is named for what it is.
-            right = turn(i, name, "RIGHT", "%s >>" % name,
-                         lambda value: value >= HIGH or (left > LOW and value <= LOW))
-            ok = left <= LOW and right >= HIGH
+            right, on_the_way, still_right = turn(i, name, "RIGHT", "%s >>" % name,
+                                                  lambda value: value >= HIGH or (left > LOW and value <= LOW))
             got = "left %.2f, right %.2f" % (left, right)
+            moved = [KNOBS[j] for j in sorted(still_left)
+                     if max(still_left[j][1], still_right[j][1]) - min(still_left[j][0], still_right[j][0]) > STEADY]
             if left >= HIGH and right <= LOW:
                 got = "backwards: " + got
-            results.append((ok, "knob %s" % name, got, "left 0, right 1"))
-            e.screen_text("OK" if ok else "NO", 0.4)
+            elif left <= LOW and right >= HIGH:
+                hole = gap(on_the_way)
+                if hole:
+                    got = "nothing read between %.2f and %.2f" % hole
+                elif moved:
+                    got = "knob %s moved too" % moved[0]
+                else:
+                    got = "fine"
+            results.append((got == "fine", "knob %s" % name, got, "left 0, right 1, every step between"))
+            e.screen_text("OK" if got == "fine" else "NO", 0.4)
             go(SHOW_MS)
         results.append(nothing_answered("nothing else answered"))   # since the last key: no press was wanted
     finally:

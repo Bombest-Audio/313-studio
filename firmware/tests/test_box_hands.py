@@ -41,8 +41,7 @@ class Person:
             self.todo += [lambda n=n: self.box.hw.release_pad(n) for n in pads]
         elif words[0] == "KNOB":
             i = KNOBS.index(words[1])
-            value = self.knob_at(words[2])
-            self.todo += [lambda: self.box.hw.turn_knob(i, value)]
+            self.todo += [lambda v=v: self.box.hw.turn_knob(i, v) for v in self.sweep(i, words[2])]
 
     def pad_for(self, n):
         return n
@@ -50,6 +49,11 @@ class Person:
     def knob_at(self, end):
         """What the knob reads when turned all the way to this end ("LEFT" or "RIGHT")."""
         return 0.0 if end == "LEFT" else 1.0
+
+    def sweep(self, i, end):
+        """The readings, one per pass of the loop, while the knob is turned slowly to that end."""
+        start, stop = self.box.hw.knob(i), self.knob_at(end)
+        return [start + (stop - start) * k / 10 for k in range(1, 11)]
 
     def act(self):
         if self.todo:
@@ -128,6 +132,31 @@ class TouchesAPadWhileTurning(Person):
         Person.say(self, text)
         if text == "KNOB DECAY LEFT":
             self.todo += [lambda: self.box.hw.press_pad(9), lambda: self.box.hw.release_pad(9)]
+
+
+class JumpyKnob(Person):
+    """The DECAY reading leaps from one end to the other with nothing in between: no use for setting a value."""
+
+    def sweep(self, i, end):
+        return [self.knob_at(end)] if i == 1 else Person.sweep(self, i, end)
+
+
+class DeadZone(Person):
+    """The FX knob reads nothing between 0.35 and 0.65 on its way up."""
+
+    def sweep(self, i, end):
+        readings = Person.sweep(self, i, end)
+        return [v for v in readings if not 0.35 < v < 0.65] if i == 2 else readings
+
+
+class Crosstalk(Person):
+    """Turning TONE drags DECAY along: two pots sharing a wire."""
+
+    def sweep(self, i, end):
+        readings = Person.sweep(self, i, end)
+        if i == 0:
+            self.todo.append(lambda: self.box.hw.turn_knob(1, 0.9))
+        return readings
 
 
 class StiffKnob(Person):
@@ -243,6 +272,18 @@ class HandsCheck(unittest.TestCase):
         results = self.run_with(TouchesAPadWhileTurning)
         self.assertEqual(self.wrong(results), [("nothing else answered", "pad 10 answered")])
 
+    def test_a_knob_that_jumps_from_end_to_end_is_caught(self):
+        results = self.run_with(JumpyKnob)
+        self.assertEqual(self.wrong(results), [("knob DECAY", "nothing read between 0.20 and 0.80")])
+
+    def test_a_knob_with_a_dead_zone_is_caught(self):
+        results = self.run_with(DeadZone)
+        self.assertEqual(self.wrong(results), [("knob FX", "nothing read between 0.40 and 0.60")])
+
+    def test_a_knob_that_moves_another_is_caught(self):
+        results = self.run_with(Crosstalk)
+        self.assertEqual(self.wrong(results), [("knob TONE", "knob DECAY moved too")])
+
     def test_a_knob_that_does_not_reach_the_top_is_caught(self):
         results = self.run_with(StiffKnob)
         wrong = [(name, got) for ok, name, got, want in results if not ok]
@@ -267,8 +308,8 @@ class HandsCheck(unittest.TestCase):
     def test_each_ask_becomes_a_sentence_that_says_where_to_look(self):
         self.assertEqual(box_hands_steps.describe("PAD 7"), "Press pad 7: second row, third from the left")
         self.assertEqual(box_hands_steps.describe("KEY SOUND"), "Press the SOUND key")
-        self.assertEqual(box_hands_steps.describe("KNOB TONE LEFT"), "Turn the TONE knob all the way left")
-        self.assertEqual(box_hands_steps.describe("KNOB FX RIGHT"), "Turn the FX knob all the way right")
+        self.assertEqual(box_hands_steps.describe("KNOB TONE LEFT"), "Turn the TONE knob slowly all the way left")
+        self.assertEqual(box_hands_steps.describe("KNOB FX RIGHT"), "Turn the FX knob slowly all the way right")
 
     def test_with_nobody_there_every_press_times_out(self):
         results = self.run_with(Nobody, wait_ms=100)
