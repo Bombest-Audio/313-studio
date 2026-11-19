@@ -234,6 +234,32 @@ class WaitingForAPerson(unittest.TestCase):
         self.assertLess(self.clock.now, 60)
 
 
+    def test_a_box_that_keeps_printing_but_never_moves_on_is_given_up_on(self):
+        """A stalled program that prints the same log line over and over is not a person thinking."""
+        box = NoisySerial(self.clock, b"MIDI did not go out\r\n")
+        printed = self.box_check.run_on_box(box, "code", seconds=30, quiet=True)
+        self.assertNotIn("DONE", printed)
+        self.assertLess(self.clock.now, 60)
+
+    def test_a_box_that_asks_forever_is_given_up_on_in_the_end(self):
+        box = NoisySerial(self.clock, b"ASK PAD 1\r\n")
+        printed = self.box_check.run_on_box(box, "code", seconds=30, quiet=True, most=600)
+        self.assertNotIn("DONE", printed)
+        self.assertLess(self.clock.now, 700)
+
+
+class NoisySerial(SlowSerial):
+    """Says the same thing on every read, forever."""
+
+    def __init__(self, clock, line):
+        SlowSerial.__init__(self, clock, [])
+        self.line = line
+
+    def read(self, size):
+        self.clock.now += self.clock.step
+        return self.line
+
+
 class FindingTheBox(unittest.TestCase):
     """The tool stops and restarts whatever it talks to, so it only picks a port by itself when the device there
     says it is a 313 Box (boot.py gives the box that USB name)."""

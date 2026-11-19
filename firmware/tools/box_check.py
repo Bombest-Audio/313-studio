@@ -124,29 +124,37 @@ def raw_repl(box, pause=0.6):
     return True
 
 
-def run_on_box(box, code, seconds, on_line=None, quiet=False):
+MOST_OUTPUT = 1000000               # bytes: far more than any run prints. Past this the program is stuck in a loop
+
+
+def run_on_box(box, code, seconds, on_line=None, quiet=False, most=None):
     """Send a program, let it run, and return what it printed. on_line(text) is called for each whole line as it
     arrives, so a person can be told what to press while the program is still running.
-    seconds: how long to wait for the end. With quiet=True it is how long the box may go without printing
-    anything: a person can take a long time over many asks, and each ask prints a line."""
+    seconds: how long to wait for the end. With quiet=True it is how long the box may go without moving the check
+    on: a person can take a long time over many asks, and each new ask or result is a line. Other output (a log
+    line printed again and again) does not count. most: with quiet=True, the longest the whole run may take."""
     box.write(code.encode() + CTRL_D)
     out = b""
-    told = 0                                # how much of `out` has been passed to on_line
+    told = 0                                # how much of `out` has been read line by line
     ok_seen = False
-    end = time.time() + seconds
-    while time.time() < end and b"DONE " not in out and b"Traceback" not in out:
-        got = box.read(4096)
-        out += got
-        if got and quiet:
-            end = time.time() + seconds         # the box is still talking: wait for it
+    start = time.time()
+    end = start + seconds
+    while time.time() < end and b"DONE " not in out and b"Traceback" not in out and len(out) < MOST_OUTPUT:
+        if most is not None and time.time() - start > most:
+            break
+        out += box.read(4096)
         if not ok_seen and len(out) >= 2:   # the raw REPL's "got it" comes first, with no line break after it
             ok_seen = True
             if out.startswith(b"OK"):
                 out = out[2:]
-        while on_line and b"\n" in out[told:]:
+        while b"\n" in out[told:]:
             line, _, _rest = out[told:].partition(b"\n")
             told += len(line) + 1
-            on_line(line.decode(errors="replace").strip())
+            text = line.decode(errors="replace").strip()
+            if quiet and text.startswith(("ASK ", "RESULT ")):
+                end = time.time() + seconds     # the check moved on: wait for the next step
+            if on_line:
+                on_line(text)
     out += box.read(4096)
     return out.decode(errors="replace")
 
@@ -163,13 +171,13 @@ def restart(box, pause=0.5):
     box.write(CTRL_D)
 
 
-def check(box, steps, pause=0.5, seconds=90, runner=RUNNER, on_line=None, quiet=False):
+def check(box, steps, pause=0.5, seconds=90, runner=RUNNER, on_line=None, quiet=False, most=None):
     """Run the steps on the box and return what it printed. However this ends, the box is restarted: its own
     program was stopped at the very first step, before the tool knew whether anything else would work."""
     try:
         if not raw_repl(box, pause):
             sys.exit("The box did not give its REPL. Is another program (313 Studio?) holding the port?")
-        return run_on_box(box, steps + runner, seconds, on_line, quiet)
+        return run_on_box(box, steps + runner, seconds, on_line, quiet, most)
     finally:
         restart(box, pause)
 
@@ -208,9 +216,10 @@ def main():
             sentence = for_the_person(line)
             if sentence:
                 print("  " + sentence, flush=True)
-        # Each ask prints a line and waits at most 15 s for a press and 15 s for the release, so a box quiet for
-        # a minute has stopped.
-        printed = check(open_port(port), steps, seconds=60, runner=HANDS_RUNNER, on_line=tell, quiet=True)
+        # Each ask prints a line and waits at most 15 s for a press and 15 s for the release, so a box that has
+        # not moved on in a minute has stopped. About 35 asks of half a minute each: no run needs half an hour.
+        printed = check(open_port(port), steps, seconds=60, runner=HANDS_RUNNER, on_line=tell, quiet=True,
+                        most=1800)
     else:
         print("Checking the box on %s (about half a minute)." % port)
         printed = check(open_port(port), steps)
