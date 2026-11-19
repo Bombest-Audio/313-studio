@@ -359,6 +359,21 @@ class BoxChain(BoxCase):
         self.box.run(0.1)                           # past the downbeat: the step it was recorded on comes round
         self.assertEqual(len(self.hw.played), played)
 
+    def test_if_another_pattern_starts_after_all_its_own_step_1_still_plays(self):
+        """The early kick went into pattern 2, then the app queued pattern 3, which has a kick on step 1 of its own.
+        Only the step the hit was recorded on is skipped: pattern 3's kick is a different note and must sound."""
+        self.beat.patterns[0] = {}
+        self.beat.patterns[2] = {"kick": "x..............."}
+        self.key("PLAY")
+        self.box.run(0.2)
+        self.beat.queue(1)
+        self.hit_the_kick_just_before_the_bar_ends()
+        self.beat.queue(2)
+        played = len(self.hw.played)
+        self.box.run(0.06)                          # past the downbeat
+        self.assertEqual(self.beat.current, 2)
+        self.assertEqual(len(self.hw.played), played + 1)
+
     def test_an_early_hit_is_part_of_the_take_and_its_undo(self):
         self.beat.patterns[0] = {}
         self.key("PLAY")
