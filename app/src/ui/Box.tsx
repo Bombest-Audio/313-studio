@@ -77,7 +77,7 @@ export function Box(props: {
           Load the my_box.py for this starting point
         </button>
         <span class="hint">
-          This replaces the code in the Code panel. Your last working version stays in "Back to last working".
+          This replaces the code on the Code page. Your last working version stays in "Back to last working".
         </span>
       </div>
 

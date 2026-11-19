@@ -286,7 +286,7 @@ export function App() {
         <button class="btn primary" disabled={!conn || !!busy} onClick={saveAll}>{busy ?? 'Save to box'}</button>
       </header>
       <div class="body">
-        <nav class="nav" aria-label="Panels">
+        <nav class="nav" aria-label="Pages">
           {PANELS.map(([id, label]) => (
             <button key={id} aria-current={panel === id ? 'page' : undefined} onClick={() => setPanel(id)}>{label}</button>
           ))}

@@ -26,8 +26,9 @@ STEP + MUTE runs undo once instead of latching LIVE. Entering SHIFT ends a LIVE 
 to 100 ms before doing their normal job, so a chord does not also reset, copy, clear or mute. PLAY, TEMPO and the
 pads do not wait, except while SHIFT is on: then a pad or key that comes while a chord key waits waits with it, so
 SOUND, a pad and PATTERN still make the chord that turns SHIFT off. With a real SHIFT switch held, STEP + MUTE is
-undo, as SHIFT + LIVE is. The physical shoulder switches keep their original jobs when fitted. The screen says "SHIFT ON/OFF" or
-"LIVE ON/OFF" when a chord changes the layer. Locking the box lets a latched layer go, and a LIVE take that was
+undo, as SHIFT + LIVE is. The physical shoulder switches keep their original jobs when fitted. When a chord changes the
+layer, the screen shows it on the next refresh: the S mark for SHIFT, the LIVE label (REC while the beat plays) for LIVE.
+The "SHIFT ON/OFF" and "LIVE ON/OFF" messages still go to the toasts and the log, not to the screen. Locking the box lets a latched layer go, and a LIVE take that was
 open ends there, so it is still one undo after unlocking.
 
 ### A1. Pad numbering
@@ -409,6 +410,7 @@ any change to `display.py`, `view.py` or the screen bus.
 | PLAY | Starts and stops the beat. It works in every mode. |
 | LIVE | Hold it while the beat plays and hit pads. Each hit lands on the nearest step. Tilt moves work while you hold it. Hold a pad down while you hold LIVE and it repeats on every step. |
 | SHIFT | Hold it for the second job of a key, a pad or a knob. The jobs are listed below. |
+| No SHIFT or LIVE key? | Some boxes don't have them yet. Press SOUND and PATTERN together to turn SHIFT on or off. Press STEP and MUTE together to turn LIVE on or off. |
 | SHIFT + PLAY | Hold PLAY for half a second while holding SHIFT to save your work to the box. |
 | SHIFT + STEP | Clear the picked sound from this pattern. |
 | SHIFT + PATTERN | Copy this pattern into a new one and go there. |
