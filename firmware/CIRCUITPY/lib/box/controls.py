@@ -82,9 +82,6 @@ class Controls:
         """Something other than a pad took over (a knob catching): a held mode key is now a hold, not a tap."""
         self.km.note_used()
 
-    def sheet_visible(self, now):
-        return not self._locked and self.km.sheet_visible(now)
-
     def save_progress(self, now):
         """0..1 while SHIFT + PLAY is held and not yet saved, else None. The screen draws it as a fill bar."""
         if self._save_at is None or self._save_done:

@@ -5,7 +5,6 @@
 #   Hold a mode key, use pads, let go: you go back to where you were.
 #   Hold it for a long time without using anything: a peek, you go back too.
 TAP_MS = 350                 # a press shorter than this, with nothing used, is a tap
-SHEET_MS = 400               # SHIFT held this long with nothing used shows the help sheet
 MODE_KEYS = ("SOUND", "PATTERN", "TEMPO", "STEP", "MUTE")
 
 # What still works on a demo-locked box. Everything not listed here is blocked (docs/box-ux.md A6).
@@ -38,8 +37,6 @@ class KeyModel:
         self.held_at = 0
         self.used = False         # did anything happen while that key was down?
         self.shift = False
-        self.shift_at = 0
-        self.shift_used = False
         self.live = False
         self._skip_up = set()     # keys whose next release means nothing (a SHIFT job, or a hold that was taken over)
 
@@ -88,14 +85,11 @@ class KeyModel:
         Then letting go of the key goes back, however short the press was."""
         if self.held is not None:
             self.used = True
-        self.shift_used = True
 
     # ---------- SHIFT ----------
     def shift_down(self, now):
-        self.shift, self.shift_at, self.shift_used = True, now, False
+        self.shift = True
 
     def shift_up(self):
         self.shift = False
 
-    def sheet_visible(self, now):
-        return self.shift and not self.shift_used and now - self.shift_at >= SHEET_MS

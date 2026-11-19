@@ -1,4 +1,4 @@
-"""The big line's one message slot: priorities, team text, boot hold, resting text."""
+"""The takeover's message slot (priorities, team text, boot hold), the note line and quiet messages."""
 import os
 import sys
 import unittest
@@ -6,7 +6,7 @@ import unittest
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "CIRCUITPY", "lib"))
 
-from box.toast import Toasts, resting, display_name, ERROR, CONFIRM, EVENT  # noqa: E402
+from box.toast import Toasts, display_name, ERROR, CONFIRM, EVENT  # noqa: E402
 
 
 class ToastTests(unittest.TestCase):
@@ -32,7 +32,7 @@ class ToastTests(unittest.TestCase):
         self.t.error("ERR L12", 10)
         self.assertEqual(self.t.current(20), ("ERR L12", ERROR))
 
-    def test_expires_to_resting(self):
+    def test_expires_to_nothing(self):
         self.t.event("ALL ON", 0)
         self.assertEqual(self.text(999), "ALL ON")
         self.assertIsNone(self.t.current(1000))
@@ -79,7 +79,7 @@ class ToastTests(unittest.TestCase):
         self.assertEqual(self.text(4001), "ERR L3")
         self.assertEqual(self.text(6600), "MY BEAT!")        # timers started at release: error 2.5 s, then the text
 
-    def test_clear_returns_to_resting(self):
+    def test_clear_empties_the_slot(self):
         self.t.team("HELLO", 5, 0)
         self.t.clear(10)
         self.assertIsNone(self.t.current(20))
@@ -94,21 +94,41 @@ class ToastTests(unittest.TestCase):
         self.assertEqual(self.text(1), "ABCDEFGHIJ")
 
 
-class RestingTests(unittest.TestCase):
-    def test_mode_change_never_blanks_pick(self):
-        for mode in (None, "SOUND", "STEP", "MUTE"):
-            self.assertEqual(resting(mode, "snare", 1, 120, "grid", ""), "SNARE")
+class NoteTests(unittest.TestCase):
+    def setUp(self):
+        self.t = Toasts()
 
-    def test_pattern_and_tempo_resting(self):
-        self.assertEqual(resting("PATTERN", "kick", 2, 120, "grid", ""), "PATTERN 2")
-        self.assertEqual(resting("TEMPO", "kick", 2, 120, "grid", ""), "120 BPM")
+    def test_note_does_not_replace_takeover(self):
+        self.t.confirm("UNDO", 0)
+        self.t.note("SNARE", 10)
+        self.assertEqual(self.t.screen(20), ("UNDO", CONFIRM))
+        self.assertEqual(self.t.note_text(20), "SNARE")
 
-    def test_play_view_resting(self):
-        self.assertEqual(resting(None, "kick", 1, 96, "bpm", ""), "96 BPM")
-        self.assertEqual(resting(None, "kick", 1, 96, "message", "DROP!"), "DROP!")
-        self.assertEqual(resting(None, "kick", 1, 96, "message", ""), "KICK")
-        self.assertEqual(resting(None, "kick", 1, 96, "sound", ""), "KICK")
+    def test_note_lasts_one_second_and_newest_wins(self):
+        self.t.note("TAP 1", 0)
+        self.t.note("TAP 2", 100)
+        self.assertEqual(self.t.note_text(1099), "TAP 2")
+        self.assertEqual(self.t.note_text(1100), "")
 
+    def test_error_replaces_any_takeover(self):
+        self.t.event("ALL ON", 0)
+        self.t.error("ERR L12", 10)
+        self.assertEqual(self.t.screen(20), ("ERR L12", ERROR))
+
+    def test_quiet_message_is_kept_but_never_shown(self):
+        self.t.event("SHIFT ON", 0, quiet=True)
+        self.assertIsNone(self.t.screen(10))
+        self.assertEqual(self.t.current(10), ("SHIFT ON", EVENT))
+        self.assertIsNone(self.t.current(1000))
+
+    def test_quiet_message_does_not_push_out_a_real_one(self):
+        self.t.event("+6 HITS", 0)
+        self.t.event("LIVE OFF", 10, quiet=True)
+        self.assertEqual(self.t.screen(20), ("+6 HITS", EVENT))
+        self.assertEqual(self.t.current(20)[0], "LIVE OFF")       # the newest message, for tests and the box checker
+
+
+class NameTests(unittest.TestCase):
     def test_display_name_everywhere(self):
         self.assertEqual(display_name("hat_closed"), "HAT CLOSED")
         self.assertEqual(display_name("a_very_long_sound_name"), "A VERY LON")

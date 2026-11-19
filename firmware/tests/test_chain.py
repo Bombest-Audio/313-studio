@@ -213,9 +213,10 @@ class BoxChain(BoxCase):
         self.up("PATTERN")
 
     def said(self):
-        """The message in the big line right now, or None."""
-        toast = self.engine.toasts.current(self.box.now_ms())
-        return toast[0] if toast else None
+        """The message on the screen right now (a takeover, else the note line), or None."""
+        now = self.box.now_ms()
+        toast = self.engine.toasts.current(now)
+        return toast[0] if toast else (self.engine.toasts.note_text(now) or None)
 
     def test_hold_pattern_and_tap_two_pads_makes_a_chain(self):
         self.hold_pattern_and_tap(2, 0)

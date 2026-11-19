@@ -1,14 +1,15 @@
 // Draws a View into pixels: a port of firmware/CIRCUITPY/lib/box/softscreen.py render(), checked against it pixel for
-// pixel (app/test/oled.test.ts). The font and the screen's fixed parts come from the firmware (pixfont.generated.ts).
-import type { ChipKind, View } from './oledView';
-import {
-  BAND_Y, F57, F57_ADVANCE, F57_H, F57_W, PLAY, REC, SHEET, SHEET_Y, STOP, STRIP_DIM, STRIP_FLASH, STRIP_HEAD, STRIP_ON,
-} from './pixfont.generated';
+// pixel (app/test/oled.test.ts). The font and the row flags come from the firmware (pixfont.generated.ts).
+import type { Take, View } from './oledView';
+import { BIG_COLS, F57, F57_ADVANCE, F57_H, F57_W, LABEL_COLS, ROW_HEAD, ROW_ON, TAKE_COLS } from './pixfont.generated';
 
 export const OLED_WIDTH = 128;
 export const OLED_HEIGHT = 64;
 
 type Frame = Uint8Array[];
+
+const BAYER = [[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]];
+const GRID_X = 37, GRID_PITCH = 14, TILE = 12, ROW_Y = 58;
 
 function px(fb: Frame, x: number, y: number, v = 1) {
   if (x >= 0 && x < OLED_WIDTH && y >= 0 && y < OLED_HEIGHT) fb[y][x] = v;
@@ -43,114 +44,88 @@ function glyph(fb: Frame, ch: string, x: number, y: number, scale = 1, v = 1) {
   }
 }
 
-/** F57 text in 6 x 8 tiles with the tile's top-left at (x, y). Inverted: a white tile with dark letters. */
-function text57(fb: Frame, text: string, x: number, y: number, inverted = false) {
-  const chars = Array.from(text);
-  if (inverted) rect(fb, x, y, chars.length * F57_ADVANCE, 8, 1);
-  chars.forEach((ch, i) => glyph(fb, ch, x + i * F57_ADVANCE, y + 1, 1, inverted ? 0 : 1));
-}
-
-/** The same glyphs at scale 2 or 3 in 6 x 7 tiles (the big line), top-left at (x, y). */
-function text57b(fb: Frame, text: string, x: number, y: number, scale = 2, v = 1) {
+/** The same glyphs at scale 2 or 3 in 6 x 7 tiles, top-left at (x, y). */
+function text57b(fb: Frame, text: string, x: number, y: number, scale: number, v = 1) {
   Array.from(text).forEach((ch, i) => glyph(fb, ch, x + i * F57_ADVANCE * scale, y, scale, v));
 }
 
-/** One map tile: art is 7 x 7 inside the 8 x 8 cell. */
-function mapTile(fb: Frame, x: number, y: number, code: string) {
-  if (code === 'D') {
-    rect(fb, x + 2, y + 2, 3, 3);
-  } else if (code === 'O') {
-    rectOutline(fb, x, y, 7, 7);
-  } else if (code === 'S') {
-    rect(fb, x, y, 7, 7);
-  } else if (code === 'M') {
-    rectOutline(fb, x, y, 7, 7);
-    rect(fb, x + 2, y + 2, 3, 3);
-  } else if (code === 'H') {
-    rect(fb, x, y, 7, 7);
-    rect(fb, x + 2, y + 2, 3, 3, 0);
-  } else if (code === 'X') {
-    rectOutline(fb, x, y, 7, 7);
-    for (let i = 1; i < 6; i++) { px(fb, x + i, y + i); px(fb, x + i, y + 6 - i); }
-  } else if (code === 'P') {
-    rectOutline(fb, x, y, 7, 7);
-    for (let k = 1; k < 6; k++) { px(fb, x + 3, y + k); px(fb, x + k, y + 3); }
+function dither(fb: Frame, x: number, y: number, w: number, h: number, level: number) {
+  for (let j = 0; j < h; j++) {
+    for (let i = 0; i < w; i++) if (BAYER[(y + j) & 3][(x + i) & 3] < level) px(fb, x + i, y + j, 0);
   }
 }
 
-function stripTile(fb: Frame, x: number, y: number, flags: number, beat: boolean) {
-  if (flags & STRIP_FLASH) {
-    rect(fb, x + 1, y, 6, 8);
-    return;
-  }
-  if (flags & STRIP_ON) {
-    for (let j = 3; j < 8; j++) {
-      for (let i = 0; i < 6; i++) {
-        if (!(flags & STRIP_DIM) || (i + j) % 2 === 0) px(fb, x + 1 + i, y + j);
-      }
-    }
-  } else {
-    rect(fb, x + 1, y + 7, 6, 1);
-    if (beat) rect(fb, x + 1, y + 6, 6, 1);
-  }
-  if (flags & STRIP_HEAD) rect(fb, x + 1, y, 6, 2);
+/** Top-left of pad n's tile: pad 1 (n = 0) is bottom left. */
+export function padXY(n: number): [number, number] {
+  return [GRID_X + GRID_PITCH * (n % 4), GRID_PITCH * (3 - Math.floor(n / 4))];
 }
 
-function drawChip(fb: Frame, text: string, kind: ChipKind) {
-  const t = Array.from(text).slice(0, 7);
-  if (kind === 'fill') {
-    rect(fb, 0, 0, 46, 9);
-    t.forEach((ch, i) => glyph(fb, ch, 2 + i * 6, 1, 1, 0));
-  } else if (kind === 'outline') {
-    rectOutline(fb, 0, 0, 46, 9);
-    text57(fb, t.join(''), 2, 0);
-  } else {
-    text57(fb, t.join(''), 2, 0);
+function padTile(fb: Frame, x: number, y: number, code: string, fade: number) {
+  switch (code) {
+    case 'D': rect(fb, x + 5, y + 5, 2, 2); break;
+    case 'O': rectOutline(fb, x, y, TILE, TILE); break;
+    case 'S': rect(fb, x, y, TILE, TILE); if (fade) dither(fb, x, y, TILE, TILE, fade * 4); break;
+    case 'M': rectOutline(fb, x, y, TILE, TILE); rect(fb, x + 5, y + 5, 2, 2); break;
+    case 'H': rect(fb, x, y, TILE, TILE); rect(fb, x + 4, y + 4, 4, 4, 0); break;
+    case 'C': rectOutline(fb, x, y, TILE, TILE); rect(fb, x + 4, y + 4, 4, 4); break;
+    case 'X': for (let i = 0; i < 5; i++) { px(fb, x + 3 + i, y + 3 + i); px(fb, x + 7 - i, y + 3 + i); } break;
+    case 'P': rect(fb, x + 3, y + 6, 7, 1); rect(fb, x + 6, y + 3, 1, 7); break;
+    default: break;
   }
 }
 
-/** Python's round(): halves go to the even number, which is what the box's reference picture does. */
-function roundHalfEven(n: number): number {
-  const f = Math.floor(n);
-  const d = n - f;
-  if (d < 0.5) return f;
-  if (d > 0.5) return f + 1;
-  return f % 2 === 0 ? f : f + 1;
+function rowCell(fb: Frame, k: number, flags: number) {
+  const x = 1 + 8 * k;
+  if (flags & ROW_HEAD) rect(fb, x, ROW_Y, 6, 6);
+  else if (flags & ROW_ON) rectOutline(fb, x, ROW_Y, 6, 6);
+  else rect(fb, x, ROW_Y + 5, 6, 1);
 }
 
-/** The View as 64 rows of 128 pixels (1 = lit). Matches softscreen.render(view) pixel for pixel. */
-export function renderFrame(view: View): Uint8Array[] {
+function drawTake(fb: Frame, take: Take) {
+  const inv = take.style === 'inv';
+  const v = inv ? 0 : 1;
+  const dx = take.glitch ? 2 : 0;
+  const label = Array.from(take.label).slice(0, TAKE_COLS);
+  const value = Array.from(take.value).slice(0, TAKE_COLS).join('');
+  const n = Array.from(value).length;
+  if (inv) rect(fb, 0, 4, OLED_WIDTH, 40);
+  const lx = Math.floor((OLED_WIDTH - label.length * 6 + 1) / 2);
+  label.forEach((ch, i) => glyph(fb, ch, lx + i * 6 + dx, 9, 1, v));
+  if (take.bar !== null) {
+    rectOutline(fb, 14, 24, 100, 12);
+    rect(fb, 16, 26, Math.floor(96 * Math.min(1, Math.max(0, take.bar)) + 0.5), 8);
+  }
+  if (value) {
+    const scale = n <= (take.arrow ? BIG_COLS - 1 : BIG_COLS) ? 3 : 2;
+    const vx = Math.floor((OLED_WIDTH - n * 6 * scale + 1) / 2);
+    text57b(fb, value, vx + dx, scale === 3 ? 20 : 24, scale, v);
+  }
+  if (take.arrow) text57b(fb, take.arrow, take.arrow === '<' ? 3 : 113, 24, 2, v);
+  if (take.glitch) xorRow(fb, 0, OLED_WIDTH, 15);
+}
+
+/** The View as 64 rows of 128 pixels (1 = lit). Matches softscreen.render(view, fade) pixel for pixel.
+ *  fade 0 to 3 ages the hits on a home grid within their step; the View never says how old a hit is. */
+export function renderFrame(view: View, fade = 0): Uint8Array[] {
   const fb: Frame = Array.from({ length: OLED_HEIGHT }, () => new Uint8Array(OLED_WIDTH));
-  drawChip(fb, view.chip[0], view.chip[1]);
-  text57(fb, view.status, 48, 0);
-  if (view.shift) text57(fb, 'S', 108, 0, true);
-  if (view.hook) text57(fb, '!', 114, 0);
-  const icon = view.transport === 'rec' ? REC : view.transport === 'stop' ? STOP : PLAY;
-  text57(fb, icon, 122, 0, view.transport === 'playinv');
-
-  const big = Array.from(view.big).slice(0, 10).join('');
-  if (view.bigStyle === 'bar') {
-    rectOutline(fb, 4, 9, 120, 14);
-    text57b(fb, big, Math.floor((OLED_WIDTH - Array.from(big).length * 12) / 2), 9);
-    const to = 5 + roundHalfEven(118 * view.bar);
-    for (let y = 10; y < 22; y++) xorRow(fb, 5, to, y);
-  } else if (view.bigStyle === 'inv') {
-    rect(fb, 4, 9, 120, 14);
-    text57b(fb, big, 4, 9, 2, 0);
-  } else {
-    text57b(fb, big, 4 + (view.glitch ? 2 : 0), 9);
+  for (let k = 0; k < 16; k++) rowCell(fb, k, view.row[k] ?? 0);
+  if (view.take) {
+    drawTake(fb, view.take);
+    return fb;
   }
-  if (view.glitch) xorRow(fb, 4, 124, 15);
-
-  rect(fb, 0, 23, OLED_WIDTH, 1);
-  for (let n = 0; n < 16; n++) mapTile(fb, 2 + 8 * (n % 4), 24 + 8 * (3 - Math.floor(n / 4)), view.map[n]);
-  for (let i = 0; i < 4; i++) text57(fb, view.lines[i] ?? '', 40, 24 + 8 * i);
-  for (let s = 0; s < 16; s++) stripTile(fb, 8 * s, 56, view.strip[s] ?? 0, s % 4 === 0);
-
-  if (view.sheet) {
-    for (let b = 0; b < 3; b++) rect(fb, 0, BAND_Y[b][0], OLED_WIDTH, BAND_Y[b][1] - BAND_Y[b][0], 0);
-    for (let i = 0; i < 5; i++) text57(fb, SHEET[i], 1, SHEET_Y[i]);
+  for (let n = 0; n < 16; n++) {
+    const [x, y] = padXY(n);
+    padTile(fb, x, y, view.grid[n], fade);
   }
+  const text = Array.from(view.label[0]).slice(0, LABEL_COLS);
+  if (text.length) {
+    const inv = view.label[1] === 'inv';
+    if (inv) rect(fb, 0, 0, 36, 9);
+    text.forEach((ch, i) => glyph(fb, ch, i * 6, 1, 1, inv ? 0 : 1));
+  }
+  Array.from(view.note).slice(0, LABEL_COLS).forEach((ch, i) => glyph(fb, ch, i * 6, 11));
+  if (view.marks.shift) { rect(fb, 122, 0, 6, 9); glyph(fb, 'S', 122, 1, 1, 0); }
+  if (view.marks.hook) glyph(fb, '!', 122, 11);
   return fb;
 }
 

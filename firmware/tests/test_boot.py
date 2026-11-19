@@ -31,10 +31,10 @@ class BootTests(unittest.TestCase):
         self.assertEqual(frames, sorted(set(frames)), "frames only go forward and none shows twice")
         self.box.run(1.0)
         self.assertEqual(self.box.display.snapshot()["splash"], 29)      # held on the last frame
-        self.box.run(1.0)                                                # 2.5 s: past the rule drop and the glitch
+        self.box.run(1.2)                                                # 2.7 s: past the rule drop and the grid
         self.assertFalse(self.box.engine.boot.playing)
         self.assertIsNone(self.box.display.snapshot()["splash"])
-        self.assertTrue(bootanim.finished(2500, False))
+        self.assertTrue(bootanim.finished(2700, False))
 
     def test_a_late_tick_skips_frames_instead_of_showing_old_ones(self):
         self.box = SimBox(boot=True)
@@ -92,7 +92,7 @@ class BootTests(unittest.TestCase):
 
     def test_reboot_plays_the_boot_again(self):
         self.box = SimBox(boot=True)
-        self.box.run(2.5)
+        self.box.run(2.7)
         self.assertFalse(self.box.engine.boot.playing)
         self.box.reboot()
         self.assertTrue(self.box.engine.boot.playing)

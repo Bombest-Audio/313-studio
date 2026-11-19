@@ -41,6 +41,16 @@ class KnobCCTests(unittest.TestCase):
         self.assertEqual(cc.changes([1.0, 0.0, 0.0]), [(0, 127)])
         self.assertEqual(cc.changes([1.0, 0.0, 0.0]), [])
 
+    def test_a_retry_is_not_a_fresh_move(self):
+        """The engine shows a knob takeover for a fresh move only: a failing MIDI send must not pin it on screen."""
+        cc = KnobCC()
+        cc.changes([0.0, 0.0, 0.0])
+        cc.changes([1.0, 0.0, 0.0])
+        self.assertEqual(cc.fresh, [0])
+        cc.forget(0)
+        self.assertEqual(cc.changes([1.0, 0.0, 0.0]), [(0, 127)])
+        self.assertEqual(cc.fresh, [])
+
     def test_a_move_too_small_to_change_the_number_reports_nothing(self):
         cc = KnobCC()
         cc.changes([0.5, 0.5, 0.5])

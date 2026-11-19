@@ -82,17 +82,16 @@ Anything else is ignored.
 The pretend box also sends the picture of its OLED, so the app can draw what the real 128 x 64 screen would show. The real box never sends this.
 
 ```json
-{"screen":{"view":{"chip":["HOME","plain"],"status":"P1  120BPM","shift":false,"hook":false,"transport":"stop","big":"KICK","bigStyle":"plain","bar":0,"glitch":false,"lines":["PADS PLAY","PITCH   +0.0","LEVEL   100%","VOL     80%"],"map":"DDDDDDDDDDDDDDDM","strip":[1,0,0,0,1,0,0,0,1,0,0,0,1,0,0,0],"sheet":false},"splash":null}}
+{"screen":{"view":{"label":["PAT 1","inv"],"note":"","marks":{"shift":false,"hook":false},"grid":"MDDDDDDDDDDDDDDD","row":[1,0,0,0,1,0,0,0,1,0,0,0,1,0,0,0],"take":null},"splash":null}}
 ```
 
 `view` is what the screen shows, as data. The app draws it with the same pixel font as the box (`docs/box-ux.md`, section B).
 
-- `chip` is the mode chip, `[text, kind]`. `kind` is `plain`, `fill` or `outline`.
-- `status` is the 10-column header text. `shift` and `hook` turn on the S badge and the `!` mark. `transport` is `stop`, `play`, `playinv`, or `rec`.
-- `big` is the large line (up to 10 characters). `bigStyle` is `plain`, `inv` (an error) or `bar` (the save bar, filled to `bar`, 0 to 1). `glitch` shifts it for one frame.
-- `lines` are the four small info lines (up to 14 characters each).
-- `map` has one letter per pad, pad 1 (bottom left) first: `B` blank, `D` dot, `O` outline, `S` solid, `M` mark, `H` hole, `X` muted, `P` plus.
-- `strip` has one number per step: 1 lit, 2 dim, 4 playhead, 8 flash. Add them together.
-- `sheet` is true while the SHIFT help sheet is showing.
+- `label` is the left strip, `[text, style]`: up to 6 characters, `style` is `plain` or `inv`. Empty text on the home screen.
+- `note` is a reply under the label, up to 6 characters.
+- `marks` turn on the S mark (`shift`) and the `!` mark (`hook`).
+- `grid` has one letter per pad, pad 1 (bottom left) first: `B` blank, `D` dot, `O` outline, `S` solid, `M` mark, `H` hole, `C` centre, `X` muted, `P` plus.
+- `row` has one number per step: 1 has a hit, 4 is the playhead. Add them together.
+- `take` is `null`, or a takeover over the whole screen: `{"label","value","arrow","style","bar","glitch"}`. `label` and `value` are up to 10 characters. `arrow` is `""`, `"<"` or `">"`. `style` is `plain` or `inv` (an error). `bar` is `null`, or 0 to 1 for the save bar. `glitch` shifts the text for one frame.
 
-`splash` is `null`, or the boot animation frame number while the boot plays. An older pretend box sent `top`, `big` and `steps` instead of `view`; the app still shows those as a plain screen. The pretend box sends one message when the screen changes.
+`splash` is `null`, or the boot animation frame number while the boot plays. An older pretend box sent another shape of `view`, or `top`, `big` and `steps`; the app ignores those and shows the home grid. The pretend box sends one message when the screen changes.

@@ -6,7 +6,7 @@ import { starter } from '../src/project/starter';
 import { upgradeProject } from '../src/project/upgrade';
 
 // Made by firmware/tools/dump_oled_frames.py: each View, and the pixels softscreen.py draws for it.
-interface Fixture { name: string; view: View; rows: string[] }
+interface Fixture { name: string; view: View; fade: number; rows: string[] }
 const fixtures: Fixture[] = JSON.parse(new TextDecoder().decode(readFileSync(new URL('./fixtures/oled-frames.json', import.meta.url))));
 
 const asRows = (fb: Uint8Array[]) => fb.map((row) => Array.from(row, (p) => (p ? '1' : '0')).join(''));
@@ -19,7 +19,7 @@ describe('OLED renderFrame matches the box reference picture', () => {
 
   for (const f of fixtures) {
     it(`draws "${f.name}" pixel for pixel`, () => {
-      const rows = asRows(renderFrame(f.view));
+      const rows = asRows(renderFrame(f.view, f.fade));
       expect(rows).toHaveLength(OLED_HEIGHT);
       rows.forEach((row, y) => expect(row, `row ${y}`).toBe(f.rows[y]));
     });
@@ -27,30 +27,29 @@ describe('OLED renderFrame matches the box reference picture', () => {
 });
 
 describe('OLED picture', () => {
-  it('draws something for the idle screen of a fresh project, with its speed in the header', () => {
-    const view = idleScreen(starter());
-    expect(asView(view)).not.toBeNull();
-    expect(view.chip).toEqual(['HOME', 'plain']);
-    expect(view.transport).toBe('stop');
-    expect(view.status).toContain(`${starter().beat.tempo}BPM`);
-    expect(litCount(renderFrame(view))).toBeGreaterThan(200);
-  });
-
-  it('uses the boot text as the big line, or the first pad when it is empty', () => {
+  it('draws the home grid for the idle screen of a fresh project', () => {
     const p = starter();
-    p.screen.boot_text = 'HELLO';
-    expect(idleScreen(p).big).toBe('HELLO');
-    p.screen.boot_text = '';
-    p.pads[0] = 'kick';
-    expect(idleScreen(p).big).toBe('KICK');
+    const view = idleScreen(p);
+    expect(asView(view)).not.toBeNull();
+    expect(view.label).toEqual(['', 'plain']);
+    expect(view.take).toBeNull();
+    p.pads.forEach((name, n) => expect(view.grid[n]).toBe(!name ? 'B' : n === 0 ? 'M' : 'D'));
+    expect(litCount(renderFrame(view))).toBeGreaterThan(16);
   });
 
   it('accepts a view from the box and refuses anything else', () => {
-    expect(asView(fixtures[0].view)).toEqual(fixtures[0].view);
+    for (const f of fixtures) expect(asView(f.view)).toEqual(f.view);
     expect(asView(undefined)).toBeNull();
     expect(asView(null)).toBeNull();
-    expect(asView({ ...fixtures[0].view, map: 'short' })).toBeNull();
-    expect(asView({ ...fixtures[0].view, lines: [] })).toBeNull();
+    expect(asView({ ...fixtures[0].view, grid: 'short' })).toBeNull();
+    expect(asView({ ...fixtures[0].view, grid: 'Q'.repeat(16) })).toBeNull();
+    expect(asView({ ...fixtures[0].view, take: { value: 'X' } })).toBeNull();
+  });
+
+  it('refuses the first design\'s view, so an older box falls back to the idle screen', () => {
+    const old = { chip: ['HOME', 'plain'], status: 'P1  120BPM', shift: false, hook: false, transport: 'stop', big: 'KICK',
+      bigStyle: 'plain', bar: 0, glitch: false, lines: ['', '', '', ''], map: 'O'.repeat(16), strip: Array(16).fill(0), sheet: false };
+    expect(asView(old)).toBeNull();
   });
 
   it('turns a frame into merged runs, one rectangle per run of lit pixels', () => {
