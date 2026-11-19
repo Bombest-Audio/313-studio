@@ -34,6 +34,11 @@ class Person:
         elif words[0] == "KEY":
             name = words[1]
             self.todo += [lambda: self.box.hw.press_key(name), lambda: self.box.hw.release_key(name)]
+        elif words[0] == "PADS":                   # a chord: all down, held a moment, all up
+            pads = [self.pad_for(int(w) - 1) for w in words[1:]]
+            self.todo += [lambda n=n: self.box.hw.press_pad(n) for n in pads]
+            self.todo += [lambda: None] * 3
+            self.todo += [lambda n=n: self.box.hw.release_pad(n) for n in pads]
         elif words[0] == "KNOB":
             i = KNOBS.index(words[1])
             value = self.knob_at(words[2])
@@ -84,6 +89,29 @@ class LosesInput(Person):
         Person.say(self, text)
         if text == "PAD 2":
             self.todo.insert(0, lambda: self.box.hw._events.append(("lost_input",)))
+
+
+class GhostInTheMatrix(Person):
+    """A diode that conducts both ways: three corners of a rectangle held together make the fourth answer too."""
+
+    def say(self, text):
+        Person.say(self, text)
+        if text == "PADS 1 4 13":
+            self.todo.insert(3, lambda: self.box.hw.press_pad(15))
+            self.todo.append(lambda: self.box.hw.release_pad(15))
+
+
+class OneAtATime(Person):
+    """Presses the pads of a chord one after another, never all at once."""
+
+    def say(self, text):
+        if text.startswith("PADS"):
+            self.asked.append(text)
+            for w in text.split()[1:]:
+                n = int(w) - 1
+                self.todo += [lambda n=n: self.box.hw.press_pad(n), lambda n=n: self.box.hw.release_pad(n)]
+        else:
+            Person.say(self, text)
 
 
 class BouncyKey(Person):
@@ -147,21 +175,23 @@ class HandsCheck(unittest.TestCase):
         results = self.run_with(Person)
         self.assertEqual(self.failed(results), [])
         # nothing stuck, 16 pads, 8 keys, 3 knobs, nothing else answered
-        self.assertEqual(len(results), 1 + 16 + 8 + 3 + 1)
+        self.assertEqual(len(results), 1 + 16 + 2 + 8 + 3 + 1)        # ... 2 chords ...
 
     def test_it_asks_for_every_pad_key_and_knob_by_name(self):
         self.run_with(Person)
-        asked = [text for text in self.person.asked if text.split()[0] in ("PAD", "KEY", "KNOB")]
+        asked = [text for text in self.person.asked if text.split()[0] in ("PAD", "PADS", "KEY", "KNOB")]
         self.assertEqual(asked[0], "PAD 1")
         self.assertEqual(asked[15], "PAD 16")
-        self.assertEqual([a.split()[1] for a in asked[16:24]], list(KEYS))
-        self.assertEqual(asked[24:], ["KNOB TONE LEFT", "KNOB TONE RIGHT", "KNOB DECAY LEFT", "KNOB DECAY RIGHT",
+        self.assertEqual(asked[16:18], ["PADS 1 4 13", "PADS 16 13 4"])
+        self.assertEqual([a.split()[1] for a in asked[18:26]], list(KEYS))
+        self.assertEqual(asked[26:], ["KNOB TONE LEFT", "KNOB TONE RIGHT", "KNOB DECAY LEFT", "KNOB DECAY RIGHT",
                                       "KNOB FX LEFT", "KNOB FX RIGHT"])
 
     def test_two_pads_wired_the_wrong_way_round_are_caught_and_named(self):
         results = self.run_with(SwappedPads)
         wrong = [(name, got) for ok, name, got, want in results if not ok]
-        self.assertEqual(wrong, [("pad 1", "pad 2 answered"), ("pad 2", "pad 1 answered")])
+        self.assertEqual(wrong, [("pad 1", "pad 2 answered"), ("pad 2", "pad 1 answered"),
+                                 ("pads 1, 4, 13 together", "pad 2 answered too")])     # the chord uses pad 1 too
 
     def wrong(self, results):
         return [(name, got) for ok, name, got, want in results if not ok]
@@ -185,6 +215,20 @@ class HandsCheck(unittest.TestCase):
     def test_an_ask_during_which_input_was_lost_does_not_pass(self):
         results = self.run_with(LosesInput)
         self.assertEqual(self.wrong(results), [("pad 2", "the box lost some presses: run it again")])
+
+    def test_a_ghost_pad_in_a_chord_is_caught_and_named(self):
+        """Each pad alone is fine. Only three held together show a diode that lets current back."""
+        results = self.run_with(GhostInTheMatrix)
+        self.assertEqual(self.wrong(results), [("pads 1, 4, 13 together", "pad 16 answered too")])
+
+    def test_a_chord_must_be_held_all_at_once(self):
+        results = self.run_with(OneAtATime)
+        self.assertEqual(self.wrong(results), [("pads 1, 4, 13 together", "never all down at once"),
+                                               ("pads 16, 13, 4 together", "never all down at once")])
+
+    def test_a_chord_is_a_sentence_that_says_where_the_pads_are(self):
+        self.assertEqual(box_hands_steps.describe("PADS 1 4 13"),
+                         "Hold pads 1, 4 and 13 down together, then let go: bottom left, bottom right, top left")
 
     def test_a_key_that_fires_twice_for_one_press_is_caught(self):
         results = self.run_with(BouncyKey)
@@ -223,7 +267,7 @@ class HandsCheck(unittest.TestCase):
 
     def test_with_nobody_there_every_press_times_out(self):
         results = self.run_with(Nobody, wait_ms=100)
-        self.assertEqual(len(self.failed(results)), 16 + 8 + 3)
+        self.assertEqual(len(self.failed(results)), 16 + 2 + 8 + 3)
         self.assertEqual(results[1][2], "nothing happened")
 
     def test_the_presses_are_only_watched_not_acted_on(self):

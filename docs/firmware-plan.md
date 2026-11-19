@@ -145,7 +145,8 @@ python3 firmware/tools/box_check.py --hands
 ```
 
 It says what to press, one thing at a time (the box's screen says it too), and checks the box saw that one and
-nothing else: 16 pads, 8 keys, each knob to the left and then to the right, about two minutes. It names what is
+nothing else: 16 pads, two chords of three corner pads held together, 8 keys, each knob to the left and then to
+the right, about two minutes. It names what is
 wrong:
 
 | It says | What that means |
@@ -154,6 +155,8 @@ wrong:
 | "pad 2 answered" (pad 1 was asked for) | Two pads are wired the wrong way round. |
 | "pad 6 answered too" | One press fires two switches: a short. |
 | "pad 3 stayed down" | The switch sticks. |
+| "pad 16 answered too" (pads 1, 4, 13 held) | A pad diode lets current back: a ghost press. |
+| "never all down at once" | The three pads of a chord were not held together. Try again. |
 | "left 0.00, right 0.70" | The knob does not reach its end. |
 | "backwards: left 1.00, right 0.00" | The knob is wired the wrong way round. |
 | "the box lost some presses: run it again" | Too much came in at once to be sure. Not a fault by itself. |
