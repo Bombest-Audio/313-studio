@@ -592,7 +592,11 @@ class Engine:
         if not self.beat.playing:
             return                                             # line A says PLAY TO REC
         step = self.beat.nearest_step(self._input_at)          # by the time the pad was really hit
-        self._record_hit(sound, step, now)
+        # A hit just before the downbeat goes on step 1 of the bar that is about to start. With a chain or a queued
+        # pattern that bar is another pattern, so the hit is recorded there, where it will be heard.
+        early_for_next_bar = step == 0 and self.beat.step == projectmod.STEPS - 1
+        pattern = self.beat.next_bar_pattern() if early_for_next_bar else None
+        self._record_hit(sound, step, now, pattern)
         self.roll.press(action[2], sound, self._input_at)      # if the pad stays down it repeats on every step
         if step != self.beat.step:
             self._skip_once[sound] = step                      # it was heard just now; don't play it again a moment later

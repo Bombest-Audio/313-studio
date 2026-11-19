@@ -63,7 +63,7 @@ Pad priority: **LOCK > SHIFT held > LIVE held > mode > HOME.**
 | Pad, STEP | Toggles step n+1 of the selected sound. | Map and strip |
 | Pad, MUTE | Toggles mute of that pad's sound. | "SNARE OFF" / "SNARE ON" (p1) |
 | SHIFT + pad (any mode) | Selects silently. Counts as used. | Name, map |
-| LIVE held + pad (any mode) | Plays, and records on the nearest step if playing. Selection does not change; the strip shows the last-hit sound while LIVE is held. Fires hooks and MIDI. | Strip FLASH cell |
+| LIVE held + pad (any mode) | Plays, and records on the nearest step if playing. A hit just before the downbeat goes on step 1 of the bar about to start, in the pattern that is coming up at that moment (the chain's next one, or a queued one). It is written in at once and stays there. Selection does not change; the strip shows the last-hit sound while LIVE is held. Fires hooks and MIDI. | Strip FLASH cell |
 | LIVE held + pad kept down (beat playing) | A roll: once the pad has been down 200 ms it plays again on every step and each hit is recorded, until the pad or LIVE comes up. A step that already has the sound is left to the beat, so nothing doubles. `on_pad` and the MIDI note fire once, on the press. The whole take is still one undo. | Strip FLASH cell per hit |
 | LIVE down / up | On down while playing: undo snapshot. On up: "+6 HITS" (p1) if there were hits, and the snapshot becomes the undo slot. Stopped: plays only; hint "PLAY TO REC". | |
 | PLAY | Start (from step 1) or stop on key-down, in every mode. Never counts as used. | Transport glyph |
