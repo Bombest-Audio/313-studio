@@ -162,6 +162,12 @@ Presses are only watched, not acted on. While it runs, the rule that ignores a p
 (`rolloff.py`) is switched off, because here a second pad answering is exactly what it is looking for. Run with
 nobody touching the first board, it reports "nothing is pressed by itself" as a pass, so no pad or key is stuck.
 
+**First board hands check, Nov 18:** 27 of 29 checks passed. All 16 pads, six face keys, three knobs and both quiet
+checks passed. SHIFT and LIVE each answered "nothing happened". Thomas reports no SHIFT control on this unit. The
+two shoulder controls are mapped to GP1 and GP0 in `pins.py`; this run did not verify either one. Until those inputs
+work, LIVE recording and every SHIFT job are unavailable from the hardware, even though the injected-input checker
+passes their engine logic.
+
 What is left after that needs ears or parts this board does not have:
 
 | Check | What you should see |
