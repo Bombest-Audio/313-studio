@@ -5,7 +5,7 @@ import unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "CIRCUITPY", "lib"))
-from box.softshoulders import SoftShoulders  # noqa: E402
+from box.softshoulders import CHORD_MS, SoftShoulders  # noqa: E402
 sys.path.insert(0, ROOT)
 from sim.simbox import SimBox  # noqa: E402
 
@@ -20,8 +20,14 @@ class SoftShoulderTests(unittest.TestCase):
 
     def test_a_single_key_keeps_its_down_and_up(self):
         self.assertEqual(self.s.feed([key("SOUND", True, 0)], 0), [])
-        self.assertEqual(self.s.feed([], 250), [key("SOUND", True, 0)])
+        self.assertEqual(self.s.feed([], CHORD_MS), [key("SOUND", True, 0)])
         self.assertEqual(self.s.feed([key("SOUND", False, 280)], 280), [key("SOUND", False, 280)])
+
+    def test_the_wait_is_short_enough_not_to_feel_late(self):
+        """Every SOUND, PATTERN, STEP and MUTE press waits this long. Real chords on the first box landed 10 to 29
+        ms apart, so 100 ms catches them with room to spare, and a mode key never feels slow."""
+        self.assertLessEqual(CHORD_MS, 100)
+        self.assertGreater(CHORD_MS, 29)
 
     def test_fast_tap_is_delivered_as_a_tap(self):
         self.s.feed([key("STEP", True, 0)], 0)
@@ -93,6 +99,64 @@ class EngineChordTests(unittest.TestCase):
         self.assertEqual(self.box.engine.beat.pattern().get("kick", "." * 16)[0], ".")
         self.chord("SOUND", "PATTERN")
         self.assertFalse(self.box.engine.controls.shift)
+
+    def tap(self, name):
+        self.box.hw.press_key(name)
+        self.box.run(.04)
+        self.box.hw.release_key(name)
+        self.box.run(.15)
+
+    def two_hits_with_the_live_chord(self):
+        engine = self.box.engine
+        engine.beat.patterns[0] = {}
+        engine.beat.play(self.box.now_ms())
+        self.chord("STEP", "MUTE")
+        for n in (0, 1):
+            self.box.hw.press_pad(n)
+            self.box.run(.04)
+            self.box.hw.release_pad(n)
+            self.box.run(.2)
+        self.assertNotEqual(engine.beat.pattern(), {})
+
+    def test_a_lone_mode_key_tap_still_opens_its_mode(self):
+        self.tap("SOUND")
+        self.assertEqual(self.box.engine.controls.mode, "SOUND")
+
+    def test_a_mode_key_held_past_the_wait_is_still_a_hold(self):
+        """Held, STEP works while it is down and the box goes home when it comes up. Tapped, it stays in STEP."""
+        self.box.hw.press_key("STEP")
+        self.box.run(.5)
+        self.assertEqual(self.box.engine.controls.mode, "STEP")
+        self.box.hw.release_key("STEP")
+        self.box.run(.15)
+        self.assertIsNone(self.box.engine.controls.mode)
+
+    def test_locking_during_a_live_take_keeps_the_take_as_one_undo(self):
+        """The take ends when the box is locked, so it can still be undone after unlocking."""
+        self.two_hits_with_the_live_chord()
+        self.box.send(set="demo_lock", v=True)
+        self.box.run(.1)
+        self.assertFalse(self.box.engine.controls.live)
+        self.box.send(set="demo_lock", v=False)
+        self.box.run(.1)
+        self.chord("SOUND", "PATTERN")                     # SHIFT
+        self.chord("STEP", "MUTE")                         # with SHIFT on: undo
+        self.assertEqual(self.box.engine.beat.pattern(), {})
+
+    def test_after_a_lock_a_latched_shift_is_gone(self):
+        """Unlocked, a pad plays its sound again: the box is not left in a SHIFT nobody can see."""
+        self.chord("SOUND", "PATTERN")
+        self.box.send(set="demo_lock", v=True)
+        self.box.run(.1)
+        self.box.send(set="demo_lock", v=False)
+        self.box.run(.1)
+        self.assertFalse(self.box.engine.controls.shift)
+        played = len(self.box.hw.played)
+        self.box.hw.press_pad(0)
+        self.box.run(.05)
+        self.assertEqual(len(self.box.hw.played), played + 1)
+        self.chord("SOUND", "PATTERN")                     # and the next chord turns SHIFT on, not off
+        self.assertTrue(self.box.engine.controls.shift)
 
     def test_live_chord_records_and_exits(self):
         self.box.engine.beat.patterns[0] = {}

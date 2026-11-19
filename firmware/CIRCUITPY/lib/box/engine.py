@@ -812,7 +812,12 @@ class Engine:
 
     def _set_lock(self, locked):
         was = self.controls.locked
+        if locked and self.controls.live:
+            # A LIVE take still open (LIVE held, or latched by its face-key chord) ends here, so its hits stay one
+            # undo. Locking lets every key go, and a lock would otherwise end the take without closing it.
+            self._act_live(("live", False), self._now)
         self.controls.locked = locked
+        self.soft_shoulders.reset()                    # a latched SHIFT or LIVE does not come back after the lock
         self.roll.clear()
         if was and not locked:
             self.knobs.rearm()                         # unlocked: the knobs must catch their settings again

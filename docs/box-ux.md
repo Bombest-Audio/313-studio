@@ -23,9 +23,10 @@ directly. The screen designs are mocked in Claude Design and signed off before t
 On the first board, GP1 SHIFT and GP0 LIVE have no fitted switches. SOUND + PATTERN pressed together toggles
 SHIFT; STEP + MUTE pressed together toggles LIVE. Repeat the same chord to leave that layer. While SHIFT is on,
 STEP + MUTE runs undo once instead of latching LIVE. Entering SHIFT ends a LIVE take. The four chord keys wait up
-to 250 ms before doing their normal job, so a chord does not also reset, copy, clear or mute. PLAY and TEMPO do not
+to 100 ms before doing their normal job, so a chord does not also reset, copy, clear or mute. PLAY and TEMPO do not
 wait. The physical shoulder switches keep their original jobs when fitted. The screen says "SHIFT ON/OFF" or
-"LIVE ON/OFF" when a chord changes the layer.
+"LIVE ON/OFF" when a chord changes the layer. Locking the box lets a latched layer go, and a LIVE take that was
+open ends there, so it is still one undo after unlocking.
 
 ### A1. Pad numbering
 
