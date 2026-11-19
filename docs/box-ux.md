@@ -18,6 +18,14 @@ directly. The screen designs are mocked in Claude Design and signed off before t
 
 ## A. Control map
 
+### Temporary controls without shoulder switches
+
+On the first board, GP1 SHIFT and GP0 LIVE have no fitted switches. SOUND + PATTERN pressed together toggles
+SHIFT; STEP + MUTE pressed together toggles LIVE. Repeat the same chord to leave that layer. While SHIFT is on,
+STEP + MUTE runs undo once instead of latching LIVE. Entering SHIFT ends a LIVE take. The four chord keys wait up
+to 120 ms before doing their normal job, so a chord does not also reset, copy, clear or mute. PLAY and TEMPO do not
+wait. The physical shoulder switches keep their original jobs when fitted.
+
 ### A1. Pad numbering
 
 - `pad_from_key(k) = (3 - k//4)*4 + k%4` is applied in `hw.poll()` before `_pressed` and `_rolled_off`.
