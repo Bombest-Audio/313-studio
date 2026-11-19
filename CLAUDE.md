@@ -29,6 +29,9 @@ Run both test suites before calling any change done. `.claude/commands/check.md`
 
 - On-box controls, screens and the boot animation follow `docs/box-ux.md`. Pads count from the bottom-left (pad 1 is
   `n = 0`). Change that page first, then the code.
+- The box screen is one small View (`lib/box/view.py`: label, note, marks, a 16-character pad grid, the step row, an
+  optional takeover). `display.py` draws it within a 12 ms send budget, cut into page bands; costs are measured with
+  `firmware/tools/bench_screen.py` (`docs/box-ux.md` C). Rerun it after touching `view.py`, `display.py` or `textgrid.py`.
 - One USB serial port carries console text, live-link lines (`@313 {json}`) and raw-REPL file saves.
   Protocol: `docs/live-link.md`. Both sides implement it: `lib/box/link.py`, `app/src/serial/link.ts`.
 - Simple mode only edits data: `project.json` (`docs/project-format.md`). Advanced mode edits `my_box.py`.
@@ -68,8 +71,13 @@ Run both test suites before calling any change done. `.claude/commands/check.md`
 - `app.tsx` holds the shell and the box messages. Stored state is `state/useStored.ts`, the boot animation is
   `state/useBootSplash.ts`, the picture of the box is `ui/live.ts` (plain data and pure functions). The OLED is three
   files: `ui/oledView.ts` (the data), `ui/oledRender.ts` (pixels), `ui/Oled.tsx` (the component).
-- Look: the design canvas "313 Studio screens". Tokens are in `app/src/styles.css` (ink #14171C, cream #F2F0EA,
-  amber #F2A93B, Oswald headings, Public Sans body, JetBrains Mono code).
+- Six pages in the menu (`ui/PanelView.tsx`): Play, Sounds, Beat, Controls, Code, Box. Controls (`ui/Controls.tsx`)
+  holds the nine parts of the box behind one switcher. Mission hints name pages as "on the Box page" and sections as
+  "in Controls, then Screen"; `test/missions.test.ts` checks they exist.
+- Look: quiet. Hairlines, not filled cards; amber only for the current page, the main button and what is live;
+  `--good` only on the connection dot, `--bad` only on errors. The box picture is line-drawn (`ui/BoxModel.tsx`). Tokens
+  are in `app/src/styles.css` (ink #14171C, cream #F2F0EA, amber #F2A93B, Oswald headings, Public Sans body,
+  JetBrains Mono code). Design: `docs/superpowers/specs/2026-11-17-minimal-ui-design.md`.
 
 ## Writing for students (all UI copy, errors, docs/box-api.md)
 
