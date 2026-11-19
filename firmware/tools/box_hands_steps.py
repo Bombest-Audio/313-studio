@@ -25,6 +25,18 @@ ROWS = ("bottom", "second", "third", "top")
 PLACES = ("first", "second", "third", "fourth")
 
 
+def chord_name(numbers):
+    return "pads %s together" % ", ".join([str(n) for n in numbers])
+
+
+def expected():
+    """The name of every result run() gives, in order. box_check.py checks a hands run against this list, so a
+    box that skipped a control cannot pass."""
+    return (["nothing is pressed by itself"] + ["pad %d" % (n + 1) for n in range(PAD_COUNT)]
+            + [chord_name(numbers) for numbers in CHORDS] + ["key %s" % name for name in KEYS]
+            + ["knob %s" % name for name in KNOBS] + ["nothing else answered"])
+
+
 def where(number):
     """Where pad `number` (1 to 16) is: "bottom left" for a corner, "second row, third from the left" otherwise."""
     row, column = (number - 1) // 4, (number - 1) % 4
@@ -118,7 +130,7 @@ def run(e, go, say, wait_ms=15000):
         else. Three corners of the grid: a pad diode that lets current back makes the fourth corner answer too,
         which one pad at a time never shows."""
         want = [("pad", n - 1) for n in numbers]
-        what = "pads %s together" % ", ".join([str(n) for n in numbers])
+        what = chord_name(numbers)
         label = "PADS " + " ".join([str(n) for n in numbers])
         chord[:] = want
         say(label)

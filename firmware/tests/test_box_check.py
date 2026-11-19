@@ -161,6 +161,79 @@ class ReadingTheResults(unittest.TestCase):
             box_check.read_results("RESULT PASS | first | 1 | 1\r\nRESULT PASS | first | 1 | 1\r\nDONE 2\r\n")
 
 
+    def test_a_run_of_no_checks_is_not_trusted(self):
+        """"DONE 0" with nothing before it is a run that checked nothing, not a run with nothing wrong."""
+        import box_check
+        with self.assertRaises(ValueError):
+            box_check.read_results("DONE 0\r\n")
+
+    def test_the_tool_knows_which_checks_it_wants(self):
+        """The box must not decide by itself how many checks make a pass: a box that skips one must not pass."""
+        import box_check
+        self.assertEqual(len(box_check.read_results(self.GOOD, expected=["first", "second"])), 2)
+        with self.assertRaises(ValueError):
+            box_check.read_results(self.GOOD, expected=["first", "second", "third"])
+        with self.assertRaises(ValueError):
+            box_check.read_results(self.GOOD, expected=["first", "other"])
+
+    def test_the_hands_check_wants_every_pad_chord_key_and_knob(self):
+        import box_hands_steps
+        names = box_hands_steps.expected()
+        self.assertEqual(len(names), 1 + 16 + 2 + 8 + 3 + 1)
+        self.assertIn("pad 16", names)
+        self.assertIn("pads 16, 13, 4 together", names)
+        self.assertIn("key LIVE", names)
+        self.assertIn("knob FX", names)
+
+
+class FakeClock:
+    """Stands in for the time module: each read of the serial port moves the clock on by `step` seconds."""
+
+    def __init__(self, step):
+        self.now, self.step = 0.0, step
+
+    def time(self):
+        return self.now
+
+    def sleep(self, seconds):
+        self.now += seconds
+
+
+class SlowSerial(FakeSerial):
+    def __init__(self, clock, answers):
+        FakeSerial.__init__(self, answers)
+        self.clock = clock
+
+    def read(self, size):
+        self.clock.now += self.clock.step
+        return FakeSerial.read(self, size)
+
+
+class WaitingForAPerson(unittest.TestCase):
+    """A person may take up to 15 s for each of about 35 asks. The tool must wait as long as the box keeps talking,
+    and give up only when the box goes quiet."""
+
+    def setUp(self):
+        import box_check
+        self.box_check = box_check
+        self.clock = FakeClock(step=5.0)
+        real = box_check.time
+        box_check.time = self.clock
+        self.addCleanup(setattr, box_check, "time", real)
+
+    def test_a_long_run_that_keeps_talking_is_read_to_the_end(self):
+        lines = [b"ASK PAD %d\r\n" % n for n in range(1, 41)]          # 40 reads, 5 s each: 200 s in all
+        box = SlowSerial(self.clock, lines + [b"RESULT PASS | a | 1 | 1\r\nDONE 1\r\n"])
+        printed = self.box_check.run_on_box(box, "code", seconds=30, quiet=True)
+        self.assertIn("DONE 1", printed)
+
+    def test_a_box_that_goes_quiet_is_given_up_on(self):
+        box = SlowSerial(self.clock, [b"ASK PAD 1\r\n"])            # then nothing, ever
+        printed = self.box_check.run_on_box(box, "code", seconds=30, quiet=True)
+        self.assertNotIn("DONE", printed)
+        self.assertLess(self.clock.now, 60)
+
+
 class FindingTheBox(unittest.TestCase):
     """The tool stops and restarts whatever it talks to, so it only picks a port by itself when the device there
     says it is a 313 Box (boot.py gives the box that USB name)."""

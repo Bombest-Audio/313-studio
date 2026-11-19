@@ -177,6 +177,11 @@ class HandsCheck(unittest.TestCase):
         # nothing stuck, 16 pads, 8 keys, 3 knobs, nothing else answered
         self.assertEqual(len(results), 1 + 16 + 2 + 8 + 3 + 1)        # ... 2 chords ...
 
+    def test_the_results_are_the_ones_the_computer_expects_in_order(self):
+        """box_check.py rejects a hands run whose names differ from expected(): the two must not drift apart."""
+        results = self.run_with(Person)
+        self.assertEqual([name for ok, name, got, want in results], box_hands_steps.expected())
+
     def test_it_asks_for_every_pad_key_and_knob_by_name(self):
         self.run_with(Person)
         asked = [text for text in self.person.asked if text.split()[0] in ("PAD", "PADS", "KEY", "KNOB")]
