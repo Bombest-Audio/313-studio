@@ -20,8 +20,8 @@ class SoftShoulderTests(unittest.TestCase):
 
     def test_a_single_key_keeps_its_down_and_up(self):
         self.assertEqual(self.s.feed([key("SOUND", True, 0)], 0), [])
-        self.assertEqual(self.s.feed([], 120), [key("SOUND", True, 0)])
-        self.assertEqual(self.s.feed([key("SOUND", False, 150)], 150), [key("SOUND", False, 150)])
+        self.assertEqual(self.s.feed([], 250), [key("SOUND", True, 0)])
+        self.assertEqual(self.s.feed([key("SOUND", False, 280)], 280), [key("SOUND", False, 280)])
 
     def test_fast_tap_is_delivered_as_a_tap(self):
         self.s.feed([key("STEP", True, 0)], 0)
@@ -84,7 +84,7 @@ class EngineChordTests(unittest.TestCase):
         self.assertIsNone(self.box.engine.controls.mode)
         self.box.engine.beat.set_step("kick", 0, True)
         self.box.hw.press_key("STEP")
-        self.box.run(.2)
+        self.box.run(.3)
         self.assertEqual(self.box.engine.beat.pattern().get("kick", "." * 16)[0], ".")
         self.chord("SOUND", "PATTERN")
         self.assertFalse(self.box.engine.controls.shift)
