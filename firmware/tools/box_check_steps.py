@@ -49,8 +49,9 @@ def run(e, go):
         at(ms + hold, "pad", n, False)
 
     def said():
+        """The newest message: a takeover, or a note-line reply."""
         toast = e.toasts.current(clock())
-        return toast[0] if toast else None
+        return toast[0] if toast else (e.toasts.note_text(clock()) or None)
 
     def check(name, got, want):
         results.append((got == want, name, got, want))

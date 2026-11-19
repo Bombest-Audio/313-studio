@@ -22,6 +22,7 @@ class FakeDisplay:
         self.splash_frames = []                 # every frame shown, so tests can check the boot
         self.stages = []                        # every boot stage shown (bootanim.stage tuples)
         self.card = None                        # the team card the engine asked for
+        self.step_ms = 125                      # the engine keeps this set, like on the real screen
 
     def show(self, view):
         """The View to draw. Only a changed View needs a send."""
@@ -29,7 +30,7 @@ class FakeDisplay:
             self._view = view
             self.dirty = True
 
-    def refresh(self):
+    def refresh(self, now=None):
         if self.dirty:
             self.dirty = False
             self.refreshes.append(self.clock() if self.clock else None)
@@ -72,9 +73,12 @@ class FakeDisplay:
             self.dirty = True
 
     def snapshot(self):
-        """Everything on the screen, as plain data for the live link: the View, plus the older top / big / steps keys."""
+        """Everything on the screen, as plain data for the live link: the View, plus three short keys for quick checks:
+        top (the label), big (the takeover's value, else the note line) and steps (the step row's lit cells)."""
         v = self._view
         if v is None:
             return {"view": None, "top": "", "big": "", "steps": [False] * 16, "splash": self._splash}
-        return {"view": v, "top": v["status"], "big": v["big"], "steps": [bool(f & 1 or f & 4) for f in v["strip"]],
+        take = v["take"]
+        big = take["value"] if take else v["note"]
+        return {"view": v, "top": v["label"][0], "big": big, "steps": [bool(f & 1 or f & 4) for f in v["row"]],
                 "splash": self._splash}

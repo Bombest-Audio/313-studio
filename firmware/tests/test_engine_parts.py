@@ -93,43 +93,5 @@ class SettingsTests(BoxCase):
         self.assertIn("no sound called", self.engine.settings.set("beat.patterns.0.nope", "x"))
 
 
-class MergeTests(unittest.TestCase):
-    def setUp(self):
-        self.target = view.blank()
-        self.target.update({"chip": ["HOME", view.PLAIN], "status": "P1  120BPM", "shift": True, "hook": False,
-                            "transport": "play", "big": "KICK", "bigStyle": "plain", "bar": 0.0, "glitch": False,
-                            "lines": ["A", "B", "C", "D"], "map": "O" * 16, "strip": [1] * 16, "sheet": True})
-
-    def test_everything_sent_gives_the_target(self):
-        sent = view.areas(None, self.target)
-        self.assertEqual(view.merge(None, self.target, sent), self.target)
-
-    def test_only_the_sent_areas_change(self):
-        sent = [(0, "chip", 1.0), (2, "map.3", 1.0), (2, "strip.5", 1.0), (4, "line.2", 1.0)]
-        shown = view.merge(None, self.target, sent)
-        blank = view.blank()
-        self.assertEqual(shown["chip"], self.target["chip"])
-        self.assertEqual(shown["map"], "   O" + " " * 12)
-        self.assertEqual(shown["strip"], [None] * 5 + [1] + [None] * 10)
-        self.assertEqual(shown["lines"], ["", "", "C", ""])
-        for key in ("status", "transport", "big", "shift", "sheet"):
-            self.assertEqual(shown[key], blank[key])
-
-    def test_what_is_left_is_planned_next(self):
-        now, later = view.plan(None, self.target, budget=3)
-        shown = view.merge(None, self.target, now, sheet_done=False)
-        self.assertEqual(sorted(a[1] for a in view.areas(shown, self.target)), sorted(a[1] for a in later))
-
-    def test_a_wiping_sheet_is_not_recorded_yet(self):
-        sent = [(3, "sheet", 1.0)]
-        self.assertFalse(view.merge(None, self.target, sent, sheet_done=False)["sheet"])
-        self.assertTrue(view.merge(None, self.target, sent, sheet_done=True)["sheet"])
-
-    def test_old_is_not_changed(self):
-        old = view.blank()
-        view.merge(old, self.target, view.areas(None, self.target))
-        self.assertEqual(old, view.blank())
-
-
 if __name__ == "__main__":
     unittest.main()

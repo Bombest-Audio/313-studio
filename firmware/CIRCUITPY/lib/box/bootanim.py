@@ -10,8 +10,8 @@
 #   1200 - 1450 ms the tagline dithers in
 #   1450 - 2000 ms hold
 #   With a team card:   2000-2200 "313" dithers out, 2200-2400 card dithers in, hold to 3600,
-#                       3600-3800 card and tagline dither out, 3800-3990 the rule drops and splits into the step strip,
-#                       3990 the play screen, then two frames of chip glitch (ready at about 4.1 s).
+#                       3600-3800 card and tagline dither out, 3800-3990 the rule drops from y51 and splits into the
+#                       step row at y58, 3990 the play screen, and the pad grid dithers in over 4 frames (ready at ~4.2 s).
 #   Without a card:     2000-2200 "313" and the tagline dither out, 2200-2390 the rule drops, then the play screen.
 
 MAGIC = b"313S"
@@ -25,7 +25,7 @@ DITHER_MS = 200               # a dither in or out takes this long, in 4 steps o
 DROP_MS = 190                 # the rule drops and splits into the strip
 CARD_IN, CARD_HOLD_END, CARD_OUT_END, CARD_DROP_END = 2200, 3600, 3800, 3990
 NO_CARD_DROP, NO_CARD_DROP_END = 2200, 2390
-GLITCH_MS = 100               # two frames of 50 ms: the chip is shifted 3 px, then 1 px
+GRID_IN_MS = 200              # the pad grid dithers in above the step row: levels 3, 2, 1, 0, 50 ms each
 DEFAULT_TEXT = "313 READY"
 
 
@@ -71,7 +71,7 @@ def stage(ms, card, count=30, ms_per_frame=MS_PER_FRAME):
        (frame, top, tag, card_shown, drop, glitch, ready)
     frame: the animation frame under everything. top: dither level (0..4) over the area where "313" or the card is.
     tag: the same over the tagline. card_shown: the card layer is up. drop: None, or 0..4 steps of the rule's drop.
-    glitch: pixels the chip is shifted for the first frames of the play screen. ready: the play screen is up."""
+    grid: the dither level (3 to 0) still hiding the pad grid as it comes in. ready: the play screen is up."""
     frame = frame_at(ms, count, ms_per_frame)
     if card:
         if ms < 2000:
@@ -98,12 +98,12 @@ def stage(ms, card, count=30, ms_per_frame=MS_PER_FRAME):
             return frame, 4, 4, False, _level(ms - NO_CARD_DROP, DROP_MS), 0, False
         start = NO_CARD_DROP_END
     dt = ms - start
-    return frame, 0, 0, False, None, 3 if dt < 50 else (1 if dt < 100 else 0), True
+    return frame, 0, 0, False, None, max(0, 3 - dt // 50), True
 
 
 def finished(ms, card):
-    """Has the boot, glitch frames included, run its course?"""
-    return ms >= (CARD_DROP_END if card else NO_CARD_DROP_END) + GLITCH_MS
+    """Has the boot, the grid dithering in included, run its course?"""
+    return ms >= (CARD_DROP_END if card else NO_CARD_DROP_END) + GRID_IN_MS
 
 
 def card_layout(text, has_logo):
@@ -127,7 +127,7 @@ class Player:
         self._display = display
         self._run = None               # (started at ms, frame count, ms per frame, has a team card) while it plays
         self._last = None              # the last stage shown
-        self._ready = False            # has the play screen gone up under the glitch frames?
+        self._ready = False            # has the play screen gone up under the grid's dither?
 
     @property
     def playing(self):
@@ -162,7 +162,7 @@ class Player:
         if last is None or st[0] != last[0]:
             display.splash_frame(st[0])
         if st[6] and not self._ready:
-            self._ready = True         # the play screen goes up under the glitch: draw all of it now
+            self._ready = True         # the play screen goes up under the dither: draw all of it now
             draw(now)
             display.boot_stage(st)
             display.force()

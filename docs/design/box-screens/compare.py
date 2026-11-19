@@ -23,6 +23,7 @@ sys.path.insert(0, os.path.join(ROOT, "firmware", "CIRCUITPY", "lib"))
 from box import softscreen as S  # noqa: E402
 
 BOOT_TILES = (("1a", 0), ("1b", 400), ("1c", 800), ("1d", 900), ("1f", 1450))
+HANDOFF_TILES = ("1g", "1h", "2a", "2b", "3a", "3b", "3c")   # boot runs: a home view under the hand-off dither
 
 
 CONTRACT = ("label", "note", "marks", "grid", "row", "take")
@@ -41,7 +42,7 @@ def play_screens(data):
     compared, tiles, skipped, bad = 0, set(), set(), []
     for d in data:
         v = d["view"]
-        if not v:
+        if not v or d["id"] in HANDOFF_TILES:
             skipped.add(d["id"])
             continue
         if v.get("wipe") is not None and v["wipe"] >= 0 or v.get("wipeOut") is not None and v["wipeOut"] >= 0:

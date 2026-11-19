@@ -230,11 +230,14 @@ class KeyRulesOnTheBoxTests(BoxCase):
         self.assertIsNone(self.c.mode)
         self.assertTrue(self.engine.beat.is_on("kick", 3))     # the step was still toggled
 
-    def test_picking_a_sound_does_not_blank_the_name(self):
+    def test_picking_a_sound_says_its_name_in_the_note_line(self):
         self.key("SOUND")
         self.pad(1)
+        self.assertEqual(self.big(), "SNARE")                  # a note under the label, not a takeover
+        self.assertIsNone(self.box.display.snapshot()["view"]["take"])
         self.box.run(1.5)
-        self.assertEqual(self.big(), "SNARE")                  # modes never toast over the pick
+        self.assertEqual(self.big(), "")                       # the note is gone after a second; the label stays
+        self.assertEqual(self.box.display.snapshot()["top"], "SOUND")
 
     def test_shift_sound_resets_the_sound_to_its_recipe(self):
         self.engine.project["sounds"]["kick"]["decay_ms"] = 999
@@ -274,7 +277,7 @@ class KeyRulesOnTheBoxTests(BoxCase):
         self.key("PATTERN")
         self.pad(5)
         self.assertEqual(len(self.engine.beat.patterns), 1)
-        self.assertEqual(self.big(), "NO PAT 6")
+        self.assertEqual(self.big(), "NO P6")
 
     def test_live_while_stopped_plays_but_does_not_record(self):
         self.down("LIVE")
