@@ -82,7 +82,7 @@ class Engine:
         self._steps_left = LATE_STEPS      # how many more steps this pass of the loop may play
         self.roll = Roll()                 # pads held down with LIVE: they repeat on every step
         self._locked_toast_at = -LOCKED_TOAST_MS
-        self._skip_once = {}               # LIVE: sound -> upcoming step it was just recorded on (already heard)
+        self._skip_once = {}               # LIVE: sound -> (step, pattern) it was just recorded on (already heard)
         self._next_map = 0
         self._next_stream = 0
         self._next_screen = 0
@@ -377,8 +377,11 @@ class Engine:
         due = self.beat.tick(now, self._steps_left)
         self._steps_left -= len(due)
         for i, (step, sounds) in enumerate(due):
-            heard = [n for n, s in self._skip_once.items() if s == step]
-            for n in heard:
+            # A sound just played by hand and recorded on this step is not played again. Only if this step comes from
+            # the pattern it was recorded into: if another pattern took over, its own note on this step is new.
+            here = [n for n, (s, _) in self._skip_once.items() if s == step]
+            heard = [n for n in here if self._skip_once[n][1] == self.beat.due_patterns[i]]
+            for n in here:
                 del self._skip_once[n]
             playing = [name for name in sounds if name not in self.controls.muted and name not in heard]
             # Pads held down with LIVE play again on this step, unless the step sounds them anyway. A pad is judged
@@ -588,10 +591,14 @@ class Engine:
         if not self.beat.playing:
             return                                             # line A says PLAY TO REC
         step = self.beat.nearest_step(self._input_at)          # by the time the pad was really hit
-        self._record_hit(sound, step, now)
+        # A hit just before the downbeat goes on step 1 of the bar that is about to start. With a chain or a queued
+        # pattern that bar is another pattern, so the hit is recorded there, where it will be heard.
+        early_for_next_bar = step == 0 and self.beat.step == projectmod.STEPS - 1
+        pattern = self.beat.next_bar_pattern() if early_for_next_bar else self.beat.current
+        self._record_hit(sound, step, now, pattern)
         self.roll.press(action[2], sound, self._input_at)      # if the pad stays down it repeats on every step
         if step != self.beat.step:
-            self._skip_once[sound] = step                      # it was heard just now; don't play it again a moment later
+            self._skip_once[sound] = (step, pattern)           # heard just now: don't play it again a moment later
 
     def _record_hit(self, sound, step, now, pattern=None):
         """Put one LIVE hit into the current pattern (or the one given), count it for this take and flash its step."""
