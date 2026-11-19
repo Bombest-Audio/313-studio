@@ -158,6 +158,26 @@ class EngineChordTests(unittest.TestCase):
         self.chord("SOUND", "PATTERN")                     # and the next chord turns SHIFT on, not off
         self.assertTrue(self.box.engine.controls.shift)
 
+    def test_lost_input_never_lets_a_waiting_key_run_a_shift_job(self):
+        """SHIFT is latched and STEP is waiting for a partner when presses are lost. The partner may be among them,
+        so STEP must not go on to clear the sound."""
+        engine = self.box.engine
+        self.chord("SOUND", "PATTERN")
+        engine.beat.set_step("kick", 0, True)
+        t = self.box.now_ms()
+        self.box.hw._events = [("key", "STEP", True, t), ("lost_input",)]
+        self.box.run(.3)
+        self.assertEqual(engine.beat.pattern().get("kick", "." * 16)[0], "x")
+
+    def test_unlocking_a_box_that_is_not_locked_changes_nothing(self):
+        """The app may send demo_lock false twice. A latched SHIFT must still go off with one chord."""
+        self.chord("SOUND", "PATTERN")
+        self.box.send(set="demo_lock", v=False)
+        self.box.run(.1)
+        self.assertTrue(self.box.engine.controls.shift)
+        self.chord("SOUND", "PATTERN")
+        self.assertFalse(self.box.engine.controls.shift)
+
     def test_live_chord_records_and_exits(self):
         self.box.engine.beat.patterns[0] = {}
         self.box.engine.beat.play(self.box.now_ms())

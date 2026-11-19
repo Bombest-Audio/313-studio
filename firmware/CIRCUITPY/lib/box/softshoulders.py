@@ -39,6 +39,12 @@ class SoftShoulders:
             self.reset()
             return events
         for ev in events:
+            if ev[0] == "lost_input":
+                # Presses were dropped, maybe the partner of a waiting key. The waiting key is dropped too: with
+                # SHIFT on it could clear, copy or reset something nobody meant. The engine lets every key go next.
+                self.reset()
+                out.append(ev)
+                continue
             at = ev[3] if len(ev) > 3 else now
             if self.pending and at - self.pending[3] >= CHORD_MS:
                 out.append(self.pending)

@@ -817,7 +817,8 @@ class Engine:
             # undo. Locking lets every key go, and a lock would otherwise end the take without closing it.
             self._act_live(("live", False), self._now)
         self.controls.locked = locked
-        self.soft_shoulders.reset()                    # a latched SHIFT or LIVE does not come back after the lock
+        if locked:
+            self.soft_shoulders.reset()                # the lock lets every key go: a latched SHIFT or LIVE too
         self.roll.clear()
         if was and not locked:
             self.knobs.rearm()                         # unlocked: the knobs must catch their settings again
