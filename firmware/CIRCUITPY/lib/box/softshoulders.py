@@ -20,6 +20,7 @@ class SoftShoulders:
         out = []
         if self.layer:
             out.append(("key", self.layer, False, at))
+            out.append(("soft", self.layer, False, at))
         if self.layer == target:
             self.layer = None
         elif self.layer == "SHIFT" and target == "LIVE":
@@ -28,6 +29,7 @@ class SoftShoulders:
         else:
             self.layer = target
             out.append(("key", target, True, at))
+            out.append(("soft", target, True, at))
         return out
 
     def feed(self, events, now, locked=False):
