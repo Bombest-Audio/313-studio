@@ -38,8 +38,10 @@ export interface AskDeps {
   failLimit: number;                // wrong team codes per network address per hour, then that address waits
   count: (team: string) => Promise<number>;  // adds one ask for this team today and returns the new total
   countGlobal: () => Promise<number>;
-  fails: (who: string) => Promise<number>;     // wrong codes from this address this hour, without adding one
-  addFail: (who: string) => Promise<number>;   // adds one wrong code and returns the new total
+  // Wrong codes per address this hour. Every ask adds one first (one atomic INCR) and a right code takes it back, so
+  // a burst of guesses cannot all slip past the limit before any of them is counted.
+  addAttempt: (who: string) => Promise<number>;  // adds one and returns the new total
+  dropAttempt: (who: string) => Promise<void>;   // takes one back
   complete: (pack: string, kind: AskKind) => Promise<{ text: string; refused: boolean }>;
 }
 
@@ -93,13 +95,13 @@ export async function handleAsk(raw: string, deps: AskDeps, who: string): Promis
     return { status: 400, body: { error: 'Part of that ask is missing or too long. Ask about a smaller part of your code.' } };
   }
   try {
-    if ((await deps.fails(who)) >= deps.failLimit) {
+    const attempts = await deps.addAttempt(who);
+    const known = deps.teams.has(body.team);
+    if (known) await deps.dropAttempt(who);
+    if (attempts > deps.failLimit) {
       return { status: 429, body: { error: 'Too many wrong team codes from this Wi-Fi. Ask a mentor, or use Copy prompt.' } };
     }
-    if (!deps.teams.has(body.team)) {
-      await deps.addFail(who);
-      return { status: 401, body: { error: 'That team code is not right. Check the card a mentor gave you.' } };
-    }
+    if (!known) return { status: 401, body: { error: 'That team code is not right. Check the card a mentor gave you.' } };
     const used = await deps.count(body.team);
     if (used > deps.limit) {
       return { status: 429, body: { error: 'Your team used all its asks for today. Ask a mentor.' } };

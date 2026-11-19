@@ -18,8 +18,8 @@ function deps(over: Partial<AskDeps> = {}): AskDeps {
     failLimit: 3,
     count: async () => ++n,
     countGlobal: async () => ++global,
-    fails: async (who) => fails.get(who) ?? 0,
-    addFail: async (who) => { fails.set(who, (fails.get(who) ?? 0) + 1); return fails.get(who)!; },
+    addAttempt: async (who) => { fails.set(who, (fails.get(who) ?? 0) + 1); return fails.get(who)!; },
+    dropAttempt: async (who) => { fails.set(who, (fails.get(who) ?? 0) - 1); },
     complete: async () => ({ text: 'hello', refused: false }),
     ...over,
   };
@@ -74,6 +74,18 @@ describe('the AI helper server side', () => {
     for (let i = 0; i < 3; i++) expect((await ask(body({ team: `WRONG000${i}` }), d)).status).toBe(401);
     expect((await ask(body(), d)).status).toBe(429);
     expect((await ask(body(), d, '5.6.7.8')).status).toBe(200);
+  });
+  it('counts a burst of guesses sent at once, so only the limit get checked', async () => {
+    const d = deps({ limit: 100 });
+    const guesses = Array.from({ length: 10 }, (_, i) => ask(body({ team: `WRONG00${i}` }), d));
+    const statuses = (await Promise.all([...guesses, ask(body(), d)])).map((r) => r.status);
+    expect(statuses.filter((s) => s === 401)).toHaveLength(3);
+    expect(statuses.at(-1)).toBe(429);
+  });
+  it('does not count right codes toward the wrong-code limit', async () => {
+    const d = deps({ limit: 100 });
+    for (let i = 0; i < 10; i++) expect((await ask(body(), d)).status).toBe(200);
+    expect((await ask(body({ team: 'WRONG0001' }), d)).status).toBe(401);
   });
   it('stays off until the team codes are long enough to be hard to guess', async () => {
     expect(teamCodes(undefined).problem).toContain('not set');

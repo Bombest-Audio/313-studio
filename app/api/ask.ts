@@ -33,14 +33,14 @@ const deps: AskDeps = {
     if (total === 1) await redis.expire(key, 60 * 60 * 36);
     return total;
   },
-  async fails(who) {
-    return Number((await redis.get<number>(failKey(who))) ?? 0);
-  },
-  async addFail(who) {
+  async addAttempt(who) {
     const key = failKey(who);
     const total = await redis.incr(key);
     if (total === 1) await redis.expire(key, 60 * 60 * 2);
     return total;
+  },
+  async dropAttempt(who) {
+    await redis.decr(failKey(who));
   },
   async complete(pack, kind) {
     const stream = client.beta.messages.stream({
