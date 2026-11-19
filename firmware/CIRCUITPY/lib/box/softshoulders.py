@@ -8,11 +8,14 @@ CHORD_KEYS = frozenset(("SOUND", "PATTERN", "STEP", "MUTE"))
 class SoftShoulders:
     def __init__(self):
         self.pending = None                 # a first key-down, held briefly to see if its partner arrives
+        self.held_back = []                 # with SHIFT on: events that came while a key was pending (see feed)
         self.suppressed = set()             # chord keys whose releases must not reach Controls
         self.layer = None                   # virtual SHIFT or LIVE, latched until its chord is repeated
+        self.real = set()                   # real shoulder switches held down, on a box that has them
 
     def reset(self):
         self.pending = None
+        self.held_back = []
         self.suppressed.clear()
         self.layer = None
 
@@ -23,8 +26,8 @@ class SoftShoulders:
             out.append(("soft", self.layer, False, at))
         if self.layer == target:
             self.layer = None
-        elif self.layer == "SHIFT" and target == "LIVE":
-            # SHIFT + LIVE is undo, a one-shot job; keep SHIFT latched.
+        elif target == "LIVE" and (self.layer == "SHIFT" or "SHIFT" in self.real):
+            # SHIFT + LIVE is undo, a one-shot job; SHIFT stays as it is (latched, or the real switch held).
             out = [("key", "LIVE", True, at), ("key", "LIVE", False, at)]
         else:
             self.layer = target
@@ -32,8 +35,17 @@ class SoftShoulders:
             out.append(("soft", target, True, at))
         return out
 
+    def _release_pending(self, out):
+        """The waiting key turned out not to be a chord: it goes on, then whatever was held back behind it."""
+        out.append(self.pending)
+        out.extend(self.held_back)
+        self.pending = None
+        self.held_back = []
+
     def feed(self, events, now, locked=False):
-        """Return events in time order, delaying only the four chord keys by at most CHORD_MS."""
+        """Return events in time order, delaying only the four chord keys by at most CHORD_MS. With SHIFT on, a
+        pad or key that comes while a chord key waits is held back with it, so the chord can still be the chord
+        (SHIFT off) and not two SHIFT jobs (reset, copy). With SHIFT off nothing else waits: pads stay instant."""
         out = []
         if locked:
             self.reset()
@@ -46,13 +58,19 @@ class SoftShoulders:
                 out.append(ev)
                 continue
             at = ev[3] if len(ev) > 3 else now
+            if ev[0] == "key" and ev[1] in ("SHIFT", "LIVE"):
+                if ev[2]:
+                    self.real.add(ev[1])
+                else:
+                    self.real.discard(ev[1])
             if self.pending and at - self.pending[3] >= CHORD_MS:
-                out.append(self.pending)
-                self.pending = None
+                self._release_pending(out)
             if ev[0] != "key" or ev[1] not in CHORD_KEYS:
+                if self.pending and self.layer == "SHIFT":
+                    self.held_back.append(ev)
+                    continue
                 if self.pending:
-                    out.append(self.pending)
-                    self.pending = None
+                    self._release_pending(out)
                 out.append(ev)
                 continue
             name, down = ev[1], ev[2]
@@ -60,22 +78,21 @@ class SoftShoulders:
                 self.suppressed.discard(name)
                 continue
             if down and self.pending:
-                first = self.pending
-                self.pending = None
-                target = CHORDS.get(frozenset((first[1], name)))
+                target = CHORDS.get(frozenset((self.pending[1], name)))
                 if target:
-                    self.suppressed.update((first[1], name))
+                    self.suppressed.update((self.pending[1], name))
+                    out.extend(self.held_back)          # they came first, while the layer was still on
+                    self.pending, self.held_back = None, []
                     out.extend(self._toggle(target, at))
                     continue
-                out.append(first)
+                self._release_pending(out)
             if down:
                 self.pending = ev
             elif self.pending and self.pending[1] == name:
-                out.extend((self.pending, ev))
-                self.pending = None
+                self._release_pending(out)
+                out.append(ev)
             else:
                 out.append(ev)
         if self.pending and now - self.pending[3] >= CHORD_MS:
-            out.append(self.pending)
-            self.pending = None
+            self._release_pending(out)
         return out

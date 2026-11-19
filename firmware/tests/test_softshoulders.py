@@ -178,6 +178,37 @@ class EngineChordTests(unittest.TestCase):
         self.chord("SOUND", "PATTERN")
         self.assertFalse(self.box.engine.controls.shift)
 
+    def test_a_pad_between_the_chord_keys_does_not_turn_the_chord_into_shift_jobs(self):
+        """SHIFT on, then SOUND, a pad and PATTERN inside the wait. That is the chord that turns SHIFT off, with a
+        pad on the way: it must not reset the sound (SHIFT + SOUND) and copy the pattern (SHIFT + PATTERN)."""
+        engine = self.box.engine
+        self.chord("SOUND", "PATTERN")
+        patterns = len(engine.beat.patterns)
+        name = engine.selected_sound()                     # the pad below picks another one (SHIFT + pad)
+        engine.project["sounds"][name]["decay_ms"] = 200
+        t = self.box.now_ms()
+        self.box.hw._events = [("key", "SOUND", True, t), ("pad", 4, True, t + 20), ("pad", 4, False, t + 30),
+                               ("key", "PATTERN", True, t + 40), ("key", "SOUND", False, t + 60),
+                               ("key", "PATTERN", False, t + 70)]
+        self.box.run(.3)
+        self.assertFalse(engine.controls.shift)
+        self.assertEqual(len(engine.beat.patterns), patterns)
+        self.assertEqual(engine.project["sounds"][name]["decay_ms"], 200)       # not reset
+
+    def test_with_the_real_shift_held_the_live_chord_is_undo_not_live(self):
+        """A box with shoulder switches: SHIFT held + STEP + MUTE is SHIFT + LIVE, one undo. The screen must not
+        say LIVE ON, and the next chord, once SHIFT is let go, must turn LIVE on."""
+        engine = self.box.engine
+        self.box.hw.press_key("SHIFT")
+        self.box.run(.05)
+        self.chord("STEP", "MUTE")
+        self.assertFalse(engine.controls.live)
+        self.assertNotEqual(engine.toasts.current(self.box.now_ms())[0], "LIVE ON")
+        self.box.hw.release_key("SHIFT")
+        self.box.run(.05)
+        self.chord("STEP", "MUTE")
+        self.assertTrue(engine.controls.live)
+
     def test_live_chord_records_and_exits(self):
         self.box.engine.beat.patterns[0] = {}
         self.box.engine.beat.play(self.box.now_ms())
