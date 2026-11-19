@@ -211,6 +211,16 @@ def run(e, go, say, wait_ms=15000):
             go(SETTLE_MS, look)
         return readings[-1], readings, others
 
+    def fall_back(readings):
+        """The first drop of more than STEADY below the highest reading so far, as (high, low), or None. Turned
+        right, a knob may wobble a little, but it must not go back down."""
+        high = readings[0]
+        for value in readings:
+            if value < high - STEADY:
+                return high, value
+            high = max(high, value)
+        return None
+
     def gap(readings):
         """The stretch between 0.2 and 0.8 with no reading in it, as (from, to), or None. A knob that skips part of
         its travel cannot be set there."""
@@ -249,8 +259,11 @@ def run(e, go, say, wait_ms=15000):
                 got = "backwards: " + got
             elif left <= LOW and right >= HIGH:
                 hole = gap(on_the_way)
+                back = fall_back(on_the_way)
                 if hole:
                     got = "nothing read between %.2f and %.2f" % hole
+                elif back:
+                    got = "fell back from %.2f to %.2f on the way" % back
                 elif moved:
                     got = "knob %s moved too" % moved[0]
                 else:

@@ -149,6 +149,24 @@ class DeadZone(Person):
         return [v for v in readings if not 0.35 < v < 0.65] if i == 2 else readings
 
 
+class Reverses(Person):
+    """Turned steadily right, the TONE reading falls back halfway through: a dirty track."""
+
+    def sweep(self, i, end):
+        if i == 0 and end == "RIGHT":
+            return [0.25, 0.45, 0.65, 0.30, 0.85, 1.0]
+        return Person.sweep(self, i, end)
+
+
+class Wobbles(Person):
+    """Small ups and downs on the way, as any real pot and hand give. That is fine."""
+
+    def sweep(self, i, end):
+        if end == "RIGHT":
+            return [0.1, 0.25, 0.22, 0.45, 0.4, 0.65, 0.6, 0.85, 1.0]
+        return Person.sweep(self, i, end)
+
+
 class Crosstalk(Person):
     """Turning TONE drags DECAY along: two pots sharing a wire."""
 
@@ -279,6 +297,13 @@ class HandsCheck(unittest.TestCase):
     def test_a_knob_with_a_dead_zone_is_caught(self):
         results = self.run_with(DeadZone)
         self.assertEqual(self.wrong(results), [("knob FX", "nothing read between 0.40 and 0.60")])
+
+    def test_a_knob_whose_reading_falls_back_while_turning_up_is_caught(self):
+        results = self.run_with(Reverses)
+        self.assertEqual(self.wrong(results), [("knob TONE", "fell back from 0.65 to 0.30 on the way")])
+
+    def test_a_little_wobble_on_the_way_is_fine(self):
+        self.assertEqual(self.failed(self.run_with(Wobbles)), [])
 
     def test_a_knob_that_moves_another_is_caught(self):
         results = self.run_with(Crosstalk)

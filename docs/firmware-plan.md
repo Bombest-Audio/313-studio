@@ -160,6 +160,7 @@ wrong:
 | "left 0.00, right 0.70" | The knob does not reach its end. |
 | "backwards: left 1.00, right 0.00" | The knob is wired the wrong way round. |
 | "nothing read between 0.40 and 0.60" | Turned slowly, the knob skips part of its travel: a worn track or a loose wiper. |
+| "fell back from 0.65 to 0.30 on the way" | Turned steadily right, the reading went back down: a dirty track. |
 | "knob DECAY moved too" (TONE was turned) | Two knobs share a wire. |
 | "the box lost some presses: run it again" | Too much came in at once to be sure. Not a fault by itself. |
 
