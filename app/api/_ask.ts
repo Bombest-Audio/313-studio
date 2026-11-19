@@ -40,8 +40,9 @@ export interface AskDeps {
   countGlobal: () => Promise<number>;
   // Wrong codes per address this hour. Every ask adds one first (one atomic INCR) and a right code takes it back, so
   // a burst of guesses cannot all slip past the limit before any of them is counted.
-  addAttempt: (who: string) => Promise<number>;  // adds one and returns the new total
-  dropAttempt: (who: string) => Promise<void>;   // takes one back
+  // Adds one and returns the new total, plus undo() to take back that same one (same hour's counter, even if the
+  // hour has changed since).
+  addAttempt: (who: string) => Promise<{ total: number; undo: () => Promise<void> }>;
   complete: (pack: string, kind: AskKind) => Promise<{ text: string; refused: boolean }>;
 }
 
@@ -95,10 +96,10 @@ export async function handleAsk(raw: string, deps: AskDeps, who: string): Promis
     return { status: 400, body: { error: 'Part of that ask is missing or too long. Ask about a smaller part of your code.' } };
   }
   try {
-    const attempts = await deps.addAttempt(who);
+    const attempt = await deps.addAttempt(who);
     const known = deps.teams.has(body.team);
-    if (known) await deps.dropAttempt(who);
-    if (attempts > deps.failLimit) {
+    if (known) await attempt.undo();
+    if (attempt.total > deps.failLimit) {
       return { status: 429, body: { error: 'Too many wrong team codes from this Wi-Fi. Ask a mentor, or use Copy prompt.' } };
     }
     if (!known) return { status: 401, body: { error: 'That team code is not right. Check the card a mentor gave you.' } };

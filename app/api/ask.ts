@@ -34,13 +34,10 @@ const deps: AskDeps = {
     return total;
   },
   async addAttempt(who) {
-    const key = failKey(who);
+    const key = failKey(who);   // read the clock once: undo() must hit this hour's counter, not the next one
     const total = await redis.incr(key);
     if (total === 1) await redis.expire(key, 60 * 60 * 2);
-    return total;
-  },
-  async dropAttempt(who) {
-    await redis.decr(failKey(who));
+    return { total, undo: async () => { await redis.decr(key); } };
   },
   async complete(pack, kind) {
     const stream = client.beta.messages.stream({

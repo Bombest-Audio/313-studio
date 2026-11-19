@@ -18,8 +18,10 @@ function deps(over: Partial<AskDeps> = {}): AskDeps {
     failLimit: 3,
     count: async () => ++n,
     countGlobal: async () => ++global,
-    addAttempt: async (who) => { fails.set(who, (fails.get(who) ?? 0) + 1); return fails.get(who)!; },
-    dropAttempt: async (who) => { fails.set(who, (fails.get(who) ?? 0) - 1); },
+    addAttempt: async (who) => {
+      fails.set(who, (fails.get(who) ?? 0) + 1);
+      return { total: fails.get(who)!, undo: async () => { fails.set(who, fails.get(who)! - 1); } };
+    },
     complete: async () => ({ text: 'hello', refused: false }),
     ...over,
   };
