@@ -18,11 +18,15 @@ class SoftShoulders:
         self.held_back = []
         self.suppressed.clear()
         self.layer = None
+        self.real.clear()                   # the controls now treat every key as up, a real switch too
 
     def _toggle(self, target, at):
+        """SHIFT (or LIVE) is down for the controls while its latch is on or its real switch is held. So a latch
+        change only sends a key edge when the real switch is up; the screen is told either way."""
         out = []
         if self.layer:
-            out.append(("key", self.layer, False, at))
+            if self.layer not in self.real:
+                out.append(("key", self.layer, False, at))
             out.append(("soft", self.layer, False, at))
         if self.layer == target:
             self.layer = None
@@ -31,7 +35,8 @@ class SoftShoulders:
             out = [("key", "LIVE", True, at), ("key", "LIVE", False, at)]
         else:
             self.layer = target
-            out.append(("key", target, True, at))
+            if target not in self.real:
+                out.append(("key", target, True, at))
             out.append(("soft", target, True, at))
         return out
 
@@ -63,6 +68,8 @@ class SoftShoulders:
                     self.real.add(ev[1])
                 else:
                     self.real.discard(ev[1])
+                if self.layer == ev[1]:
+                    continue                    # latched already: for the controls it stays down either way
             if self.pending and at - self.pending[3] >= CHORD_MS:
                 self._release_pending(out)
             if ev[0] != "key" or ev[1] not in CHORD_KEYS:

@@ -209,6 +209,40 @@ class EngineChordTests(unittest.TestCase):
         self.chord("STEP", "MUTE")
         self.assertTrue(engine.controls.live)
 
+    def test_a_real_shift_held_stays_on_when_the_chord_turns_its_latch_off(self):
+        """SHIFT is on while either the latch or the real switch is: one letting go must not end the other."""
+        c = self.box.engine.controls
+        self.chord("SOUND", "PATTERN")                     # latch on
+        self.box.hw.press_key("SHIFT")
+        self.box.run(.05)
+        self.chord("SOUND", "PATTERN")                     # latch off, the switch still held
+        self.assertTrue(c.shift)
+        self.box.hw.release_key("SHIFT")
+        self.box.run(.05)
+        self.assertFalse(c.shift)
+
+    def test_a_latch_stays_on_when_the_real_shift_is_let_go(self):
+        c = self.box.engine.controls
+        self.box.hw.press_key("SHIFT")
+        self.box.run(.05)
+        self.chord("SOUND", "PATTERN")                     # latch on, while the switch is held
+        self.box.hw.release_key("SHIFT")
+        self.box.run(.05)
+        self.assertTrue(c.shift)
+        self.chord("SOUND", "PATTERN")
+        self.assertFalse(c.shift)
+
+    def test_a_real_live_held_stays_on_when_the_chord_turns_its_latch_off(self):
+        c = self.box.engine.controls
+        self.chord("STEP", "MUTE")
+        self.box.hw.press_key("LIVE")
+        self.box.run(.05)
+        self.chord("STEP", "MUTE")
+        self.assertTrue(c.live)
+        self.box.hw.release_key("LIVE")
+        self.box.run(.05)
+        self.assertFalse(c.live)
+
     def test_live_chord_records_and_exits(self):
         self.box.engine.beat.patterns[0] = {}
         self.box.engine.beat.play(self.box.now_ms())
