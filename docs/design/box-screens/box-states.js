@@ -10,6 +10,7 @@
   // The demo pattern at 120 BPM (one step is 125 ms): kick pad 1, snare pad 2, hat pad 3, clap pad 5.
   var PAT = { 0: [0, 7, 10], 1: [4, 12], 2: [0, 2, 4, 6, 8, 10, 12, 14], 4: [12] };
   var STEP_MS = 125;
+  var BAND_MS = 12;        // one takeover band per send; the box sends them back to back between steps
   function hitsAt(step) { var o = []; for (var p in PAT) if (PAT[p].indexOf(step) >= 0) o.push(+p); return o; }
   function anyAt(step) { return hitsAt(step).length > 0; }
 
@@ -169,15 +170,15 @@
     view('13c', 'Knob not caught, other way', 'The arrow points down.', function () { return V({ take: TK('DECAY', '90MS', { arrow: '<' }) }); }),
     view('13d', 'TONE OFF', 'Knob all the way up turns the tone filter off.', function () { return V({ take: TK('TONE', 'OFF') }); }),
     view('13e', 'PITCH +3', 'SHIFT and TONE bend the picked sound.', function () { return V({ take: TK('PITCH', '+3') }); }),
-    T('13f', 'Takeover over a playing beat', 'In and out as a top-down wipe in four bands. The step row keeps moving.', 4000, function (fb, t) {
+    T('13f', 'Takeover over a playing beat', 'In and out as a top-down wipe in seven one-page bands, about 12 ms apart. The step row keeps moving.', 4000, function (fb, t) {
       var step = Math.floor(t / STEP_MS) % 16, row = rowFlags(step), base = { row: row, grid: homeGrid(0, hitsAt(step), null), fade: Math.min(3, Math.floor((t % STEP_MS) / (STEP_MS / 4))) };
       var tk = TK('TONE', t < 1500 ? '1800HZ' : '2400HZ');
       var v = V(base);
       if (t < 500) { show(fb, v); return; }
       v.take = tk;
-      if (t < 1000) { v.wipe = Math.floor((t - 500) / STEP_MS); show(fb, v); return; }
+      if (t < 584) { v.wipe = Math.floor((t - 500) / BAND_MS); show(fb, v); return; }
       if (t < 3000) { show(fb, v); return; }
-      if (t < 3500) { v.wipeOut = Math.floor((t - 3000) / STEP_MS); show(fb, v); return; }
+      if (t < 3084) { v.wipeOut = Math.floor((t - 3000) / BAND_MS); show(fb, v); return; }
       v.take = null; show(fb, v);
     })
   ]);

@@ -1,5 +1,6 @@
 """When the engine sends the screen. Sending stops the main loop for a few ms, so while the beat plays it should
-happen right after a step fires, and never wait longer than SCREEN_LATE_MS."""
+happen right after a step fires, or between steps when the send ends before the next step is due, and never wait
+longer than SCREEN_LATE_MS."""
 import os
 import sys
 import unittest
@@ -71,6 +72,71 @@ class ScreenTimingTests(unittest.TestCase):
         first = self.box.display.refreshes[0]
         self.assertLessEqual(first - asked, enginemod.SCREEN_MS + enginemod.SCREEN_LATE_MS + 10)
         self.assertTrue(steps)
+
+    def test_a_change_between_steps_goes_out_in_the_gap(self):
+        steps = watch_steps(self.box)
+        self.box.engine.beat.tempo = 40                  # a step every 375 ms: plenty of room between steps
+        self.box.engine.beat.play(self.box.now_ms())
+        self.box.run(0.05)
+        self.box.display.refreshes = []
+        self.box.engine.screen_text("TURNED", 1)
+        asked = self.box.now_ms()
+        self.box.run(0.2)
+        first = self.box.display.refreshes[0]
+        self.assertLessEqual(first - asked, enginemod.SCREEN_MS + 10)
+        self.assertNotIn(first, steps)
+
+    def test_no_send_starts_too_close_to_the_next_step(self):
+        engine = self.box.engine
+        engine.beat.tempo = 120
+        engine.beat.play(self.box.now_ms())
+        self.box.run(0.05)
+        due = engine.beat.next_at
+        self.assertFalse(engine._room_before_step(due - enginemod.view.REFRESH_BUDGET_MS))
+        self.assertTrue(engine._room_before_step(due - enginemod.view.REFRESH_BUDGET_MS - enginemod.SCREEN_GAP_MS))
+        engine.beat.stop()
+        self.assertFalse(engine._room_before_step(self.box.now_ms()))
+
+
+class GarbageTests(unittest.TestCase):
+    """The engine collects garbage early, in a gap between steps, while the beat plays and the heap is getting full."""
+
+    def setUp(self):
+        self.box = SimBox()
+        self.box.run(2)
+        self.collected = []
+        self.free = [10 ** 6]
+        self.saved = enginemod._mem_free, enginemod._gc_collect
+        enginemod._mem_free = lambda: self.free[0]
+        enginemod._gc_collect = lambda: self.collected.append((self.box.engine.clock(), self.box.engine.beat.next_at))
+
+    def tearDown(self):
+        enginemod._mem_free, enginemod._gc_collect = self.saved
+        self.box.close()
+
+    def test_nothing_while_the_heap_has_room(self):
+        self.box.engine.beat.play(self.box.now_ms())
+        self.box.run(1)
+        self.assertEqual(self.collected, [])
+
+    def test_a_full_heap_is_collected_in_a_gap_before_the_next_step(self):
+        engine = self.box.engine
+        engine.beat.tempo = 120
+        engine.beat.play(self.box.now_ms())
+        self.box.run(0.1)
+        self.free[0] = 1000
+        self.box.run(0.5)
+        self.assertTrue(self.collected)
+        for at, due in self.collected:
+            self.assertGreaterEqual(due - at, enginemod.GC_MS + enginemod.SCREEN_GAP_MS)
+        times = [at for at, _ in self.collected]
+        gaps = [b - a for a, b in zip(times, times[1:])]
+        self.assertTrue(all(g >= enginemod.GC_CHECK_MS for g in gaps), gaps)
+
+    def test_nothing_while_stopped(self):
+        self.free[0] = 1000
+        self.box.run(1)
+        self.assertEqual(self.collected, [])
 
 
 if __name__ == "__main__":
