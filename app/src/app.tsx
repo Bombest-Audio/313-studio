@@ -139,7 +139,7 @@ export function App() {
     else if ('project' in m) onBoxProject(m.project);
     else if ('s' in m) onSensors(m.s);
     else if ('step' in m) setLive((live) => ({ ...live, step: m.step }));
-    else if ('screen' in m) setLive((live) => ({ ...live, screen: asView(m.screen.view) }));
+    else if ('screen' in m) setLive((live) => ({ ...live, screen: asView((m.screen as { view?: unknown } | null)?.view) }));
     else if ('err' in m) onBoxError(m.err.text);
     else if ('log' in m) setConsoleText((t) => t + m.log + '\n');
   }
@@ -157,6 +157,7 @@ export function App() {
         sentSets.current = {};
         setConn(null);
         setHello(null);
+        setLive((live) => ({ ...live, screen: null, step: -1 }));   // a real box never sends a screen: drop the last one
       };
       connRef.current = c;
       setConn(c);

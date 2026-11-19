@@ -52,6 +52,15 @@ CASES = [
     ("demo", state(locked=True), 0),
     ("save bar at half", state(save_bar=0.5), 0),
     ("saved with glitch", state(toast=("SAVED", 2), glitch=True), 0),
+    ("hit at fade 1", state(playing=True, head=3, fired={0, 2}), 1),
+    ("hit at fade 3", state(playing=True, head=3, fired={0, 2}), 3),
+    ("knob caught with a left arrow", state(knob=("FX", "123456", "<")), 0),
+    ("knob with a 10 character label and value", state(knob=("ABCDEFGHIJ", "0123456789", "")), 0),
+    ("save bar empty", state(save_bar=0.0), 0),
+    ("save bar full", state(save_bar=1.0), 0),
+    ("mic message with glitch", state(mic=True, toast=("MIC ON", 2), glitch=True), 0),
+    ("lowercase and unknown glyphs", state(knob=("a?z", "q~", "")), 0),
+    ("pattern 12 held (a 6 character label)", state(mode="PATTERN", pattern=12, pattern_count=12, held=True), 0),
 ]
 
 

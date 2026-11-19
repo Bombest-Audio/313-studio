@@ -10,7 +10,7 @@ export interface Live {
   last: string;
   step: number;
   keys: string[];
-  screen: View | null;       // what the OLED shows, or null before the box has sent it
+  screen: View | null;       // what the OLED shows, or null: no box, a real box (it never sends one) or a damaged or older-shape view
   splash: Uint8Array | null;       // the boot animation frame to show on the screen, while it plays
 }
 

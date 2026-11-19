@@ -139,7 +139,7 @@ def draw_take(fb, take):
         glyph(fb, ch, lx + i * 6 + dx, 9, 1, v)
     if take["bar"] is not None:
         rect_outline(fb, 14, 24, 100, 12)
-        rect(fb, 16, 26, int(96 * take["bar"] + 0.5), 8)
+        rect(fb, 16, 26, int(96 * min(1.0, max(0.0, take["bar"])) + 0.5), 8)
     if take["value"]:
         text57b(fb, take["value"][:10], vx + dx, vy, scale, v)
     if ax is not None:

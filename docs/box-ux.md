@@ -186,7 +186,7 @@ big line, info lines, help sheet). The home screen shows the beat and nothing el
 ### B1. Fonts
 
 - **F57:** 5x7 glyphs in 6x8 tiles, scale 1. Characters: A-Z, 0-9, ` +-%>:<./!?#=/`, plus icons: inverted S, mute.
-- **F57B:** the same glyphs in 6x7 tiles. Scale 3 for takeover values (18x21 per character), scale 2 for the team card.
+- **F57B:** the same glyphs in 6x7 tiles. Scale 3 for takeover values (18x21 per character), scale 2 for values of 7 to 10 characters.
 - **F35:** 3x5 font, boot tagline only.
 - All fonts are pure row data in `pixfont.py`. A shim provides `get_glyph().tile_index`, so `TextGrid` works unchanged.
 - **terminalio is dropped**, because its 12-px glyphs straddle pages.
@@ -199,7 +199,7 @@ big line, info lines, help sheet). The home screen shows the beat and nothing el
 | Step row | 0, 58, 128, 6 | 16 TileGrids of 6x6 at x = 1 + 8k, y58 |
 | Left strip | 0, 0, 37, 54 | Label TextGrid (6 columns, F57) at y0, note TextGrid (6 columns) at y10 |
 | Right strip | 92, 0, 36, 54 | Marks TextGrid at x122: inverted `S` at y0 while SHIFT is held, `!` at y10 while a hook is paused |
-| Takeover | 0, 0, 128, 54 | One group: label TextGrid (F57) centred at y8, value TextGrid (F57B scale 3) centred at y20, bar TileGrid at y36. Shown or hidden whole. The step row stays visible |
+| Takeover | 0, 0, 128, 54 | One group: label TextGrid (F57) centred at y9, value TextGrid (F57B scale 3) centred at y20, bar outline at y24. Shown or hidden whole. The step row stays visible |
 
 ### B3. The View (the contract between the engine, the box and the app)
 

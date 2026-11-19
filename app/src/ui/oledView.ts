@@ -30,12 +30,6 @@ export interface View {
 const STYLES = ['plain', 'inv'];
 const ARROWS = ['', '<', '>'];
 
-/** The pad's sound name as the box writes it on the screen: capitals, spaces for underscores, a dash for no sound. */
-export function displayName(name: string | null | undefined, room = 14): string {
-  if (!name) return '-';
-  return name.toUpperCase().replace(/_/g, ' ').slice(0, room);
-}
-
 /** The screen before the box has drawn anything, such as with no box connected: the home grid, stopped. */
 export function idleScreen(project: Project): View {
   const pads = project.pads;

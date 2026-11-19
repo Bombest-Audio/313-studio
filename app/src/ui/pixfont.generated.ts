@@ -74,3 +74,6 @@ export const ROW_HEAD = 4;
 
 /** The pad tile codes a View's grid uses (view.py). */
 export const GRID_CODES = "BDOSMHCXP";
+export const LABEL_COLS = 6;
+export const TAKE_COLS = 10;
+export const BIG_COLS = 6;

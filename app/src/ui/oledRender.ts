@@ -1,7 +1,7 @@
 // Draws a View into pixels: a port of firmware/CIRCUITPY/lib/box/softscreen.py render(), checked against it pixel for
 // pixel (app/test/oled.test.ts). The font and the row flags come from the firmware (pixfont.generated.ts).
 import type { Take, View } from './oledView';
-import { F57, F57_ADVANCE, F57_H, F57_W, ROW_HEAD, ROW_ON } from './pixfont.generated';
+import { BIG_COLS, F57, F57_ADVANCE, F57_H, F57_W, LABEL_COLS, ROW_HEAD, ROW_ON, TAKE_COLS } from './pixfont.generated';
 
 export const OLED_WIDTH = 128;
 export const OLED_HEIGHT = 64;
@@ -9,7 +9,7 @@ export const OLED_HEIGHT = 64;
 type Frame = Uint8Array[];
 
 const BAYER = [[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]];
-const GRID_X = 37, GRID_PITCH = 14, TILE = 12, ROW_Y = 58, LABEL_COLS = 6, BIG_COLS = 6;
+const GRID_X = 37, GRID_PITCH = 14, TILE = 12, ROW_Y = 58;
 
 function px(fb: Frame, x: number, y: number, v = 1) {
   if (x >= 0 && x < OLED_WIDTH && y >= 0 && y < OLED_HEIGHT) fb[y][x] = v;
@@ -85,15 +85,15 @@ function drawTake(fb: Frame, take: Take) {
   const inv = take.style === 'inv';
   const v = inv ? 0 : 1;
   const dx = take.glitch ? 2 : 0;
-  const label = Array.from(take.label).slice(0, 10);
-  const value = Array.from(take.value).slice(0, 10).join('');
+  const label = Array.from(take.label).slice(0, TAKE_COLS);
+  const value = Array.from(take.value).slice(0, TAKE_COLS).join('');
   const n = Array.from(value).length;
   if (inv) rect(fb, 0, 4, OLED_WIDTH, 40);
   const lx = Math.floor((OLED_WIDTH - label.length * 6 + 1) / 2);
   label.forEach((ch, i) => glyph(fb, ch, lx + i * 6 + dx, 9, 1, v));
   if (take.bar !== null) {
     rectOutline(fb, 14, 24, 100, 12);
-    rect(fb, 16, 26, Math.floor(96 * take.bar + 0.5), 8);
+    rect(fb, 16, 26, Math.floor(96 * Math.min(1, Math.max(0, take.bar)) + 0.5), 8);
   }
   if (value) {
     const scale = n <= (take.arrow ? BIG_COLS - 1 : BIG_COLS) ? 3 : 2;

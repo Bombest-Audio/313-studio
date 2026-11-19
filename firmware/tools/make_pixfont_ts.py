@@ -57,6 +57,9 @@ def generate():
         "",
         "/** The pad tile codes a View's grid uses (view.py). */",
         "export const GRID_CODES = %s;" % json.dumps(view.GRID_CODES),
+        "export const LABEL_COLS = %d;" % view.LABEL_COLS,
+        "export const TAKE_COLS = %d;" % view.TAKE_COLS,
+        "export const BIG_COLS = %d;" % view.BIG_COLS,
     ]
     lines.append("")
     return "\n".join(lines)
