@@ -1,0 +1,141 @@
+# Research plan: a C engine under the Python
+
+A research and teaching track for the 313 Box. The goal is to understand how the box makes sound, measure where it
+falls short, then move the time-critical parts into C while teams keep writing Python.
+
+This track is separate from the D-Hack build plan (`docs/build-plan.md`). Nothing here goes on an event box before
+the Dec 3 freeze, except Phase 0.
+
+## Why
+
+The beat clicks and stutters on the first box (issue 23). Chasing that showed how the box really spends its time:
+
+| Measured on the first box, 2026-11-21 | Value |
+|---|---|
+| One audio buffer (512 samples at 22,050 Hz) | 23 ms |
+| Whole audio chain (synth, drive, lo-fi, echo, send, mixer) | about 8% of one core |
+| Second core | idle |
+| One pass of the Python main loop | 3.4 ms on average |
+| Step played late, typical | about 1 ms |
+| Step played late, 95th percentile | 10 to 13 ms |
+| Step played late, worst | 100 to 200 ms |
+| Garbage collection, one call | 13 to 14 ms |
+| Screen send, typical | about 13 ms |
+| Screen send, worst | 47 to 64 ms |
+
+Two things stand out. The sound itself is cheap and already made in C. The trouble is the control layer: Python
+decides when each hit fires, and one long Python-side call can hold up everything, including the audio refill.
+
+## Questions to answer
+
+1. What exactly makes the click: a late buffer refill, a late step, or something else? (Phase 0)
+2. How much slack does the audio refill really have on this chip and this CircuitPython version? (Phase 2)
+3. Can steps fire on the exact sample while teams still write plain Python hooks? (Phase 3)
+4. Can audio run on the second core, so nothing on the first core can interrupt it? (Phase 4)
+5. With that headroom, what can the box do that a Pico-class board is not expected to do? (Phase 5)
+
+## Rules for this track
+
+- Teams still write Python in `my_box.py`. Nothing in `docs/box-api.md` may get harder to use.
+- Measure first, change second, measure again. Every phase ends with numbers, not an impression.
+- Each phase leaves something that teaches: a short write-up or a lesson in `firmware/lessons/`.
+- The pure Python modules and their CPython tests stay. C replaces only what has to be on time.
+- A way back always exists: keep the stock firmware file and the stock engine ready to flash.
+
+## Phases
+
+### Phase 0: finish the diagnosis (stock firmware, now)
+
+- Run the stall test: a steady tone with loop stalls of 4 to 44 ms. Note the first stall length that clicks.
+- Try a bigger mixer buffer (2048, then 4096). Common practice for CircuitPython synth projects is 2048; the box
+  uses 1024. Measure the click count and the extra pad-to-sound delay.
+- Shorten the long calls: find which screen sends blow the 12 ms budget, and split work so no single call is long.
+- Done when: issue 23 has a confirmed cause, a fix is merged, and five minutes of beat play clean on the box.
+
+### Phase 1: build the firmware ourselves
+
+- Build stock CircuitPython for the `waveshare_rp2350_plus` board from source and flash it. Change nothing yet.
+- Confirm the box behaves the same as with the downloaded build (`box_check.py` passes, same timing numbers).
+- Write `firmware/tools/bench_audio.py`: one script that prints the table above, so every later change is compared
+  the same way.
+- Done when: a home-built firmware runs the engine, and the bench numbers match the stock ones.
+
+### Phase 2: read and map the audio path
+
+- Read the audio code in the CircuitPython source: the DMA output, the background callbacks, the mixer, `synthio`.
+  Write down, with file names, who fills which buffer, when, and what happens when a refill is late.
+- Add a counter for late refills to our build and expose it to Python. This is the key tool: it makes clicks
+  countable without anyone listening.
+- Check first: does `synthio.MidiTrack` already play events on exact samples? If so, it is the model for Phase 3.
+- Done when: a write-up explains the path from `synth.press()` to the DAC pin, and the counter reports zero on a
+  quiet box and a known number under a forced stall.
+
+### Phase 3: a step clock in C
+
+- Idea: Python no longer fires hits itself. It hands C a short list ahead of time: play these notes at this sample
+  time. C fires them inside the audio code, on the exact sample.
+- The Python engine keeps the pattern data, the modes, the screen and the hooks. It tops up the list every pass.
+- Live pad hits still go through Python (one loop pass of delay). Measure that delay; do not guess it.
+- Team hooks (`on_step`, `on_pad`) are called after the fact, as today.
+- Done when: step lateness at the 95th percentile is under 1 ms, and a `time.sleep(0.2)` in team code no longer
+  moves the beat.
+
+### Phase 4: audio on the second core
+
+- Idea: the second core does nothing but make sound. Garbage collection and screen sends on the first core can no
+  longer starve it.
+- Check first: how other CircuitPython C modules use the second core on this chip family, and what they had to
+  avoid.
+- Known hazards: the second core must never touch Python objects (the memory manager is not safe across cores);
+  data crosses by a small lock-free queue; flash writes pause the other core, so saving a project may still click.
+- Done when: the late-refill counter stays at zero through forced 100 ms stalls on the first core.
+
+### Phase 5: showpieces
+
+Pick one or two after Phases 3 and 4, based on what the numbers allow:
+
+- **Three ways to make sound** (lesson): Python-timed PWM on one pin, a PIO 1-bit output with noise shaping, then
+  the real DAC. Students hear each step up and learn why.
+- **New voices with the FPU**: plucked-string and drum models, FM voices. Others reach 10 FM voices at 44.1 kHz on
+  this chip.
+- **Beatbox to pattern**: tap or beatbox into the mic, the box writes the pattern. Needs the mic working first (it
+  reads zeros on the first board).
+- **Live scope**: the box streams its real output waveform to the app.
+
+## Decision point after Phase 1
+
+Three ways to carry C, to be compared with real build experience:
+
+| Path | For | Against |
+|---|---|---|
+| Custom CircuitPython build with our own C module | Keeps `synthio`, the USB drive, the app's save flow and all engine code | We maintain a fork and a firmware file per board |
+| MicroPython with C modules | Threads on the second core, native code emitters | No `synthio`; the engine's audio and the app's save flow need rework |
+| Plain C firmware with a small Python-like hook layer | Fastest, full control | Teams lose real Python; most of the engine is rewritten |
+
+The first path is the default unless Phase 1 shows a blocker.
+
+## How we will know it worked
+
+| Measure | Today | Target |
+|---|---|---|
+| Late refills in 5 minutes of play | not countable yet | 0 |
+| Step lateness, 95th percentile | 10 to 13 ms | under 1 ms |
+| Step lateness, worst | 100 to 200 ms | under 5 ms |
+| Pad to sound | not measured | measured, then 15 ms or less |
+| Team code sleeps 200 ms | beat stalls | beat does not move |
+
+## Risks
+
+- **Fork upkeep.** A custom firmware must be rebuilt for each CircuitPython release we move to.
+- **Hardware not yet proven.** The speaker path, the mic and the sensors are still untested on the first board.
+- **Scope.** Phases 3 and 4 are real firmware work. They must not delay the event build.
+
+## Background reading
+
+- antirez, "Playing audio files in a Pi Pico without a DAC" (PWM audio timed by a MicroPython loop):
+  https://antirez.com/news/143
+- picodexed and Pico2Dexed (FM synth ports for the Pico and Pico 2)
+- zeptocore (`schollz/_core`), a sample player for the Pico written in C
+- DSPi, an audio processor that uses fixed-point math on the RP2040 and float on the RP2350
+- todbot's `circuitpython-synthio-tricks` (mixer buffer advice)
+- "Extending CircuitPython" (how to add a C module)
