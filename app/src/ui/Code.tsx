@@ -9,6 +9,18 @@ import { Editor } from './Editor';
 
 const DIFF_MARK = { add: '+ ', del: '- ', same: '  ' };
 
+/**
+ * What a team has typed or got back from the helper. It lives in app.tsx, not here, because this panel unmounts
+ * when the team opens another one (for example the Box panel to type the team code) and would lose it.
+ */
+export interface AiDraft {
+  request: string;
+  reply: string;
+  explanation: string;
+}
+
+export const EMPTY_DRAFT: AiDraft = { request: '', reply: '', explanation: '' };
+
 export function Code(props: {
   project: Project;
   code: string;
@@ -23,14 +35,17 @@ export function Code(props: {
   onLog: (entry: AiLogEntry) => void;
   canGoBack: boolean;
   onGoBack: () => void;
+  draft: AiDraft;
+  onDraft: (change: Partial<AiDraft>) => void;
 }) {
-  const [request, setRequest] = useState('');
-  const [reply, setReply] = useState('');
   const [selection, setSelection] = useState('');
   const [note, setNote] = useState('');
   const [asking, setAsking] = useState(false);
-  const [explanation, setExplanation] = useState('');
-  const { log, onLog: addLog } = props;
+  const { log, onLog: addLog, onDraft } = props;
+  const { request, reply, explanation } = props.draft;
+  const setRequest = (request: string) => onDraft({ request });
+  const setReply = (reply: string) => onDraft({ reply });
+  const setExplanation = (explanation: string) => onDraft({ explanation });
   const proposed = reply ? extractBlock(reply) : null;
   const diff = proposed ? lineDiff(props.code, proposed) : [];
 

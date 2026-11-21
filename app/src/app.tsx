@@ -11,6 +11,7 @@ import { explain, type FriendlyError } from './errors/friendly';
 import { Connect } from './ui/Connect';
 import { IDLE_LIVE, withKey, withKnob, withPad, type Live } from './ui/live';
 import { PanelView, PANELS, type Panel } from './ui/PanelView';
+import { EMPTY_DRAFT, type AiDraft } from './ui/Code';
 import { MissionsRail } from './ui/MissionsRail';
 import { asView } from './ui/oledView';
 import type { AiLogEntry } from './ai/promptPack';
@@ -40,6 +41,7 @@ export function App() {
   const [busy, setBusy] = useState<string | null>(null);
   const [live, setLive] = useState<Live>(IDLE_LIVE);
   const [aiLog, setAiLog] = useStored<AiLogEntry[]>('ailog', () => []);
+  const [aiDraft, setAiDraft] = useState<AiDraft>(EMPTY_DRAFT);
   const [history, setHistory] = useStoredBig<Version[]>('history', []);
   const [clips, setClips] = useState<Record<string, Uint8Array>>({});
   const [seen, setSeen] = useState({ pads: [] as number[], knob: false, sensor: false, saved: false, ran: false });
@@ -316,9 +318,10 @@ export function App() {
           <PanelView
             panel={panel} project={project} live={live} code={code} connected={!!conn}
             pluggedAddons={hello?.addons ?? []} boxNote={boxNote} consoleText={consoleText} error={error}
-            busy={busy} aiLog={aiLog} canGoBack={canGoBack}
+            busy={busy} aiLog={aiLog} aiDraft={aiDraft} canGoBack={canGoBack}
             onChange={change} onPlay={playSound} onCode={setCode} onRun={runCode} onGoBack={goBack}
             onClearError={() => setError(null)} onLog={addLog} onRecordOnBox={recordOnBox}
+            onAiDraft={(change) => setAiDraft((d) => ({ ...d, ...change }))}
             onAddSound={addSound} onClip={(name, wav) => setClips((c) => ({ ...c, [name]: wav }))}
             onAskSound={logSoundIdea}
             onBeatTransport={(action) => conn?.send({ cmd: 'beat', action })}

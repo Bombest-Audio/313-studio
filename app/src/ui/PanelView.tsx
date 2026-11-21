@@ -6,7 +6,7 @@ import type { Hand as HandAction } from '../serial/link';
 import { Addons } from './Addons';
 import { Beat } from './Beat';
 import { Box } from './Box';
-import { Code } from './Code';
+import { Code, type AiDraft } from './Code';
 import { Effects } from './Effects';
 import { Hand } from './Hand';
 import { Keys } from './Keys';
@@ -41,6 +41,7 @@ export interface PanelViewProps {
   error: (FriendlyError & { traceback: string }) | null;
   busy: string | null;
   aiLog: AiLogEntry[];
+  aiDraft: AiDraft;
   canGoBack: boolean;
   onChange: (path: string, value: unknown) => void;
   onPlay: (name: string) => void;
@@ -49,6 +50,7 @@ export interface PanelViewProps {
   onGoBack: () => void;
   onClearError: () => void;
   onLog: (entry: AiLogEntry) => void;
+  onAiDraft: (change: Partial<AiDraft>) => void;
   onRecordOnBox: (name: string) => void;
   onAddSound: (name: string, recipe: SoundRecipe) => void;
   onClip: (name: string, wav: Uint8Array) => void;
@@ -102,6 +104,7 @@ export function PanelView(p: PanelViewProps) {
           project={project} code={p.code} onCode={p.onCode} onRun={p.onRun} busy={p.busy}
           connected={p.connected} consoleText={p.consoleText} error={p.error} onClearError={p.onClearError}
           log={p.aiLog} onLog={p.onLog} canGoBack={p.canGoBack} onGoBack={p.onGoBack}
+          draft={p.aiDraft} onDraft={p.onAiDraft}
         />
       );
     case 'box':
