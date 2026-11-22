@@ -19,6 +19,12 @@ from .padmap import pad_from_key
 from .rolloff import RollOff
 
 RATE = 22050
+# The mixer's output buffer, in bytes (16-bit mono, so 4096 bytes = 2048 samples = 93 ms). The sound card plays one
+# buffer while the next is made, and that refill can only happen between Python calls. Measured on the first box
+# (issue 23): with 1024 bytes (23 ms) a single 13 ms stall, the length of one garbage collection or one screen send,
+# made the sound drop out and click. 4096 bytes played clean through 44 ms stalls. 2048 bytes still dropped out.
+# The cost is delay: a pad hit can wait up to about two buffers before it is heard.
+MIX_BUFFER_BYTES = 4096
 FN_NAMES = tuple(P.FN_KEYS.keys()) + tuple(P.SHOULDER.keys())     # SOUND PATTERN TEMPO STEP MUTE PLAY SHIFT LIVE
 ADDON_NAMES = {"MPR121": "touch", "VL53L0X": "distance", "BME280": "weather", "PN532": "nfc",
                "GAMEPAD": "gamepad", "MAX30102": "heart"}
@@ -91,7 +97,7 @@ class Hardware:
     @staticmethod
     def _make_mixer(voices):
         return audiomixer.Mixer(voice_count=voices, sample_rate=RATE, channel_count=1,
-                                bits_per_sample=16, samples_signed=True, buffer_size=1024)
+                                bits_per_sample=16, samples_signed=True, buffer_size=MIX_BUFFER_BYTES)
 
     def _make_send(self):
         """The effect send's own path: a second synth into a second echo that passes only the repeats (mix 1.0).
