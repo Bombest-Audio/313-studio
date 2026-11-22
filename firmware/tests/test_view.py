@@ -161,7 +161,7 @@ def home(**kw):
 
 class PlanTests(unittest.TestCase):
     def test_cost_matches_spec(self):
-        self.assertAlmostEqual(view.cost(12, 2), 0.2 + 0.042 * 24)
+        self.assertAlmostEqual(view.cost(12, 2), 0.8 + 0.055 * 24)
 
     def test_step_tick_fits_budget(self):
         pads = ["kick", "snare", "hat", "clap"] + [None] * 12
@@ -182,18 +182,18 @@ class PlanTests(unittest.TestCase):
         self.assertTrue(later)
         self.assertTrue(all(k.startswith("grid.") for _, k, _ in later))
 
-    def test_takeover_in_while_playing_is_four_bands(self):
+    def test_takeover_in_while_playing_is_seven_one_page_bands(self):
         old = home(playing=True, head=2)
         new = home(playing=True, head=2, knob=("TONE", "1", ""))
         shown, keys = old, []
-        for _ in range(8):
+        for _ in range(12):
             now, _ = view.plan(shown, new)
             if not now:
                 break
             self.assertLessEqual(sum(a[2] for a in now), view.REFRESH_BUDGET_MS)
             keys += [k for _, k, _ in now]
             shown = view.merge(shown, new, now)
-        self.assertEqual(keys, ["take.0", "take.1", "take.2", "take.3"])
+        self.assertEqual(keys, ["take.%d" % b for b in range(7)])
         self.assertEqual(shown, new)
 
     def test_takeover_in_while_stopped_is_one_area(self):

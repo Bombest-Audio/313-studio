@@ -3,9 +3,6 @@ import { countSteps, toggleStep } from '../project/pattern';
 
 export { countSteps, toggleStep };
 
-const PILL_GOOD = { background: 'var(--good-soft)', color: '#8fe0b0' };
-const PILL_WARN = { background: 'var(--amber-soft)', color: 'var(--amber)' };
-
 export function Beat(props: {
   project: Project;
   step: number;
@@ -22,7 +19,7 @@ export function Beat(props: {
       <div class="row">
         <h1>Beat</h1>
         <span class="spacer" />
-        <span class="pill" style={count >= 8 ? PILL_GOOD : PILL_WARN}>
+        <span class={count >= 8 ? 'pill' : 'pill todo'}>
           {count >= 8 ? 'Mission 3 done: press PLAY on the box' : `Mission 3 · ${count} of 8 steps`}
         </span>
       </div>

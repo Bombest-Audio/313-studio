@@ -1,14 +1,9 @@
 import { useRef } from 'preact/hooks';
 import type { Project } from '../project/types';
 import type { Hand } from '../serial/link';
-import baseUrl from '../assets/box/base.webp';
-import keyUrl from '../assets/box/key.webp';
-import knobUrl from '../assets/box/knob.webp';
-import padUrl from '../assets/box/pad.webp';
-import shoulderUrl from '../assets/box/shoulder.webp';
 import {
-  dragKnob, FACE_KEYS, FACE_KEY_SIZE, KNOBS, KNOB_SIZE, OLED_SCREEN, PAD_SIZE, PADS, PICTURE, SHOULDER_KEYS,
-  SHOULDER_SIZE, stepKnob,
+  dragKnob, FACE_KEYS, KNOBS, MIC, OLED_MODULE, OLED_SCREEN, OUTLINE, PADS, PICTURE, POWER_LED, SENSE_WINDOW,
+  SHOULDER_KEYS, stepKnob,
 } from './boxLayout';
 import type { Live } from './live';
 import { Oled } from './Oled';
@@ -48,7 +43,8 @@ function pressable(held: Set<string>, id: string, send: (on: boolean) => void) {
 }
 
 /**
- * The 313 Box as a picture of the real parts on a 3D-printed face plate. Pads and keys light up when pressed on the box.
+ * The 313 Box drawn in lines: the outline of the board and every part where it sits (boxLayout.ts), the screen inside.
+ * Pads and keys fill amber while they are pressed on the box.
  * With `onHand` (the pretend box) pads, keys and knobs can be pressed and turned here; without it a pad click plays its sound.
  */
 export function BoxModel(props: { project: Project; live: Live; onPad: (n: number) => void; onHand?: (hand: Hand) => void }) {
@@ -92,18 +88,6 @@ export function BoxModel(props: { project: Project; live: Live; onPad: (n: numbe
     };
   }
 
-  /** A picture of one part, centred on its spot. `down` presses it in. */
-  const cap = (url: string, spot: { x: number; y: number }, size: { width: number; height: number }, down: boolean) => (
-    <image
-      href={url}
-      x={spot.x - size.width / 2}
-      y={spot.y - size.height / 2}
-      width={size.width}
-      height={size.height}
-      class={'bm-cap' + (down ? ' down' : '')}
-    />
-  );
-
   return (
     <svg
       class={'boxmodel' + (onHand ? ' hands' : '')}
@@ -111,23 +95,20 @@ export function BoxModel(props: { project: Project; live: Live; onPad: (n: numbe
       role="group"
       aria-label="The 313 Box"
     >
-      <defs>
-        <filter id="bm-cast" x="-30%" y="-30%" width="170%" height="170%">
-          <feDropShadow dx="0.35" dy="0.45" stdDeviation="0.35" flood-color="#000" flood-opacity="0.5" />
-        </filter>
-        <filter id="bm-blur" x="-30%" y="-30%" width="160%" height="160%">
-          <feGaussianBlur stdDeviation="0.5" />
-        </filter>
-      </defs>
-      <image href={baseUrl} x={PICTURE.x} y={PICTURE.y} width={PICTURE.width} height={PICTURE.height} />
+      <path d={OUTLINE} class="bm-edge" />
+      <rect x={OLED_MODULE.x} y={OLED_MODULE.y} width={OLED_MODULE.width} height={OLED_MODULE.height} rx="1.5" class="bm-line" />
       <Oled screen={live.screen ?? idleScreen(project)} splash={live.splash} {...OLED_SCREEN} />
+      <rect x={SENSE_WINDOW.x} y={SENSE_WINDOW.y} width={SENSE_WINDOW.width} height={SENSE_WINDOW.height} rx="1" class="bm-edge" />
+      <circle cx={POWER_LED.x} cy={POWER_LED.y} r="1.2" class="bm-edge" />
+      <circle cx={MIC.x} cy={MIC.y} r="1.6" class="bm-edge" />
+      <text x="16" y="82" class="bm-word">313 BOX</text>
 
       {SHOULDER_KEYS.map((k) => (
         <g key={k.name} class={onHand ? 'bm-touch' : ''} role={onHand ? 'button' : undefined} tabindex={onHand ? 0 : undefined}
           aria-label={onHand ? `${k.name} key` : undefined} {...keyHandlers(k.name)}>
           <rect x={k.x - 5} y={k.y - 3} width="10" height="6" class="bm-hit" />
-          {cap(shoulderUrl, k, SHOULDER_SIZE, keyDown(k.name))}
-          {keyDown(k.name) && <rect x={k.x - 4.3} y={k.y - 2.1} width="8.6" height="4.2" rx="0.9" class="bm-glow" />}
+          <rect x={k.x - 4.3} y={k.y - 1.8} width="8.6" height="3.6" rx="0.9" class={keyDown(k.name) ? 'bm-line bm-lit' : 'bm-line'} />
+          <text x={k.x} y={k.y + 6} class="bm-label">{k.name}</text>
         </g>
       ))}
 
@@ -140,11 +121,10 @@ export function BoxModel(props: { project: Project; live: Live; onPad: (n: numbe
           : { role: 'img' as const, 'aria-label': `${k.name} knob ${percent}%` };
         return (
           <g key={k.name} {...turnable} {...knobHandlers(i)}>
-            <circle cx={k.x + 0.5} cy={k.y + 0.7} r="7.4" class="bm-knob-shadow" filter="url(#bm-blur)" />
             <circle cx={k.x} cy={k.y} r="8" class="bm-hit" />
-            <g transform={`rotate(${turn} ${k.x} ${k.y})`}>
-              <image href={knobUrl} x={k.x - KNOB_SIZE.width / 2} y={k.y - KNOB_SIZE.height / 2} width={KNOB_SIZE.width} height={KNOB_SIZE.height} class="bm-knob-pic" />
-            </g>
+            <circle cx={k.x} cy={k.y} r="6.5" class="bm-line" />
+            <line x1={k.x} y1={k.y} x2={k.x} y2={k.y - 5.5} transform={`rotate(${turn} ${k.x} ${k.y})`} class="bm-pointer" />
+            <text x={k.x} y={k.y + 10.5} class="bm-label">{k.name}</text>
           </g>
         );
       })}
@@ -153,8 +133,8 @@ export function BoxModel(props: { project: Project; live: Live; onPad: (n: numbe
         <g key={k.name} class={onHand ? 'bm-touch' : ''} role={onHand ? 'button' : undefined} tabindex={onHand ? 0 : undefined}
           aria-label={onHand ? `${k.name} key` : undefined} {...keyHandlers(k.name)}>
           <circle cx={k.x} cy={k.y} r="4.6" class="bm-hit" />
-          {cap(keyUrl, k, FACE_KEY_SIZE, keyDown(k.name))}
-          {keyDown(k.name) && <circle cx={k.x} cy={k.y} r="3.5" class="bm-glow" />}
+          <circle cx={k.x} cy={k.y} r="3.4" class={keyDown(k.name) ? 'bm-line bm-lit' : 'bm-line'} />
+          <text x={k.x < 65 ? k.x - 5.5 : k.x + 5.5} y={k.y + 0.8} class={'bm-label ' + (k.x < 65 ? 'bm-left' : 'bm-right')}>{k.name}</text>
         </g>
       ))}
 
@@ -166,8 +146,7 @@ export function BoxModel(props: { project: Project; live: Live; onPad: (n: numbe
           <g key={n} class="bm-touch" role="button" tabindex={0} aria-label={label} {...padHandlers(n)}>
             <title>{label}</title>
             <rect x={spot.x - 4.6} y={spot.y - 3.8} width="9.2" height="7.6" class="bm-hit" />
-            {cap(padUrl, spot, PAD_SIZE, lit)}
-            {lit && <rect x={spot.x - 4.3} y={spot.y - 3.5} width="8.6" height="7" rx="1" class="bm-glow" />}
+            <rect x={spot.x - 4.1} y={spot.y - 3.3} width="8.2" height="6.6" rx="1" class={lit ? 'bm-line bm-lit' : 'bm-line'} />
           </g>
         );
       })}

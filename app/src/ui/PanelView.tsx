@@ -1,32 +1,21 @@
-// Shows the panel the team picked in the left menu. All state and actions come in as props from app.tsx.
+// Shows the page the team picked in the left menu. All state and actions come in as props from app.tsx.
+// Six pages: what the box does part by part lives on one Controls page (Controls.tsx), so the menu stays short.
 import type { FriendlyError } from '../errors/friendly';
 import type { AiLogEntry } from '../gemini/promptPack';
 import type { Project, SoundRecipe } from '../project/types';
 import type { Hand as HandAction } from '../serial/link';
-import { Addons } from './Addons';
 import { Beat } from './Beat';
 import { Box } from './Box';
 import { Code } from './Code';
-import { Effects } from './Effects';
-import { Hand } from './Hand';
-import { Keys } from './Keys';
-import { Knobs } from './Knobs';
+import { Controls } from './Controls';
 import type { Live } from './live';
 import { LiveBox } from './LiveBox';
-import { Midi } from './Midi';
-import { Moves } from './Moves';
-import { Pads } from './Pads';
-import { Screen } from './Screen';
 import { Sounds } from './Sounds';
 
-export type Panel =
-  | 'play' | 'sounds' | 'pads' | 'beat' | 'knobs' | 'keys' | 'moves'
-  | 'hand' | 'effects' | 'screen' | 'midi' | 'addons' | 'code' | 'box';
+export type Panel = 'play' | 'sounds' | 'beat' | 'controls' | 'code' | 'box';
 
 export const PANELS: [Panel, string][] = [
-  ['play', 'Play'], ['sounds', 'Sounds'], ['pads', 'Pads'], ['beat', 'Beat'], ['knobs', 'Knobs'],
-  ['keys', 'Keys'], ['moves', 'Moves'], ['hand', 'Hand'], ['effects', 'Effects'], ['screen', 'Screen'],
-  ['midi', 'MIDI'], ['addons', 'Add-ons'], ['code', 'Code'], ['box', 'Box'],
+  ['play', 'Play'], ['sounds', 'Sounds'], ['beat', 'Beat'], ['controls', 'Controls'], ['code', 'Code'], ['box', 'Box'],
 ];
 
 export interface PanelViewProps {
@@ -76,26 +65,14 @@ export function PanelView(p: PanelViewProps) {
           onClip={p.onClip} onAsk={p.onAskSound}
         />
       );
-    case 'pads':
-      return <Pads project={project} onChange={onChange} onPlay={p.onPlay} />;
     case 'beat':
       return <Beat project={project} step={p.live.step} onChange={onChange} onTransport={p.onBeatTransport} />;
-    case 'knobs':
-      return <Knobs project={project} onChange={onChange} />;
-    case 'keys':
-      return <Keys />;
-    case 'moves':
-      return <Moves project={project} onChange={onChange} />;
-    case 'hand':
-      return <Hand project={project} onChange={onChange} />;
-    case 'effects':
-      return <Effects project={project} onChange={onChange} />;
-    case 'screen':
-      return <Screen project={project} onChange={onChange} />;
-    case 'midi':
-      return <Midi project={project} onChange={onChange} />;
-    case 'addons':
-      return <Addons plugged={p.pluggedAddons} connected={p.connected} />;
+    case 'controls':
+      return (
+        <Controls
+          project={project} onChange={onChange} onPlay={p.onPlay} pluggedAddons={p.pluggedAddons} connected={p.connected}
+        />
+      );
     case 'code':
       return (
         <Code

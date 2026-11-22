@@ -2,7 +2,6 @@ import type { Project } from '../project/types';
 import { blankLogo, isBlank, isLit, LOGO_SIZE, togglePixel } from '../project/logo';
 import { ShowCode } from './ShowCode';
 
-const VIEWS = [['grid', 'Pad grid'], ['sound', 'Sound name'], ['bpm', 'Tempo'], ['message', 'Message']] as const;
 const CELLS = Array.from({ length: LOGO_SIZE }, (_, i) => i);
 
 export function Screen(props: { project: Project; onChange: (path: string, value: unknown) => void }) {
@@ -17,13 +16,7 @@ export function Screen(props: { project: Project; onChange: (path: string, value
         <input type="text" maxLength={10} value={screen.boot_text}
           onInput={(e) => props.onChange('screen.boot_text', (e.target as HTMLInputElement).value.toUpperCase())} />
       </label>
-      <div class="seg" role="group" aria-label="Play view">
-        {VIEWS.map(([id, label]) => (
-          <button key={id} aria-pressed={screen.play_view === id} onClick={() => props.onChange('screen.play_view', id)}>
-            {label}
-          </button>
-        ))}
-      </div>
+      <p class="hint">While the box plays, its screen shows the pads and the beat. The text and logo show when it starts.</p>
       <div class="row" style={{ alignItems: 'flex-start', gap: '24px' }}>
         <div>
           <h2>Pixel logo</h2>

@@ -5,7 +5,8 @@
 # Every screen update stops the main loop (and audio buffer refills) while it is sent, so this file is built to
 # send as little as possible. Measured with lessons/01_screen/probe_screen.py and probe_text.py:
 #   - A full redraw takes ~45-50 ms. Only changed areas are sent, and their cost grows with their size.
-#   - The SH1106 is sent 8-row "pages". The takeover is cut into bands on page edges, so a wipe sends whole pages.
+#   - The SH1106 is sent 8-row "pages". The takeover is cut into one band per page, so a wipe sends one page per
+#     refresh (about 8 ms on the 400 kHz bus; a two-page band took 12 to 15 ms, over the budget).
 #   - Text uses TextGrid (one tile per character), not Label: a changed digit costs ~2 ms instead of ~12 ms.
 #   - The pad grid and the step row are 16 TileGrids each, so one changed pad sends one 12 x 12 area.
 #   - auto_refresh is off. The engine calls refresh() right after a step fires, the moment furthest from the next step.
@@ -20,7 +21,10 @@ from .textgrid import TextGrid
 W, H = 128, 64
 INV = 0x100                      # add to a character's code to ask the font for its inverted tile
 BAYER = softscreen.BAYER
-BAND_Y = (0, 16, 32, 48, 56)     # the takeover's four bands, top down, on page edges
+BAND_Y = (0, 8, 16, 24, 32, 40, 48, 56)   # the takeover's seven bands, top down, one 8-row page each
+BIG = 3                          # the large takeover value: drawn from glyphs made 3 times bigger, cut on page edges
+BIG_Y = 20                       # where it starts (softscreen.take_layout), and where the pages cut it: y24, 32, 40
+BIG_CUTS = ((20, 24), (24, 32), (32, 40), (40, 41))
 FADE_TILES = 3                   # faded copies of the solid tile: Bayer 4, 8, 12
 
 
@@ -67,6 +71,23 @@ def _font_bitmap(chars, row0, height, first=0):
                 lit = line is not None and x < 5 and line[x] == "#"
                 bm[6 * i + x, y] = 1 if lit else 0
                 bm[6 * (n + i) + x, y] = 0 if lit else 1
+    return bm
+
+
+def _big_font_bitmap(chars, y0, y1):
+    """Every glyph drawn BIG times bigger (tiles 6 * BIG wide), keeping only rows y0 to y1 of a value drawn at BIG_Y.
+    No inverted copies: an error's value is drawn black by swapping the palette."""
+    n = len(chars)
+    w = 6 * BIG
+    bm = displayio.Bitmap(w * n, y1 - y0, 2)
+    for i, ch in enumerate(chars):
+        rows = pixfont.glyph57(ch)
+        for y in range(y0, y1):
+            line = rows[(y - BIG_Y) // BIG]
+            for gx in range(5):
+                if line[gx] == "#":
+                    for k in range(BIG):
+                        bm[w * i + gx * BIG + k, y - y0] = 1
     return bm
 
 
@@ -137,6 +158,7 @@ class Display:
         ink.make_transparent(0)
         self._ink = ink
         chars = pixfont.F57_CHARS
+        self._inv_shift = len(chars)               # a font bitmap keeps each glyph inverted after the plain ones
         small = _Font(chars, 6, 8)
         small_bm = _font_bitmap(chars, 1, 8)
         tall = _Font(chars, 6, 9)                  # the label and the SHIFT mark: an inverted tile is 9 rows tall
@@ -165,33 +187,51 @@ class Display:
         self.shift_mark = self._text(tall_bm, tall, 1, 6, 9, 122, 0, self.play)
         self.hook_mark = self._text(small_bm, small, 1, 6, 8, 122, 10, self.play)
 
-        # takeover: four opaque bands on page edges, each holding the pieces of the message that fall inside it
+        # takeover: seven opaque bands, one per page, each holding the pieces of the message that fall inside it
         self._bands = []
-        for b in range(4):
+        cover = displayio.Bitmap(W, 8, 2)                     # black; one bitmap behind all seven bands
+        for b in range(len(BAND_Y) - 1):
             g = displayio.Group()
-            y0, y1 = BAND_Y[b], BAND_Y[b + 1]
-            g.append(displayio.TileGrid(displayio.Bitmap(W, y1 - y0, 2), pixel_shader=self._opaque, x=0, y=y0))
+            g.append(displayio.TileGrid(cover, pixel_shader=self._opaque, x=0, y=BAND_Y[b]))
             g.hidden = True
             self.root.append(g)
             self._bands.append(g)
-        b0, b1, b2 = self._bands[0], self._bands[1], self._bands[2]
-        self._inv = [self._tile(_solid(W, 12), 0, 4, b0), self._tile(_solid(W, 16), 0, 16, b1),
-                     self._tile(_solid(W, 12), 0, 32, b2)]   # an error's white band, y4 to y43
-        self.take_label = self._text(small_bm, small, 10, 6, 8, 0, 8, b0)
-        self._scan = self._tile(_solid(W, 1), 0, 15, b0)      # SAVED's glitch scanline
+        band = self._bands
+        white8, white4 = _solid(W, 8), _solid(W, 4)            # an error's white band, y4 to y43
+        self._inv = [self._tile(white4, 0, 4, band[0])]
+        for b in range(1, 5):
+            self._inv.append(self._tile(white8, 0, BAND_Y[b], band[b]))
+        self._inv.append(self._tile(white4, 0, 40, band[5]))
+        self.take_label = self._text(small_bm, small, 10, 6, 8, 0, 8, band[1])
+        self._scan = self._tile(_solid(W, 1), 0, 15, band[1])  # SAVED's glitch scanline
         self._values = {}
-        for scale, cols, y in ((3, V.BIG_COLS, 20), (2, V.TAKE_COLS, 24)):   # each value size, cut at y32
-            self._values[scale] = (self._scaled(top_bm, top, cols, 6, 4, scale, y, b1),
-                                   self._scaled(bot_bm, bot, cols, 6, 3, scale, 32, b2))
-        self._arrow = (self._scaled(top_bm, top, 1, 6, 4, 2, 24, b1), self._scaled(bot_bm, bot, 1, 6, 3, 2, 32, b2))
+        big = _Font(chars, 6 * BIG, 1)
+        pieces = []
+        for y0, y1 in BIG_CUTS:                                # the big value: one TextGrid per page it crosses
+            tiles = displayio.TileGrid(_big_font_bitmap(chars, y0, y1), pixel_shader=self.pal, width=V.BIG_COLS,
+                                       height=1, tile_width=6 * BIG, tile_height=y1 - y0, x=0, y=y0)
+            tiles.hidden = True
+            band[y0 // 8].append(tiles)
+            pieces.append((tiles, TextGrid(tiles, big, V.BIG_COLS)))
+        self._values[BIG] = tuple(pieces)
+        self._values[2] = (self._scaled(top_bm, top, V.TAKE_COLS, 6, 4, 2, 24, band[3]),   # cut at y32 already
+                           self._scaled(bot_bm, bot, V.TAKE_COLS, 6, 3, 2, 32, band[4]))
+        self._arrow = (self._scaled(top_bm, top, 1, 6, 4, 2, 24, band[3]),
+                       self._scaled(bot_bm, bot, 1, 6, 3, 2, 32, band[4]))
         frame = softscreen.new_frame()                        # the save bar's outline, cut at y32 like the text
         softscreen.rect_outline(frame, 0, 0, 100, 12)
         out_top, out_bot = displayio.Bitmap(100, 8, 2), displayio.Bitmap(100, 4, 2)
         _copy(frame, out_top, 0, 0, 0, 0, 100, 8)
         _copy(frame, out_bot, 0, 0, 0, 8, 100, 4)
         self._bar_fill = (displayio.Bitmap(96, 6, 2), displayio.Bitmap(96, 2, 2))
-        self._bar_parts = [self._tile(out_top, 14, 24, b1), self._tile(out_bot, 14, 32, b2),
-                           self._tile(self._bar_fill[0], 16, 26, b1), self._tile(self._bar_fill[1], 16, 32, b2)]
+        self._bar_parts = [self._tile(out_top, 14, 24, band[3]), self._tile(out_bot, 14, 32, band[4]),
+                           self._tile(self._bar_fill[0], 16, 26, band[3]), self._tile(self._bar_fill[1], 16, 32, band[4])]
+        # the keys _put() remembers each piece by, made once: formatting strings on every send costs real time
+        self._inv_keys = ["inv%d" % i for i in range(len(self._inv))]
+        self._bar_keys = ["bar%d" % i for i in range(len(self._bar_parts))]
+        self._value_parts = [(s, self._values[s], [("v%d%d.hidden" % (s, i), "v%d%d.x" % (s, i), "v%d%d.shader" % (s, i))
+                                                   for i in range(len(self._values[s]))]) for s in (BIG, 2)]
+        self._arrow_keys = [("a%d.hidden" % i, "a%d.x" % i, "a%d.shader" % i) for i in range(len(self._arrow))]
         for part in self._inv + self._bar_parts + [self._scan]:
             part.hidden = True
 
@@ -352,6 +392,7 @@ class Display:
             if budget is None:
                 send, later = V.areas(old, target, True), []
             else:
+                budget = budget - V.SEND_PYTHON_MS          # the model counts the wire; this leaves room for Python
                 send, later = V.plan(old, target, budget)
             for _, key, _ in send:
                 self._apply(key, target, now)
@@ -374,8 +415,9 @@ class Display:
         rehit, self._rehit = self._rehit, []
         if now is None or shown.get("take") is not None:
             return False
+        # A screen still being drawn from blank has no label yet. Its hit tiles may already be out: let them fade.
         sent = False
-        if not V.fades(shown):
+        if shown["label"] is not None and not V.fades(shown):
             for n in range(16):                       # a mode took the grid over: a hit's fade is over, the tile is plain
                 if self._hit_at[n] is not None:
                     if self._fade[n]:
@@ -432,13 +474,14 @@ class Display:
         elif key == "label":
             text, style = v["label"][0][:V.LABEL_COLS], v["label"][1]
             text = V.fit(text, V.LABEL_COLS) if style == V.INV or text else ""
-            if style == V.INV:
-                text = "".join(chr(INV + ord(c)) for c in text)
-            self.label.set(text)
+            self.label.set(text, self._inv_shift if style == V.INV else 0)
         elif key == "note":
             self.note.set(v["note"][:V.LABEL_COLS])
         elif key == "marks":
-            self.shift_mark.set(chr(INV + ord("S")) if v["marks"]["shift"] else " ")
+            if v["marks"]["shift"]:
+                self.shift_mark.set("S", self._inv_shift)
+            else:
+                self.shift_mark.set(" ")
             self.hook_mark.set("!" if v["marks"]["hook"] else " ")
         elif key == "take":
             if v["take"] is not None:
@@ -468,34 +511,34 @@ class Display:
         inv = take["style"] == V.INV
         dx = 2 if take["glitch"] else 0
         lx, scale, vx, vy, ax = softscreen.take_layout(take)
-        for i, part in enumerate(self._inv):
-            put("inv%d" % i, part, "hidden", not inv)
+        for part, key in zip(self._inv, self._inv_keys):
+            put(key, part, "hidden", not inv)
         shader = self._ink if inv else self.pal    # on the white band the letters are drawn black
         put("label.shader", self.take_label.tiles, "pixel_shader", shader)
         put("label.x", self.take_label.tiles, "x", lx + dx)
         self.take_label.set(take["label"][:10])
         value = take["value"][:10]
-        for s, pieces in self._values.items():
-            for i, (group, grid) in enumerate(pieces):
-                key = "v%d%d" % (s, i)
-                put(key + ".hidden", group, "hidden", s != scale or not value)
-                if s == scale and value:
-                    put(key + ".x", group, "x", vx + dx)
-                    put(key + ".shader", grid.tiles, "pixel_shader", shader)
+        for s, pieces, keys in self._value_parts:
+            mine = s == scale and value
+            for (group, grid), (k_hidden, k_x, k_shader) in zip(pieces, keys):
+                put(k_hidden, group, "hidden", not mine)
+                if mine:
+                    put(k_x, group, "x", vx + dx)
+                    put(k_shader, grid.tiles, "pixel_shader", shader)
                     grid.set(value)
         arrow = take["arrow"]
-        for i, (group, grid) in enumerate(self._arrow):
-            put("a%d.hidden" % i, group, "hidden", not arrow)
+        for (group, grid), (k_hidden, k_x, k_shader) in zip(self._arrow, self._arrow_keys):
+            put(k_hidden, group, "hidden", not arrow)
             if arrow:
-                put("a%d.x" % i, group, "x", ax)
-                put("a%d.shader" % i, grid.tiles, "pixel_shader", shader)
+                put(k_x, group, "x", ax)
+                put(k_shader, grid.tiles, "pixel_shader", shader)
                 grid.set(arrow)
         put("scan", self._scan, "hidden", not take["glitch"])
         self._set_bar(take["bar"])
 
     def _set_bar(self, bar):
-        for i, part in enumerate(self._bar_parts):
-            self._put("bar%d" % i, part, "hidden", bar is None)
+        for part, key in zip(self._bar_parts, self._bar_keys):
+            self._put(key, part, "hidden", bar is None)
         want = 0 if bar is None else int(96 * min(1.0, max(0.0, bar)) + 0.5)
         have = self._bar
         if want == have:
