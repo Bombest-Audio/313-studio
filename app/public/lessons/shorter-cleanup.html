@@ -86,7 +86,7 @@
     <h2>The box's rule, and why a short test is not proof</h2>
     <p>A long cleanup can delay the next block of sound. The firmware rounds the block length down to whole milliseconds, then leaves 3 ms to refill. For a 23.2 ms block, the rule requires a cleanup shorter than 20 ms.</p>
     <p>With the code in flash, a list of 1,000 had a worst cleanup of 12.2 ms in 20 seconds. In five minutes, the worst was <b>24.1 ms</b>, which fails the rule. The cause of the slow cleanup is still unknown.</p>
-    <p>The box counted zero times when the sound transfer had to restart in that run. The slow cleanup can land when sound is already queued. On this box, the starter and the list of 200 passed the rule for five minutes. The stock and longer-list runs lasted only 20 seconds.</p>
+    <p>The box counted zero times when the sound transfer had to restart in that run. The slow cleanup can land when sound is already queued. On this box, the starter and the list of 200 passed the rule for five minutes. The stock and longer-list values in the table came from 20-second runs.</p>
   </section>
 
   <div class="try">
