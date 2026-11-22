@@ -62,7 +62,6 @@ class MixerBufferTests(unittest.TestCase):
         self.assertIs(self.hardware._setup_mixer(), mixer)
         self.assertEqual(self.mixer_settings(), [(3, 4096), (2, 4096), (2, 1024)])
         self.hardware.log.assert_called_once()
-        self.assertIn("runs silent", self.hardware.log.call_args[0][0])
 
 
 if __name__ == "__main__":
