@@ -8,8 +8,8 @@ const kit = read('lesson.js');
 const pages = [...kit.matchAll(/\['([a-z-]+\.html)', '([^']+)'\]/g)].map((m) => m[1]);
 
 describe('lessons', () => {
-  it('lists the eight pages', () => {
-    expect(pages).toEqual(['index.html', 'path.html', 'pops.html', 'memory.html', 'timing.html', 'four-ways.html',
+  it('lists the nine pages', () => {
+    expect(pages).toEqual(['index.html', 'path.html', 'pops.html', 'memory.html', 'shorter-cleanup.html', 'timing.html', 'four-ways.html',
       'detective.html', 'make-it-yours.html']);
   });
 
@@ -34,6 +34,16 @@ describe('lessons', () => {
     const scripts = [...read(name).matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
     expect(scripts.length).toBe(1);
     expect(() => new Function(scripts[0])()).not.toThrow();
+  });
+
+  it('applies the firmware cleanup margin to whole milliseconds', () => {
+    const model = read('shorter-cleanup.html').match(/<script>([\s\S]*?)<\/script>/)![1];
+    const { fits, verdictFor } = new Function(model + '\nreturn { fits, verdictFor };')();
+    expect(fits(19.9, 23.2)).toBe(true);
+    expect(fits(20, 23.2)).toBe(false);
+    expect(fits(24.1, 23.2)).toBe(false);
+    expect(verdictFor(null, 23.2)).toContain('did not try');
+    expect(verdictFor(23.2, 23.2)).toContain('at least as long');
   });
 
   it('only links to lessons that exist', () => {

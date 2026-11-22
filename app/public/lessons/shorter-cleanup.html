@@ -1,0 +1,202 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>A shorter cleanup</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;600&family=Public+Sans:wght@400;600&family=JetBrains+Mono:wght@400;600&display=swap">
+<link rel="stylesheet" href="lesson.css">
+</head>
+<body>
+<div class="wrap">
+  <nav class="topnav" id="topnav" aria-label="Lessons"></nav>
+  <header>
+    <div class="eyebrow">Lesson 4 · firmware</div>
+    <h1>A shorter cleanup</h1>
+    <p class="lede">A cleanup has to check everything the box keeps in memory. So there are two ways to make it shorter: give Python a longer to-do list, and keep less in memory to check. We tried both on a real box. Then comes the harder question: how do you know a short cleanup stays short?</p>
+  </header>
+
+  <section class="stage" aria-label="Animation of a cleanup racing one block of sound">
+    <canvas id="cv" role="img" aria-label="A bar grows while the box is frozen for a cleanup. A marker shows how long one block of sound lasts. If the bar passes the marker, the sound can drop out."></canvas>
+    <div class="legend">
+      <span><i style="background:var(--blue)"></i>kept in memory: checked every cleanup</span>
+      <span><i style="background:var(--teal)"></i>kept in flash: never checked</span>
+      <span><i style="background:var(--amber)"></i>your code's list</span>
+    </div>
+  </section>
+
+  <section class="controls" aria-label="Controls">
+    <div class="group">
+      <span id="firmware-label">The box's firmware</span>
+      <div class="seg" role="radiogroup" aria-labelledby="firmware-label">
+        <input autocomplete="off" type="radio" name="fw" id="f0" value="0" checked><label for="f0">Stock</label>
+        <input autocomplete="off" type="radio" name="fw" id="f1" value="1"><label for="f1">Longer to-do list</label>
+        <input autocomplete="off" type="radio" name="fw" id="f2" value="2"><label for="f2">Plus code in flash</label>
+      </div>
+    </div>
+    <div class="group">
+      <span id="list-label">Longest list in your code</span>
+      <div class="seg" role="radiogroup" aria-labelledby="list-label">
+        <input autocomplete="off" type="radio" name="lst" id="l0" value="0" checked><label for="l0">None</label>
+        <input autocomplete="off" type="radio" name="lst" id="l1" value="1"><label for="l1">200</label>
+        <input autocomplete="off" type="radio" name="lst" id="l2" value="2"><label for="l2">1,000</label>
+        <input autocomplete="off" type="radio" name="lst" id="l3" value="3"><label for="l3">3,000</label>
+      </div>
+    </div>
+    <div class="group">
+      <span id="block-label">How much sound one block holds</span>
+      <div class="seg" role="radiogroup" aria-labelledby="block-label">
+        <input autocomplete="off" type="radio" name="blk" id="k11" value="11.6"><label for="k11">11.6 ms</label>
+        <input autocomplete="off" type="radio" name="blk" id="k23" value="23.2" checked><label for="k23">23.2 ms</label>
+        <input autocomplete="off" type="radio" name="blk" id="k46" value="46.4"><label for="k46">46.4 ms (the box)</label>
+      </div>
+    </div>
+    <div class="group">
+      <span>Playback</span>
+      <div class="row"><button id="go" class="primary" type="button">Run a cleanup</button></div>
+      <span class="big" id="verdict" role="status" aria-live="polite">Press the button.</span>
+    </div>
+  </section>
+
+  <section class="cols">
+    <div>
+      <h2>Two ways to shorten it</h2>
+      <ol>
+        <li><b>A longer to-do list.</b> Python checks memory with a to-do list of 128 things. In the test, a list of 200 objects filled it. The cleanup had to go back and check the marked objects again. With a to-do list of 1,024, that test took less time.</li>
+        <li><b>Put the box's code in flash.</b> The box's own Python code is a big part of what sits in memory. Code that is built into the firmware lives in flash, the chip's permanent storage, so the code itself takes up less working memory. Objects the code creates still take up working memory. In the test, about 100 KB more working memory was free.</li>
+      </ol>
+      <p class="note">Flash has a price: the code is part of the firmware, so changing a box file means building and flashing new firmware. The firmware has only 27 KB of room left. The event boxes use the stock firmware.</p>
+    </div>
+    <div>
+      <h2>Measured on the real box</h2>
+      <p class="note">The worst cleanup seen, in milliseconds, with the engine playing the starter beat. Stock and longer list: 20 second runs. Plus flash: five minute runs, except the 3,000 row (20 seconds).</p>
+      <div class="scroll"><table id="cleanup-measurements">
+        <thead><tr><th scope="col">Your code keeps</th><th scope="col" class="n">Stock</th><th scope="col" class="n">Longer list</th><th scope="col" class="n">Plus flash</th></tr></thead>
+        <tbody>
+        <tr><th scope="row">Nothing extra</th><td class="n">13.9</td><td class="n">13.8</td><td class="n">11.0</td></tr>
+        <tr><th scope="row">A list of 200</th><td class="n">26.7</td><td class="n">16.7</td><td class="n">11.4</td></tr>
+        <tr><th scope="row">A list of 1,000</th><td class="n">not tried</td><td class="n">19.7</td><td class="n">24.1</td></tr>
+        <tr><th scope="row">A list of 3,000</th><td class="n">not tried</td><td class="n">46.2</td><td class="n">38.6</td></tr>
+        </tbody>
+      </table></div>
+    </div>
+  </section>
+
+  <section>
+    <h2>The box's rule, and why a short test is not proof</h2>
+    <p>A long cleanup can delay the next block of sound. The firmware rounds the block length down to whole milliseconds, then leaves 3 ms to refill. For a 23.2 ms block, the rule requires a cleanup shorter than 20 ms.</p>
+    <p>With the code in flash, a list of 1,000 had a worst cleanup of 12.2 ms in 20 seconds. In five minutes, the worst was <b>24.1 ms</b>, which fails the rule. The cause of the slow cleanup is still unknown.</p>
+    <p>The box counted zero times when the sound transfer had to restart in that run. The slow cleanup can land when sound is already queued. On this box, the starter and the list of 200 passed the rule for five minutes. The stock and longer-list runs lasted only 20 seconds.</p>
+  </section>
+
+  <div class="try">
+    <h3>Try this</h3>
+    <ol>
+      <li>Pick "Stock" and a list of 200. Which block lengths does it fit? Now pick "Longer to-do list". What changed?</li>
+      <li>Pick "Plus code in flash", a list of 1,000 and 23.2 ms blocks. The 20 second run said 12.2 ms. What did five minutes say? What would you test next?</li>
+      <li>Find the longest list that fits a 23.2 ms block on each firmware.</li>
+      <li>The longer to-do list cost about 7 KB of memory. Flash cost 100 KB of flash and made editing slower. Which would you ship for an event? Explain what you would give up.</li>
+      <li>Design a test that could prove the claim wrong. How long would it run? What would you measure?</li>
+    </ol>
+  </div>
+  <nav class="pager" id="pager" aria-label="Previous and next lesson"></nav>
+</div>
+<script src="lesson.js"></script>
+<script>
+// The firmware rounds down before reserving time for a refill (lib/box/audiobudget.py).
+var REFILL_MS = 3;
+function fits(ms, blockMs) { return ms !== null && ms + REFILL_MS < Math.floor(blockMs); }
+function verdictFor(ms, blockMs) {
+  if (ms === null) return 'We did not try this one on the box.';
+  if (fits(ms, blockMs)) return ms.toFixed(1) + ' ms passes the timing rule for a ' + blockMs + ' ms block.';
+  if (ms >= blockMs) return ms.toFixed(1) + ' ms is at least as long as the ' + blockMs + ' ms block. The sound may run dry.';
+  return ms.toFixed(1) + ' ms fails the timing rule for a ' + blockMs + ' ms block. The refill margin is too small.';
+}
+
+var COLS = 20, ROWS = 6;
+function layout(width) {
+  var narrow = width < 620;
+  var cellWidth = Math.min(26, (narrow ? width * 0.95 : width * 0.55) / COLS);
+  var cellHeight = cellWidth * 0.7;
+  var gridTop = 22, gridBottom = gridTop + ROWS * (cellHeight + 2);
+  var flashRow = narrow ? gridBottom + 26 : gridTop;
+  var barTop = (narrow ? flashRow + cellHeight + 2 : gridBottom) + 44;
+  return { narrow: narrow, cw: cellWidth, ch: cellHeight, gy: gridTop,
+    flashRow: flashRow, by: barTop, height: Math.ceil(barTop + 84) };
+}
+
+if (typeof document !== 'undefined') (function () {
+  var el = Lab.el, status = el('verdict');
+  // The accessible table is the source for the interactive measurements.
+  var measurements = Array.from(el('cleanup-measurements').tBodies[0].rows, function (row) {
+    return Array.from(row.cells).slice(1).map(function (cell) {
+      var text = cell.textContent.trim(), value = Number(text);
+      return text && Number.isFinite(value) ? value : null;
+    });
+  });
+  function choice(name) { return Number(document.querySelector('input[name=' + name + ']:checked').value); }
+  var firmware, list, block, duration, progress;
+  function reset() {
+    firmware = choice('fw');
+    list = choice('lst');
+    block = choice('blk');
+    duration = measurements[list][firmware];
+    progress = null;
+    status.textContent = 'Press the button.';
+  }
+  document.querySelector('.controls').addEventListener('change', reset);
+  reset();
+
+  var st = Lab.stage(el('cv'), {
+    ownButton: true,
+    height: function (W) { return layout(W).height; },
+    draw: function (ctx, W, H, C, dt) {
+      var F = Lab.F, L = layout(W), cw = L.cw, ch = L.ch, gy = L.gy;
+      var inFlash = firmware === 2, memoryCells = inFlash ? 24 : 88, listCells = [0, 6, 14, 30][list];
+      Lab.text(ctx, 'MEMORY', 0, 10, C.muted, F.head);
+      for (var k = 0; k < COLS * ROWS; k++) {
+        var kind = k < memoryCells ? 1 : k < memoryCells + listCells ? 3 : 0;
+        ctx.fillStyle = kind === 1 ? C.blue : kind === 3 ? C.amber : C.dim;
+        ctx.globalAlpha = kind === 0 ? 0.35 : 1;
+        ctx.fillRect((k % COLS) * cw + 1, gy + Math.floor(k / COLS) * (ch + 2), cw - 2, ch);
+      }
+      ctx.globalAlpha = 1;
+      // flash: where the box's own code goes when it is built into the firmware. Never checked by a cleanup.
+      var narrow = L.narrow, fx = narrow ? 0 : COLS * cw + 18, fy = L.flashRow, fcols = narrow ? COLS : 6;
+      Lab.text(ctx, 'FLASH', fx, fy - 12, C.muted, F.head);
+      for (var j = 0; j < (narrow ? COLS : 36); j++) {
+        var lit = inFlash && j < (narrow ? 16 : 28);
+        ctx.fillStyle = lit ? C.teal : C.dim; ctx.globalAlpha = lit ? 1 : 0.35;
+        ctx.fillRect(fx + (j % fcols) * (cw - (narrow ? 0 : 2)) + 1, fy + Math.floor(j / fcols) * (ch + 2), cw - (narrow ? 2 : 4), ch);
+      }
+      ctx.globalAlpha = 1;
+      // the race: a bar for the cleanup against one block of sound
+      var by = L.by, bw = Math.min(W - 10, 560), scale = bw / 60;     // 60 ms across
+      Lab.text(ctx, 'CLEANUP TIME VS. ONE BLOCK', 0, by - 22, C.muted, F.head);
+      ctx.fillStyle = C.dim; ctx.globalAlpha = 0.35; ctx.fillRect(0, by, bw, 22); ctx.globalAlpha = 1;
+      if (progress !== null && progress < duration) {
+        progress = Math.min(duration, progress + dt * 40);
+        if (progress === duration) status.textContent = verdictFor(duration, block);
+      }
+      var shown = progress === null ? 0 : progress;
+      ctx.fillStyle = fits(shown, block) ? C.teal : C.red;
+      ctx.fillRect(0, by, shown * scale, 22);
+      ctx.fillStyle = C.fg; ctx.fillRect(block * scale - 1, by - 8, 3, 38);
+      Lab.text(ctx, 'Block: ' + block + ' ms', 0, by + 62, C.fg, F.label);
+      if (duration !== null) Lab.text(ctx, 'Longest cleanup: ' + duration.toFixed(1) + ' ms', 0, by + 42, C.muted, F.label);
+      else Lab.text(ctx, 'Not measured on the box', 0, by + 42, C.muted, F.label);
+    }
+  });
+  el('go').addEventListener('click', function () {
+    if (st.still || duration === null) {
+      progress = duration;
+      status.textContent = verdictFor(duration, block);
+    } else {
+      progress = 0;
+      status.textContent = 'Running...';
+    }
+  });
+})();
+</script>
+</body>
+</html>
