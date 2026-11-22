@@ -13,7 +13,7 @@
   <header>
     <div class="eyebrow">Hardware · firmware · AI</div>
     <h1>313 Box Lab</h1>
-    <p class="lede">The first 313 Box clicked and popped when it played a beat. These lessons follow the hunt for that bug, from the pad under your finger to the speaker. Every animation here is a working model of the real box, and every number was measured on it. At the end it is your turn to change the box.</p>
+    <p class="lede">The first 313 Box clicked and popped when it played a beat. These lessons follow the hunt for that bug, from the pad under your finger to the speaker. Each animation is a simple working model of the real box, and the numbers in the lessons come from measurements on it. At the end it is your turn to change the box.</p>
   </header>
 
   <section class="stage" aria-label="A wave with a pop in it, then fixed">
@@ -52,7 +52,7 @@
       <ol>
         <li>Each lesson has something that moves. Press the buttons before you read.</li>
         <li>Each one ends with "Try this". Do those with a teammate and argue about the answers.</li>
-        <li>Stuck, or curious? Ask the AI helper to explain a word. Then check its answer against the lesson.</li>
+        <li>Stuck on a piece of code? Select it on the Code page and press "Explain the selected lines". Then check the answer against the lesson.</li>
       </ol>
     </div>
   </section>
@@ -60,11 +60,12 @@
 </div>
 <script src="lesson.js"></script>
 <script>
-(function () {
+if (typeof document !== 'undefined') (function () {
   var el = Lab.el, fixed = false, t = 0, stall = null, nextStall = 600, hist = [];
   // a wave that sticks now and then when the fix is off: sample(t) remembers flat spots so the scroll stays true
   function value(x) { return 0.55 * Math.sin(x / 26) + 0.3 * Math.sin(x / 9.5); }
   Lab.stage(el('cv'), {
+    prewarm: 220,
     height: function () { return 150; },
     draw: function (ctx, W, H, C, dt) {
       var step = dt * 1000;

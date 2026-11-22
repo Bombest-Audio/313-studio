@@ -29,10 +29,10 @@
     <div class="group" style="grid-column: 1 / -1">
       <span>Pick a way</span>
       <div class="seg">
-        <input type="radio" name="way" id="w1" value="1"><label for="w1">1 · A Python loop</label>
-        <input type="radio" name="way" id="w2" value="2"><label for="w2">2 · A timer interrupt</label>
-        <input type="radio" name="way" id="w3" value="3"><label for="w3">3 · One fast pin</label>
-        <input type="radio" name="way" id="w4" value="4" checked><label for="w4">4 · A sound chip</label>
+        <input autocomplete="off" type="radio" name="way" id="w1" value="1"><label for="w1">1 · A Python loop</label>
+        <input autocomplete="off" type="radio" name="way" id="w2" value="2"><label for="w2">2 · A timer interrupt</label>
+        <input autocomplete="off" type="radio" name="way" id="w3" value="3"><label for="w3">3 · One fast pin</label>
+        <input autocomplete="off" type="radio" name="way" id="w4" value="4" checked><label for="w4">4 · A sound chip</label>
       </div>
     </div>
     <div class="group">
@@ -43,7 +43,7 @@
     </div>
     <div class="group">
       <label class="cap" for="bits">Levels: <span class="num" id="bitsv">16 bits = 65,536 levels</span></label>
-      <input id="bits" type="range" min="2" max="16" step="1" value="16">
+      <input autocomplete="off" id="bits" type="range" min="2" max="16" step="1" value="16">
     </div>
   </section>
 
@@ -83,7 +83,7 @@
       <li>Play way 4, then drag "levels" down. At how many bits do you first hear hiss? At how many is it awful?</li>
       <li>Play way 1 twice. Does it sound the same both times? Why not?</li>
       <li>Way 2 sounds duller than way 4 even with the same levels. What is different? (Look at how wide the steps are.)</li>
-      <li>Your box uses way 4. With one wire moved, it can also run way 2. Ask a mentor about the PWM jumper.</li>
+      <li>Your box uses way 4. A mentor can set up a bench box to run way 2, so you can hear the difference for real.</li>
     </ol>
   </div>
   <nav class="pager" id="pager" aria-label="Previous and next lesson"></nav>
@@ -92,7 +92,7 @@
 <script>
 // ---------- the four ways (pure) ----------
 // Each way turns a wanted signal want(t) (t in seconds, value -1..1) into what the pin or chip really sends out.
-function quantize(v, bits) { var half = Math.pow(2, bits - 1); return Math.max(-1, Math.min(1, Math.round(v * half) / half)); }
+function quantize(v, bits) { var top = Math.pow(2, bits) - 1; return Math.round((Math.max(-1, Math.min(1, v)) + 1) / 2 * top) / top * 2 - 1; }   // exactly 2^bits levels
 function rnd(seed) { var x = Math.sin(seed * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); }
 
 // Returns out[i] for i = 0..n-1 at rate sr. bitstream (way 3 only) gets the raw +1 / -1 values at the fast rate.
@@ -105,7 +105,7 @@ function render(way, bits, want, n, sr, seed, bitstream) {
       if (t >= next) {
         held = quantize(want(k / fs), bits); k++;
         var r = rnd(seed + k);
-        next += (1 / fs) * (0.7 + 0.6 * r) + (rnd(seed + k * 3) > 0.996 ? 0.004 : 0);   // now and then the loop is busy
+        next += (1 / fs) * (0.85 + 0.3 * r) + (rnd(seed + k * 3) > 0.9996 ? 0.004 : 0);   // now and then the loop is busy
       }
       out[i] = held;
     }
@@ -123,7 +123,7 @@ function render(way, bits, want, n, sr, seed, bitstream) {
       for (var j = 0; j < over; j++) {
         var x = 0.5 * want((i + j / over) / sr);
         a += x - y; b += a - y; y = b >= 0 ? 1 : -1; sum += y;
-        if (bitstream && bitstream.length < 4000) bitstream.push(y);
+        if (bitstream && bitstream.length < 700) bitstream.push(y);
       }
       lp += 0.5 * (sum / over - lp);   // a simple filter: the average of the fast switching
       out[i] = 2 * lp;
@@ -142,7 +142,7 @@ function melody(t) {                    // three soft notes
 }
 
 var ABOUT = {
-  1: ['1 · A Python loop', 'A loop in Python switches one pin on and off very fast and keeps changing how long it stays on. No extra parts. It is the simplest thing that makes a recognisable sound.',
+  1: ['1 · A Python loop', 'The pin switches on and off very fast. A loop in Python keeps telling it how long to stay on each time. No extra parts. It is the simplest thing that makes a recognisable sound.',
       'Its problem: Python cannot keep perfect time. Each trip round the loop takes a slightly different time, so the pitch wobbles. And while the loop runs, the program can do nothing else.'],
   2: ['2 · A timer interrupt', 'A hardware timer taps the processor on the shoulder at exact moments. The processor drops what it is doing, sets the next value, and goes back. The timing is now steady, and the main program is free.',
       'Its problem: levels. The faster the pin switches, the fewer different levels it can make. This example has 256 levels at 11,000 values a second, which is fine for speech and rough for music.'],
@@ -161,6 +161,7 @@ if (typeof document !== 'undefined') (function () {
     el('bitsv').textContent = way === 3 ? '1 bit = 2 levels' : bits + ' bits = ' + Math.pow(2, bits).toLocaleString('en-US') + ' levels';
   }
   var st = Lab.stage(el('cv'), {
+    prewarm: 1,
     height: function () { return 260; },
     draw: function (ctx, W, H, C, dt) {
       phase += dt * 1.2;
@@ -168,10 +169,10 @@ if (typeof document !== 'undefined') (function () {
       var out = render(way, bits, sine, n, sr, seed, bs);
       ctx.strokeStyle = C.line; ctx.beginPath(); ctx.moveTo(0, mid); ctx.lineTo(W, mid); ctx.stroke();
       if (way === 3) {                              // the raw pin, as a strip of on / off marks
-        var per = W / Math.min(bs.length, 4000);
+        var per = W / Math.max(1, bs.length);
         ctx.fillStyle = C.amber;
         for (var b = 0; b < bs.length && b * per < W; b++) if (bs[b] > 0) ctx.fillRect(b * per, H - 28, Math.max(1, per), 18);
-        Lab.text(ctx, 'THE PIN: ON AND OFF', 0, H - 38, C.muted, Lab.F.head);
+        Lab.text(ctx, 'THE PIN, ZOOMED IN: ON AND OFF', 0, H - 38, C.muted, Lab.F.head);
       }
       ctx.strokeStyle = C.muted; ctx.lineWidth = 1; ctx.beginPath();
       for (var x = 0; x <= W; x++) { var y = mid - amp * sine(x / W * span); if (x) ctx.lineTo(x, y); else ctx.moveTo(x, y); }

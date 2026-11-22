@@ -25,7 +25,15 @@ describe('lessons', () => {
   it.each([...pages, 'lesson.js', 'lesson.css'])('%s follows the writing rules', (name) => {
     const text = read(name).replace(/https?:\/\/[^\s"']+/g, '');   // web addresses are not words a student reads
     expect(text).not.toMatch(/[–—]/);                       // no en or em dashes
-    expect(text).not.toMatch(/Bombest|Raspberry|Adafruit|Waveshare|Anthropic|Google|OpenAI/i);   // no company names
+    expect(text).not.toMatch(/&[mn]dash;|\\u201[34]/);                    // nor spelled another way
+    expect(text).not.toMatch(/Bombest|Raspberry|Adafruit|Waveshare|Anthropic|Google|OpenAI|Gemini|Claude|ChatGPT/i);   // no company or product names
+  });
+
+  it.each(pages)('%s: the script loads and its model runs without a page', (name) => {
+    // Each page keeps its model apart from its page code, which is skipped when there is no document.
+    const scripts = [...read(name).matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
+    expect(scripts.length).toBe(1);
+    expect(() => new Function(scripts[0])()).not.toThrow();
   });
 
   it('only links to lessons that exist', () => {

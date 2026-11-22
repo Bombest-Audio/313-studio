@@ -15,7 +15,7 @@
     <h1>Why the beat popped</h1>
     <p class="lede">The first box clicked and popped while it played. Nothing was broken. One part of the box was simply too busy at the wrong moment. Watch it happen in slow motion.</p>
   </header>
-  <p class="status">This is a model of the real box. We checked it: a counter inside the box counted the same pops this page shows.</p>
+  <p class="status">This is a simple model of the real box. On the real one, a counter in the firmware counted 51 pops a minute with the first block size, and none with the one it uses now.</p>
 
   <section class="stage" aria-label="Animation of the audio blocks">
     <canvas id="cv" role="img" aria-label="Two blocks of sound feed the sound chip. The processor refills them between other jobs. One long job makes the sound stall, which is heard as a pop."></canvas>
@@ -32,7 +32,7 @@
       <span>Playback</span>
       <div class="row">
         <button id="play" class="primary" type="button">Pause</button>
-        <select id="speed" aria-label="Animation speed">
+        <select autocomplete="off" id="speed" aria-label="Animation speed">
           <option value="12">Very slow</option>
           <option value="28" selected>Slow</option>
           <option value="70">Faster</option>
@@ -43,23 +43,23 @@
     </div>
     <div class="group">
       <label class="cap" for="stall">Long job length: <span class="num" id="stallv">14 ms</span></label>
-      <input id="stall" type="range" min="4" max="60" step="1" value="14">
-      <label class="check"><input id="auto" type="checkbox" checked> Repeat it every 190 ms</label>
+      <input autocomplete="off" id="stall" type="range" min="4" max="60" step="1" value="14">
+      <label class="check"><input autocomplete="off" id="auto" type="checkbox" checked> Repeat it about 3 times a second</label>
     </div>
     <div class="group">
-      <span>Fire one real job from the box</span>
+      <span>Fire one job</span>
       <div class="row">
         <button type="button" data-ms="14" data-label="memory cleanup">Memory cleanup, 14 ms</button>
-        <button type="button" data-ms="30" data-label="long job">A 30 ms job</button>
-        <button type="button" data-ms="50" data-label="long job">A 50 ms job</button>
+        <button type="button" data-ms="27" data-label="long-list cleanup">Cleanup with a long list, 27 ms</button>
+        <button type="button" data-ms="50" data-label="made-up job">A made-up 50 ms job</button>
       </div>
     </div>
     <div class="group">
       <span>How much sound one block holds</span>
       <div class="seg">
-        <input type="radio" name="buf" id="b256" value="256" checked><label for="b256">11.6 ms (at first)</label>
-        <input type="radio" name="buf" id="b512" value="512"><label for="b512">23 ms (now)</label>
-        <input type="radio" name="buf" id="b1024" value="1024"><label for="b1024">46 ms</label>
+        <input autocomplete="off" type="radio" name="buf" id="b256" value="256" checked><label for="b256">11.6 ms (at first)</label>
+        <input autocomplete="off" type="radio" name="buf" id="b512" value="512"><label for="b512">23 ms</label>
+        <input autocomplete="off" type="radio" name="buf" id="b1024" value="1024"><label for="b1024">46 ms (now)</label>
       </div>
     </div>
   </section>
@@ -70,7 +70,7 @@
       <ol>
         <li>The sound chip (called a DAC) plays one block while the other waits, full. It takes 22,050 numbers a second and never waits.</li>
         <li>When a block runs out, the chip switches to the other one and raises a flag: refill me.</li>
-        <li>The processor (the CPU) refills it between its other steps. That takes about 1 ms.</li>
+        <li>The processor (the CPU) refills it between its other steps. That takes about 2 ms.</li>
         <li>The processor cannot stop in the middle of one long job, like cleaning up memory. If the second block runs out first, the sound sticks on its last value. When the refill lands, real sound jumps back in. That jump is the pop.</li>
       </ol>
     </div>
@@ -78,12 +78,13 @@
       <h2>Measured on the real box</h2>
       <div class="scroll"><table>
         <tr><td>One memory cleanup</td><td class="n">14 ms</td></tr>
+        <tr><td>A cleanup when your code keeps one long list</td><td class="n">27 ms</td></tr>
         <tr><td>One block at first</td><td class="n">11.6 ms</td></tr>
         <tr><td>Pops in one minute of beat, at first</td><td class="n">51</td></tr>
-        <tr><td>One block now</td><td class="n">23 ms</td></tr>
+        <tr><td>One block now</td><td class="n">46 ms</td></tr>
         <tr><td>Pops in one minute of beat, now</td><td class="n">0</td></tr>
       </table></div>
-      <p class="note">A 14 ms cleanup is longer than an 11.6 ms block, so it popped. It is shorter than a 23 ms block, so now it does not.</p>
+      <p class="note">A 14 ms cleanup is longer than an 11.6 ms block, so it popped. A 23 ms block looked like enough, until a long list made the cleanup take 27 ms. So the box uses 46 ms.</p>
     </div>
   </section>
 
@@ -91,9 +92,10 @@
     <h3>Try this</h3>
     <ol>
       <li>Leave the job at 14 ms and count the pops. Then pick the 23 ms block. What changes?</li>
-      <li>With the 23 ms block, slide the job longer until it pops again. How long is that job?</li>
+      <li>With the 23 ms block, fire the 27 ms cleanup a few times. Does it pop every time? Now try the 46 ms block.</li>
       <li>Press "Hear 3 seconds" with pops and without. Can you hear each one?</li>
       <li>Bigger blocks stop the pops. So why not use a huge block? The lesson "On the beat" has the answer.</li>
+      <li>This model is simpler than the real box. What might the real one do that this page leaves out?</li>
     </ol>
   </div>
   <nav class="pager" id="pager" aria-label="Previous and next lesson"></nav>
@@ -104,7 +106,7 @@
 var RATE = 22.05;          // samples per ms (22,050 Hz)
 var TONE = 220;            // Hz, the test tone
 var PY_MS = 1;             // the beat loop comes up for air this often, and can refill then
-var REFILL_MS = 1.5;       // making one buffer of sound
+var REFILL_MS = 2;         // making one block of sound
 
 function makeSim(bufN) {
   var first = { type: 'py', label: '', start: 0, end: PY_MS };
@@ -112,7 +114,7 @@ function makeSim(bufN) {
     t: 0, bufN: bufN, bufMs: bufN / RATE,
     bufs: [{ src: 0, fresh: true }, { src: bufN, fresh: true }], srcPos: 2 * bufN,
     playing: 0, playStart: 0,
-    jobs: [first], job: first, queue: [], nextAuto: 30, stalled: false,
+    jobs: [first], job: first, queue: [], nextAuto: 30, autoCount: 0, stalled: false,
     segs: [{ t0: 0, src: 0, stale: false }], pops: [], flags: [], popCount: 0, keepAll: false
   };
 }
@@ -166,7 +168,11 @@ function advance(s, T, opt) {
     var e = Math.min(tSwitch, tJob, tAuto);
     if (e > T) break;
     s.t = e;
-    if (e === tAuto) { s.queue.push({ label: 'long job', dur: opt.stallMs }); s.nextAuto += opt.period; }
+    if (e === tAuto) {
+      // the gap to the next one varies, like the real thing, so the jobs do not fall in step with the blocks
+      var r = Math.sin(++s.autoCount * 12.9898) * 43758.5453; r -= Math.floor(r);
+      s.queue.push({ label: 'long job', dur: opt.stallMs }); s.nextAuto += opt.period * (0.6 + 0.8 * r);
+    }
     else if (e === tSwitch) simSwitch(s, e);
     else simJobEnd(s, e);
   }
@@ -191,7 +197,7 @@ function sampleAt(s, segIndex, tau) {           // the sound at box time tau, in
 if (typeof document !== 'undefined') (function () {
   var cv = document.getElementById('cv'), ctx = cv.getContext('2d');
   var el = Lab.el;
-  var opt = { auto: true, stallMs: 14, period: 190 };
+  var opt = { auto: true, stallMs: 14, period: 330 };
   var sim = makeSim(512);
   var running = !(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
   var speed = 28, W = 600, H = 430, C = {}, frame = 0, last = 0;
@@ -274,9 +280,9 @@ if (typeof document !== 'undefined') (function () {
     ctx.clearRect(0, 0, W, H);
     // rooms: where the one CPU core is right now
     var j = s.job, stalled = j.type === 'stall';
-    drawRoom(L.rooms[0], 'RUN THE BEAT', 'can pause any time', j.type === 'py', C.teal);
+    drawRoom(L.rooms[0], 'RUN THE BEAT', L.narrow ? '' : 'can pause any time', j.type === 'py', C.teal);
     var left = stalled ? Math.max(0, j.end - s.t) : 0;
-    drawRoom(L.rooms[1], 'ONE LONG JOB', stalled ? j.label + ', ' + left.toFixed(0) + ' ms left' : 'cannot pause', stalled, C.amber);
+    drawRoom(L.rooms[1], 'ONE LONG JOB', stalled ? left.toFixed(0) + ' ms left' : (L.narrow ? '' : 'cannot pause'), stalled, C.amber);
     if (stalled) {
       var r1 = L.rooms[1], pw = r1.w - 24, pp = (s.t - j.start) / (j.end - j.start);
       ctx.fillStyle = C.dim; ctx.fillRect(r1.x + 12, r1.y + r1.h - 14, pw, 4);
@@ -287,10 +293,10 @@ if (typeof document !== 'undefined') (function () {
     var hot = flash || s.stalled;
     rr(d.x + 0.5, d.y + 0.5, d.w - 1, d.h - 1, 6); ctx.fillStyle = C.bg; ctx.fill(); ctx.lineWidth = hot ? 2 : 1; ctx.strokeStyle = hot ? C.red : C.line; ctx.stroke();
     text('SOUND CHIP', d.x + 12, d.y + 18, C.fg, F_HEAD);
-    text(flash ? 'POP' : s.stalled ? 'stuck on last sample' : 'never waits', d.x + 12, d.y + 38, hot ? C.red : C.muted, flash ? F_LABEL : F_SMALL);
-    var sx = d.x + d.w - 26, sy = d.y + d.h / 2;
+    text(flash ? 'POP' : s.stalled ? 'stuck' : (L.narrow ? '' : 'never waits'), d.x + 12, d.y + 38, hot ? C.red : C.muted, flash ? F_LABEL : F_SMALL);
+    var sx = d.x + d.w - 26, sy = d.y + d.h - 20;
     ctx.strokeStyle = flash ? C.red : C.muted; ctx.lineWidth = 2;
-    for (var a = 0; a < 3; a++) { ctx.beginPath(); ctx.arc(sx, sy, 5 + a * 6, -0.7, 0.7); ctx.stroke(); }
+    for (var a = 0; a < 3 && !L.narrow; a++) { ctx.beginPath(); ctx.arc(sx, sy, 4 + a * 5, -0.7, 0.7); ctx.stroke(); }
     // buffers and the samples flowing to the DAC
     drawBuffer(L.bufs[0], 0, s); drawBuffer(L.bufs[1], 1, s);
     var pb = L.bufs[s.playing], fx = pb.x + pb.w, fy = pb.y + pb.h * 0.5, tx = d.x, ty = d.y + d.h / 2;

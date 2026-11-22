@@ -50,7 +50,7 @@ var Lab = (function () {
   function stage(canvas, opts) {
     var ctx = canvas.getContext('2d'), W = 300, H = 200, last = 0, frame = 0;
     var still = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
-    var api = { running: !still, W: W, H: H };
+    var api = { running: !still, W: W, H: H, still: still };
     function resize() {
       W = Math.max(280, canvas.parentElement.clientWidth - 20);
       H = opts.height ? opts.height(W) : 300;
@@ -67,14 +67,22 @@ var Lab = (function () {
       requestAnimationFrame(loop);
     }
     colors(); resize();
+    if (still) {
+      // People who asked for less motion get a finished picture first, and a button to play it if they want.
+      for (var i = 0; i < (opts.prewarm || 0); i++) opts.draw(ctx, W, H, C, 0.016);
+      if (!opts.ownButton) {
+        var b = document.createElement('button'); b.type = 'button'; b.style.margin = '8px 4px 0';
+        canvas.insertAdjacentElement('afterend', b); playButton(b, api, 'Play the animation');
+      }
+    }
     if (window.ResizeObserver) new ResizeObserver(resize).observe(canvas.parentElement); else window.addEventListener('resize', resize);
     requestAnimationFrame(loop);
     return api;
   }
 
   // Wire a Play / Pause button to a stage.
-  function playButton(button, st) {
-    function label() { button.textContent = st.running ? 'Pause' : 'Play'; }
+  function playButton(button, st, playText) {
+    function label() { button.textContent = st.running ? 'Pause' : (playText || 'Play'); }
     button.addEventListener('click', function () { st.running = !st.running; label(); });
     label();
   }
@@ -117,6 +125,13 @@ var Lab = (function () {
     return data;
   }
   // A short click-like drum tick starting at sample `at`, added into data.
+  // Copy text when a button is pressed, and say so on the button for a moment.
+  function copy(button, text) {
+    var idle = button.dataset.idle || (button.dataset.idle = button.textContent);
+    function say(t) { button.textContent = t; setTimeout(function () { button.textContent = idle; }, 1500); }
+    try { navigator.clipboard.writeText(text).then(function () { say('Copied'); }, function () { say('Select the text and press Ctrl+C'); }); }
+    catch (e) { say('Select the text and press Ctrl+C'); }
+  }
   function tick(data, sr, at, freq, vol) {
     var len = Math.floor(sr * 0.045);
     for (var i = 0; i < len && at + i < data.length; i++) {
@@ -128,5 +143,5 @@ var Lab = (function () {
 
   document.addEventListener('DOMContentLoaded', nav);
   return { LESSONS: LESSONS, C: C, F: F, colors: colors, stage: stage, playButton: playButton, rr: rr, text: text, box: box,
-           play: play, fade: fade, tick: tick, el: function (id) { return document.getElementById(id); } };
+           play: play, fade: fade, tick: tick, copy: copy, el: function (id) { return document.getElementById(id); } };
 })();

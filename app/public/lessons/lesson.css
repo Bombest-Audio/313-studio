@@ -10,13 +10,13 @@
 @media (prefers-color-scheme: light) {
   :root:not([data-theme="dark"]) {
     --bg: #F2F0EA; --panel: #FBFAF6; --line: #D5CFC0; --fg: #14171C; --muted: #5A606A;
-    --amber: #A96300; --teal: #17786A; --red: #BF3A27; --blue: #2B66B0; --dim: #CBC5B6; --on-amber: #FFFFFF;
+    --amber: #8A5200; --teal: #17786A; --red: #BF3A27; --blue: #2B66B0; --dim: #CBC5B6; --on-amber: #FFFFFF;
     color-scheme: light;
   }
 }
 :root[data-theme="light"] {
   --bg: #F2F0EA; --panel: #FBFAF6; --line: #D5CFC0; --fg: #14171C; --muted: #5A606A;
-  --amber: #A96300; --teal: #17786A; --red: #BF3A27; --blue: #2B66B0; --dim: #CBC5B6; --on-amber: #FFFFFF;
+  --amber: #8A5200; --teal: #17786A; --red: #BF3A27; --blue: #2B66B0; --dim: #CBC5B6; --on-amber: #FFFFFF;
   color-scheme: light;
 }
 * { box-sizing: border-box; }
@@ -28,7 +28,7 @@ body { margin: 0; background: var(--bg); color: var(--fg); font-family: var(--bo
 }
 a { color: var(--amber); }
 .topnav { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; font-size: 14px; border-bottom: 1px solid var(--line); padding-bottom: 12px; }
-.topnav a { text-decoration: none; color: var(--muted); min-height: 32px; display: inline-flex; align-items: center; }
+.topnav a { text-decoration: none; color: var(--muted); min-height: 44px; display: inline-flex; align-items: center; }
 .topnav a:hover, .topnav a[aria-current="page"] { color: var(--amber); }
 .topnav .home { font-family: var(--display); letter-spacing: .06em; text-transform: uppercase; color: var(--fg); }
 .eyebrow { font-family: var(--mono); font-size: 12px; letter-spacing: .12em; text-transform: uppercase; color: var(--amber); }
@@ -82,5 +82,6 @@ a.card:hover { border-color: var(--amber); }
 .prompt { display: flex; flex-direction: column; gap: 8px; }
 .prompt pre { white-space: pre-wrap; }
 .tag { display: inline-block; font-family: var(--mono); font-size: 11px; letter-spacing: .06em; text-transform: uppercase; border: 1px solid var(--line); border-radius: 3px; padding: 1px 6px; color: var(--muted); }
+.pager a { min-height: 44px; display: inline-flex; align-items: center; }
 .pager { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; border-top: 1px solid var(--line); padding-top: 14px; font-size: 15px; }
 @media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto; } }

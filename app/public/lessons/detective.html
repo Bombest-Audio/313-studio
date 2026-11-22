@@ -13,7 +13,7 @@
   <header>
     <div class="eyebrow">Lesson 6 · how to debug</div>
     <h1>How we found it</h1>
-    <p class="lede">Finding the pop took six steps and two wrong guesses. The wrong guesses mattered as much as the right one. This is the real story, with the real numbers from the box.</p>
+    <p class="lede">Finding the pop took six steps, two wrong guesses and one fix that did not survive. The wrong turns mattered as much as the right one. This is the real story, with numbers measured on the box.</p>
   </header>
 
   <section class="stage" aria-label="The evidence at each step">
@@ -43,6 +43,7 @@
         <li><b>Change one thing at a time.</b> Same sound, same box, only the block size changed.</li>
         <li><b>Test blind.</b> The listener did not know which version was playing. No fooling yourself.</li>
         <li><b>Build a tool.</b> Ears get tired. A counter in the firmware does not.</li>
+        <li><b>Try to break your own fix.</b> The first fix passed every test with the starter beat. A bigger program broke it.</li>
         <li><b>Write down wrong guesses.</b> They tell the next person where not to look.</li>
       </ol>
     </div>
@@ -54,7 +55,7 @@ What I expected:
 My guess:
 A test that could prove my guess wrong:
 What the test showed:</pre>
-      <p class="note" style="margin-top:10px">An AI helper is good at the last three lines if you give it the first two. Lesson 7 shows how.</p>
+      <p class="note" style="margin-top:10px">If your code shows an error, the AI panel on the Code page can suggest a fix. It works best when you already know the first two lines. Lesson 7 shows how.</p>
     </div>
   </section>
   <nav class="pager" id="pager" aria-label="Previous and next lesson"></nav>
@@ -65,8 +66,8 @@ What the test showed:</pre>
 var STEPS = [
   { title: 'The beat clicks and pops',
     guess: 'Guess 1: something is wired wrong, or the sound chip is faulty.',
-    test: 'Test: play one plain, steady tone for five minutes, with nothing else running.',
-    result: 'The tone was clean. The wiring and the chip are fine. Guess 1 is wrong.',
+    test: 'Test: play one plain, steady tone with nothing else running.',
+    result: 'The tone was clean, so the chip and the wiring could make good sound. Guess 1 is wrong. (A wire did come loose later and fooled us for a while. Check the simple things twice.)',
     unit: 'pops in one minute', bars: [['plain tone', 0, 'good'], ['the beat', 51, 'bad']], max: 55 },
   { title: 'Is the processor too busy?',
     guess: 'Guess 2: making sound takes so much work that the processor cannot keep up.',
@@ -74,7 +75,7 @@ var STEPS = [
     result: 'Sound costs about 5% of the processor. It is nowhere near too busy. Guess 2 is wrong, and it was the one that felt most right.',
     unit: '% of the processor', bars: [['making sound', 5, 'good'], ['left over', 95, 'plain']], max: 100 },
   { title: 'One long job?',
-    guess: 'Guess 3: it is not how much work, it is one job that cannot be interrupted, while the sound runs out.',
+    guess: 'Guess 3: it is not how much work there is. It is one job that cannot be interrupted, while the sound runs out.',
     test: 'Test: play a tone and freeze the processor on purpose, 9 times, for longer each round.',
     result: 'Freezes up to 10 ms: no pops. 13 ms: 5 of 9 popped. 17 ms and longer: every one popped. So the limit is about 12 ms.',
     unit: 'pops out of 9 freezes', bars: [['4 ms', 0, 'good'], ['7 ms', 0, 'good'], ['10 ms', 0, 'good'], ['13 ms', 5, 'bad'], ['17 ms', 9, 'bad'], ['22 ms', 9, 'bad'], ['29 ms', 9, 'bad'], ['44 ms', 9, 'bad']], max: 9 },
@@ -82,17 +83,17 @@ var STEPS = [
     guess: 'Two jobs on the box take longer than 12 ms: sending a picture to the screen, and cleaning up memory.',
     test: 'Test: add a counter to the firmware that counts every time the sound runs dry. Check it right after each job.',
     result: 'A surprise. Screen sends took up to 63 ms and caused no pops at all: the screen code lets the sound refill while it waits. All but one pop came straight after a 14 ms memory cleanup.',
-    unit: 'pops caused in 30 seconds', bars: [['screen sends (up to 63 ms)', 0, 'good'], ['memory cleanups (14 ms)', 36, 'bad'], ['everything else', 1, 'plain']], max: 40 },
-  { title: 'The fix, and what it broke',
+    unit: 'pops caused in 30 seconds', bars: [['screen sends', 0, 'good'], ['memory cleanups', 36, 'bad'], ['everything else', 1, 'plain']], max: 40 },
+  { title: 'A fix that looked right',
     guess: 'Make each block of sound longer than a memory cleanup, so the sound never runs dry.',
-    test: 'Test: count pops in one minute of the beat with different block sizes.',
-    result: 'Blocks of 17 ms or more never popped. But the first fix used 46 ms blocks, and a blind listening test showed the beat had become uneven. Notes can only start when a block starts.',
+    test: 'Test: count pops in one minute of the starter beat with different block sizes.',
+    result: 'Blocks of 17 ms or more never popped. 23 ms looked perfect: no pops in five minutes, and a tighter beat than bigger blocks would give.',
     unit: 'pops in one minute', bars: [['11.6 ms', 51, 'bad'], ['17 ms', 0, 'good'], ['23 ms', 0, 'good'], ['29 ms', 0, 'good'], ['46 ms', 0, 'good']], max: 55 },
-  { title: 'Finding the balance',
-    guess: 'Use the smallest block that still never pops, with some room to spare.',
-    test: 'Test: 23 ms blocks. One minute, then five minutes, counting pops. Then listen.',
-    result: 'No pops, and the beat is twice as tight as with 46 ms blocks. Perfect timing needs notes that start at their exact moment, written in C. That is the next project.',
-    unit: 'how uneven the beat can be (ms)', bars: [['46 ms blocks', 46, 'bad'], ['23 ms blocks', 23, 'plain'], ['11.6 ms (pops)', 11.6, 'plain'], ['exact start', 0, 'good']], max: 50 }
+  { title: 'Then we tried to break it',
+    guess: 'Teams will write bigger programs than the starter. Will 23 ms still be enough?',
+    test: 'Test: add the kind of thing a team might write, and time the cleanup again.',
+    result: 'One list of 200 items made every cleanup take 27 ms. With 23 ms blocks the sound dropped out 17 times in 20 seconds. With 46 ms blocks: never. So the box uses 46 ms blocks, and pays with a slightly looser beat (lesson 4). The real cure is new firmware in C.',
+    unit: 'one memory cleanup (ms)', bars: [['starter', 14, 'good'], ['12 functions', 14, 'good'], ['200-item list', 27, 'bad']], max: 30 }
 ];
 
 if (typeof document !== 'undefined') (function () {
@@ -105,15 +106,17 @@ if (typeof document !== 'undefined') (function () {
     grow = 0;
   }
   Lab.stage(el('cv'), {
+    ownButton: true,
     height: function (W) { return W < 620 ? 300 : 280; },
     draw: function (ctx, W, H, C, dt) {
       var s = STEPS[at], F = Lab.F, n = s.bars.length;
-      grow = Math.min(1, grow + (dt || 0.016) * 1.4);
-      var ease = 1 - Math.pow(1 - grow, 3), base = H - 46, top = 34, gap = 10, bw = Math.min(110, (W - gap * (n - 1)) / n);
+      grow = dt ? Math.min(1, grow + dt * 1.4) : 1;     // paused or less motion: show the finished bars
+      var ease = 1 - Math.pow(1 - grow, 3), base = H - 46, top = 34, gap = 10, bw = Math.min(120, (W - 24 - gap * (n - 1)) / n);
+      var left = Math.max(12, (W - (n * bw + (n - 1) * gap)) / 2);
       Lab.text(ctx, s.unit.toUpperCase(), 0, 12, C.muted, F.head);
       ctx.fillStyle = C.line; ctx.fillRect(0, base, W, 1);
       s.bars.forEach(function (b, i) {
-        var x = i * (bw + gap), h = Math.max(2, (base - top) * (b[1] / s.max) * ease);
+        var x = left + i * (bw + gap), h = Math.max(2, (base - top) * (b[1] / s.max) * ease);
         ctx.fillStyle = b[2] === 'good' ? C.teal : b[2] === 'bad' ? C.red : C.dim;
         ctx.fillRect(x, base - h, bw, h);
         Lab.text(ctx, String(Math.round(b[1] * ease * 10) / 10), x + bw / 2, base - h - 10, C.fg, F.label, 'center');

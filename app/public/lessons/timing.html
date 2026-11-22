@@ -38,22 +38,22 @@
     <div class="group">
       <span>How much sound one block holds</span>
       <div class="seg">
-        <input type="radio" name="blk" id="k256" value="256"><label for="k256">11.6 ms</label>
-        <input type="radio" name="blk" id="k512" value="512"><label for="k512">23 ms</label>
-        <input type="radio" name="blk" id="k1024" value="1024" checked><label for="k1024">46 ms</label>
-        <input type="radio" name="blk" id="k2048" value="2048"><label for="k2048">93 ms</label>
+        <input autocomplete="off" type="radio" name="blk" id="k256" value="256"><label for="k256">11.6 ms</label>
+        <input autocomplete="off" type="radio" name="blk" id="k512" value="512"><label for="k512">23 ms</label>
+        <input autocomplete="off" type="radio" name="blk" id="k1024" value="1024" checked><label for="k1024">46 ms (the box)</label>
+        <input autocomplete="off" type="radio" name="blk" id="k2048" value="2048"><label for="k2048">93 ms</label>
       </div>
     </div>
     <div class="group">
       <span>How a note starts</span>
       <div class="seg">
-        <input type="radio" name="mode" id="mblock" value="block" checked><label for="mblock">At the next block</label>
-        <input type="radio" name="mode" id="mexact" value="exact"><label for="mexact">At its exact time</label>
+        <input autocomplete="off" type="radio" name="mode" id="mblock" value="block" checked><label for="mblock">At the next block</label>
+        <input autocomplete="off" type="radio" name="mode" id="mexact" value="exact"><label for="mexact">At its exact time</label>
       </div>
     </div>
     <div class="group">
       <label class="cap" for="bpm">Tempo: <span class="num" id="bpmv">120 BPM</span></label>
-      <input id="bpm" type="range" min="60" max="180" step="1" value="120">
+      <input autocomplete="off" id="bpm" type="range" min="60" max="180" step="1" value="120">
     </div>
   </section>
 
@@ -64,7 +64,7 @@
         <li>The beat asks for notes at perfectly even times (top row).</li>
         <li>The box builds sound in blocks. A note that is asked for in the middle of a block has to wait for the next one.</li>
         <li>Some notes wait a long time and some hardly at all. So the gaps between the notes you hear are uneven (the bars).</li>
-        <li>Small blocks mean short waits and a tight beat. But small blocks pop when the processor is busy. That is the trade-off.</li>
+        <li>Small blocks mean short waits and a tight beat. But small blocks pop when a memory cleanup runs long. That is the trade-off.</li>
       </ol>
     </div>
     <div>
@@ -76,7 +76,8 @@
         <tr><td>At the next block, 11.6 ms blocks</td><td>a little off</td></tr>
         <tr><td>At the exact time, 46 ms blocks</td><td>even</td></tr>
       </table></div>
-      <p class="note">The box now uses 23 ms blocks: big enough to never pop, small enough to stay tight. Starting notes at their exact time needs new firmware written in C. That is the next project.</p>
+      <p class="note">The box uses 46 ms blocks, because smaller ones popped as soon as a team's code kept one long list (lesson 3). So its beat is a little loose. Starting every note at its exact time needs new firmware written in C. That is the next project.</p>
+      <p class="note" style="margin-top:8px">This page is a simple model. The real box has other small delays that it leaves out.</p>
     </div>
   </section>
 
@@ -111,6 +112,7 @@ if (typeof document !== 'undefined') (function () {
     return out;
   }
   var st = Lab.stage(el('cv'), {
+    ownButton: true,
     height: function (W) { return W < 620 ? 400 : 380; },
     draw: function (ctx, W, H, C, dt) {
       t += dt * SPEED;
@@ -136,15 +138,15 @@ if (typeof document !== 'undefined') (function () {
           ctx.strokeStyle = C.muted; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(xa, yAsk + 12); ctx.lineTo(xh, yHear - 12); ctx.stroke();
           ctx.fillStyle = C.teal; ctx.fillRect(xh - 1, yHear - 12, 2, 24);
           ctx.beginPath(); ctx.arc(xh, yHear + 12, 4, 0, 6.3); ctx.fill();
-          if (ppm * step > 54) Lab.text(ctx, 'waits ' + (heard - want).toFixed(0), xh + 5, yHear - 4, C.muted, F.small);
+          if (ppm * step > 78) Lab.text(ctx, 'waits ' + (heard - want).toFixed(0), xh + 5, yHear - 4, C.muted, F.small);
         } else if (want <= t) {                     // still waiting for its block
           ctx.strokeStyle = C.amber; ctx.setLineDash([3, 3]); ctx.beginPath(); ctx.moveTo(xa, yAsk + 12); ctx.lineTo(xa, yBlk + hBlk); ctx.stroke(); ctx.setLineDash([]);
         }
       }
       // the gaps between the notes you heard, as bars. Even gaps make even bars.
       var gy = 232, gh = H - gy - 30, g = gaps(W < 620 ? 8 : 12, t - 2 * block - 1), bwid = Math.min(54, (W - 20) / Math.max(1, g.length) - 6);
-      Lab.text(ctx, 'GAPS BETWEEN THE NOTES YOU HEARD (ms)', 0, gy - 12, C.muted, F.head);
-      var top = step * 1.5, off = 0;
+      Lab.text(ctx, W < 620 ? 'GAPS (ms)' : 'GAPS BETWEEN THE NOTES YOU HEARD (ms)', 0, gy - 12, C.muted, F.head);
+      var top = Math.max(step * 1.5, Math.max.apply(null, g.concat([0])) * 1.1), off = 0;
       g.forEach(function (gap, i) {
         var bad = Math.abs(gap - step) > 5; if (bad) off++;
         var x = i * (bwid + 6), h = Math.max(2, gh * gap / top);
@@ -153,7 +155,7 @@ if (typeof document !== 'undefined') (function () {
       });
       var ideal = gy + gh - gh * step / top;
       ctx.strokeStyle = C.fg; ctx.setLineDash([4, 4]); ctx.beginPath(); ctx.moveTo(0, ideal); ctx.lineTo(W, ideal); ctx.stroke(); ctx.setLineDash([]);
-      Lab.text(ctx, 'even = ' + step.toFixed(0) + ' ms', W - 2, ideal - 9, C.fg, F.small, 'right');
+      Lab.text(ctx, 'dashed: even = ' + step.toFixed(0) + ' ms', W - 2, gy - 12, C.fg, F.small, 'right');
       el('off').textContent = off; el('of').textContent = g.length;
     }
   });

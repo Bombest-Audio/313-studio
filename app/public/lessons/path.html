@@ -13,7 +13,7 @@
   <header>
     <div class="eyebrow">Lesson 1 · the whole trip</div>
     <h1>From Python to the speaker</h1>
-    <p class="lede">You hit a pad and hear a kick drum. In between, your hit passes through seven stops in about a twentieth of a second. Follow one hit all the way.</p>
+    <p class="lede">You hit a pad and hear a kick drum. In between, your hit passes through seven stops in well under a tenth of a second. Follow one hit all the way.</p>
   </header>
 
   <section class="stage" aria-label="Animation of a pad hit travelling to the speaker">
@@ -41,7 +41,7 @@
 
   <section>
     <h2>What the synth makes</h2>
-    <p class="lede">A sound is a list of numbers: 22,050 of them for every second. The synth works them out from a short recipe. This is the box's kick drum. Change the recipe and listen.</p>
+    <p class="lede">A sound is a list of numbers: 22,050 of them for every second. The synth works them out from a short recipe. This is close to the box's kick drum. Change the recipe and listen.</p>
   </section>
   <section class="stage" aria-label="The kick drum's waveform">
     <canvas id="wave" role="img" aria-label="The waveform of the kick drum for the chosen settings."></canvas>
@@ -49,15 +49,15 @@
   <section class="controls" aria-label="Kick recipe">
     <div class="group">
       <label class="cap" for="pitch">Pitch: <span class="num" id="pitchv">55 Hz</span></label>
-      <input id="pitch" type="range" min="30" max="220" step="1" value="55">
+      <input autocomplete="off" id="pitch" type="range" min="30" max="220" step="1" value="55">
     </div>
     <div class="group">
       <label class="cap" for="drop">Pitch drop: <span class="num" id="dropv">2 octaves</span></label>
-      <input id="drop" type="range" min="0" max="4" step="0.25" value="2">
+      <input autocomplete="off" id="drop" type="range" min="0" max="4" step="0.25" value="2">
     </div>
     <div class="group">
       <label class="cap" for="decay">Decay: <span class="num" id="decayv">350 ms</span></label>
-      <input id="decay" type="range" min="30" max="900" step="10" value="350">
+      <input autocomplete="off" id="decay" type="range" min="30" max="900" step="10" value="350">
     </div>
     <div class="group">
       <span>Listen</span>
@@ -87,9 +87,9 @@ var STOPS = [
   { name: 'ENGINE', kind: 'py', ms: 'about 1 ms', text: 'The engine is the box\'s main program, also in Python. It looks up the kick\'s recipe (pitch, decay, volume) and asks the synth for a note.' },
   { name: 'SYNTH', kind: 'c', ms: 'waits for a block', text: 'The synth is written in C, so it is fast. It turns the recipe into numbers, 22,050 for every second of sound. It works one block at a time, so the hit waits here for the next block.' },
   { name: 'EFFECTS', kind: 'c', ms: 'same block', text: 'Drive, lo-fi and echo each change the numbers. Drive squashes the loud parts. Lo-fi throws detail away. Echo adds a quieter copy from a moment ago.' },
-  { name: 'MIXER', kind: 'c', ms: 'same block', text: 'The mixer adds all the sounds playing right now into one stream and packs it into a block: 512 numbers, 23 ms of sound.' },
-  { name: 'SOUND CHIP', kind: 'hw', ms: '23 ms in line', text: 'The block waits its turn, then goes down three wires to the sound chip (a DAC), one bit at a time. The chip turns each number into a tiny voltage.' },
-  { name: 'SPEAKER', kind: 'hw', ms: 'at once', text: 'An amplifier makes the voltage strong enough to push the speaker cone. The cone pushes air. The air reaches your ear. Total trip: about 25 to 50 ms.' }
+  { name: 'MIXER', kind: 'c', ms: 'same block', text: 'The mixer adds all the sounds playing right now into one stream and packs it into a block: 1,024 numbers, 46 ms of sound.' },
+  { name: 'SOUND CHIP', kind: 'hw', ms: 'up to 46 ms in line', text: 'The block waits its turn, then goes down three wires to the sound chip (a DAC), one bit at a time. The chip turns each number into a tiny voltage.' },
+  { name: 'SPEAKER', kind: 'hw', ms: 'at once', text: 'An amplifier makes the voltage strong enough to push the speaker cone. The cone pushes air. The air reaches your ear. The whole trip takes roughly a twentieth to a tenth of a second. Nobody has measured it exactly yet.' }
 ];
 
 // ---------- the kick recipe (pure) ----------
@@ -118,6 +118,7 @@ if (typeof document !== 'undefined') (function () {
     return out;
   }
   var st = Lab.stage(el('cv'), {
+    ownButton: true,
     height: function (W) { return W < 700 ? 250 : 150; },
     draw: function (ctx, W, H, C, dt) {
       var F = Lab.F, sp = spots(W), active = -1;
@@ -151,6 +152,7 @@ if (typeof document !== 'undefined') (function () {
 
   // the waveform of the kick: the first 250 ms
   Lab.stage(el('wave'), {
+    ownButton: true,
     height: function () { return 150; },
     draw: function (ctx, W, H, C) {
       var mid = H / 2, amp = H * 0.42, sr = 22050, n = Math.floor(sr * 0.25);
