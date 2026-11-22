@@ -45,27 +45,72 @@ overflow, so no work-list size makes that row fit. The 3,000-item row fails eith
 For comparison, the same four cases at the original 1024-byte buffer (11.6 ms blocks, stock 128-entry list) gave 18, 22, 50 and 182
 recoveries in 20 s. A 14 ms collection never fits an 11.6 ms block, whatever the work list.
 
-### 2. Freezing the box's Python code into the firmware (not done yet)
+### 2. Freezing the box's Python code into the firmware (done)
 
 The collector traces everything that is alive, and the box's own code is most of it: about 165 KB was in use in one early measurement, before a
-team writes anything. Code that is frozen into the firmware lives in flash and is not traced, so a collection should
-get shorter.
+team writes anything. Code that is frozen into the firmware lives in flash and is not traced.
 
-A first try built the firmware with the box's modules frozen in, but the box still loaded its code from `/lib`: the
-build was not a clean one, so freezing was not switched on, and `sys.path` had no frozen entry. Nothing was measured.
-To do it properly: a clean build, check that `sys.path` lists the frozen modules, check that `box.__file__` is the
-frozen copy, then time a collection.
+The first try did nothing. `make` does not rebuild old objects when the compile flags change, so `main.c` was never built with
+frozen-module support: `sys.path` had no `.frozen` entry and the box kept loading `/lib/box`. `FREEZE=1 firmware/cpfork/build.sh` now
+builds in its own folder (`build-waveshare_rp2350_plus-frozen`), which forces a clean compile. On the flashed box `sys.path` is
+`['', '/', '.frozen', '/lib']` and `box.__file__` is `box/__init__.py`.
+
+The bench (`firmware/tools/bench_audio.py`, same starter beat, same engine files, 4096-byte buffer), before and after:
+
+| | Not frozen | Frozen |
+|---|---|---|
+| One garbage collection | 14.6 ms | 9.5 ms |
+| Free heap while the bench runs | 118,832 B | 222,112 B |
+| Step dispatch late, 95th percentile | 10 ms | 6 and 8 ms (two runs) |
+| Loop passes over 30 ms | 15 | 5 |
+| Worst loop pass | 61 ms | 54 and 56 ms |
+
+The frozen firmware uses 97.4% of its flash (1,017,212 of 1,044,480 bytes), so 27 KB is left for the next change. A box file edit now needs a new build.
+
+The engine ran no collections of its own in the frozen runs: it only collects early when less than 48 KB is free, and it no longer gets there.
+That made the old list-size script count nothing. The runs below force one timed collection every 400 ms instead, the same on both firmwares.
+
+Worst collection, 20 s runs, 2048-byte buffer (23.2 ms blocks), same script on both builds:
+
+| Team code keeps | Not frozen | Frozen |
+|---|---|---|
+| Nothing extra | 13.5 to 13.8 ms | 8.4 to 8.6 ms |
+| One 200-item list | 14.2 to 14.6 ms | 9.2 to 9.3 ms |
+| One 1,000-item list | 17.3 to 17.6 ms | 11.8 to 11.9 ms |
+| One 3,000-item list | 43.7 to 44.3 ms, 197 recoveries | 35.8 to 38.6 ms, 50 recoveries |
+
+Frozen takes about 5 ms off every row. The 3,000-item row still fails.
+
+At 1024 bytes (11.6 ms blocks) in 20 s, frozen counted 0 recoveries for the starter, 1 with a 200-item list and 17 with a 1,000-item list.
+
+### The five-minute test, and what it found
+
+The plan's bar is the longest collection in five minutes, not 20 seconds. Frozen firmware, 2048 bytes, a collection every 400 ms:
+
+| Team code keeps | Collections | Shortest to longest | Recoveries | Rule (`gc_ms + 3 < 23.2`) |
+|---|---|---|---|---|
+| Nothing extra | 727 | 8.4 to 11.0 ms | 0 | passes |
+| One 200-item list | 724 | 9.1 to 11.4 ms | 0 | passes |
+| One 1,000-item list | 719 | 11.8 to 24.1 ms | 0 | **fails** |
+
+The 20 s run of the 1,000-item case had a worst collection of 12.2 ms. Five minutes found 24.1 ms, twice as long and past the block. No
+recovery was counted, because a stall only starves the output when it covers the end of two blocks in a row, and the I2S queue holds a few
+frames after that. But the repo rule is about margin, not luck, and this case has none. I did not find what made the outlier. It was in a
+collection with the engine running; a screen send cannot land inside a collection, so something else took the processor.
+
+So "23 ms blocks are safe" is **not** true for team code that keeps a 1,000-item list, even with frozen code. It holds for the starter and for a 200-item list
+in these runs, which are 5 minutes each on a single box. The not-frozen rows in the first table were only run for 20 s, so they are still unproven.
 
 ## What this means
 
-| Firmware | Smallest safe audio block | Why |
+| Firmware | Smallest block that passed the rule | Why |
 |---|---|---|
 | Stock (event boxes) | 46 ms | A long list in team code makes a collection take 27 ms |
-| Research, bigger work list | 23 ms looks possible with about 1,000 extra objects (not proven) | Worst collection measured 19.7 ms, 0.3 ms inside the rule, over 20 s runs only |
-| Research, frozen modules too | not known yet | To measure |
+| Research, bigger work list | 23 ms looks possible with about 1,000 extra objects (not proven) | Worst collection in 20 s runs was 19.7 ms, 0.3 ms inside the rule. Not run for five minutes |
+| Research, frozen modules too | 23 ms for the starter and a 200-item list (5 minutes each). Not for a 1,000-item list | Worst collections 11.0, 11.4 and 24.1 ms |
 
-The target in the plan was a collection under 10 ms with a 200-item and a 1,000-item list. That is not reached: the
-worst so far is 16.7 and 19.7 ms. That is barely inside the rule for 23 ms blocks, and far from 11.6 ms ones.
+The target in the plan was a collection under 10 ms with a 200-item and a 1,000-item list. Frozen code gets close with the starter (8.4 to 8.6 ms
+in 20 s, up to 11.0 ms in five minutes) and with a 200-item list (up to 11.4 ms), not with a 1,000-item list (up to 24.1 ms in five minutes).
 
 ## Something to fix on the way
 
@@ -77,6 +122,8 @@ change: `_setup_audio` now logs the error and runs without sound, and `test_audi
 
 ## Next
 
-- Do the frozen-modules build properly and time a collection.
-- If a collection then stays under 10 ms: try 11.6 ms blocks again and count.
+- Find what produced the 24.1 ms collection with a 1,000-item list. Run it with the screen off, then with USB idle.
+- Run the same five minutes on the not-frozen research build, so its row is not a guess.
+- Decide whether the box moves to 23 ms blocks. Frozen code makes it possible for the starter and small lists, but
+  it uses 97% of the firmware's flash and a box file edit needs a reflash, so it is not for event boxes.
 - Phase 3b (a step clock in C) is still the way to exact timing whatever the block size.

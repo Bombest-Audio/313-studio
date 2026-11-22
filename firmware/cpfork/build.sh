@@ -1,6 +1,7 @@
 #!/bin/sh
 # Build the research firmware in a dedicated CircuitPython checkout.
 # Usage: firmware/cpfork/build.sh [work-folder]
+#        FREEZE=1 firmware/cpfork/build.sh [work-folder]   (also freeze lib/box into the firmware)
 set -eu
 
 TAG=10.3.2
@@ -69,8 +70,25 @@ fi
 PATH="$WORK/.venv/bin:$PATH"
 export PATH
 
+# FREEZE=1 puts a copy of firmware/CIRCUITPY/lib/box into flash, where the garbage collector does not trace it.
+# It builds in its own folder: make does not rebuild objects when CFLAGS change, so reusing the plain build
+# folder would leave main.c without frozen-module support and the box would keep loading /lib/box.
+OUT="build-$BOARD"
+EXTRA=
+if [ "${FREEZE:-}" = 1 ]; then
+    OUT="build-$BOARD-frozen"
+    stage="$WORK/.cpfork-frozen"
+    rm -rf "$stage"
+    mkdir -p "$stage"
+    cp -R "$HERE/../CIRCUITPY/lib/box" "$stage/box"
+    find "$stage" \( -name __pycache__ -o -name '*.pyc' \) -exec rm -rf {} +
+    printf 'freeze("%s")\n' "$stage" > "$stage.manifest.py"
+    EXTRA="FROZEN_MANIFEST=$stage.manifest.py"
+fi
+
 # Retry submodule setup even in an existing checkout if a previous fetch was interrupted.
 make -C ports/raspberrypi fetch-port-submodules
 make -C mpy-cross -j8
-make -C ports/raspberrypi BOARD="$BOARD" -j8
-printf '\nBuilt: %s/ports/raspberrypi/build-%s/firmware.uf2\n' "$WORK" "$BOARD"
+# shellcheck disable=SC2086
+make -C ports/raspberrypi BOARD="$BOARD" BUILD="$OUT" $EXTRA -j8
+printf '\nBuilt: %s/ports/raspberrypi/%s/firmware.uf2\n' "$WORK" "$OUT"
