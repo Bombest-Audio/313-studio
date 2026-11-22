@@ -1,3 +1,4 @@
+import { upgradeProject } from '../src/project/upgrade';
 import { describe, expect, it } from 'vitest';
 import { acceptedCount, exportAiLog } from '../src/ai/aiLog';
 import type { AiLogEntry } from '../src/ai/promptPack';
@@ -64,7 +65,7 @@ describe('project file', () => {
     const result = importProject(text);
     expect(result.ok).toBe(true);
     if (result.ok) {
-      expect(result.file.project).toEqual(starter());
+      expect(result.file.project).toEqual(upgradeProject(starter()));   // an import gains an empty brief
       expect(result.file.code).toBe(STARTER_MY_BOX);
       expect(result.file.aiLog).toHaveLength(1);
     }

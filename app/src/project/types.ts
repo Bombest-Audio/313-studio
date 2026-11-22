@@ -31,10 +31,12 @@ export interface Mapping {
 
 export type Action = 'none' | 'tempo_up' | 'tempo_down' | 'next_pattern' | 'prev_pattern' | 'randomize' | 'clear' | 'toggle_play';
 
+import type { Brief } from './brief';
+
 export interface Project {
   format: 1;
   name: string;
-  personality: 'beat_machine' | 'pocket_synth' | 'midi_controller' | 'rhythm_game' | 'addon_mod' | string;
+  personality: 'beat_machine' | 'pocket_synth' | 'midi_controller' | 'rhythm_game' | 'addon_mod' | 'toolkit' | string;
   volume: number;
   demo_lock?: boolean;                             // only pads and PLAY work, so a demo can't be changed by accident
   sounds: Record<string, SoundRecipe>;
@@ -55,6 +57,7 @@ export interface Project {
   fx: { echo: { mix: number; time_ms: number; feedback: number }; crush: number; drive: number };
   screen: { boot_text: string; logo: number[] | null; play_view: 'grid' | 'sound' | 'bpm' | 'message' };
   midi: { enabled: boolean; channel: number; pad_notes: number[]; knob_cc: number[] };
+  brief?: Brief;                                   // app data: community card and pitch lines; the box ignores it
 }
 
 export const STEPS = 16;
