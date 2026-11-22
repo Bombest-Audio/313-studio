@@ -1,5 +1,6 @@
 """Compare audio performance on a 313 Box using a fresh copy of the starter project.
 
+The research firmware (firmware/cpfork) can count DMA refill recoveries. Stock firmware reports -1.
 Needs pyserial. Use a bench box and leave the controls alone while it runs.
 The tool restarts the box. Any unsaved project changes on it are lost.
 """
@@ -18,6 +19,7 @@ HERE = Path(__file__).resolve().parent
 STARTER = HERE.parent / "CIRCUITPY" / "project.json"
 BEAT_MS = 15000
 METHOD = 2
+RECOVERIES = "dma_refill_recoveries"
 
 ROWS = [
     ("firmware", "Firmware"),
@@ -41,6 +43,7 @@ ROWS = [
     ("screen_max_ms", "Screen refresh, worst, ms"),
     ("engine_gcs", "Engine garbage collections"),
     ("engine_gc_max_ms", "Engine garbage collection, worst, ms"),
+    (RECOVERIES, "DMA refill recoveries during the beat (-1: unavailable)"),
 ]
 
 
@@ -49,9 +52,12 @@ def validate_metrics(results):
         raise ValueError("expected a JSON object of benchmark metrics")
     for name, _ in ROWS:
         value = results.get(name)
-        valid = isinstance(value, str) and bool(value.strip()) if name == "firmware" else (
-            type(value) is int or (type(value) is float and math.isfinite(value))
-        )
+        if name == "firmware":
+            valid = isinstance(value, str) and bool(value.strip())
+        elif name == RECOVERIES:
+            valid = type(value) is int and -1 <= value <= 0xFFFFFFFF
+        else:
+            valid = type(value) is int or (type(value) is float and math.isfinite(value))
         if not valid:
             raise ValueError(f"missing or invalid metric: {name}")
     return results
@@ -135,9 +141,11 @@ def main(argv=None):
         starter_id = hashlib.sha256(starter_text.encode()).hexdigest()
         if options.compare:
             before = json.loads(options.compare.read_text(encoding="utf-8"))
-            if (not isinstance(before, dict) or before.get("method") != METHOD
+            if (not isinstance(before, dict) or before.get("method") not in (METHOD, 3)
                     or before.get("starter_sha256") != starter_id):
                 raise ValueError("baseline uses a different benchmark method or starter project. Record a fresh baseline.")
+            # The original method 2 report lacked the counter. Method 3 counted raw restarts.
+            before.setdefault(RECOVERIES, -1)
             validate_metrics(before)
         if options.json and (not options.json.parent.is_dir() or options.json.is_dir()):
             raise ValueError(f"invalid report path: {options.json}")
