@@ -26,6 +26,35 @@ The beat clicks and stutters on the first box (issue 23). Chasing that showed ho
 Two things stand out. The sound itself is cheap and already made in C. The trouble is the control layer: Python
 decides when each hit fires, and one long Python-side call can hold up everything, including the audio refill.
 
+## A reference design: DSPi
+
+DSPi is open audio firmware for the same RP2350 chip, written in plain C. It is an audio processor (a USB sound card
+with EQ and crossovers), not an instrument, and it has no Python. It shows what the chip can do and how others
+arrange the work.
+
+| | DSPi on the RP2350 | 313 Box today |
+|---|---|---|
+| Channels | 8 in, 9 out | 1 out |
+| Sample rate | up to 96 kHz | 22 kHz |
+| Processing | 170 EQ bands, crossovers, limiter and more | 2 distortion stages, echo |
+| Output latency | 0.67 to 8 ms, 4 ms by default | 23 ms per buffer |
+
+Ideas to study, each tied to a phase below:
+
+- **Core split.** One core takes USB, control and the early processing. The other is a dedicated audio worker.
+  (Phase 4)
+- **Output that never waits on software.** Output plays from free-running DMA rings fed by PIO, with no interrupts
+  in the output path. (Phases 2 and 4)
+- **A proper 1-bit output.** A delta-sigma modulator at 256 times oversampling, on the second core, into a simple
+  RC filter. (Phase 5)
+- **A clock picked for audio.** It runs the chip at 307.2 MHz so the audio clock dividers are whole numbers.
+  (Phase 2)
+- **USB sound card.** It shows up as an audio device with no driver. (Phase 5)
+
+Two cautions. DSPi is GPL-3.0: read it to learn, but do not copy its code into the box firmware, which builds on
+MIT-licensed CircuitPython. And the core split and DMA details above come from its README, not from reading the
+source: confirm them there before relying on them.
+
 ## Questions to answer
 
 1. What exactly makes the click: a late buffer refill, a late step, or something else? (Phase 0)
@@ -67,6 +96,10 @@ decides when each hit fires, and one long Python-side call can hold up everythin
 - Add a counter for late refills to our build and expose it to Python. This is the key tool: it makes clicks
   countable without anyone listening.
 - Check first: does `synthio.MidiTrack` already play events on exact samples? If so, it is the model for Phase 3.
+- Measure the real sample rate at the DAC pins. 22,050 Hz may not divide evenly from the chip's clock, so the box
+  may play slightly sharp or flat. DSPi picks its system clock to avoid this.
+- Compare our output path with DSPi's free-running DMA rings: what would have to change for the output to keep
+  going while Python is busy?
 - Done when: a write-up explains the path from `synth.press()` to the DAC pin, and the counter reports zero on a
   quiet box and a known number under a forced stall.
 
@@ -85,7 +118,7 @@ decides when each hit fires, and one long Python-side call can hold up everythin
 - Idea: the second core does nothing but make sound. Garbage collection and screen sends on the first core can no
   longer starve it.
 - Check first: how other CircuitPython C modules use the second core on this chip family, and what they had to
-  avoid.
+  avoid. Read how DSPi splits its two cores and hands audio between them.
 - Known hazards: the second core must never touch Python objects (the memory manager is not safe across cores);
   data crosses by a small lock-free queue; flash writes pause the other core, so saving a project may still click.
 - Done when: the late-refill counter stays at zero through forced 100 ms stalls on the first core.
@@ -95,7 +128,10 @@ decides when each hit fires, and one long Python-side call can hold up everythin
 Pick one or two after Phases 3 and 4, based on what the numbers allow:
 
 - **Three ways to make sound** (lesson): Python-timed PWM on one pin, a PIO 1-bit output with noise shaping, then
-  the real DAC. Students hear each step up and learn why.
+  the real DAC. Students hear each step up and learn why. DSPi's 1-bit output (delta-sigma at 256 times
+  oversampling into an RC filter) is the model for the middle step.
+- **The box as a USB sound card**: plug it into a laptop and record it straight into a music program, no cable.
+  Check first whether CircuitPython can do this or it needs our own firmware.
 - **New voices with the FPU**: plucked-string and drum models, FM voices. Others reach 10 FM voices at 44.1 kHz on
   this chip.
 - **Beatbox to pattern**: tap or beatbox into the mic, the box writes the pattern. Needs the mic working first (it
@@ -136,6 +172,7 @@ The first path is the default unless Phase 1 shows a blocker.
   https://antirez.com/news/143
 - picodexed and Pico2Dexed (FM synth ports for the Pico and Pico 2)
 - zeptocore (`schollz/_core`), a sample player for the Pico written in C
-- DSPi, an audio processor that uses fixed-point math on the RP2040 and float on the RP2350
+- DSPi, an audio processor that uses fixed-point math on the RP2040 and float on the RP2350 (GPL-3.0):
+  https://github.com/WeebLabs/DSPi
 - todbot's `circuitpython-synthio-tricks` (mixer buffer advice)
 - "Extending CircuitPython" (how to add a C module)
