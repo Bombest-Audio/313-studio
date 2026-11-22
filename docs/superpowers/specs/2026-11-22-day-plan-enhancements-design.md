@@ -181,7 +181,7 @@ build plan's "16 team codes" and "flash all 16 boxes" lines.
 | Workshop 3 | Mission 5 | |
 | 2:00 sprint | Mission 6 | Reread the card, idea sparks, "Start from nothing" (shown once missions 1 to 5 are done) |
 | 3:30 | Add-on sensors open | |
-| Before 5:30 freeze | Mission 7 | Pitch lines, pitch ask |
+| Before 5:30 freeze | Mission 7 | Pitch lines, pitch prompt for the team's AI chat |
 
 Exact kickoff time and pitch format on stage are the organizers' call.
 
