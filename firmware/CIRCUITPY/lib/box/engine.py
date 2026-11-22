@@ -34,7 +34,8 @@ SCREEN_GAP_MS = 3        # between steps, send only if the send (at most the scr
 # gc.mem_free() also counts RAM the collector has not been given yet and can stay high right up to a collection.
 GC_MS = 16
 GC_FREE_BELOW = 48000    # bytes free: always collect in a gap below this
-GC_CHECK_MS = 100        # each look reads gc.mem_alloc(), which walks the heap table: about 4.4 ms on the box
+GC_CHECK_MS = 50         # each look reads gc.mem_alloc(), which walks the heap table: about 4.4 ms on the box.
+                         # 100 ms was too slow: with a long list CircuitPython got there first 69 times in 5 min
 _mem_free = getattr(gc, "mem_free", None)   # CircuitPython only; CPython has no mem_free, so there is nothing to do
 _mem_alloc = getattr(gc, "mem_alloc", None)
 _gc_collect = gc.collect

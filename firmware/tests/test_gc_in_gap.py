@@ -29,7 +29,7 @@ class PretendHeap:
 
     def mem_alloc(self):
         self.box.now += self.READ_MS / 1000.0
-        self.used += 8 * KB                  # garbage made since the last look
+        self.used += 4 * KB                  # garbage made since the last look
         if self.used >= CEILING:
             self.used = LEFT
             self.auto += 1
@@ -69,10 +69,10 @@ class CollectsBeforeCircuitPythonTests(BoxCase):
         self.box.run(5)
         self.assertEqual(self.heap.free_reads, reads)        # each reading stops the box for about 4 ms
 
-    def test_looks_at_most_ten_times_a_second(self):
+    def test_looks_at_most_twenty_times_a_second(self):
         start = self.box.now
         self.box.run(10)                                     # slow readings stretch the pretend time a little
-        self.assertLessEqual(self.engine._gc_reads, (self.box.now - start) * 10 + 2)
+        self.assertLessEqual(self.engine._gc_reads, (self.box.now - start) * 20 + 2)
 
     def test_stopped_beat_leaves_it_to_circuitpython(self):
         self.engine.beat.stop()
