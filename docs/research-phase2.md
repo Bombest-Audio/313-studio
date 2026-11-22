@@ -62,13 +62,25 @@ passes is what would let the box go back to a smaller buffer.
 
 ### The bigger buffer costs delay and timing precision
 
-From the code, not yet measured by ear:
+The timing cost was confirmed in a blind listening test (below). The delay is from the code, not measured:
 
 - **Pad delay.** A press can only change blocks made after it. One block is playing and the next is already made, so
   a pad hit is heard 1 to 2 blocks later: 46 to 93 ms with 4096 bytes, 12 to 23 ms with 1024.
 - **Note timing.** The synth has no idea when inside a block a press happened. Every note starts at the beginning of
   the next block it lands in, so steps are rounded to block boundaries: up to 46 ms off with 4096 bytes. At 120 BPM a
-  16th note is 125 ms, so a steady hi-hat could sound uneven. Worth a careful listen.
+  16th note is 125 ms, so a steady hi-hat sounds uneven.
+
+**Blind test.** A steady tick at 16th notes, 120 BPM, timed by an allocation-free Python loop (dispatch late by
+0 ms at the 95th percentile, no dropouts), in three set-ups in hidden order:
+
+| Set-up | Heard as |
+|---|---|
+| `synthio.MidiTrack`, events on exact samples, 46 ms blocks | even |
+| Python `press()`, 11.6 ms blocks (1024 bytes, as shipped) | a little off |
+| Python `press()`, 46 ms blocks (4096 bytes, #25) | very off |
+
+So the 4096-byte buffer that removed the dropouts made the beat's timing clearly worse, and exact timing with big
+blocks is possible once notes are scheduled by sample in C.
 
 ### `synthio.MidiTrack` already does sample-accurate timing
 
@@ -110,8 +122,6 @@ the 4096-byte buffer it reports 0.
 
 ## Next
 
-- Listen for uneven steps with the 4096-byte buffer, against 1024 bytes on a beat that does not drop out (for
-  example a slow beat with the screen paused).
 - Phase 3: a step clock in C that starts notes on their exact sample, like `MidiTrack`. That removes the timing cost
   of a big buffer; only live pad delay would remain tied to it.
 - Find the 30 to 60 ms loop passes and split them, so a smaller buffer becomes possible.
