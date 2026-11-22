@@ -71,6 +71,11 @@ class Beat:
             length += 1
         return length
 
+    @property
+    def next_at(self):
+        """When the next step is due (ms), or None while stopped."""
+        return self._next_at if self.playing else None
+
     # transport
     def play(self, now=None):
         if not self.playing:
@@ -92,6 +97,12 @@ class Beat:
 
     def toggle_play(self, now=None):
         self.stop() if self.playing else self.play(now)
+
+    def pending(self, now):
+        """True if tick(now) has anything to do: a step is due, or the beat was only just started. The engine asks
+        this first on every pass of the loop, because tick() makes three new lists each time, and garbage means
+        more garbage collections, which each stop the box for about 14 ms."""
+        return self.playing and (self._next_at is None or now >= self._next_at)
 
     def tick(self, now, most=LATE_STEPS):
         """Return a list of (step, [sound names]) whose time has come. Usually zero or one item;

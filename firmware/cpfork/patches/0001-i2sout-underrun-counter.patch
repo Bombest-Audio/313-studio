@@ -1,0 +1,117 @@
+diff --git a/ports/raspberrypi/audio_dma.c b/ports/raspberrypi/audio_dma.c
+index 8b2f782..f73b89b 100644
+--- a/ports/raspberrypi/audio_dma.c
++++ b/ports/raspberrypi/audio_dma.c
+@@ -15,6 +15,7 @@
+ #include "py/runtime.h"
+ 
+ #include "hardware/irq.h"
++#include "hardware/structs/dma_debug.h"
+ 
+ 
+ #if CIRCUITPY_AUDIOCORE
+@@ -456,6 +457,7 @@ void audio_dma_init(audio_dma_t *dma) {
+ 
+     dma->playing_in_progress = false;
+     dma->paused = false;
++    dma->dma_refill_recoveries = 0;
+ }
+ 
+ void audio_dma_deinit(audio_dma_t *dma) {
+@@ -536,6 +538,14 @@ static void dma_callback_fun(void *arg) {
+     // now. (Two get filled if the second buffer completes while the first is waiting in the
+     // background task queue.)
+     if (first_filled_channel != NUM_DMA_CHANNELS && (dma->channels_to_load_mask != 0 || filled_count == 2)) {
++        // Count a recovery only when there is data ready and both channels have gone idle. The count just
++        // loaded is the reload value, which reads back at DBG_TCR: TRANS_COUNT itself reads 0 on an idle channel.
++        if (dma->playing_in_progress && !dma->paused &&
++            dma->channel[0] < NUM_DMA_CHANNELS && dma->channel[1] < NUM_DMA_CHANNELS &&
++            !dma_channel_is_busy(dma->channel[0]) && !dma_channel_is_busy(dma->channel[1]) &&
++            dma_debug_hw->ch[first_filled_channel].dbg_tcr != 0) {
++            dma->dma_refill_recoveries++;
++        }
+         dma_channel_start(first_filled_channel);
+     }
+ }
+diff --git a/ports/raspberrypi/audio_dma.h b/ports/raspberrypi/audio_dma.h
+index 57e47c7..b0cf969 100644
+--- a/ports/raspberrypi/audio_dma.h
++++ b/ports/raspberrypi/audio_dma.h
+@@ -32,6 +32,8 @@ typedef struct {
+     uint8_t output_resolution; // in bits
+     uint8_t sample_resolution; // in bits
+     audio_dma_result dma_result;
++    // DMA refill recoveries since this object was initialized.
++    uint32_t dma_refill_recoveries;
+     bool loop;
+     bool single_buffer;
+     bool single_channel_output;
+diff --git a/ports/raspberrypi/common-hal/audiobusio/I2SOut.c b/ports/raspberrypi/common-hal/audiobusio/I2SOut.c
+index 2687af5..d052b20 100644
+--- a/ports/raspberrypi/common-hal/audiobusio/I2SOut.c
++++ b/ports/raspberrypi/common-hal/audiobusio/I2SOut.c
+@@ -340,6 +340,11 @@ void common_hal_audiobusio_i2sout_deinit(audiobusio_i2sout_obj_t *self) {
+     audio_dma_deinit(&self->dma);
+ }
+ 
++bool common_hal_audiobusio_i2sout_get_dma_refill_recoveries(audiobusio_i2sout_obj_t *self, uint32_t *count) {
++    *count = self->dma.dma_refill_recoveries;
++    return true;
++}
++
+ void common_hal_audiobusio_i2sout_play(audiobusio_i2sout_obj_t *self,
+     mp_obj_t sample, bool loop) {
+     if (common_hal_audiobusio_i2sout_get_playing(self)) {
+diff --git a/shared-bindings/audiobusio/I2SOut.c b/shared-bindings/audiobusio/I2SOut.c
+index a104b20..422c8d5 100644
+--- a/shared-bindings/audiobusio/I2SOut.c
++++ b/shared-bindings/audiobusio/I2SOut.c
+@@ -258,6 +258,29 @@ MP_DEFINE_CONST_FUN_OBJ_1(audiobusio_i2sout_get_paused_obj, audiobusio_i2sout_ob
+ 
+ MP_PROPERTY_GETTER(audiobusio_i2sout_paused_obj,
+     (mp_obj_t)&audiobusio_i2sout_get_paused_obj);
++
++//|     dma_refill_recoveries: int | None
++//|     """Count of DMA refill recoveries since this object was created, or `None` when unsupported.
++//|     This counts restarts with both DMA channels idle and data ready to transfer. Samples already
++//|     queued in the peripheral may cover the gap. The counter wraps at 2**32. (read-only)"""
++//|
++MP_WEAK bool common_hal_audiobusio_i2sout_get_dma_refill_recoveries(audiobusio_i2sout_obj_t *self, uint32_t *count) {
++    return false;
++}
++
++static mp_obj_t audiobusio_i2sout_obj_get_dma_refill_recoveries(mp_obj_t self_in) {
++    audiobusio_i2sout_obj_t *self = MP_OBJ_TO_PTR(self_in);
++    check_for_deinit(self);
++    uint32_t count;
++    if (!common_hal_audiobusio_i2sout_get_dma_refill_recoveries(self, &count)) {
++        return mp_const_none;
++    }
++    return mp_obj_new_int_from_uint(count);
++}
++MP_DEFINE_CONST_FUN_OBJ_1(audiobusio_i2sout_get_dma_refill_recoveries_obj, audiobusio_i2sout_obj_get_dma_refill_recoveries);
++
++MP_PROPERTY_GETTER(audiobusio_i2sout_dma_refill_recoveries_obj,
++    (mp_obj_t)&audiobusio_i2sout_get_dma_refill_recoveries_obj);
+ #endif // CIRCUITPY_AUDIOBUSIO_I2SOUT
+ 
+ static const mp_rom_map_elem_t audiobusio_i2sout_locals_dict_table[] = {
+@@ -275,6 +298,7 @@ static const mp_rom_map_elem_t audiobusio_i2sout_locals_dict_table[] = {
+     // Properties
+     { MP_ROM_QSTR(MP_QSTR_playing), MP_ROM_PTR(&audiobusio_i2sout_playing_obj) },
+     { MP_ROM_QSTR(MP_QSTR_paused), MP_ROM_PTR(&audiobusio_i2sout_paused_obj) },
++    { MP_ROM_QSTR(MP_QSTR_dma_refill_recoveries), MP_ROM_PTR(&audiobusio_i2sout_dma_refill_recoveries_obj) },
+     #endif // CIRCUITPY_AUDIOBUSIO_I2SOUT
+ };
+ static MP_DEFINE_CONST_DICT(audiobusio_i2sout_locals_dict, audiobusio_i2sout_locals_dict_table);
+diff --git a/shared-bindings/audiobusio/I2SOut.h b/shared-bindings/audiobusio/I2SOut.h
+index bc3c944..cc06bd1 100644
+--- a/shared-bindings/audiobusio/I2SOut.h
++++ b/shared-bindings/audiobusio/I2SOut.h
+@@ -26,5 +26,6 @@ bool common_hal_audiobusio_i2sout_get_playing(audiobusio_i2sout_obj_t *self);
+ void common_hal_audiobusio_i2sout_pause(audiobusio_i2sout_obj_t *self);
+ void common_hal_audiobusio_i2sout_resume(audiobusio_i2sout_obj_t *self);
+ bool common_hal_audiobusio_i2sout_get_paused(audiobusio_i2sout_obj_t *self);
++bool common_hal_audiobusio_i2sout_get_dma_refill_recoveries(audiobusio_i2sout_obj_t *self, uint32_t *count);
+ 
+ #endif // CIRCUITPY_AUDIOBUSIO_I2SOUT

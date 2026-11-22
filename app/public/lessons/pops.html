@@ -1,0 +1,410 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Why it popped</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;600&family=Public+Sans:wght@400;600&family=JetBrains+Mono:wght@400;600&display=swap">
+<link rel="stylesheet" href="lesson.css">
+</head>
+<body>
+<div class="wrap">
+  <nav class="topnav" id="topnav" aria-label="Lessons"></nav>
+  <header>
+    <div class="eyebrow">Lesson 2 · a real bug</div>
+    <h1>Why the beat popped</h1>
+    <p class="lede">The first box clicked and popped while it played. Nothing was broken. One part of the box was simply too busy at the wrong moment. Watch it happen in slow motion.</p>
+  </header>
+  <p class="status">This is a simple model of the real box. On the real one, a counter in the firmware counted 51 pops a minute with the first block size, and none with the one it uses now.</p>
+
+  <section class="stage" aria-label="Animation of the audio blocks">
+    <canvas id="cv" role="img" aria-label="Two blocks of sound feed the sound chip. The processor refills them between other jobs. One long job makes the sound stall, which is heard as a pop."></canvas>
+    <div class="legend">
+      <span><i style="background:var(--dim)"></i>processor runs the beat</span>
+      <span><i style="background:var(--teal)"></i>processor refills a block / fresh sound</span>
+      <span><i style="background:var(--amber)"></i>processor stuck in one long job</span>
+      <span><i style="background:var(--red)"></i>sound stuck on its last value</span>
+    </div>
+  </section>
+
+  <section class="controls" aria-label="Controls">
+    <div class="group">
+      <span>Playback</span>
+      <div class="row">
+        <button id="play" class="primary" type="button">Pause</button>
+        <select autocomplete="off" id="speed" aria-label="Animation speed">
+          <option value="12">Very slow</option>
+          <option value="28" selected>Slow</option>
+          <option value="70">Faster</option>
+        </select>
+        <span class="big">pops: <b id="pops">0</b></span>
+      </div>
+      <button id="hear" type="button">Hear 3 seconds with these settings</button>
+    </div>
+    <div class="group">
+      <label class="cap" for="stall">Long job length: <span class="num" id="stallv">14 ms</span></label>
+      <input autocomplete="off" id="stall" type="range" min="4" max="60" step="1" value="14">
+      <label class="check"><input autocomplete="off" id="auto" type="checkbox" checked> Repeat it about 3 times a second</label>
+    </div>
+    <div class="group">
+      <span>Fire one job</span>
+      <div class="row">
+        <button type="button" data-ms="14" data-label="memory cleanup">Memory cleanup, 14 ms</button>
+        <button type="button" data-ms="27" data-label="long-list cleanup">Cleanup with a long list, 27 ms</button>
+        <button type="button" data-ms="50" data-label="made-up job">A made-up 50 ms job</button>
+      </div>
+    </div>
+    <div class="group">
+      <span>How much sound one block holds</span>
+      <div class="seg">
+        <input autocomplete="off" type="radio" name="buf" id="b256" value="256" checked><label for="b256">11.6 ms (at first)</label>
+        <input autocomplete="off" type="radio" name="buf" id="b512" value="512"><label for="b512">23 ms</label>
+        <input autocomplete="off" type="radio" name="buf" id="b1024" value="1024"><label for="b1024">46 ms (now)</label>
+      </div>
+    </div>
+  </section>
+
+  <section class="cols">
+    <div>
+      <h2>What you are seeing</h2>
+      <ol>
+        <li>The sound chip (called a DAC) plays one block while the other waits, full. It takes 22,050 numbers a second and never waits.</li>
+        <li>When a block runs out, the chip switches to the other one and raises a flag: refill me.</li>
+        <li>The processor (the CPU) refills it between its other steps. That takes about 2 ms.</li>
+        <li>The processor cannot stop in the middle of one long job, like cleaning up memory. If the second block runs out first, the sound sticks on its last value. When the refill lands, real sound jumps back in. That jump is the pop.</li>
+      </ol>
+    </div>
+    <div>
+      <h2>Measured on the real box</h2>
+      <div class="scroll"><table>
+        <tr><td>One memory cleanup</td><td class="n">14 ms</td></tr>
+        <tr><td>A cleanup when your code keeps one long list</td><td class="n">27 ms</td></tr>
+        <tr><td>One block at first</td><td class="n">11.6 ms</td></tr>
+        <tr><td>Pops in one minute of beat, at first</td><td class="n">51</td></tr>
+        <tr><td>One block now</td><td class="n">46 ms</td></tr>
+        <tr><td>Pops in one minute of beat, now</td><td class="n">0</td></tr>
+      </table></div>
+      <p class="note">A 14 ms cleanup is longer than an 11.6 ms block, so it popped. A 23 ms block looked like enough, until a long list made the cleanup take 27 ms. So the box uses 46 ms.</p>
+    </div>
+  </section>
+
+  <div class="try">
+    <h3>Try this</h3>
+    <ol>
+      <li>Leave the job at 14 ms and count the pops. Then pick the 23 ms block. What changes?</li>
+      <li>With the 23 ms block, fire the 27 ms cleanup a few times. Does it pop every time? Now try the 46 ms block.</li>
+      <li>Press "Hear 3 seconds" with pops and without. Can you hear each one?</li>
+      <li>Bigger blocks stop the pops. So why not use a huge block? The lesson "On the beat" has the answer.</li>
+      <li>This model is simpler than the real box. What might the real one do that this page leaves out?</li>
+    </ol>
+  </div>
+  <nav class="pager" id="pager" aria-label="Previous and next lesson"></nav>
+</div>
+<script src="lesson.js"></script>
+<script>
+// ---------- the model (pure: no page needed) ----------
+var RATE = 22.05;          // samples per ms (22,050 Hz)
+var TONE = 220;            // Hz, the test tone
+var PY_MS = 1;             // the beat loop comes up for air this often, and can refill then
+var REFILL_MS = 2;         // making one block of sound
+
+function makeSim(bufN) {
+  var first = { type: 'py', label: '', start: 0, end: PY_MS };
+  return {
+    t: 0, bufN: bufN, bufMs: bufN / RATE,
+    bufs: [{ src: 0, fresh: true }, { src: bufN, fresh: true }], srcPos: 2 * bufN,
+    playing: 0, playStart: 0,
+    jobs: [first], job: first, queue: [], nextAuto: 30, autoCount: 0, stalled: false,
+    segs: [{ t0: 0, src: 0, stale: false }], pops: [], flags: [], popCount: 0, keepAll: false
+  };
+}
+
+function simSwitch(s, ts) {                     // the playing block just ran out
+  var old = s.playing, nw = 1 - old;
+  s.bufs[old].fresh = false;
+  var open = null;
+  for (var i = s.flags.length - 1; i >= 0; i--) if (s.flags[i].buf === old && s.flags[i].served === null) { open = s.flags[i]; break; }
+  if (!open) s.flags.push({ t: ts, buf: old, served: null });
+  if (!s.bufs[nw].fresh) {                      // the other block is not refilled yet: the output holds its last sample
+    var last = sampleAt(s, s.segs.length - 1, ts);
+    s.segs.push({ t0: ts, hold: true, v: last, stale: true });
+    s.stalled = true;
+    return;
+  }
+  s.segs.push({ t0: ts, src: s.bufs[nw].src, stale: false });
+  s.playing = nw; s.playStart = ts;
+}
+
+function simJobEnd(s, te) {
+  var j = s.job;
+  if (j.type === 'refill' && s.playing !== j.buf) {
+    var b = s.bufs[j.buf];
+    b.src = s.srcPos; s.srcPos += s.bufN; b.fresh = true;
+    for (var i = s.flags.length - 1; i >= 0; i--) if (s.flags[i].buf === j.buf && s.flags[i].served === null) { s.flags[i].served = te; break; }
+    if (s.stalled) {                            // the DMA restarts on the block just made: real sound jumps back in
+      s.stalled = false;
+      s.playing = j.buf; s.playStart = te;
+      s.segs.push({ t0: te, src: b.src, stale: false });
+      s.pops.push({ t: te }); s.popCount++;
+    }
+  }
+  var next;
+  if (s.queue.length) {
+    var q = s.queue.shift();
+    next = { type: 'stall', label: q.label, start: te, end: te + q.dur };
+  } else {
+    var want = -1;
+    for (var k = 0; k < 2; k++) if (!s.bufs[k].fresh && s.playing !== k) want = k;
+    if (want >= 0) next = { type: 'refill', label: '', buf: want, start: te, end: te + REFILL_MS };
+    else if (j.type === 'py') { j.end = te + PY_MS; return; }
+    else next = { type: 'py', label: '', start: te, end: te + PY_MS };
+  }
+  s.jobs.push(next); s.job = next;
+}
+
+function advance(s, T, opt) {
+  for (;;) {
+    var tSwitch = s.stalled ? Infinity : s.playStart + s.bufMs, tJob = s.job.end, tAuto = opt.auto ? s.nextAuto : Infinity;
+    var e = Math.min(tSwitch, tJob, tAuto);
+    if (e > T) break;
+    s.t = e;
+    if (e === tAuto) {
+      // the gap to the next one varies, like the real thing, so the jobs do not fall in step with the blocks
+      var r = Math.sin(++s.autoCount * 12.9898) * 43758.5453; r -= Math.floor(r);
+      s.queue.push({ label: 'long job', dur: opt.stallMs }); s.nextAuto += opt.period * (0.6 + 0.8 * r);
+    }
+    else if (e === tSwitch) simSwitch(s, e);
+    else simJobEnd(s, e);
+  }
+  s.t = T;
+  if (!s.keepAll) {
+    var cut = T - 700;
+    while (s.jobs.length > 2 && s.jobs[0].end < cut) s.jobs.shift();
+    while (s.segs.length > 2 && s.segs[1].t0 < cut) s.segs.shift();
+    while (s.pops.length && s.pops[0].t < cut) s.pops.shift();
+    while (s.flags.length && s.flags[0].served !== null && s.flags[0].served < cut) s.flags.shift();
+  }
+}
+
+function sampleAt(s, segIndex, tau) {           // the sound at box time tau, inside segment segIndex
+  var seg = s.segs[segIndex];
+  if (seg.hold) return seg.v;
+  var idx = seg.src + (tau - seg.t0) * RATE;
+  return Math.sin(2 * Math.PI * TONE * idx / 22050);
+}
+
+// ---------- the page ----------
+if (typeof document !== 'undefined') (function () {
+  var cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+  var el = Lab.el;
+  var opt = { auto: true, stallMs: 14, period: 330 };
+  var sim = makeSim(512);
+  var running = !(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
+  var speed = 28, W = 600, H = 430, C = {}, frame = 0, last = 0;
+  var tok = { x: 60, y: 60 };
+
+  function colors() {
+    var cs = getComputedStyle(document.documentElement);
+    ['bg', 'panel', 'line', 'fg', 'muted', 'amber', 'teal', 'red', 'dim', 'on-amber'].forEach(function (k) { C[k] = cs.getPropertyValue('--' + k).trim(); });
+  }
+  function resize() {
+    var w = cv.parentElement.clientWidth - 20;
+    W = Math.max(280, w); H = W < 620 ? 446 : 430;
+    var dpr = Math.min(2, window.devicePixelRatio || 1);
+    cv.style.height = H + 'px'; cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+  function rr(x, y, w, h, r) { ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath(); }
+  function text(s, x, y, color, font, align) { ctx.fillStyle = color; ctx.font = font; ctx.textAlign = align || 'left'; ctx.textBaseline = 'middle'; ctx.fillText(s, x, y); }
+  var F_LABEL = '600 12px "Public Sans", system-ui, sans-serif', F_SMALL = '11px "JetBrains Mono", ui-monospace, monospace', F_HEAD = '600 13px "Oswald", "Arial Narrow", sans-serif';
+
+  function layout() {
+    var narrow = W < 620, L = { narrow: narrow };
+    if (narrow) {
+      var rw = (W - 10) / 2;
+      L.rooms = [{ x: 0, y: 0, w: rw, h: 62 }, { x: rw + 10, y: 0, w: rw, h: 62 }];
+      var bw = Math.min(84, W * 0.2);
+      L.bufs = [{ x: W * 0.2, y: 100, w: bw, h: 112 }, { x: W * 0.2 + bw + 12, y: 100, w: bw, h: 112 }];
+      L.dac = { x: W - Math.max(78, W * 0.24), y: 124, w: Math.max(78, W * 0.24), h: 60 };
+      L.sceneH = 236;
+    } else {
+      L.rooms = [{ x: 0, y: 6, w: W * 0.27, h: 92 }, { x: 0, y: 112, w: W * 0.27, h: 104 }];
+      var bw2 = Math.min(112, W * 0.13);
+      L.bufs = [{ x: W * 0.43, y: 32, w: bw2, h: 160 }, { x: W * 0.43 + bw2 + 18, y: 32, w: bw2, h: 160 }];
+      L.dac = { x: W - Math.max(120, W * 0.17), y: 76, w: Math.max(120, W * 0.17), h: 72 };
+      L.sceneH = 222;
+    }
+    L.span = narrow ? 85 : 150;
+    L.s1 = { y: L.sceneH + 26, h: 30 };
+    L.s2 = { y: L.s1.y + L.s1.h + 34, h: 86 };
+    return L;
+  }
+
+  function drawRoom(r, title, sub, active, color) {
+    rr(r.x + 0.5, r.y + 0.5, r.w - 1, r.h - 1, 6); ctx.fillStyle = C.bg; ctx.fill();
+    ctx.lineWidth = active ? 2 : 1; ctx.strokeStyle = active ? color : C.line; ctx.stroke();
+    text(title, r.x + 12, r.y + 17, active ? C.fg : C.muted, F_HEAD);
+    if (sub) text(sub, r.x + 12, r.y + 36, C.muted, F_SMALL);
+  }
+
+  function drawBuffer(b, i, s) {
+    var st = s.bufs[i], playing = s.playing === i && !s.stalled, refilling = s.job.type === 'refill' && s.job.buf === i;
+    text(i ? 'BLOCK B' : 'BLOCK A', b.x + b.w / 2, b.y - 12, C.muted, F_HEAD, 'center');
+    rr(b.x, b.y, b.w, b.h, 5); ctx.fillStyle = C.bg; ctx.fill();
+    ctx.save(); rr(b.x, b.y, b.w, b.h, 5); ctx.clip();
+    var prog = playing ? Math.min(1, (s.t - s.playStart) / s.bufMs) : 0;
+    var fillTop = b.y, fillColor = st.fresh ? C.teal : (playing ? C.red : null);
+    if (refilling) { var p = (s.t - s.job.start) / (s.job.end - s.job.start); fillTop = b.y + b.h * (1 - p); fillColor = C.teal; }
+    else if (playing) fillTop = b.y + b.h * prog;
+    if (!st.fresh && !refilling) {               // old audio still sits in the buffer: hatch it
+      ctx.strokeStyle = C.dim; ctx.lineWidth = 2;
+      for (var k = -b.h; k < b.w; k += 9) { ctx.beginPath(); ctx.moveTo(b.x + k, b.y + b.h); ctx.lineTo(b.x + k + b.h, b.y); ctx.stroke(); }
+    }
+    if (fillColor) { ctx.globalAlpha = playing && !st.fresh ? 0.55 : 0.8; ctx.fillStyle = fillColor; ctx.fillRect(b.x, fillTop, b.w, b.y + b.h - fillTop); ctx.globalAlpha = 1; }
+    if (playing) { ctx.fillStyle = C.fg; ctx.fillRect(b.x, fillTop - 1, b.w, 2); }
+    ctx.restore();
+    rr(b.x, b.y, b.w, b.h, 5); ctx.lineWidth = playing ? 2 : 1; ctx.strokeStyle = playing ? (st.fresh ? C.teal : C.red) : C.line; ctx.stroke();
+    var label = playing ? (st.fresh ? 'playing' : 'OLD AUDIO') : refilling ? 'refilling' : st.fresh ? 'full, ready' : 'empty';
+    text(label, b.x + b.w / 2, b.y + b.h + 13, playing && !st.fresh ? C.red : C.fg, F_LABEL, 'center');
+    if (!st.fresh && !playing && !refilling) {
+      var waited = 0;
+      for (var f = s.flags.length - 1; f >= 0; f--) if (s.flags[f].buf === i && s.flags[f].served === null) { waited = s.t - s.flags[f].t; break; }
+      var late = waited > s.bufMs * 0.6;
+      text('refill me', b.x + b.w / 2, b.y + b.h / 2 - 8, late ? C.red : C.amber, F_LABEL, 'center');
+      text(waited.toFixed(0) + ' ms', b.x + b.w / 2, b.y + b.h / 2 + 9, late ? C.red : C.amber, F_SMALL, 'center');
+    }
+  }
+
+  function draw() {
+    var s = sim, L = layout();
+    ctx.clearRect(0, 0, W, H);
+    // rooms: where the one CPU core is right now
+    var j = s.job, stalled = j.type === 'stall';
+    drawRoom(L.rooms[0], 'RUN THE BEAT', L.narrow ? '' : 'can pause any time', j.type === 'py', C.teal);
+    var left = stalled ? Math.max(0, j.end - s.t) : 0;
+    drawRoom(L.rooms[1], 'ONE LONG JOB', stalled ? left.toFixed(0) + ' ms left' : (L.narrow ? '' : 'cannot pause'), stalled, C.amber);
+    if (stalled) {
+      var r1 = L.rooms[1], pw = r1.w - 24, pp = (s.t - j.start) / (j.end - j.start);
+      ctx.fillStyle = C.dim; ctx.fillRect(r1.x + 12, r1.y + r1.h - 14, pw, 4);
+      ctx.fillStyle = C.amber; ctx.fillRect(r1.x + 12, r1.y + r1.h - 14, pw * pp, 4);
+    }
+    // DAC and speaker
+    var d = L.dac, lastPop = s.pops.length ? s.pops[s.pops.length - 1].t : -99, flash = s.t - lastPop < 7;
+    var hot = flash || s.stalled;
+    rr(d.x + 0.5, d.y + 0.5, d.w - 1, d.h - 1, 6); ctx.fillStyle = C.bg; ctx.fill(); ctx.lineWidth = hot ? 2 : 1; ctx.strokeStyle = hot ? C.red : C.line; ctx.stroke();
+    text('SOUND CHIP', d.x + 12, d.y + 18, C.fg, F_HEAD);
+    text(flash ? 'POP' : s.stalled ? 'stuck' : (L.narrow ? '' : 'never waits'), d.x + 12, d.y + 38, hot ? C.red : C.muted, flash ? F_LABEL : F_SMALL);
+    var sx = d.x + d.w - 26, sy = d.y + d.h - 20;
+    ctx.strokeStyle = flash ? C.red : C.muted; ctx.lineWidth = 2;
+    for (var a = 0; a < 3 && !L.narrow; a++) { ctx.beginPath(); ctx.arc(sx, sy, 4 + a * 5, -0.7, 0.7); ctx.stroke(); }
+    // buffers and the samples flowing to the DAC
+    drawBuffer(L.bufs[0], 0, s); drawBuffer(L.bufs[1], 1, s);
+    var pb = L.bufs[s.playing], fx = pb.x + pb.w, fy = pb.y + pb.h * 0.5, tx = d.x, ty = d.y + d.h / 2;
+    var stale = s.stalled;
+    ctx.strokeStyle = C.line; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(fx, fy); ctx.lineTo(tx, ty); ctx.stroke();
+    ctx.fillStyle = stale ? C.red : C.teal;
+    for (var q = 0; q < 6; q++) { var u = ((s.t / 6) + q / 6) % 1; ctx.beginPath(); ctx.arc(fx + (tx - fx) * u, fy + (ty - fy) * u, 3, 0, 6.3); ctx.fill(); }
+    // the CPU token moves to wherever the core is working
+    var target;
+    if (j.type === 'refill') { var rb = L.bufs[j.buf]; target = { x: rb.x - 22, y: rb.y + 26 }; }
+    else { var rm = L.rooms[stalled ? 1 : 0]; target = { x: rm.x + rm.w - 28, y: rm.y + rm.h / 2 + (L.narrow ? 8 : 0) }; }
+    tok.x += (target.x - tok.x) * 0.3; tok.y += (target.y - tok.y) * 0.3;
+    ctx.beginPath(); ctx.arc(tok.x, tok.y, 17, 0, 6.3); ctx.fillStyle = stalled ? C.amber : C.teal; ctx.fill();
+    text('CPU', tok.x, tok.y + 1, C.bg, '600 11px "JetBrains Mono", monospace', 'center');
+
+    // ---- the two strips share one time axis; "now" is at the right edge ----
+    var x0 = 0, xr = W, ppm = (xr - x0) / L.span, tmin = s.t - L.span;
+    var X = function (t) { return xr - (s.t - t) * ppm; };
+    var s1 = L.s1, s2 = L.s2;
+    text('WHAT THE CPU IS DOING', x0, s1.y - 12, C.muted, F_HEAD);
+    text('WHAT REACHES YOUR EARS', x0, s2.y - 12, C.muted, F_HEAD);
+    ctx.fillStyle = C.bg; ctx.fillRect(x0, s1.y, xr - x0, s1.h); ctx.fillRect(x0, s2.y, xr - x0, s2.h);
+    s.jobs.forEach(function (jb) {
+      var a0 = Math.max(tmin, jb.start), a1 = Math.min(s.t, jb.end);
+      if (a1 <= a0) return;
+      ctx.fillStyle = jb.type === 'py' ? C.dim : jb.type === 'refill' ? C.teal : C.amber;
+      var bx = X(a0), bwid = Math.max(1.5, X(a1) - bx);
+      ctx.fillRect(bx, s1.y + (jb.type === 'py' ? 9 : 0), bwid, s1.h - (jb.type === 'py' ? 18 : 0));
+      if (jb.type === 'stall' && bwid > 78) text(jb.label + ' ' + (jb.end - jb.start).toFixed(0) + ' ms', bx + 6, s1.y + s1.h / 2 + 1, C['on-amber'], F_LABEL);
+    });
+    s.flags.forEach(function (f) {                // how long each "refill me" flag waited
+      var end = f.served === null ? s.t : f.served;
+      if (end < tmin) return;
+      var a = Math.max(tmin, f.t);
+      ctx.fillStyle = end - f.t > s.bufMs ? C.red : C.teal;
+      ctx.fillRect(X(a), s1.y + s1.h + 3, Math.max(2, X(end) - X(a)), 3);
+      if (f.t > tmin) { ctx.fillStyle = C.muted; ctx.fillRect(X(f.t), s1.y - 2, 1, s1.h + 8); }
+    });
+    for (var i = 0; i < s.segs.length; i++) {
+      var sg = s.segs[i], e0 = Math.max(tmin, sg.t0), e1 = i + 1 < s.segs.length ? s.segs[i + 1].t0 : s.t;
+      if (e1 <= tmin) continue;
+      if (sg.stale) { ctx.globalAlpha = 0.16; ctx.fillStyle = C.red; ctx.fillRect(X(e0), s2.y, X(e1) - X(e0), s2.h); ctx.globalAlpha = 1; }
+      ctx.beginPath(); ctx.strokeStyle = sg.stale ? C.red : C.teal; ctx.lineWidth = 1.6;
+      var mid = s2.y + s2.h / 2, amp = s2.h * 0.38, stepT = 0.9 / ppm;
+      for (var tt = e0; tt <= e1; tt += stepT) { var yy = mid - amp * sampleAt(s, i, tt); if (tt === e0) ctx.moveTo(X(tt), yy); else ctx.lineTo(X(tt), yy); }
+      ctx.lineTo(X(e1), mid - amp * sampleAt(s, i, e1)); ctx.stroke();
+    }
+    s.pops.forEach(function (p) {
+      if (p.t < tmin) return;
+      var px = X(p.t);
+      ctx.strokeStyle = C.red; ctx.lineWidth = 1; ctx.setLineDash([3, 3]); ctx.beginPath(); ctx.moveTo(px, s1.y - 2); ctx.lineTo(px, s2.y + s2.h); ctx.stroke(); ctx.setLineDash([]);
+      ctx.beginPath(); ctx.arc(px, s2.y + s2.h / 2, 4, 0, 6.3); ctx.fillStyle = C.red; ctx.fill();
+      text('pop', px + 6, s2.y + 10, C.red, F_LABEL);
+    });
+    var tick0 = Math.ceil(tmin / 20) * 20;
+    for (var tk = tick0; tk <= s.t; tk += 20) { ctx.fillStyle = C.line; ctx.fillRect(X(tk), s2.y + s2.h, 1, 5); if (X(tk) > 14 && X(tk) < xr - 34) text(tk + ' ms', X(tk), s2.y + s2.h + 14, C.muted, F_SMALL, 'center'); }
+    text('now', xr - 2, s2.y + s2.h + 14, C.fg, F_SMALL, 'right');
+    el('pops').textContent = s.popCount;
+  }
+
+  function loop(now) {
+    var dt = Math.min(0.05, (now - last) / 1000 || 0); last = now;
+    if (frame++ % 40 === 0) colors();
+    if (running) advance(sim, sim.t + dt * speed, opt);
+    draw();
+    requestAnimationFrame(loop);
+  }
+
+  function blockN() { return +document.querySelector('input[name=buf]:checked').value; }
+  function reset() { sim = makeSim(blockN()); advance(sim, 150, opt); }
+
+  el('play').addEventListener('click', function () { running = !running; this.textContent = running ? 'Pause' : 'Play'; });
+  el('speed').addEventListener('change', function () { speed = +this.value; });
+  el('stall').addEventListener('input', function () { opt.stallMs = +this.value; el('stallv').textContent = this.value + ' ms'; });
+  el('auto').addEventListener('change', function () { opt.auto = this.checked; sim.nextAuto = sim.t + 20; });
+  Array.prototype.forEach.call(document.querySelectorAll('input[name=buf]'), function (r) { r.addEventListener('change', reset); });
+  Array.prototype.forEach.call(document.querySelectorAll('button[data-ms]'), function (b) {
+    b.addEventListener('click', function () { sim.queue.push({ label: b.dataset.label, dur: +b.dataset.ms }); if (!running) { running = true; el('play').textContent = 'Pause'; } });
+  });
+
+  var actx = null;
+  el('hear').addEventListener('click', function () {
+    var btn = this;
+    try {
+      actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+      var sr = actx.sampleRate, secs = 3, n = Math.floor(sr * secs);
+      var s2 = makeSim(blockN()); s2.keepAll = true;
+      advance(s2, secs * 1000 + 1, { auto: opt.auto, stallMs: opt.stallMs, period: opt.period });
+      var buf = actx.createBuffer(1, n, sr), data = buf.getChannelData(0), si = 0, fade = sr * 0.01;
+      for (var i = 0; i < n; i++) {
+        var tau = i * 1000 / sr;
+        while (si + 1 < s2.segs.length && s2.segs[si + 1].t0 <= tau) si++;
+        var g = Math.min(1, i / fade, (n - i) / fade);
+        data[i] = 0.25 * g * sampleAt(s2, si, tau);
+      }
+      var node = actx.createBufferSource(); node.buffer = buf; node.connect(actx.destination);
+      if (actx.state === 'suspended') actx.resume();
+      node.start();
+      btn.textContent = 'Playing: ' + s2.popCount + ' pops in 3 seconds'; btn.disabled = true;
+      node.onended = function () { btn.textContent = 'Hear 3 seconds with these settings'; btn.disabled = false; };
+    } catch (e) { btn.textContent = 'Sound is not available here'; }
+  });
+
+  if (!running) el('play').textContent = 'Play';
+  colors(); resize(); reset();
+  if (window.ResizeObserver) new ResizeObserver(resize).observe(cv.parentElement); else window.addEventListener('resize', resize);
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>

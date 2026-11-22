@@ -34,11 +34,15 @@ export function LiveBox(props: { project: Project; live: Live; onPad: (n: number
           </div>
           <div class="card">
             <b>Hand distance</b>
-            <div class="meter"><i style={{ width: `${live.prox * 100}%`, background: 'var(--blue)' }} /></div>
+            <div class="row" style={{ justifyContent: 'space-between' }}>
+              <span class="hint">Near</span>
+              <span class="hint">{Math.round(live.prox * 100)}%</span>
+            </div>
+            <div class="meter"><i style={{ width: `${live.prox * 100}%` }} /></div>
           </div>
           <div class="card">
             <span class="hint">Last thing you did</span>
-            <div style={{ color: 'var(--amber)', fontWeight: 700 }}>{live.last || '-'}</div>
+            <div style={{ fontWeight: 700 }}>{live.last || '-'}</div>
           </div>
         </div>
       </div>

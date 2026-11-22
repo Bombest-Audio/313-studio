@@ -1,0 +1,204 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Four ways to make sound</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;600&family=Public+Sans:wght@400;600&family=JetBrains+Mono:wght@400;600&display=swap">
+<link rel="stylesheet" href="lesson.css">
+</head>
+<body>
+<div class="wrap">
+  <nav class="topnav" id="topnav" aria-label="Lessons"></nav>
+  <header>
+    <div class="eyebrow">Lesson 5 · hardware</div>
+    <h1>Four ways to make sound</h1>
+    <p class="lede">A chip only knows on and off. A speaker needs a smooth, wiggling voltage. People have found better and better ways to get from one to the other. Each one fixes the problem the last one had. Listen to all four.</p>
+  </header>
+
+  <section class="stage" aria-label="The same wave made four ways">
+    <canvas id="cv" role="img" aria-label="A smooth wave and the stepped version each method makes."></canvas>
+    <div class="legend">
+      <span><i style="background:var(--muted)"></i>the wave we want</span>
+      <span><i style="background:var(--teal)"></i>what this way sends out</span>
+      <span><i style="background:var(--amber)"></i>the pin switching on and off (way 3)</span>
+    </div>
+  </section>
+
+  <section class="controls" aria-label="Controls">
+    <div class="group" style="grid-column: 1 / -1">
+      <span>Pick a way</span>
+      <div class="seg">
+        <input autocomplete="off" type="radio" name="way" id="w1" value="1"><label for="w1">1 · A Python loop</label>
+        <input autocomplete="off" type="radio" name="way" id="w2" value="2"><label for="w2">2 · A timer interrupt</label>
+        <input autocomplete="off" type="radio" name="way" id="w3" value="3"><label for="w3">3 · One fast pin</label>
+        <input autocomplete="off" type="radio" name="way" id="w4" value="4" checked><label for="w4">4 · A sound chip</label>
+      </div>
+    </div>
+    <div class="group">
+      <span>Listen</span>
+      <div class="row">
+        <button id="hear" class="primary" type="button">Play three notes this way</button>
+      </div>
+    </div>
+    <div class="group">
+      <label class="cap" for="bits">Levels: <span class="num" id="bitsv">16 bits = 65,536 levels</span></label>
+      <input autocomplete="off" id="bits" type="range" min="2" max="16" step="1" value="16">
+    </div>
+  </section>
+
+  <section class="cols">
+    <div>
+      <h2 id="title">4 · A sound chip</h2>
+      <p id="about" class="lede"></p>
+      <p id="problem" class="note" style="margin-top:10px"></p>
+    </div>
+    <div>
+      <h2>The four ways side by side</h2>
+      <div class="scroll"><table>
+        <tr><th>Way</th><th>Who sets each value</th><th>Its problem</th></tr>
+        <tr><td>1 · Python loop</td><td>your loop, as fast as it can</td><td>timing wobbles, and the loop can do nothing else</td></tr>
+        <tr><td>2 · Timer interrupt</td><td>a timer that cuts in on time</td><td>fast switching leaves few levels</td></tr>
+        <tr><td>3 · One fast pin</td><td>a tiny program in the chip, millions of times a second</td><td>needs careful maths and a filter</td></tr>
+        <tr><td>4 · Sound chip (the box)</td><td>a chip built for the job</td><td>costs one more part</td></tr>
+      </table></div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Why way 2 runs out of levels</h2>
+    <p class="lede">Ways 1 and 2 switch a pin on and off very fast and change how long it stays on. The chip counts clock ticks to time that. Its clock ticks 150 million times a second, so more levels means slower switching:</p>
+    <div class="scroll" style="max-width:520px;margin-top:10px"><table>
+      <tr><th>Levels</th><th class="n">Switches a second</th><th>Can you hear the switching?</th></tr>
+      <tr><td>1,024 (10 bits)</td><td class="n">146,000</td><td>no, far too high</td></tr>
+      <tr><td>4,096 (12 bits)</td><td class="n">37,000</td><td>no, but close</td></tr>
+      <tr><td>65,536 (16 bits)</td><td class="n">2,300</td><td>yes, a loud whine</td></tr>
+    </table></div>
+    <p class="note" style="margin-top:10px">Way 3 gets around this with a trick. It uses only two levels, switches millions of times a second, and chooses each switch so its mistakes land above what ears can hear.</p>
+  </section>
+
+  <div class="try">
+    <h3>Try this</h3>
+    <ol>
+      <li>Play way 4, then drag "levels" down. At how many bits do you first hear hiss? At how many is it awful?</li>
+      <li>Play way 1 twice. Does it sound the same both times? Why not?</li>
+      <li>Way 2 sounds duller than way 4 even with the same levels. What is different? (Look at how wide the steps are.)</li>
+      <li>Your box uses way 4. A mentor can set up a bench box to run way 2, so you can hear the difference for real.</li>
+    </ol>
+  </div>
+  <nav class="pager" id="pager" aria-label="Previous and next lesson"></nav>
+</div>
+<script src="lesson.js"></script>
+<script>
+// ---------- the four ways (pure) ----------
+// Each way turns a wanted signal want(t) (t in seconds, value -1..1) into what the pin or chip really sends out.
+function quantize(v, bits) { var top = Math.pow(2, bits) - 1; return Math.round((Math.max(-1, Math.min(1, v)) + 1) / 2 * top) / top * 2 - 1; }   // exactly 2^bits levels
+function rnd(seed) { var x = Math.sin(seed * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); }
+
+// Returns out[i] for i = 0..n-1 at rate sr. bitstream (way 3 only) gets the raw +1 / -1 values at the fast rate.
+function render(way, bits, want, n, sr, seed, bitstream) {
+  var out = new Float32Array(n), i;
+  if (way === 1) {                     // a loop sets each value when it gets round to it: uneven, sometimes late
+    var fs = 24000, next = 0, k = 0, held = 0;
+    for (i = 0; i < n; i++) {
+      var t = i / sr;
+      if (t >= next) {
+        held = quantize(want(k / fs), bits); k++;
+        var r = rnd(seed + k);
+        next += (1 / fs) * (0.85 + 0.3 * r) + (rnd(seed + k * 3) > 0.9996 ? 0.004 : 0);   // now and then the loop is busy
+      }
+      out[i] = held;
+    }
+  } else if (way === 2 || way === 4) {  // a timer (2) or a sound chip (4): perfectly even steps
+    var rate = way === 2 ? 11000 : 22050, last = -1, v = 0;
+    for (i = 0; i < n; i++) {
+      var idx = Math.floor(i / sr * rate);
+      if (idx !== last) { last = idx; v = quantize(want(idx / rate), bits); }
+      out[i] = v;
+    }
+  } else {                             // one pin, two levels, switched very fast. Mistakes are pushed up high.
+    var over = 48, a = 0, b = 0, y = 1, lp = 0;
+    for (i = 0; i < n; i++) {
+      var sum = 0;
+      for (var j = 0; j < over; j++) {
+        var x = 0.5 * want((i + j / over) / sr);
+        a += x - y; b += a - y; y = b >= 0 ? 1 : -1; sum += y;
+        if (bitstream && bitstream.length < 700) bitstream.push(y);
+      }
+      lp += 0.5 * (sum / over - lp);   // a simple filter: the average of the fast switching
+      out[i] = 2 * lp;
+    }
+  }
+  return out;
+}
+
+function melody(t) {                    // three soft notes
+  var notes = [[0, 220], [0.55, 277.2], [1.1, 329.6]], v = 0;
+  for (var i = 0; i < notes.length; i++) {
+    var dt = t - notes[i][0];
+    if (dt >= 0) v += 0.55 * Math.exp(-dt / 0.35) * Math.sin(2 * Math.PI * notes[i][1] * dt);
+  }
+  return Math.max(-1, Math.min(1, v));
+}
+
+var ABOUT = {
+  1: ['1 · A Python loop', 'The pin switches on and off very fast. A loop in Python keeps telling it how long to stay on each time. No extra parts. It is the simplest thing that makes a recognisable sound.',
+      'Its problem: Python cannot keep perfect time. Each trip round the loop takes a slightly different time, so the pitch wobbles. And while the loop runs, the program can do nothing else.'],
+  2: ['2 · A timer interrupt', 'A hardware timer taps the processor on the shoulder at exact moments. The processor drops what it is doing, sets the next value, and goes back. The timing is now steady, and the main program is free.',
+      'Its problem: levels. The faster the pin switches, the fewer different levels it can make. This example has 256 levels at 11,000 values a second, which is fine for speech and rough for music.'],
+  3: ['3 · One fast pin', 'The pin has only two levels, on and off. A tiny program inside the chip switches it millions of times a second and picks each switch to cancel the last mistake. A resistor and a capacitor smooth the result.',
+      'Its problem: it takes careful maths to get right. Done well it sounds close to a real sound chip, with no sound chip.'],
+  4: ['4 · A sound chip', 'A chip built for this job, called a DAC, takes 16-bit numbers and turns each one into an exact voltage. The 313 Box sends it 22,050 numbers a second down three wires.',
+      'Its cost: one more part on the board. Its own problem is the one from lesson 2: something has to keep feeding it numbers on time.']
+};
+
+if (typeof document !== 'undefined') (function () {
+  var el = Lab.el, way = 4, bits = 16, phase = 0, seed = 1;
+  function sine(t) { return 0.9 * Math.sin(2 * Math.PI * 440 * t + phase); }
+  function describe() {
+    el('title').textContent = ABOUT[way][0]; el('about').textContent = ABOUT[way][1]; el('problem').textContent = ABOUT[way][2];
+    el('bits').disabled = way === 3;
+    el('bitsv').textContent = way === 3 ? '1 bit = 2 levels' : bits + ' bits = ' + Math.pow(2, bits).toLocaleString('en-US') + ' levels';
+  }
+  var st = Lab.stage(el('cv'), {
+    prewarm: 1,
+    height: function () { return 260; },
+    draw: function (ctx, W, H, C, dt) {
+      phase += dt * 1.2;
+      var span = 0.006, sr = 400000, n = Math.floor(span * sr), mid = 120, amp = 92, bs = [];
+      var out = render(way, bits, sine, n, sr, seed, bs);
+      ctx.strokeStyle = C.line; ctx.beginPath(); ctx.moveTo(0, mid); ctx.lineTo(W, mid); ctx.stroke();
+      if (way === 3) {                              // the raw pin, as a strip of on / off marks
+        var per = W / Math.max(1, bs.length);
+        ctx.fillStyle = C.amber;
+        for (var b = 0; b < bs.length && b * per < W; b++) if (bs[b] > 0) ctx.fillRect(b * per, H - 28, Math.max(1, per), 18);
+        Lab.text(ctx, 'THE PIN, ZOOMED IN: ON AND OFF', 0, H - 38, C.muted, Lab.F.head);
+      }
+      ctx.strokeStyle = C.muted; ctx.lineWidth = 1; ctx.beginPath();
+      for (var x = 0; x <= W; x++) { var y = mid - amp * sine(x / W * span); if (x) ctx.lineTo(x, y); else ctx.moveTo(x, y); }
+      ctx.stroke();
+      ctx.strokeStyle = C.teal; ctx.lineWidth = 2; ctx.beginPath();
+      for (var i = 0; i < n; i += 4) { var px = i / n * W, py = mid - amp * out[i]; if (i) ctx.lineTo(px, py); else ctx.moveTo(px, py); }
+      ctx.stroke();
+      Lab.text(ctx, '6 thousandths of a second', W - 2, 12, C.muted, Lab.F.small, 'right');
+    }
+  });
+  Array.prototype.forEach.call(document.querySelectorAll('input[name=way]'), function (r) {
+    r.addEventListener('change', function () {
+      way = +r.value; bits = way === 4 ? 16 : 8; el('bits').value = bits; describe();
+    });
+  });
+  el('bits').addEventListener('input', function () { bits = +this.value; describe(); });
+  el('hear').addEventListener('click', function () {
+    seed = Math.floor(Math.random() * 1000) + 1;    // way 1 is a little different every time, like the real thing
+    Lab.play(this, function (sr) {
+      var data = render(way, bits, melody, Math.floor(sr * 2.2), sr, seed);
+      for (var i = 0; i < data.length; i++) data[i] *= 0.6;
+      return Lab.fade(data, sr);
+    }, 'Playing');
+  });
+  describe();
+})();
+</script>
+</body>
+</html>

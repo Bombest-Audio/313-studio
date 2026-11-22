@@ -16,6 +16,7 @@ class FakeHardware:
         self.synth = Synthesizer()
         self.usb_power = True
         self.volume = None
+        self.mixer_bytes = 4096               # the mixer buffer in use (hw.MIX_BUFFER_BYTES on the box)
         self.echo = {}
         self.dirt = {}
         self.send_synth = Synthesizer()       # the echo path's own synth (None on a box without one)
