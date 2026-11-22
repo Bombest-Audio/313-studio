@@ -92,7 +92,7 @@ export const MISSIONS: Mission[] = [
     title: 'Your product',
     goal: 'Choose a starting point for your product.',
     done: (s) => s.project.personality !== s.starter.personality,
-    hint: () => 'Pick a starting point in the Box panel.',
+    hint: () => 'Pick a starting point on the Box page.',
   },
   {
     id: 7,
@@ -104,9 +104,9 @@ export const MISSIONS: Mission[] = [
       s.project.demo_lock === true &&
       s.savedToBox,
     hint: (s) => {
-      if (s.project.screen.boot_text === s.starter.screen.boot_text) return 'Write your brand name in the Screen panel.';
-      if (isBlank(s.project.screen.logo)) return 'Draw a pixel logo in the Screen panel.';
-      if (s.project.demo_lock !== true) return 'Turn on the demo lock in the Box panel.';
+      if (s.project.screen.boot_text === s.starter.screen.boot_text) return 'Write your brand name in Controls, then Screen.';
+      if (isBlank(s.project.screen.logo)) return 'Draw a pixel logo in Controls, then Screen.';
+      if (s.project.demo_lock !== true) return 'Turn on the demo lock on the Box page.';
       return 'Press Save to box.';
     },
   },

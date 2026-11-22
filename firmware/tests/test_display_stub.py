@@ -320,7 +320,7 @@ class DisplayStubTests(unittest.TestCase):
         self.assertEqual(fb[58][1 + 8 * 3], 1)                           # the playhead is still drawn
         self.assertEqual(fb[42][37], 0)                                  # pad 1's tile is covered
 
-    def test_wipe_takes_four_sends_while_playing(self):
+    def test_wipe_takes_seven_sends_while_playing(self):
         self.d.show(V.build(state(playing=True, head=3)))
         self.d.force()
         self.d.show(V.build(state(playing=True, head=3, knob=("TONE", "2400", ""))))
@@ -328,13 +328,13 @@ class DisplayStubTests(unittest.TestCase):
         while self.d.dirty:
             self.d.refresh()
             seen.append("".join("0" if b.hidden else "1" for b in self.d._bands))
-        self.assertEqual(seen, ["1000", "1100", "1110", "1111"])
+        self.assertEqual(seen, ["1" * k + "0" * (7 - k) for k in range(1, 8)])
         self.d.show(V.build(state(playing=True, head=3)))
         seen = []
         while self.d.dirty:
             self.d.refresh()
             seen.append("".join("0" if b.hidden else "1" for b in self.d._bands))
-        self.assertEqual(seen[-4:], ["0111", "0011", "0001", "0000"])     # out, top down too
+        self.assertEqual(seen[-7:], ["0" * k + "1" * (7 - k) for k in range(1, 8)])     # out, top down too
 
     def test_wipe_is_one_send_while_stopped(self):
         self.d.show(V.build(state()))

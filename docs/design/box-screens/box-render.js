@@ -140,22 +140,22 @@
   }
 
   // View = {label:[text,style], note, marks:{shift,hook}, grid, row, take}; extras for the mock only:
-  // fade (0-3) fades the solid pads, wipe (0-4) shows the takeover in that many top-down bands, glitch on take.
+  // fade (0-3) fades the solid pads, wipe (0-7) shows the takeover in that many top-down bands of 8 rows, glitch on take.
   function drawView(fb, v) {
     fb.fill(0);
-    if (v.take && v.wipe >= 0 && v.wipe < 4 && !(v.wipeOut >= 0)) {
-      // Takeover wiping in over a playing beat: the top `wipe` bands (14 rows each) show it, the rest still shows the grid.
+    if (v.take && v.wipe >= 0 && v.wipe < 7 && !(v.wipeOut >= 0)) {
+      // Takeover wiping in over a playing beat: the top `wipe` bands (one 8-row page each) show it, the rest still shows the grid.
       var g = new Uint8Array(W * H), t = new Uint8Array(W * H);
       drawBody(g, v, false); drawBody(t, v, true);
-      var cut = v.wipe * 14;
+      var cut = v.wipe * 8;
       for (var i = 0; i < W * H; i++) fb[i] = (i < cut * W || i >= 56 * W) ? (i >= 56 * W ? g[i] : t[i]) : g[i];
       return;
     }
-    if (v.take && v.wipeOut >= 0 && v.wipeOut < 4) {
+    if (v.take && v.wipeOut >= 0 && v.wipeOut < 7) {
       // Takeover wiping out: the top `wipeOut` bands already show the grid again.
       var g2 = new Uint8Array(W * H), t2 = new Uint8Array(W * H);
       drawBody(g2, v, false); drawBody(t2, v, true);
-      var cut2 = v.wipeOut * 14;
+      var cut2 = v.wipeOut * 8;
       for (var j = 0; j < W * H; j++) fb[j] = (j < cut2 * W || j >= 56 * W) ? g2[j] : t2[j];
       return;
     }

@@ -91,6 +91,23 @@ class TextGridTests(unittest.TestCase):
         grid.set("BABA")
         self.assertEqual(font.lookups, 3)              # space, A, B
 
+    def test_shift_draws_the_tiles_after_the_plain_ones(self):
+        grid, tiles, _ = make(3)
+        grid.set("AB", 1000)
+        self.assertEqual(tiles.cells, [ord("A") + 1000, ord("B") + 1000, ord(" ") + 1000])
+        tiles.writes = []
+        self.assertTrue(grid.set("AB"))                  # the same text, plain again: every tile changes
+        self.assertEqual(shown(tiles), "AB ")
+        self.assertEqual(sorted(tiles.writes), [0, 1, 2])
+
+    def test_grids_on_one_font_share_its_lookups(self):
+        font = FakeFont()
+        a = TextGrid(RecordingTiles(4), font, 4)
+        b = TextGrid(RecordingTiles(4), font, 4)
+        a.set("AB")
+        b.set("BA")
+        self.assertEqual(font.lookups, 3)                # space, A, B: once for both grids
+
     def test_text_property(self):
         grid, _, _ = make(4)
         grid.set("hi")
