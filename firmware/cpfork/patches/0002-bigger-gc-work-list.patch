@@ -1,0 +1,15 @@
+diff --git a/ports/raspberrypi/mpconfigport.h b/ports/raspberrypi/mpconfigport.h
+index 6abf9ea..0b2f4ff 100644
+--- a/ports/raspberrypi/mpconfigport.h
++++ b/ports/raspberrypi/mpconfigport.h
+@@ -16,7 +16,9 @@
+ #define MICROPY_PY_SYS_PLATFORM             "RP2350"
+ 
+ // PSRAM can require more stack space for GC.
+-#define MICROPY_ALLOC_GC_STACK_SIZE         (128)
++// 313 Box research (docs/research-phase3a.md): the collector's work list. When it overflows, the collector traces
++// every marked block a second time, which doubled the collection (14 ms to 27 ms) for one 200-item list.
++#define MICROPY_ALLOC_GC_STACK_SIZE         (1024)
+ #endif
+ 
+ // Setting a non-default value also requires a non-default link.ld

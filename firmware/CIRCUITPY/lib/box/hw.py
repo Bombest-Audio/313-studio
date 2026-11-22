@@ -92,7 +92,13 @@ class Hardware:
         self._make_send()
         self.out = self._make_output()
         if self.out:
-            self.out.play(self.mixer)
+            try:
+                self.out.play(self.mixer)
+            except (RuntimeError, MemoryError) as e:
+                # The sound card needs memory of its own for its buffers. If there is none, the box runs silent:
+                # the pads, keys, knobs and screen still work (seen once on the first box, docs/research-phase3a.md).
+                self.log("audio out could not start (%s); the box runs silent" % e)
+                self.out = None
         self.set_volume(0.6)
 
     def _setup_mixer(self):
