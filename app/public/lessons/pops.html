@@ -33,8 +33,9 @@
       <div class="row">
         <button id="play" class="primary" type="button">Pause</button>
         <select autocomplete="off" id="speed" aria-label="Animation speed">
+          <option value="6" selected>Slowest</option>
           <option value="12">Very slow</option>
-          <option value="28" selected>Slow</option>
+          <option value="28">Slow</option>
           <option value="70">Faster</option>
         </select>
         <span class="big">pops: <b id="pops">0</b></span>
@@ -200,7 +201,7 @@ if (typeof document !== 'undefined') (function () {
   var opt = { auto: true, stallMs: 14, period: 330 };
   var sim = makeSim(512);
   var running = !(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
-  var speed = 28, W = 600, H = 430, C = {}, frame = 0, last = 0;
+  var speed = 6, W = 600, H = 430, C = {}, frame = 0, last = 0;
   var tok = { x: 60, y: 60 };
 
   function colors() {
