@@ -3,18 +3,19 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { defineConfig, type Plugin } from 'vite';
 import preact from '@preact/preset-vite';
-import { buildId, stampSw } from './scripts/stampSw';
+import { buildId, precacheList, readBuild, stampSw } from './scripts/stampSw';
 
-// Gives the offline cache in dist/sw.js a name that changes with every build (see scripts/stampSw.ts).
+// Fills in the cache name and the precache list in dist/sw.js (see scripts/stampSw.ts). It reads the finished output
+// folder, not just the emitted bundle, so files copied from public/ are in the hash and the list too.
 function stampServiceWorker(): Plugin {
   return {
     name: 'stamp-service-worker',
     apply: 'build',
-    writeBundle(options, bundle) {
-      const files: Record<string, string | Uint8Array> = {};
-      for (const [name, out] of Object.entries(bundle)) files[name] = out.type === 'chunk' ? out.code : out.source;
-      const path = join(options.dir ?? 'dist', 'sw.js');
-      writeFileSync(path, stampSw(readFileSync(path, 'utf8'), buildId(files)));
+    writeBundle(options) {
+      const dir = options.dir ?? 'dist';
+      const files = readBuild(dir);
+      const path = join(dir, 'sw.js');
+      writeFileSync(path, stampSw(readFileSync(path, 'utf8'), buildId(files), precacheList(Object.keys(files))));
     },
   };
 }
