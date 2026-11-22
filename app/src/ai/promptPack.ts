@@ -39,9 +39,10 @@ export function lineDiff(before: string, after: string): DiffLine[] {
 
 export interface AiLogEntry {
   at: string;              // ISO time
-  kind: 'code' | 'explain' | 'sound' | 'fix';
+  kind: 'code' | 'explain' | 'sound' | 'fix' | 'outside';   // outside: asked their team's AI chat, written in by hand
   request: string;
   accepted: boolean;
   added: number;
   removed: number;
+  kept?: string;           // outside only: what the team kept or changed
 }

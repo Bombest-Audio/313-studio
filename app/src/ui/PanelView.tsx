@@ -93,7 +93,7 @@ export function PanelView(p: PanelViewProps) {
       return (
         <Box
           project={project} aiCount={p.aiLog.length} onChange={onChange} onBrief={p.onBrief} onExport={p.onExportProject}
-          onImport={p.onImportProject} onLoadCode={p.onCode} onExportAiLog={p.onExportAiLog}
+          onImport={p.onImportProject} onLoadCode={p.onCode} onExportAiLog={p.onExportAiLog} onLog={p.onLog}
         />
       );
   }

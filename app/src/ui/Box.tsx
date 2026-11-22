@@ -7,6 +7,9 @@ import { getTeamCode, setTeamCode } from '../ai/teamCode';
 import { briefOf, type Brief } from '../project/brief';
 import { BriefFields } from './BriefFields';
 import { Sparks } from './Sparks';
+import { LogEntryForm } from './LogEntryForm';
+import { outsideEntry } from '../ai/aiLog';
+import type { AiLogEntry } from '../ai/promptPack';
 
 export const STARTING_POINTS = [
   ['beat_machine', 'Beat machine', 'Ships on the box. Pads, beat, knobs.'],
@@ -25,6 +28,7 @@ export function Box(props: {
   onExport: () => string | null;
   onImport: (text: string) => string | null;
   onExportAiLog: () => void;
+  onLog: (entry: AiLogEntry) => void;
   onLoadCode: (code: string) => void;
 }) {
   const { project } = props;
@@ -33,6 +37,16 @@ export function Box(props: {
   const [importError, setImportError] = useState<string | null>(null);
   const [exportNote, setExportNote] = useState<string | null>(null);
   const [teamCode, setCode] = useState(getTeamCode);
+  const [logRequest, setLogRequest] = useState('');
+  const [logKept, setLogKept] = useState('');
+  const [logNote, setLogNote] = useState<string | null>(null);
+
+  function addLogEntry() {
+    props.onLog(outsideEntry(logRequest, logKept));
+    setLogRequest('');
+    setLogKept('');
+    setLogNote('Added to your AI log.');
+  }
 
   async function chosen(e: Event) {
     const file = (e.target as HTMLInputElement).files?.[0];
@@ -128,6 +142,11 @@ export function Box(props: {
         <button class="btn" disabled={props.aiCount === 0} onClick={props.onExportAiLog}>Export AI log ({props.aiCount})</button>
         <input ref={picker} type="file" accept=".json,application/json" hidden onChange={chosen} />
       </div>
+      <LogEntryForm
+        request={logRequest} kept={logKept} onAdd={addLogEntry}
+        onRequest={(t) => { setLogRequest(t); setLogNote(null); }} onKept={setLogKept}
+      />
+      {logNote && <p class="hint" role="status">{logNote}</p>}
       {importError && <div class="errcard" role="alert">{importError}</div>}
       {exportNote && <p class="hint" role="status">{exportNote}</p>}
       <ShowCode
