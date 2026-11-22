@@ -17,7 +17,7 @@ blocks again and the beat would be twice as tight.
 The collector keeps a list of blocks it still has to trace (`MICROPY_ALLOC_GC_STACK_SIZE`). When the list overflows it
 starts again and traces every marked block a second time. Stock firmware has room for 128 entries, so one 200-item
 list in team code doubled every collection. `0002-bigger-gc-work-list.patch` raises it to 1024. It costs about 8 KB
-of memory that never changes.
+of memory that never changes (two arrays of 1024 entries; about 7 KB more than stock).
 
 Each row is the real engine playing the starter beat for 20 s with that list kept alive in team code:
 
@@ -30,11 +30,19 @@ Each row is the real engine playing the starter beat for 20 s with that list kep
 
 With the stock 128 entries, the 200-item list gave 17 recoveries in 20 s at 2048 bytes.
 
-So the bigger list removes the doubling for lists up to about a thousand items, and a 2048-byte mixer buffer (23 ms
-blocks) then counts no recoveries. A 3,000-item list overflows even 1024 entries. Each item a team keeps also adds a
-little: the 1,000-item list costs about 4 ms more than the starter.
+So the bigger list removes the doubling at the sizes measured. The 1,000-item list is the largest case that did not
+overflow, and it counted no recoveries in 20 s at 2048 bytes. That is not proven safe: the repo rule
+(`audiobudget.fits`) needs `gc_ms + 3 < 23`, and the worst collection measured (19.7 ms) passes by 0.3 ms. A 20 s run
+holds only about 20 collections, and the plan's bar is the longest collection in five minutes. A five-minute run is
+still to do.
 
-For comparison, the same four cases at the original 1024-byte buffer (11.6 ms blocks) gave 18, 22, 50 and 182
+Overflow depends on how many objects wait to be traced, not on list length alone. The collector keeps one work list
+for a whole subtree, and untraced siblings of earlier objects take slots too. So "1,000 items" is a rough guide: a
+list of small ints never overflows, and about 25 pending globals could overflow a 1,000-item list. Time follows the
+total number of live objects. At 4 to 6 ms per extra 1,000 items, 3,000 items would take 25 to 32 ms even with no
+overflow, so no work-list size makes that row fit. The 3,000-item row fails either way.
+
+For comparison, the same four cases at the original 1024-byte buffer (11.6 ms blocks, stock 128-entry list) gave 18, 22, 50 and 182
 recoveries in 20 s. A 14 ms collection never fits an 11.6 ms block, whatever the work list.
 
 ### 2. Freezing the box's Python code into the firmware (not done yet)
@@ -53,19 +61,19 @@ frozen copy, then time a collection.
 | Firmware | Smallest safe audio block | Why |
 |---|---|---|
 | Stock (event boxes) | 46 ms | A long list in team code makes a collection take 27 ms |
-| Research, bigger work list | 23 ms for lists up to about 1,000 items | A collection stays under 20 ms |
+| Research, bigger work list | 23 ms looks possible with about 1,000 extra objects (not proven) | Worst collection measured 19.7 ms, 0.3 ms inside the rule, over 20 s runs only |
 | Research, frozen modules too | not known yet | To measure |
 
 The target in the plan was a collection under 10 ms with a 200-item and a 1,000-item list. That is not reached: the
-best so far is 14.5 and 17.4 ms. It is short enough for 23 ms blocks, not for 11.6 ms ones.
+worst so far is 16.7 and 19.7 ms. That is barely inside the rule for 23 ms blocks, and far from 11.6 ms ones.
 
 ## Something to fix on the way
 
 In one test the 1,000-item list was made before the engine started, and the sound card could not get memory for its
 own buffers: `out.play()` raised "Unable to allocate buffers for signed conversion" and the engine did not start. On
 a real boot the audio is set up before team code runs, so this did not happen there. But `_setup_audio` in `hw.py`
-does not catch that error, and the rule for the box is that it still runs when a part is missing. Worth a small fix
-and a test.
+did not catch that error, and the rule for the box is that it still runs when a part is missing. Fixed in this
+change: `_setup_audio` now logs the error and runs without sound, and `test_audio_buffer.py` covers it.
 
 ## Next
 
