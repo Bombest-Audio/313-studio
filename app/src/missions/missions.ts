@@ -53,6 +53,10 @@ const filled = (...lines: string[]) => lines.every((t) => t.trim() !== '');
 const cardFilled = (p: Project) => { const b = briefOf(p); return filled(b.community, b.person, b.need); };
 const pitchFilled = (p: Project) => { const b = briefOf(p); return filled(pitchWho(b), b.pitch.problem, b.pitch.sound); };
 
+// A brand name the team wrote: not the starter's, and not blank (the toolkit starts with no boot text).
+const hasBrandName = (s: MissionState) =>
+  String(s.project.screen.boot_text ?? '').trim() !== '' && s.project.screen.boot_text !== s.starter.screen.boot_text;
+
 const sensorMapped = (p: Project) => isMapped(p.moves.tilt_x) || isMapped(p.moves.tilt_y) || isMapped(p.hand.distance);
 
 export const MISSIONS: Mission[] = [
@@ -106,13 +110,13 @@ export const MISSIONS: Mission[] = [
     title: 'Brand and pitch',
     goal: 'Name, pixel logo, three pitch lines and demo lock are set, and saved.',
     done: (s) =>
-      s.project.screen.boot_text !== s.starter.screen.boot_text &&
+      hasBrandName(s) &&
       !isBlank(s.project.screen.logo) &&
       s.project.demo_lock === true &&
       pitchFilled(s.project) &&
       s.savedToBox,
     hint: (s) => {
-      if (s.project.screen.boot_text === s.starter.screen.boot_text) return 'Write your brand name in Controls, then Screen.';
+      if (!hasBrandName(s)) return 'Write your brand name in Controls, then Screen.';
       if (isBlank(s.project.screen.logo)) return 'Draw a pixel logo in Controls, then Screen.';
       if (s.project.demo_lock !== true) return 'Turn on the demo lock on the Box page.';
       if (!pitchFilled(s.project)) return 'Write your three pitch lines on the Box page.';

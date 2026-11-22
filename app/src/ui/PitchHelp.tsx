@@ -39,7 +39,7 @@ export function PitchHelp(props: { project: Project; onAddToLog: (request: strin
       </label>
       <div class="row">
         <button class="btn" onClick={copy}>Copy prompt for your team's AI chat</button>
-        <button class="btn" disabled={!copied && manual === null} onClick={() => props.onAddToLog(request)}>Add to the AI log</button>
+        <button class="btn" disabled={!copied && manual === null} onClick={() => props.onAddToLog(request)}>Write it in the AI log</button>
       </div>
       {copied && <p class="hint" role="status">Copied. Paste it into your team's AI chat (Ctrl+V). Then add what you kept to the AI log.</p>}
       {manual !== null && (

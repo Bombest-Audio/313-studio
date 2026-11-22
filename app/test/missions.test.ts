@@ -109,6 +109,12 @@ describe('missions', () => {
     expect(byId(7).done({ ...saved, project: setPath(saved.project, 'brief', fromCard) })).toBe(true);
   });
 
+  it('7: a blank boot name is not a brand name (the toolkit starts blank)', () => {
+    const s = freshState();
+    const blank = setPath(s.project, 'screen.boot_text', '  ');
+    expect(byId(7).hint({ ...s, project: blank })).toContain('brand name');
+  });
+
   it('earned missions stay earned', () => {
     const one = freshState({ padsSeen: [...Array(16).keys()] });
     expect(doneIds(one)).toEqual([1]);
