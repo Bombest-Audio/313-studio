@@ -316,6 +316,7 @@ export function App() {
           {PANELS.map(([id, label]) => (
             <button key={id} aria-current={panel === id ? 'page' : undefined} onClick={() => setPanel(id)}>{label}</button>
           ))}
+          <a class="nav-link" href="/lessons/index.html" target="_blank" rel="noopener">Lessons (opens a new tab)</a>
           <MissionsRail state={missionState} />
         </nav>
         <main>

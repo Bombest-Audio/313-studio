@@ -42,6 +42,13 @@ describe('lessons', () => {
     }
   });
 
+  it('is linked from the left menu of the app, to a page that exists', () => {
+    const shell = new TextDecoder().decode(readFileSync(new URL('../src/app.tsx', import.meta.url)));
+    const link = shell.match(/href="\/lessons\/([a-z-]+\.html)"/);
+    expect(link).not.toBeNull();
+    expect(pages).toContain(link![1]);
+  });
+
   it('every idea on the menu starts from an ask the helper can take', () => {
     const asks = [...read('make-it-yours.html').matchAll(/\['[A-Za-z ]+', [123], '[^']+', '(?:[^'\\]|\\.)+', '((?:[^'\\]|\\.)+)'\]/g)].map((m) => m[1]);
     expect(asks.length).toBe(20);
