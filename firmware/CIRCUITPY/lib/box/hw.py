@@ -21,7 +21,10 @@ from .rolloff import RollOff
 
 RATE = 22050
 # CircuitPython splits this total across two buffers. At 22050 Hz, 16-bit mono, each holds about 46 ms of audio.
-# On the first box with I2S, 4096 bytes played clean through 44 ms stalls. Smaller settings dropped out (issue #23).
+# On the first box with I2S, 4096 bytes played clean through 44 ms stalls. Smaller settings dropped out (issue #23):
+# in 30 s of the starter beat, 1024 bytes dropped out 76 times and 2048 bytes 18 to 19 times, because the engine has
+# loop passes of up to about 60 ms. The costs of 4096: a pad hit is heard 46 to 93 ms later, and notes start on a
+# buffer boundary, so step timing is coarser by up to one buffer.
 MIX_BUFFER_BYTES = 4096
 LOW_MEMORY_MIX_BUFFER_BYTES = 1024
 FN_NAMES = tuple(P.FN_KEYS.keys()) + tuple(P.SHOULDER.keys())     # SOUND PATTERN TEMPO STEP MUTE PLAY SHIFT LIVE
