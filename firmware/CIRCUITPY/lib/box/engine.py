@@ -34,7 +34,7 @@ SCREEN_GAP_MS = 3        # between steps, send only if the send (at most the scr
 # gc.mem_free() also counts RAM the collector has not been given yet and can stay high right up to a collection.
 GC_MS = 16
 GC_FREE_BELOW = 48000    # bytes free: always collect in a gap below this
-GC_CHECK_MS = 50
+GC_CHECK_MS = 100        # each look reads gc.mem_alloc(), which walks the heap table: about 4.4 ms on the box
 _mem_free = getattr(gc, "mem_free", None)   # CircuitPython only; CPython has no mem_free, so there is nothing to do
 _mem_alloc = getattr(gc, "mem_alloc", None)
 _gc_collect = gc.collect
@@ -107,6 +107,7 @@ class Engine:
         self._gc_ms = GC_MS                # how long a collection takes here: measured as the box runs
         self._gc_warned = False
         self._gc_plan = GcPlan(GC_FREE_BELOW)
+        self._gc_reads = 0                 # looks at the heap (each one stops the box for a few ms)
         self._mirrored = None              # the last View sent to the app, or None if it has none
         self._next_mirror = 0
         self._last_step_sent = -1
@@ -385,9 +386,13 @@ class Engine:
         if now < self._next_gc_check:
             return
         self._next_gc_check = now + GC_CHECK_MS
+        self._gc_reads += 1
         used = _mem_alloc() if _mem_alloc else None
-        if not self._gc_plan.due(used, _mem_free()):
+        # mem_free() walks the heap table too, and once the ceiling is known mem_alloc() is enough
+        free = _mem_free() if used is None or self._gc_plan.ceiling is None else None
+        if not self._gc_plan.due(used, free):
             return
+        now = self.clock()                     # the readings took a few ms: judge the gap from now
         due = self.beat.next_at
         if due is not None and due - now >= self._gc_ms + SCREEN_GAP_MS:
             self._timed_collect()
