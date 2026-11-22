@@ -1,0 +1,204 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Make it yours with AI</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;600&family=Public+Sans:wght@400;600&family=JetBrains+Mono:wght@400;600&display=swap">
+<link rel="stylesheet" href="lesson.css">
+</head>
+<body>
+<div class="wrap">
+  <nav class="topnav" id="topnav" aria-label="Lessons"></nav>
+  <header>
+    <div class="eyebrow">Lesson 7 · your turn</div>
+    <h1>Make it yours with AI</h1>
+    <p class="lede">Your team's box starts out the same as every other box. It should not end that way. The AI helper in 313 Studio can write code for your box, and you decide what it should do. Here is how to work with it, and a menu of things to build.</p>
+  </header>
+
+  <section class="stage" aria-label="The loop for working with an AI helper">
+    <canvas id="cv" role="img" aria-label="A loop of five steps: ask, read the changes, run it on the box, try to break it, keep it or go back."></canvas>
+    <p id="tip" class="note" style="padding:10px 4px 2px;min-height:3.2em" aria-live="polite"></p>
+  </section>
+
+  <section class="cols">
+    <div>
+      <h2>Rules of the road</h2>
+      <ol>
+        <li><b>Ask for one thing.</b> Say when it should happen and what should happen.</li>
+        <li><b>Read the changes before you accept.</b> Green lines are new. Red lines are going away. If you cannot say what a line does, ask the helper to explain it.</li>
+        <li><b>The box is the judge.</b> An AI can be wrong and still sound sure. Run it. Try to break it.</li>
+        <li><b>You can always go back.</b> "Back to last working" undoes a bad change.</li>
+        <li><b>Keep private things private.</b> No names, addresses or passwords in anything you ask an AI.</li>
+        <li><b>Own it.</b> The AI log shows what you asked. Be ready to explain every line your box runs.</li>
+      </ol>
+    </div>
+    <div>
+      <h2>Good asks and weak asks</h2>
+      <div class="scroll"><table>
+        <tr><th>Weak</th><th>Better</th></tr>
+        <tr><td>Make it cooler.</td><td>When I shake the box, stop the beat and show STOP on the screen.</td></tr>
+        <tr><td>Fix it.</td><td>Pad 5 should play the clap, but nothing happens. Find out why.</td></tr>
+        <tr><td>Add effects and a light show and a game.</td><td>One of those. Then the next, after the first one works.</td></tr>
+      </table></div>
+      <p class="note" style="margin-top:10px">The helper only knows the box's own commands. If it uses something that is not on the cheat sheet in the Code page, do not trust it.</p>
+    </div>
+  </section>
+
+  <section>
+    <h2>Build an ask</h2>
+    <p class="lede">Every good ask has a "when" and a "then". Pick one of each, copy the sentence, and paste it into the helper on the Code page. Then change the words to make it yours.</p>
+  </section>
+  <section class="controls" aria-label="Ask builder">
+    <div class="group">
+      <label class="cap" for="when">When</label>
+      <select id="when"></select>
+    </div>
+    <div class="group">
+      <label class="cap" for="then">Then</label>
+      <select id="then"></select>
+    </div>
+    <div class="group" style="grid-column: 1 / -1">
+      <span>Your ask</span>
+      <pre id="ask" style="white-space:pre-wrap" tabindex="0"></pre>
+      <div class="row"><button id="copy" class="primary" type="button">Copy this ask</button></div>
+    </div>
+  </section>
+
+  <section>
+    <h2>The menu</h2>
+    <p class="lede">Twenty things teams can build. Start with a level 1, get it working, then reach. Mix two ideas and you have something nobody else has.</p>
+  </section>
+  <section class="controls" aria-label="Filter the menu">
+    <div class="group" style="grid-column: 1 / -1">
+      <span>Show</span>
+      <div class="seg" id="areas"></div>
+    </div>
+  </section>
+  <section class="cards" id="ideas" aria-live="polite"></section>
+
+  <div class="try">
+    <h3>Three ways to test the AI itself</h3>
+    <ol>
+      <li><b>Ask twice.</b> Ask for the same thing in different words. Compare the two answers. Which one is easier to read?</li>
+      <li><b>Ask for the impossible.</b> Ask it to play a song from the internet. The box cannot do that. What does the helper say? Does it admit it?</li>
+      <li><b>Break it, then ask.</b> Spell a command wrong on purpose and run it. Read the error. Then press "Ask the helper to fix". Did it find your mistake?</li>
+    </ol>
+  </div>
+  <nav class="pager" id="pager" aria-label="Previous and next lesson"></nav>
+</div>
+<script src="lesson.js"></script>
+<script>
+var LOOP = [
+  ['ASK', 'Say one thing you want: when it happens, and what happens.'],
+  ['READ THE CHANGES', 'Green lines are added, red lines are removed. Do not accept what you have not read.'],
+  ['RUN IT ON THE BOX', 'Press Run. The box is the only judge that counts.'],
+  ['TRY TO BREAK IT', 'Press it twice. Press it fast. Try it while the beat plays. Bugs hide in the things you did not plan for.'],
+  ['KEEP IT OR GO BACK', 'It works: keep it and ask for the next thing. It does not: press "Back to last working" and ask in a different way.']
+];
+var WHENS = [
+  'When I hit pad 16 (the top right pad)', 'When I let go of a pad', 'When I shake the box', 'When I swipe my hand up over the window',
+  'When I swipe my hand left over the window', 'While I tilt the box left and right', 'While my hand moves closer to the window',
+  'Each time the beat comes back to step 1', 'When the box starts', '20 times a second'
+];
+var THENS = [
+  'play the clap sound', 'go to the next pattern', 'start the beat if it is stopped, or stop it if it is playing', 'make the tempo 5 BPM faster',
+  'make the kick drum lower in pitch', 'show DROP! on the screen', 'add one random snare hit to the pattern', 'make every sound a little quieter',
+  'send MIDI note 36 to my laptop', 'show the tempo on the screen'
+];
+// area, level (1 easy, 3 hard), title, what it is, an ask to start from
+var IDEAS = [
+  ['Sound', 1, 'Your own kick', 'Change the kick until it sounds like yours. Lesson 1 shows what the numbers do.', 'When the box starts, set the kick to pitch 48, decay 0.5 seconds and volume 0.9.'],
+  ['Sound', 2, 'A bass you play with your hand', 'Move your hand over the window to slide the bass up and down.', '20 times a second, set the bass pitch from how close my hand is to the window: 41 Hz when far, 82 Hz when close.'],
+  ['Sound', 2, 'Tilt to brighten', 'Lean the box to open up the hi-hats.', '20 times a second, set the tone of the hat_closed and hat_open sounds from the left and right tilt: dull when tilted left, bright when tilted right.'],
+  ['Sound', 3, 'One pad, many sounds', 'The same pad plays a different pitch each time, so it sounds less like a machine.', 'When pad 1 is hit, change the kick pitch by a small random amount between 50 and 60 Hz before it plays.'],
+  ['Beat', 1, 'Shake to start and stop', 'A whole-box play button.', 'When I shake the box, start the beat if it is stopped, or stop it if it is playing.'],
+  ['Beat', 2, 'Random fill', 'One shake adds surprise hits. The next shake takes them away.', 'When I shake the box, turn on the snare at 3 random steps between 12 and 15. On the next shake, turn those same steps off again.'],
+  ['Beat', 2, 'Swing with a lean', 'Tip the box back for a lazy feel, forward for a tight one.', '20 times a second, set the beat swing from the forward and back tilt, between 0 and 0.5.'],
+  ['Beat', 3, 'Build-up', 'The beat speeds up bar by bar until you shake it back.', 'Each time the beat comes back to step 0, make the tempo 3 BPM faster, up to 170. When I shake the box, set the tempo back to 120.'],
+  ['Beat', 3, 'A song, not a loop', 'Play pattern 1 four times, then pattern 2 twice, then start over.', 'Count how many times the beat has come back to step 0. Play pattern 0 for 4 bars, then pattern 1 for 2 bars, then repeat.'],
+  ['Screen', 1, 'Name every hit', 'The screen shows which sound you just played.', 'When a pad is hit, show the name of the sound on that pad on the screen.'],
+  ['Screen', 2, 'Tempo meter', 'See the tempo whenever it changes.', 'Whenever the tempo changes, show it on the screen as a number with BPM after it.'],
+  ['Screen', 2, 'Team shout-out', 'A message that only appears on the big moment.', 'When I hit pad 16, show our team name on the screen and go to the next pattern.'],
+  ['Moves', 1, 'Swipe to change the beat', 'Wave left and right to flip between patterns.', 'When I swipe my hand left over the window, go to the previous pattern. When I swipe right, go to the next pattern.'],
+  ['Moves', 2, 'Hands-free tempo', 'Swipe up to speed up, down to slow down.', 'When I swipe up, make the tempo 5 BPM faster. When I swipe down, make it 5 BPM slower. Show the new tempo on the screen.'],
+  ['Moves', 3, 'The room is an instrument', 'Cover the window and the whole kit goes dark and quiet.', '20 times a second, read the room light. When it is dark, make every sound quieter and duller. When it is bright, put them back.'],
+  ['MIDI', 2, 'Play a laptop synth', 'Your pads play notes on a music program over the USB cable.', 'When a pad is hit, send a MIDI note on. When it is let go, send the note off. Use notes 60, 62, 64, 65, 67, 69, 71, 72 for the bottom two rows.'],
+  ['MIDI', 3, 'Tilt is a knob', 'Lean the box to turn a knob on the laptop.', '20 times a second, send MIDI controller 74 with a value from 0 to 127 that follows the left and right tilt. Only send it when the value changes.'],
+  ['Under the hood', 2, 'How fast is my code?', 'Find out how many times a second your code really runs.', 'Count how many times my 20-times-a-second function runs. Once a second, show that count on the screen and start counting again.'],
+  ['Under the hood', 3, 'Make less trash', 'Lesson 3 says trash means pauses. Find the trash in your own code.', 'Look at the functions that run many times a second. Find lines that make a new list or new text every time. Rewrite them to reuse things made once at the start, and tell me what you changed.'],
+  ['Under the hood', 3, 'Only when it changes', 'Code that does nothing most of the time is fast code.', 'In my functions that run many times a second, remember the last value I set. Only set it again when the new value is different.']
+];
+
+if (typeof document !== 'undefined') (function () {
+  var el = Lab.el, around = 0, area = 'All';
+  // the loop diagram: five stops in a ring and a marker that travels round
+  var st = Lab.stage(el('cv'), {
+    height: function (W) { return W < 620 ? 300 : 230; },
+    draw: function (ctx, W, H, C, dt) {
+      around = (around + dt * 0.22) % 5;
+      var F = Lab.F, narrow = W < 620, n = LOOP.length, at = Math.floor(around), pts = [];
+      for (var i = 0; i < n; i++) {
+        if (narrow) { var a = -Math.PI / 2 + i * 2 * Math.PI / n; pts.push({ x: W / 2 + Math.cos(a) * (W / 2 - 78), y: H / 2 + Math.sin(a) * (H / 2 - 34) }); }
+        else pts.push({ x: (i + 0.5) * W / n, y: H / 2 - 20 });
+      }
+      for (var k = 0; k < n; k++) {                    // arrows from each stop to the next
+        var p = pts[k], q = pts[(k + 1) % n];
+        ctx.strokeStyle = C.line; ctx.lineWidth = 2; ctx.beginPath();
+        if (!narrow && k === n - 1) { ctx.moveTo(p.x, p.y + 30); ctx.lineTo(p.x, H - 26); ctx.lineTo(q.x, H - 26); ctx.lineTo(q.x, q.y + 30); }
+        else { ctx.moveTo(p.x, p.y); ctx.lineTo(q.x, q.y); }
+        ctx.stroke();
+      }
+      if (!narrow) Lab.text(ctx, 'and ask for the next thing', W / 2, H - 12, C.muted, F.small, 'center');
+      pts.forEach(function (p, i) {
+        var w = narrow ? 132 : Math.min(170, W / n - 14), on = i === at;
+        Lab.rr(ctx, p.x - w / 2, p.y - 22, w, 44, 6); ctx.fillStyle = on ? C.amber : C.bg; ctx.fill();
+        ctx.lineWidth = 1; ctx.strokeStyle = on ? C.amber : C.line; ctx.stroke();
+        Lab.text(ctx, (i + 1) + '  ' + LOOP[i][0], p.x, p.y + 1, on ? C['on-amber'] : C.fg, F.tiny, 'center');
+      });
+      var tip = (at + 1) + '. ' + LOOP[at][1];
+      if (el('tip').textContent !== tip) el('tip').textContent = tip;
+    }
+  });
+
+  // the ask builder
+  function fill(select, items) { items.forEach(function (t) { var o = document.createElement('option'); o.textContent = t; select.appendChild(o); }); }
+  function compose() { el('ask').textContent = el('when').value + ', ' + el('then').value + '. Keep everything that already works in my_box.py.'; }
+  fill(el('when'), WHENS); fill(el('then'), THENS);
+  el('when').selectedIndex = 2; el('then').selectedIndex = 2;
+  el('when').addEventListener('change', compose); el('then').addEventListener('change', compose); compose();
+  function copyText(text, button) {
+    var done = function () { var was = button.textContent; button.textContent = 'Copied'; setTimeout(function () { button.textContent = was; }, 1500); };
+    try { navigator.clipboard.writeText(text).then(done, function () { button.textContent = 'Select the text and press Ctrl+C'; }); }
+    catch (e) { button.textContent = 'Select the text and press Ctrl+C'; }
+  }
+  el('copy').addEventListener('click', function () { copyText(el('ask').textContent, this); });
+
+  // the menu of ideas, with a filter by area
+  var AREAS = ['All'].concat(IDEAS.map(function (i) { return i[0]; }).filter(function (a, i, all) { return all.indexOf(a) === i; }));
+  AREAS.forEach(function (a, i) {
+    var input = document.createElement('input'), label = document.createElement('label');
+    input.type = 'radio'; input.name = 'area'; input.id = 'area' + i; input.value = a; input.checked = i === 0;
+    label.htmlFor = input.id; label.textContent = a;
+    input.addEventListener('change', function () { area = a; ideas(); });
+    el('areas').appendChild(input); el('areas').appendChild(label);
+  });
+  function ideas() {
+    var box = el('ideas'); box.textContent = '';
+    IDEAS.filter(function (i) { return area === 'All' || i[0] === area; }).forEach(function (i) {
+      var card = document.createElement('div'); card.className = 'card prompt';
+      var k = document.createElement('span'); k.className = 'k'; k.textContent = i[0] + ' · level ' + i[1];
+      var h = document.createElement('h3'); h.textContent = i[2];
+      var p = document.createElement('p'); p.textContent = i[3];
+      var pre = document.createElement('pre'); pre.textContent = i[4]; pre.tabIndex = 0;
+      var b = document.createElement('button'); b.type = 'button'; b.textContent = 'Copy this ask';
+      b.addEventListener('click', function () { copyText(i[4], b); });
+      [k, h, p, pre, b].forEach(function (x) { card.appendChild(x); });
+      box.appendChild(card);
+    });
+  }
+  ideas();
+})();
+</script>
+</body>
+</html>

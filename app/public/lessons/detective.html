@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>How we found it</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;600&family=Public+Sans:wght@400;600&family=JetBrains+Mono:wght@400;600&display=swap">
+<link rel="stylesheet" href="lesson.css">
+</head>
+<body>
+<div class="wrap">
+  <nav class="topnav" id="topnav" aria-label="Lessons"></nav>
+  <header>
+    <div class="eyebrow">Lesson 6 · how to debug</div>
+    <h1>How we found it</h1>
+    <p class="lede">Finding the pop took six steps and two wrong guesses. The wrong guesses mattered as much as the right one. This is the real story, with the real numbers from the box.</p>
+  </header>
+
+  <section class="stage" aria-label="The evidence at each step">
+    <canvas id="cv" role="img" aria-label="A bar chart of the measurement taken at this step."></canvas>
+  </section>
+
+  <section class="controls" aria-label="Steps">
+    <div class="group" style="grid-column: 1 / -1">
+      <div class="row">
+        <button id="back" type="button">Back</button>
+        <button id="next" class="primary" type="button">Next step</button>
+        <span class="big" id="where">Step 1 of 6</span>
+      </div>
+      <h2 id="title" style="margin-top:8px"></h2>
+      <p id="guess" class="lede"></p>
+      <p id="test" class="lede"></p>
+      <p id="result" class="status"></p>
+    </div>
+  </section>
+
+  <section class="cols">
+    <div>
+      <h2>Habits that found the bug</h2>
+      <ol>
+        <li><b>Measure before you guess.</b> The "too busy" guess felt right. One number proved it wrong.</li>
+        <li><b>Make the bug easy to repeat.</b> A steady tone with a freeze every third of a second pops on purpose, every time.</li>
+        <li><b>Change one thing at a time.</b> Same sound, same box, only the block size changed.</li>
+        <li><b>Test blind.</b> The listener did not know which version was playing. No fooling yourself.</li>
+        <li><b>Build a tool.</b> Ears get tired. A counter in the firmware does not.</li>
+        <li><b>Write down wrong guesses.</b> They tell the next person where not to look.</li>
+      </ol>
+    </div>
+    <div>
+      <h2>Use it on your own bugs</h2>
+      <p class="note">When your box does something odd, fill these in before you change any code:</p>
+      <pre>What I see:
+What I expected:
+My guess:
+A test that could prove my guess wrong:
+What the test showed:</pre>
+      <p class="note" style="margin-top:10px">An AI helper is good at the last three lines if you give it the first two. Lesson 7 shows how.</p>
+    </div>
+  </section>
+  <nav class="pager" id="pager" aria-label="Previous and next lesson"></nav>
+</div>
+<script src="lesson.js"></script>
+<script>
+// Each step: the guess, the test, what it showed, and the numbers to draw. kind: good (teal), bad (red), plain.
+var STEPS = [
+  { title: 'The beat clicks and pops',
+    guess: 'Guess 1: something is wired wrong, or the sound chip is faulty.',
+    test: 'Test: play one plain, steady tone for five minutes, with nothing else running.',
+    result: 'The tone was clean. The wiring and the chip are fine. Guess 1 is wrong.',
+    unit: 'pops in one minute', bars: [['plain tone', 0, 'good'], ['the beat', 51, 'bad']], max: 55 },
+  { title: 'Is the processor too busy?',
+    guess: 'Guess 2: making sound takes so much work that the processor cannot keep up.',
+    test: 'Test: time the same piece of Python with the sound off, then with the sound on.',
+    result: 'Sound costs about 5% of the processor. It is nowhere near too busy. Guess 2 is wrong, and it was the one that felt most right.',
+    unit: '% of the processor', bars: [['making sound', 5, 'good'], ['left over', 95, 'plain']], max: 100 },
+  { title: 'One long job?',
+    guess: 'Guess 3: it is not how much work, it is one job that cannot be interrupted, while the sound runs out.',
+    test: 'Test: play a tone and freeze the processor on purpose, 9 times, for longer each round.',
+    result: 'Freezes up to 10 ms: no pops. 13 ms: 5 of 9 popped. 17 ms and longer: every one popped. So the limit is about 12 ms.',
+    unit: 'pops out of 9 freezes', bars: [['4 ms', 0, 'good'], ['7 ms', 0, 'good'], ['10 ms', 0, 'good'], ['13 ms', 5, 'bad'], ['17 ms', 9, 'bad'], ['22 ms', 9, 'bad'], ['29 ms', 9, 'bad'], ['44 ms', 9, 'bad']], max: 9 },
+  { title: 'Which job is it?',
+    guess: 'Two jobs on the box take longer than 12 ms: sending a picture to the screen, and cleaning up memory.',
+    test: 'Test: add a counter to the firmware that counts every time the sound runs dry. Check it right after each job.',
+    result: 'A surprise. Screen sends took up to 63 ms and caused no pops at all: the screen code lets the sound refill while it waits. All but one pop came straight after a 14 ms memory cleanup.',
+    unit: 'pops caused in 30 seconds', bars: [['screen sends (up to 63 ms)', 0, 'good'], ['memory cleanups (14 ms)', 36, 'bad'], ['everything else', 1, 'plain']], max: 40 },
+  { title: 'The fix, and what it broke',
+    guess: 'Make each block of sound longer than a memory cleanup, so the sound never runs dry.',
+    test: 'Test: count pops in one minute of the beat with different block sizes.',
+    result: 'Blocks of 17 ms or more never popped. But the first fix used 46 ms blocks, and a blind listening test showed the beat had become uneven. Notes can only start when a block starts.',
+    unit: 'pops in one minute', bars: [['11.6 ms', 51, 'bad'], ['17 ms', 0, 'good'], ['23 ms', 0, 'good'], ['29 ms', 0, 'good'], ['46 ms', 0, 'good']], max: 55 },
+  { title: 'Finding the balance',
+    guess: 'Use the smallest block that still never pops, with some room to spare.',
+    test: 'Test: 23 ms blocks. One minute, then five minutes, counting pops. Then listen.',
+    result: 'No pops, and the beat is twice as tight as with 46 ms blocks. Perfect timing needs notes that start at their exact moment, written in C. That is the next project.',
+    unit: 'how uneven the beat can be (ms)', bars: [['46 ms blocks', 46, 'bad'], ['23 ms blocks', 23, 'plain'], ['11.6 ms (pops)', 11.6, 'plain'], ['exact start', 0, 'good']], max: 50 }
+];
+
+if (typeof document !== 'undefined') (function () {
+  var el = Lab.el, at = 0, grow = 0;
+  function show() {
+    var s = STEPS[at];
+    el('where').textContent = 'Step ' + (at + 1) + ' of ' + STEPS.length;
+    el('title').textContent = s.title; el('guess').textContent = s.guess; el('test').textContent = s.test; el('result').textContent = s.result;
+    el('back').disabled = at === 0; el('next').disabled = at === STEPS.length - 1;
+    grow = 0;
+  }
+  Lab.stage(el('cv'), {
+    height: function (W) { return W < 620 ? 300 : 280; },
+    draw: function (ctx, W, H, C, dt) {
+      var s = STEPS[at], F = Lab.F, n = s.bars.length;
+      grow = Math.min(1, grow + (dt || 0.016) * 1.4);
+      var ease = 1 - Math.pow(1 - grow, 3), base = H - 46, top = 34, gap = 10, bw = Math.min(110, (W - gap * (n - 1)) / n);
+      Lab.text(ctx, s.unit.toUpperCase(), 0, 12, C.muted, F.head);
+      ctx.fillStyle = C.line; ctx.fillRect(0, base, W, 1);
+      s.bars.forEach(function (b, i) {
+        var x = i * (bw + gap), h = Math.max(2, (base - top) * (b[1] / s.max) * ease);
+        ctx.fillStyle = b[2] === 'good' ? C.teal : b[2] === 'bad' ? C.red : C.dim;
+        ctx.fillRect(x, base - h, bw, h);
+        Lab.text(ctx, String(Math.round(b[1] * ease * 10) / 10), x + bw / 2, base - h - 10, C.fg, F.label, 'center');
+        var words = b[0].split(' ('), y = base + 12;
+        Lab.text(ctx, words[0], x + bw / 2, y, C.muted, F.small, 'center');
+        if (words[1]) Lab.text(ctx, '(' + words[1], x + bw / 2, y + 14, C.muted, F.small, 'center');
+      });
+      if (s.note) Lab.text(ctx, s.note, W - 2, 12, C.muted, F.small, 'right');
+    }
+  });
+  el('next').addEventListener('click', function () { if (at < STEPS.length - 1) { at++; show(); } });
+  el('back').addEventListener('click', function () { if (at > 0) { at--; show(); } });
+  show();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,132 @@
+// Shared helpers for the 313 Box lessons: the list of lessons, a canvas stage that redraws every frame, and a way
+// to play a sound the page worked out. No libraries. Each lesson page adds its own model and drawing.
+var Lab = (function () {
+  var LESSONS = [
+    ['index.html', 'Start here'],
+    ['path.html', 'Python to speaker'],
+    ['pops.html', 'Why it popped'],
+    ['memory.html', 'Taking out the trash'],
+    ['timing.html', 'On the beat'],
+    ['four-ways.html', 'Four ways to make sound'],
+    ['detective.html', 'How we found it'],
+    ['make-it-yours.html', 'Make it yours with AI']
+  ];
+  var C = {};
+  var KEYS = ['bg', 'panel', 'line', 'fg', 'muted', 'amber', 'teal', 'red', 'blue', 'dim', 'on-amber'];
+  var F = {
+    label: '600 12px "Public Sans", system-ui, sans-serif',
+    small: '11px "JetBrains Mono", ui-monospace, monospace',
+    head: '600 13px "Oswald", "Arial Narrow", sans-serif',
+    tiny: '600 11px "JetBrains Mono", ui-monospace, monospace'
+  };
+
+  function colors() {
+    var cs = getComputedStyle(document.documentElement);
+    KEYS.forEach(function (k) { C[k] = cs.getPropertyValue('--' + k).trim(); });
+    return C;
+  }
+
+  function here() { return (location.pathname.split('/').pop() || 'index.html'); }
+
+  // The row of links at the top and the previous / next links at the bottom.
+  function nav() {
+    var page = here(), at = 0, top = document.getElementById('topnav'), pager = document.getElementById('pager');
+    LESSONS.forEach(function (l, i) { if (l[0] === page) at = i; });
+    if (top) {
+      top.innerHTML = LESSONS.map(function (l, i) {
+        return '<a href="' + l[0] + '"' + (i === 0 ? ' class="home"' : '') + (i === at ? ' aria-current="page"' : '') + '>' +
+          (i === 0 ? '313 Box Lab' : l[1]) + '</a>';
+      }).join('');
+    }
+    if (pager) {
+      var prev = LESSONS[at - 1], next = LESSONS[at + 1];
+      pager.innerHTML = (prev ? '<a href="' + prev[0] + '">Back: ' + prev[1] + '</a>' : '<span></span>') +
+        (next ? '<a href="' + next[0] + '">Next: ' + next[1] + '</a>' : '<span></span>');
+    }
+  }
+
+  // A canvas that fills its box and redraws every frame. draw(ctx, W, H, C, dt) gets the size in CSS pixels and the
+  // seconds since the last frame (0 while paused). height(W) says how tall the canvas should be for a width.
+  function stage(canvas, opts) {
+    var ctx = canvas.getContext('2d'), W = 300, H = 200, last = 0, frame = 0;
+    var still = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    var api = { running: !still, W: W, H: H };
+    function resize() {
+      W = Math.max(280, canvas.parentElement.clientWidth - 20);
+      H = opts.height ? opts.height(W) : 300;
+      var dpr = Math.min(2, window.devicePixelRatio || 1);
+      canvas.style.height = H + 'px'; canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      api.W = W; api.H = H;
+    }
+    function loop(now) {
+      var dt = Math.min(0.05, (now - last) / 1000 || 0); last = now;
+      if (frame++ % 40 === 0) colors();
+      ctx.clearRect(0, 0, W, H);
+      opts.draw(ctx, W, H, C, api.running ? dt : 0);
+      requestAnimationFrame(loop);
+    }
+    colors(); resize();
+    if (window.ResizeObserver) new ResizeObserver(resize).observe(canvas.parentElement); else window.addEventListener('resize', resize);
+    requestAnimationFrame(loop);
+    return api;
+  }
+
+  // Wire a Play / Pause button to a stage.
+  function playButton(button, st) {
+    function label() { button.textContent = st.running ? 'Pause' : 'Play'; }
+    button.addEventListener('click', function () { st.running = !st.running; label(); });
+    label();
+  }
+
+  function rr(ctx, x, y, w, h, r) {
+    ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
+  }
+  function text(ctx, s, x, y, color, font, align) {
+    ctx.fillStyle = color; ctx.font = font || F.label; ctx.textAlign = align || 'left'; ctx.textBaseline = 'middle'; ctx.fillText(s, x, y);
+  }
+  function box(ctx, x, y, w, h, title, sub, active, color) {
+    rr(ctx, x + 0.5, y + 0.5, w - 1, h - 1, 6); ctx.fillStyle = C.bg; ctx.fill();
+    ctx.lineWidth = active ? 2 : 1; ctx.strokeStyle = active ? (color || C.amber) : C.line; ctx.stroke();
+    if (title) text(ctx, title, x + 10, y + 16, active ? C.fg : C.muted, F.head);
+    if (sub) text(ctx, sub, x + 10, y + 34, C.muted, F.small);
+  }
+
+  // Play samples the page worked out. make(sampleRate) returns a Float32Array. Needs a click: browsers only allow
+  // sound after the person does something. The button shows what is happening and comes back when the sound ends.
+  var actx = null;
+  function play(button, make, playingText) {
+    var idle = button.dataset.idle || (button.dataset.idle = button.textContent);
+    try {
+      actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+      var data = make(actx.sampleRate);
+      var buf = actx.createBuffer(1, data.length, actx.sampleRate);
+      buf.getChannelData(0).set(data);
+      var node = actx.createBufferSource(); node.buffer = buf; node.connect(actx.destination);
+      if (actx.state === 'suspended') actx.resume();
+      node.start();
+      button.textContent = playingText || 'Playing'; button.disabled = true;
+      node.onended = function () { button.textContent = idle; button.disabled = false; };
+    } catch (e) { button.textContent = 'Sound is not available here'; }
+  }
+  // Fade the first and last few ms so the sound itself does not click.
+  function fade(data, sr) {
+    var n = Math.floor(sr * 0.008);
+    for (var i = 0; i < n && i < data.length; i++) { var g = i / n; data[i] *= g; data[data.length - 1 - i] *= g; }
+    return data;
+  }
+  // A short click-like drum tick starting at sample `at`, added into data.
+  function tick(data, sr, at, freq, vol) {
+    var len = Math.floor(sr * 0.045);
+    for (var i = 0; i < len && at + i < data.length; i++) {
+      if (at + i < 0) continue;
+      var env = Math.exp(-i / (sr * 0.008));
+      data[at + i] += (vol || 0.6) * env * Math.sin(2 * Math.PI * (freq || 1800) * i / sr);
+    }
+  }
+
+  document.addEventListener('DOMContentLoaded', nav);
+  return { LESSONS: LESSONS, C: C, F: F, colors: colors, stage: stage, playButton: playButton, rr: rr, text: text, box: box,
+           play: play, fade: fade, tick: tick, el: function (id) { return document.getElementById(id); } };
+})();

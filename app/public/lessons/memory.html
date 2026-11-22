@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Taking out the trash</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;600&family=Public+Sans:wght@400;600&family=JetBrains+Mono:wght@400;600&display=swap">
+<link rel="stylesheet" href="lesson.css">
+</head>
+<body>
+<div class="wrap">
+  <nav class="topnav" id="topnav" aria-label="Lessons"></nav>
+  <header>
+    <div class="eyebrow">Lesson 3 · memory</div>
+    <h1>Taking out the trash</h1>
+    <p class="lede">Python makes new things all the time: lists, numbers, bits of text. Most are used once and forgotten. When memory fills up, Python stops everything and clears out what nobody uses any more. That stop is the long job that made the box pop.</p>
+  </header>
+
+  <section class="stage" aria-label="Animation of memory filling and being cleaned">
+    <canvas id="cv" role="img" aria-label="A grid of memory. Kept things stay. Trash builds up until a cleanup freezes the box and clears it."></canvas>
+    <div class="legend">
+      <span><i style="background:var(--blue)"></i>kept: code, sounds, your beat</span>
+      <span><i style="background:var(--amber)"></i>trash: used once, forgotten</span>
+      <span><i style="background:var(--dim)"></i>free</span>
+      <span><i style="background:var(--red)"></i>box frozen for a cleanup</span>
+    </div>
+  </section>
+
+  <section class="controls" aria-label="Controls">
+    <div class="group">
+      <span>Playback</span>
+      <div class="row">
+        <button id="play" class="primary" type="button">Pause</button>
+        <button id="now" type="button">Clean up now</button>
+      </div>
+      <span class="big">one cleanup: <b id="ms">14</b> ms · <span class="num" id="per">2.7</span> a second</span>
+    </div>
+    <div class="group">
+      <label class="cap" for="trash">Trash made each second: <span class="num" id="trashv">250 KB</span></label>
+      <input id="trash" type="range" min="10" max="400" step="10" value="250">
+    </div>
+    <div class="group">
+      <label class="cap" for="keep">How much the box keeps: <span class="num" id="keepv">260 KB</span></label>
+      <input id="keep" type="range" min="80" max="340" step="10" value="260">
+    </div>
+    <div class="group">
+      <span>How much sound one block holds</span>
+      <div class="seg">
+        <input type="radio" name="blk" id="k11" value="11.6" checked><label for="k11">11.6 ms</label>
+        <input type="radio" name="blk" id="k23" value="23.2"><label for="k23">23 ms</label>
+      </div>
+    </div>
+  </section>
+
+  <section class="cols">
+    <div>
+      <h2>Two rules worth remembering</h2>
+      <ol>
+        <li><b>How long</b> a cleanup takes depends on how much you <b>keep</b>. Python has to look at every kept thing to find what is still in use. On the box that takes 14 ms.</li>
+        <li><b>How often</b> it happens depends on how much <b>trash</b> you make. Less trash, fewer cleanups.</li>
+      </ol>
+      <p class="note">This kind of cleanup has a name: garbage collection. Python, JavaScript, Java and many other languages do it for you. Languages like C make you clean up yourself, which is more work and never pauses.</p>
+    </div>
+    <div>
+      <h2>What we changed on the box</h2>
+      <div class="scroll"><table>
+        <tr><th>Change</th><th>Why</th></tr>
+        <tr><td>Each block of sound now holds 23 ms</td><td>A 14 ms cleanup fits inside it, so the sound keeps going.</td></tr>
+        <tr><td>The beat checks "is a step due?" before it builds any lists</td><td>Most passes of the loop have no step to play. Now those passes make no trash.</td></tr>
+        <tr><td>Cleanups are done in the gap between two steps</td><td>The beat is never late because of one.</td></tr>
+      </table></div>
+    </div>
+  </section>
+
+  <div class="try">
+    <h3>Try this</h3>
+    <ol>
+      <li>Slide "trash made each second" down. The cleanups get rarer. Do they get shorter?</li>
+      <li>Slide "how much the box keeps" up. What happens to the length of one cleanup?</li>
+      <li>Find a setting where 11.6 ms blocks never pop. What would you have to remove from the box to get there?</li>
+      <li>In your own code: which makes more trash, building a new list 20 times a second or changing one list you made at the start?</li>
+    </ol>
+  </div>
+  <nav class="pager" id="pager" aria-label="Previous and next lesson"></nav>
+</div>
+<script src="lesson.js"></script>
+<script>
+// ---------- the model ----------
+var HEAP_KB = 400, COLS = 24, ROWS = 10, CELLS = COLS * ROWS, CELL_KB = HEAP_KB / CELLS;
+var MS_PER_KEPT_KB = 14 / 260;            // measured: 14 ms with about 260 KB kept
+var LOW_FREE_KB = 48;                     // the box cleans up when less than this is free
+
+function cleanupMs(keepKb) { return keepKb * MS_PER_KEPT_KB; }
+function cleanupsPerSecond(keepKb, trashKbPerSecond) {
+  var room = HEAP_KB - keepKb - LOW_FREE_KB;
+  return room <= 0 ? Infinity : trashKbPerSecond / room;
+}
+function makeHeap(keepKb) {               // 1 = kept, 2 = trash, 0 = free. Kept things are spread around.
+  var cells = new Array(CELLS).fill(0), kept = Math.round(keepKb / CELL_KB), order = [];
+  for (var i = 0; i < CELLS; i++) order.push((i * 97) % CELLS);
+  for (var k = 0; k < kept && k < CELLS; k++) cells[order[k]] = 1;
+  return cells;
+}
+
+if (typeof document !== 'undefined') (function () {
+  var el = Lab.el, opt = { trash: 250, keep: 260, block: 11.6 };
+  var cells = makeHeap(opt.keep), owed = 0, t = 0, clean = null, stalls = [], pops = 0;
+  function freeCells() { var n = 0; for (var i = 0; i < CELLS; i++) if (cells[i] === 0) n++; return n; }
+  function startCleanup() { if (!clean) clean = { start: t, dur: cleanupMs(opt.keep), popped: false }; }
+  function readouts() {
+    el('ms').textContent = cleanupMs(opt.keep).toFixed(0);
+    var per = cleanupsPerSecond(opt.keep, opt.trash);
+    el('per').textContent = isFinite(per) ? per.toFixed(1) : 'non-stop';
+  }
+  var st = Lab.stage(el('cv'), {
+    height: function (W) { return W < 620 ? 380 : 400; },
+    draw: function (ctx, W, H, C, dt) {
+      var F = Lab.F;
+      // time runs slow, and much slower during a cleanup so you can watch it
+      var speed = clean ? 9 : 260; t += dt * speed;
+      if (clean) {
+        var p = Math.min(1, (t - clean.start) / clean.dur), upto = Math.floor(p * CELLS);
+        for (var i = 0; i < upto; i++) if (cells[i] === 2) cells[i] = 0;
+        if (p >= 1) { stalls.push({ t: clean.start, dur: clean.dur, pop: clean.dur > opt.block }); if (clean.dur > opt.block) pops++; clean = null; owed = 0; }
+      } else {
+        owed += dt * speed / 1000 * opt.trash;
+        while (owed >= CELL_KB) {
+          var slot = cells.indexOf(0);
+          if (slot < 0) break;
+          cells[slot] = 2; owed -= CELL_KB;
+        }
+        if (freeCells() * CELL_KB < LOW_FREE_KB) startCleanup();
+      }
+      // the memory grid
+      var gw = W, cw = gw / COLS, ch = Math.min(22, cw), gy = 26;
+      Lab.text(ctx, 'THE BOX\'S MEMORY', 0, 10, C.muted, F.head);
+      for (var k = 0; k < CELLS; k++) {
+        var x = (k % COLS) * cw, y = gy + Math.floor(k / COLS) * (ch + 2);
+        ctx.fillStyle = cells[k] === 1 ? C.blue : cells[k] === 2 ? C.amber : C.dim;
+        ctx.globalAlpha = cells[k] === 0 ? 0.35 : 1;
+        ctx.fillRect(x + 1, y, cw - 2, ch); ctx.globalAlpha = 1;
+      }
+      var gridH = ROWS * (ch + 2);
+      if (clean) {
+        var pc = Math.min(1, (t - clean.start) / clean.dur), cur = Math.floor(pc * CELLS);
+        var cx = (cur % COLS) * cw, cy = gy + Math.floor(cur / COLS) * (ch + 2);
+        ctx.strokeStyle = C.fg; ctx.lineWidth = 2; ctx.strokeRect(cx, cy - 1, cw, ch + 2);
+        ctx.strokeStyle = C.red; ctx.lineWidth = 2; ctx.strokeRect(1, gy - 3, gw - 2, gridH + 4);
+        Lab.text(ctx, 'BOX FROZEN: checking every kept thing, clearing the rest  ' + (t - clean.start).toFixed(1) + ' ms', W - 2, 10, C.red, F.label, 'right');
+      } else {
+        Lab.text(ctx, 'running the beat', W - 2, 10, C.teal, F.label, 'right');
+      }
+      // what happened over the last 3 seconds of box time
+      var sy = gy + gridH + 34, sh = 30, span = 3000, ppm = W / span;
+      Lab.text(ctx, 'THE LAST 3 SECONDS: EACH MARK IS ONE CLEANUP', 0, sy - 12, C.muted, F.head);
+      ctx.fillStyle = C.bg; ctx.fillRect(0, sy, W, sh);
+      ctx.fillStyle = C.dim; ctx.fillRect(0, sy + 11, W, 8);
+      stalls = stalls.filter(function (s) { return s.t > t - span; });
+      stalls.concat(clean ? [{ t: clean.start, dur: t - clean.start, pop: clean.dur > opt.block }] : []).forEach(function (s) {
+        var x = W - (t - s.t) * ppm;
+        ctx.fillStyle = s.pop ? C.red : C.amber; ctx.fillRect(x, sy, Math.max(3, s.dur * ppm), sh);
+        if (s.pop) Lab.text(ctx, 'pop', x + 5, sy + sh + 10, C.red, F.label);
+      });
+      Lab.text(ctx, 'A cleanup longer than one block of sound makes a pop. Pops so far: ' + pops, 0, H - 10, C.muted, F.small);
+    }
+  });
+  Lab.playButton(el('play'), st);
+  el('now').addEventListener('click', startCleanup);
+  el('trash').addEventListener('input', function () { opt.trash = +this.value; el('trashv').textContent = this.value + ' KB'; readouts(); });
+  el('keep').addEventListener('input', function () {
+    opt.keep = +this.value; el('keepv').textContent = this.value + ' KB'; cells = makeHeap(opt.keep); clean = null; owed = 0; readouts();
+  });
+  Array.prototype.forEach.call(document.querySelectorAll('input[name=blk]'), function (r) {
+    r.addEventListener('change', function () { opt.block = +r.value; pops = 0; });
+  });
+  readouts();
+})();
+</script>
+</body>
+</html>
