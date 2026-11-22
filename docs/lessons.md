@@ -13,7 +13,7 @@ the AI helper.
 | `timing.html` | Why big blocks make the beat uneven | Notes waiting for the next block; you can hear the result |
 | `four-ways.html` | Four ways to turn numbers into sound | The same wave made four ways, each playable |
 | `detective.html` | How the bug was found: two wrong guesses and a fix that did not survive | The measurement at each step, as bars |
-| `make-it-yours.html` | Working with an AI helper, and 20 project ideas | The ask, read, run, break, keep loop; an ask builder |
+| `make-it-yours.html` | Working with an AI helper, and 20 project ideas (whole-product ideas are the twelve idea sparks on the Box page, `app/src/ideas/sparks.ts`) | The ask, read, run, break, keep loop; an ask builder |
 
 ## Rules for these pages
 

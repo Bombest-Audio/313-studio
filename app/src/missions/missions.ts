@@ -4,6 +4,7 @@ import { countSteps } from '../project/pattern';
 import type { Project } from '../project/types';
 import { isBlank } from '../project/logo';
 import { isMapped } from '../project/options';
+import { briefOf, pitchWho } from '../project/brief';
 
 const PAD_COUNT = 16;
 const STEPS_GOAL = 8;       // mission 3: a pattern with this many steps on
@@ -18,6 +19,7 @@ export interface MissionState {
   knobMoved: boolean;
   sensorMoved: boolean;        // a tilt, shake, tap, swipe or hand event arrived
   savedToBox: boolean;
+  demoSaved: boolean;          // the current demo fields reached the box in a successful save
   hookRan: boolean;            // my_box.py ran on the box without an error
   aiAnswersUsed: number;
 }
@@ -47,6 +49,22 @@ const bestPattern = (s: MissionState) =>
   Math.max(0, ...s.project.beat.patterns.filter((p) => isTeamPattern(s, p)).map(countSteps));
 
 // Tilt and hand distance change a sound; shake and swipes change the beat, so they are not enough here.
+// The card is filled when all three fields have text. The pitch is three lines, all needed for a 60 second pitch.
+const filled = (...lines: string[]) => lines.every((t) => t.trim() !== '');
+const cardFilled = (p: Project) => { const b = briefOf(p); return filled(b.community, b.person, b.need); };
+const pitchFilled = (p: Project) => { const b = briefOf(p); return filled(pitchWho(b), b.pitch.problem, b.pitch.sound); };
+
+// A brand name the team wrote: not the starter's, and not blank (the toolkit starts with no boot text).
+const hasBrandName = (s: MissionState) =>
+  String(s.project.screen.boot_text ?? '').trim() !== '' && s.project.screen.boot_text !== s.starter.screen.boot_text;
+
+/** The values that must be saved together for Brand and pitch. */
+export function demoDetails(project: Project): string {
+  const brief = briefOf(project);
+  return JSON.stringify([project.screen.boot_text, project.screen.logo, project.demo_lock === true,
+    pitchWho(brief), brief.pitch.problem, brief.pitch.sound]);
+}
+
 const sensorMapped = (p: Project) => isMapped(p.moves.tilt_x) || isMapped(p.moves.tilt_y) || isMapped(p.hand.distance);
 
 export const MISSIONS: Mission[] = [
@@ -90,23 +108,26 @@ export const MISSIONS: Mission[] = [
   {
     id: 6,
     title: 'Your product',
-    goal: 'Choose a starting point for your product.',
-    done: (s) => s.project.personality !== s.starter.personality,
-    hint: () => 'Pick a starting point on the Box page.',
+    goal: "Fill in who it's for and pick a starting point.",
+    // picked, not "personality changed": a team that stays on the beat machine finishes by clicking it
+    done: (s) => cardFilled(s.project) && briefOf(s.project).picked,
+    hint: (s) => (!cardFilled(s.project) ? "Fill in who it's for on the Box page." : 'Pick a starting point on the Box page.'),
   },
   {
     id: 7,
-    title: 'Demo ready',
-    goal: 'Name, pixel logo and demo lock are set, and saved.',
+    title: 'Brand and pitch',
+    goal: 'Name, pixel logo, three pitch lines and demo lock are set, and saved.',
     done: (s) =>
-      s.project.screen.boot_text !== s.starter.screen.boot_text &&
+      hasBrandName(s) &&
       !isBlank(s.project.screen.logo) &&
       s.project.demo_lock === true &&
-      s.savedToBox,
+      pitchFilled(s.project) &&
+      s.demoSaved,
     hint: (s) => {
-      if (s.project.screen.boot_text === s.starter.screen.boot_text) return 'Write your brand name in Controls, then Screen.';
+      if (!hasBrandName(s)) return 'Write your brand name in Controls, then Screen.';
       if (isBlank(s.project.screen.logo)) return 'Draw a pixel logo in Controls, then Screen.';
       if (s.project.demo_lock !== true) return 'Turn on the demo lock on the Box page.';
+      if (!pitchFilled(s.project)) return 'Write your three pitch lines on the Box page.';
       return 'Press Save to box.';
     },
   },
@@ -116,7 +137,13 @@ export function doneIds(s: MissionState): number[] {
   return MISSIONS.filter((m) => m.done(s)).map((m) => m.id);
 }
 
-/** The first mission that is not done yet, or null when all seven are. */
-export function nextMission(s: MissionState): Mission | null {
-  return MISSIONS.find((m) => !m.done(s)) ?? null;
+/** Done now, or done before on this Chromebook. A mission stays earned once done, so loading a new starting point
+ *  (or changing a sound back) never takes a tick away. */
+export function earnedIds(s: MissionState, earned: number[]): number[] {
+  return [...new Set([...doneIds(s), ...earned])].sort((a, b) => a - b);
+}
+
+/** The first mission that is not done or earned yet, or null when all seven are. */
+export function nextMission(s: MissionState, earned: number[] = []): Mission | null {
+  return MISSIONS.find((m) => !earned.includes(m.id) && !m.done(s)) ?? null;
 }

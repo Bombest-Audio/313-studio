@@ -7,7 +7,7 @@ are `app/src/project/types.ts`. Change all three together.
 | Key | Shape | Notes |
 | --- | --- | --- |
 | `format` | `1` | Bump only with a migration in project.py and the app |
-| `name`, `personality` | strings | personality: beat_machine, pocket_synth, midi_controller, rhythm_game, addon_mod |
+| `name`, `personality` | strings | personality: beat_machine, pocket_synth, midi_controller, rhythm_game, addon_mod, toolkit |
 | `volume` | 0-1 | Firmware caps at half on batteries |
 | `demo_lock` | bool | true: only pads and PLAY work on the box (`controls.py`). Default false |
 | `sounds` | name -> recipe | See below |
@@ -19,6 +19,7 @@ are `app/src/project/types.ts`. Change all three together.
 | `fx` | `echo` {mix, time_ms, feedback}, `crush`, `drive` | `echo.mix` is the echo on every sound. A sound's own `fx` adds more for that sound through a second echo with the same time and feedback (`fxsend.py`, `hw._make_send`). Echo uses `audiodelays.Echo`; drive/crush use `audiofilters.Distortion` (untested on the board until bring-up) |
 | `screen` | `boot_text`, `logo` (null, or 32 whole numbers: one per row, top bit = left pixel), `play_view` | `play_view` is kept so old projects load, and the box ignores it: the home screen always shows the pad grid. |
 | `midi` | `enabled`, `channel` 1-16, `pad_notes[16]`, `knob_cc[3]` (0-119: 120 and up are MIDI's channel mode messages, such as all notes off) | When enabled, a played pad sends its note and a moved knob sends its controller number. Bad values fall back to defaults |
+| `brief` | optional: `community`, `person`, `need` (strings), `picked` (bool), `pitch` {`who`, `problem`, `sound`} | App data for the community card and pitch lines. The box keeps it and ignores it. The app cuts each string to 80 characters and never sends `person` to any AI |
 
 ## Sound recipe
 

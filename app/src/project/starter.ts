@@ -33,6 +33,9 @@ import pocketSynth from '../../../firmware/examples/pocket_synth.py?raw';
 import midiController from '../../../firmware/examples/midi_controller.py?raw';
 import rhythmGame from '../../../firmware/examples/rhythm_game.py?raw';
 import addonMod from '../../../firmware/examples/addon_mod.py?raw';
+import toolkitCode from '../../../firmware/examples/toolkit.py?raw';
+import toolkitJson from '../../../firmware/examples/toolkit_project.json';
+import { upgradeProject } from './upgrade';
 
 /** The my_box.py that goes with each starting point. The beat machine's is the one that ships on the box. */
 export const STARTING_CODE: Record<string, string> = {
@@ -41,4 +44,10 @@ export const STARTING_CODE: Record<string, string> = {
   midi_controller: midiController,
   rhythm_game: rhythmGame,
   addon_mod: addonMod,
+  toolkit: toolkitCode,
 };
+
+/** "Start from nothing": a plain scale on the pads, no beat, nothing mapped. A fresh copy each time. */
+export function toolkitProject(): Project {
+  return upgradeProject(structuredClone(toolkitJson) as unknown as Project);
+}

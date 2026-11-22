@@ -3,6 +3,7 @@
 import type { FriendlyError } from '../errors/friendly';
 import type { AiLogEntry } from '../ai/promptPack';
 import type { Project, SoundRecipe } from '../project/types';
+import type { Brief } from '../project/brief';
 import type { Hand as HandAction } from '../serial/link';
 import { Beat } from './Beat';
 import { Box } from './Box';
@@ -35,6 +36,7 @@ export interface PanelViewProps {
   soundDraft: HelperDraft;
   canGoBack: boolean;
   onChange: (path: string, value: unknown) => void;
+  onBrief: (brief: Brief) => void;
   onPlay: (name: string) => void;
   onCode: (code: string) => void;
   onRun: () => void;
@@ -52,6 +54,8 @@ export interface PanelViewProps {
   onExportProject: () => string | null;
   onImportProject: (text: string) => string | null;
   onExportAiLog: () => void;
+  earned: number[];
+  onStartFromNothing: () => void;
 }
 
 export function PanelView(p: PanelViewProps) {
@@ -90,8 +94,9 @@ export function PanelView(p: PanelViewProps) {
     case 'box':
       return (
         <Box
-          project={project} aiCount={p.aiLog.length} onChange={onChange} onExport={p.onExportProject}
-          onImport={p.onImportProject} onLoadCode={p.onCode} onExportAiLog={p.onExportAiLog}
+          project={project} aiCount={p.aiLog.length} onChange={onChange} onBrief={p.onBrief} onExport={p.onExportProject}
+          onImport={p.onImportProject} onLoadCode={p.onCode} onExportAiLog={p.onExportAiLog} onLog={p.onLog}
+          earned={p.earned} onStartFromNothing={p.onStartFromNothing}
         />
       );
   }

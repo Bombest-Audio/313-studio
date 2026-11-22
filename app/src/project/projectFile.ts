@@ -1,5 +1,6 @@
 // Export and import of a whole team project as one file, so work can move between Chromebooks.
 import type { AiLogEntry } from '../ai/promptPack';
+import { readAiLog } from '../ai/aiLog';
 import type { Project } from './types';
 import { upgradeProject } from './upgrade';
 
@@ -113,7 +114,7 @@ export function importProject(text: string): ImportResult {
       version: 1,
       project: upgradeProject(raw.project),
       code: typeof raw.code === 'string' ? raw.code : '',
-      aiLog: Array.isArray(raw.aiLog) ? raw.aiLog : [],
+      aiLog: readAiLog(raw.aiLog),
     },
     clips: readClips(raw.clips),
   };

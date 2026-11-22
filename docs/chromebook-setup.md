@@ -37,3 +37,7 @@ shorter than the model's minimum cacheable length today, so count no saving from
 - [ ] Turn Wi-Fi off and reopen the app
 - [ ] Every Chromebook has a USB-C port that carries data; spare USB-C cables packed
 - [ ] code.circuitpython.org bookmarked as the fallback editor (hold MUTE at power-on to show the drive)
+- [ ] After any rehearsal or test on a fleet Chromebook, clear the app's site data (Chrome settings, Privacy and
+      security, Site data, the app's address, Delete). The app keeps the project, code, AI log and earned missions on
+      the Chromebook, and earned missions never untick, so a tested Chromebook would start the event with missions
+      done and "Start from nothing" already open.

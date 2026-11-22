@@ -38,3 +38,28 @@ describe('adopting what the box holds after it refuses a change', () => {
     expect(adoptFromBox(mine, 'nope.x', {})).toBe(mine);
   });
 });
+
+describe('the beat that Save to box writes', () => {
+  it('takes the box beat, since STEP edits on the box are the newest', async () => {
+    const { withBoxBeat } = await import('../src/project/adopt');
+    const { starter } = await import('../src/project/starter');
+    const app = starter();
+    const box = { beat: { ...app.beat, tempo: 150 } };
+    expect(withBoxBeat(app, box, false).beat.tempo).toBe(150);
+  });
+
+  it('keeps the app beat once the app replaced the whole project (start from nothing, import)', async () => {
+    const { withBoxBeat } = await import('../src/project/adopt');
+    const { toolkitProject, starter } = await import('../src/project/starter');
+    const toolkit = toolkitProject();
+    const box = { beat: starter().beat };
+    expect(withBoxBeat(toolkit, box, true).beat).toEqual(toolkit.beat);
+  });
+
+  it('keeps the app beat when the box sends nothing usable', async () => {
+    const { withBoxBeat } = await import('../src/project/adopt');
+    const { starter } = await import('../src/project/starter');
+    const app = starter();
+    for (const box of [null, 'x', {}, { beat: null }, { beat: [] }, { beat: {} }, { beat: { tempo: 120, patterns: [{ kick: 42 }] } }]) expect(withBoxBeat(app, box, false).beat).toEqual(app.beat);
+  });
+});
