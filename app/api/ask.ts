@@ -1,66 +1,82 @@
 // POST /api/ask: the one network call 313 Studio makes besides loading itself. It holds the Claude key (the
 // ANTHROPIC_API_KEY env var on Vercel; never in app/src or the browser bundle), checks the team code, limits asks per
-// team per day and wrong codes per address per hour, builds the prompt, and returns the reply. The logic is in
-// _ask.ts so it can be tested.
+// team and across all teams per event day, builds the prompt, and returns the reply. The logic is in _ask.ts so it
+// can be tested.
 import Anthropic from '@anthropic-ai/sdk';
 import { Redis } from '@upstash/redis';
 import cheatSheet from './_cheatsheet.gen.js';
-import { dailyLimit, handleAsk, MAX_TOKENS, MODEL, SYSTEM_PROMPT, teamCodes, type AskDeps } from './_ask.js';
+import {
+  configKey, counterKey, dailyLimit, eventDay, handleAsk, MAX_TOKENS, MODEL, SERVER_DEADLINE_MS, teamCodes,
+  type AskDeps, type Counted,
+} from './_ask.js';
 
-const client = new Anthropic();
+// One attempt, with a deadline that ends before the function does, so a slow model gives a friendly answer instead of
+// a dead function. No SDK retries: a retry would run past the deadline, and a failed ask is refunded for the student to retry.
+const client = new Anthropic({ timeout: SERVER_DEADLINE_MS, maxRetries: 0 });
 const redis = Redis.fromEnv();
 const codes = teamCodes(process.env.TEAM_CODES);
 if (codes.problem) console.error(`AI helper is off: ${codes.problem} Make codes with scripts/team-codes.mjs.`);
 
-const failKey = (who: string) => `fails:${who}:${new Date().toISOString().slice(0, 13)}`;
+// Production, Preview and Development can share one Redis database; the deployment name in every key keeps them apart.
+const deployment = process.env.VERCEL_ENV;
+const ENV_LIMIT = dailyLimit(process.env.ASK_LIMIT, 60);
+const ENV_GLOBAL_LIMIT = dailyLimit(process.env.ASK_GLOBAL_LIMIT, 800);
+
+async function counter(scope: string): Promise<Counted> {
+  const key = counterKey(deployment, scope, eventDay(new Date()));   // read the clock once: undo() must hit the same day's counter
+  const total = await redis.incr(key);
+  if (total === 1) await redis.expire(key, 60 * 60 * 36);
+  return { total, undo: async () => { await redis.decr(key); } };
+}
 
 const deps: AskDeps = {
   teams: codes.teams,
   setupProblem: codes.problem,
   cheatSheet,
-  limit: dailyLimit(process.env.ASK_LIMIT, 60),
-  globalLimit: dailyLimit(process.env.ASK_GLOBAL_LIMIT, 800),
-  failLimit: dailyLimit(process.env.ASK_FAIL_LIMIT, 100),
-  async count(team) {
-    const key = `asks:${team}:${new Date().toISOString().slice(0, 10)}`;
-    const total = await redis.incr(key);
-    if (total === 1) await redis.expire(key, 60 * 60 * 36);
-    return total;
+  // The env vars are the defaults. To change a limit during the event with no redeploy, set the Redis key
+  // 313studio:<production|preview>:config:team_limit (or global_limit) to a whole number.
+  async limits() {
+    const [team, global] = await redis.mget<[number | string | null, number | string | null]>(
+      configKey(deployment, 'team_limit'), configKey(deployment, 'global_limit'),
+    );
+    return {
+      limit: dailyLimit(team === null ? undefined : String(team), ENV_LIMIT),
+      globalLimit: dailyLimit(global === null ? undefined : String(global), ENV_GLOBAL_LIMIT),
+    };
   },
-  async countGlobal() {
-    const key = `asks:all:${new Date().toISOString().slice(0, 10)}`;
-    const total = await redis.incr(key);
-    if (total === 1) await redis.expire(key, 60 * 60 * 36);
-    return total;
-  },
-  async addAttempt(who) {
-    const key = failKey(who);   // read the clock once: undo() must hit this hour's counter, not the next one
-    const total = await redis.incr(key);
-    if (total === 1) await redis.expire(key, 60 * 60 * 2);
-    return { total, undo: async () => { await redis.decr(key); } };
-  },
-  async complete(pack, kind) {
-    const stream = client.beta.messages.stream({
-      model: MODEL,
-      max_tokens: MAX_TOKENS[kind],
-      system: SYSTEM_PROMPT,
-      output_config: { effort: 'medium' },
-      betas: ['server-side-fallback-2026-07-01'],
-      fallbacks: 'default',
-      messages: [{ role: 'user', content: pack }],
-    });
+  count: (label) => counter(label),
+  countGlobal: () => counter('all'),
+  async complete(prompt, kind) {
+    const stream = client.beta.messages.stream(
+      {
+        model: MODEL,
+        max_tokens: MAX_TOKENS[kind],
+        system: prompt.system,
+        output_config: { effort: 'medium' },
+        betas: ['server-side-fallback-2026-07-01'],
+        fallbacks: 'default',
+        messages: [{ role: 'user', content: prompt.user }],
+      },
+      { signal: AbortSignal.timeout(SERVER_DEADLINE_MS) },
+    );
     const message = await stream.finalMessage();
     const text = message.content.flatMap((b) => (b.type === 'text' ? [b.text] : [])).join('');
-    return { text, refused: message.stop_reason === 'refusal' };
+    return { text, refused: message.stop_reason === 'refusal', truncated: message.stop_reason === 'max_tokens' };
+  },
+  // Students only see a friendly sentence, so this is where the real cause shows up (Vercel function logs). It names the
+  // kind of error, the HTTP status and a short message: never the team code, the prompt or a key.
+  logError(stage, error, label) {
+    const e = error as { name?: unknown; status?: unknown; message?: unknown } | null;
+    console.error(JSON.stringify({
+      at: 'ask', stage, team: label,
+      error: typeof e?.name === 'string' ? e.name : typeof error,
+      status: typeof e?.status === 'number' ? e.status : undefined,
+      message: String(e?.message ?? error).slice(0, 200),
+    }));
   },
 };
 
-// Vercel sets x-forwarded-for to the caller's address. A whole venue may share one address, so ASK_FAIL_LIMIT is high.
-function caller(request: Request): string {
-  return request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 'unknown';
-}
-
 export async function POST(request: Request): Promise<Response> {
-  const result = await handleAsk(await request.text(), deps, caller(request));
+  const result = await handleAsk(await request.text(), deps);
   return Response.json(result.body, { status: result.status, headers: { 'cache-control': 'no-store' } });
 }
