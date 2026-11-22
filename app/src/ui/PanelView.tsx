@@ -54,6 +54,8 @@ export interface PanelViewProps {
   onExportProject: () => string | null;
   onImportProject: (text: string) => string | null;
   onExportAiLog: () => void;
+  earned: number[];
+  onStartFromNothing: () => void;
 }
 
 export function PanelView(p: PanelViewProps) {
@@ -94,6 +96,7 @@ export function PanelView(p: PanelViewProps) {
         <Box
           project={project} aiCount={p.aiLog.length} onChange={onChange} onBrief={p.onBrief} onExport={p.onExportProject}
           onImport={p.onImportProject} onLoadCode={p.onCode} onExportAiLog={p.onExportAiLog} onLog={p.onLog}
+          earned={p.earned} onStartFromNothing={p.onStartFromNothing}
         />
       );
   }

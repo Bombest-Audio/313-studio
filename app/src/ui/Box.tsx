@@ -20,6 +20,26 @@ export const STARTING_POINTS = [
   ['addon_mod', 'Add-on mods', 'Plug in sensors. The library opens at 3:30.'],
 ] as const;
 
+/** Missions a team finishes before it may wipe the starter the workshops teach with. */
+const UNLOCK_AFTER = [1, 2, 3, 4, 5];
+
+/** The sixth starting point. It replaces the project, so it opens only after mission 5. */
+export function StartFromNothing(props: { earned: number[]; onStart: () => void }) {
+  const open = UNLOCK_AFTER.every((id) => props.earned.includes(id));
+  if (!open) {
+    return (
+      <div class="card choice">
+        <b>Start from nothing</b><span class="hint">Opens after mission 5.</span>
+      </div>
+    );
+  }
+  return (
+    <button class="card choice" onClick={props.onStart}>
+      <b>Start from nothing</b><span class="hint">Every pad plays one plain note, and the screen shows what you touch. Build the rest.</span>
+    </button>
+  );
+}
+
 export function Box(props: {
   project: Project;
   aiCount: number;
@@ -31,6 +51,8 @@ export function Box(props: {
   onExportAiLog: () => void;
   onLog: (entry: AiLogEntry) => void;
   onLoadCode: (code: string) => void;
+  earned: number[];
+  onStartFromNothing: () => void;
 }) {
   const { project } = props;
   const brief = briefOf(project);
@@ -123,6 +145,9 @@ export function Box(props: {
             <b>{title}</b><span class="hint">{text}</span>
           </button>
         ))}
+      </div>
+      <div class="grid2">
+        <StartFromNothing earned={props.earned} onStart={props.onStartFromNothing} />
       </div>
       <div class="row">
         <button class="btn" onClick={() => props.onLoadCode(STARTING_CODE[project.personality] ?? STARTING_CODE.beat_machine)}>

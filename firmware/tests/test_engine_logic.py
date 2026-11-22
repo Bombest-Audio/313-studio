@@ -324,7 +324,7 @@ class ExampleTests(unittest.TestCase):
 
     def test_every_example_runs(self):
         names = sorted(f[:-3] for f in os.listdir(EXAMPLES) if f.endswith(".py"))
-        self.assertEqual(names, ["addon_mod", "midi_controller", "pocket_synth", "rhythm_game"])
+        self.assertEqual(names, ["addon_mod", "midi_controller", "pocket_synth", "rhythm_game", "toolkit"])
         for name in names:
             with self.subTest(example=name):
                 self.run_example(name)

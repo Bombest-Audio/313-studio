@@ -4,9 +4,9 @@ import { BoxConnection, serialSupported } from './serial/connection';
 import { simUrl } from './serial/simUrl';
 import type { BoxMessage, Hand } from './serial/link';
 import { saveFiles, type BoxFile } from './serial/rawRepl';
-import { setPath, starter, STARTER_MY_BOX } from './project/starter';
+import { setPath, starter, STARTER_MY_BOX, STARTING_CODE, toolkitProject } from './project/starter';
 import type { Project, SoundRecipe } from './project/types';
-import type { Brief } from './project/brief';
+import { briefOf, type Brief } from './project/brief';
 import { VirtualBox } from './audio/virtualBox';
 import { explain, type FriendlyError } from './errors/friendly';
 import { Connect } from './ui/Connect';
@@ -194,6 +194,14 @@ export function App() {
     setProject((p) => ({ ...p, brief }));
   }
 
+  /** The sixth starting point. It replaces the project and code here, so it asks first. The card and pitch stay. */
+  function startFromNothing() {
+    const ok = confirm('This replaces your project and code on this Chromebook. Back to last working still has your code. Export your project first if you want to keep it.');
+    if (!ok) return;
+    setProject((p) => ({ ...toolkitProject(), brief: { ...briefOf(p), picked: true } }));
+    setCode(STARTING_CODE.toolkit);
+  }
+
   function playSound(name: string, where: 'box' | 'here' = conn ? 'box' : 'here') {
     if (where === 'box' && conn) conn.send({ cmd: 'play', sound: name });
     else virtualBox.play(project.sounds[name]);
@@ -337,6 +345,7 @@ export function App() {
             panel={panel} project={project} live={live} code={code} connected={!!conn}
             pluggedAddons={hello?.addons ?? []} boxNote={boxNote} consoleText={consoleText} error={error}
             busy={busy} aiLog={aiLog} aiDraft={aiDraft} canGoBack={canGoBack}
+            earned={earnedNow} onStartFromNothing={startFromNothing}
             onChange={change} onBrief={changeBrief} onPlay={playSound} onCode={setCode} onRun={runCode} onGoBack={goBack}
             onClearError={() => setError(null)} onLog={addLog} onRecordOnBox={recordOnBox}
             onAiDraft={(change) => setAiDraft((d) => ({ ...d, ...change }))}
