@@ -1,8 +1,8 @@
 import { useState } from 'preact/hooks';
 import type { Project, SoundRecipe, Wave } from '../project/types';
-import { buildPack } from '../ai/promptPack';
+import { buildPack, findBlock, proseOf } from '../ai/promptPack';
 import { projectFacts, type AskInput } from '../ai/packText';
-import { askAi } from '../ai/askAi';
+import { runHelper, SENDS_NOTICE, type HelperDraft } from '../ai/helperDraft';
 import { getTeamCode } from '../ai/teamCode';
 import { freshName, parseRecipe } from '../project/soundRecipe';
 import { Recorder } from './Recorder';
@@ -38,6 +38,8 @@ export function Sounds(props: {
   onAddSound: (name: string, recipe: SoundRecipe) => void;
   onClip: (name: string, wav: Uint8Array) => void;
   onAsk: (request: string, accepted: boolean) => void;
+  draft: HelperDraft;                                  // lives in app.tsx, so it survives opening another panel
+  onDraft: (change: Partial<HelperDraft>) => void;
   code: string;
   onRecordOnBox: (name: string) => void;
   boxNote: string;
@@ -45,10 +47,10 @@ export function Sounds(props: {
   const names = Object.keys(props.project.sounds);
   const [sel, setSel] = useState(names[0]);
   const [showCode, setShowCode] = useState(true);
-  const [idea, setIdea] = useState('');
-  const [reply, setReply] = useState('');
-  const [note, setNote] = useState('');
-  const [asking, setAsking] = useState(false);
+  const { request: idea, reply, note, asking } = props.draft;
+  const setIdea = (request: string) => props.onDraft({ request });
+  const setReply = (reply: string) => props.onDraft({ reply });
+  const setNote = (note: string) => props.onDraft({ note });
   const s = props.project.sounds[sel];
   if (!s) return null;
   const set = (key: string, v: unknown) => props.onChange(`sounds.${sel}.${key}`, v);
@@ -64,20 +66,13 @@ export function Sounds(props: {
   }
 
   async function askHelper() {
-    setAsking(true);
-    setNote('Thinking about it...');
-    try {
-      const result = await askAi(getTeamCode(), inputFor());
-      if (!result.ok) {
-        setNote(result.message);
-        return;
-      }
-      setReply(result.reply);
-      setNote('');
-      props.onAsk(idea, false);
-    } finally {
-      setAsking(false);
-    }
+    const asked = idea;
+    const ok = await runHelper(props.onDraft, {
+      team: getTeamCode(),
+      build: inputFor,
+      onReply: (answer) => ({ reply: answer }),
+    });
+    if (ok) props.onAsk(asked, false);
   }
 
   // The fallback for when the helper is out of reach: copy the pack, use any AI chat, paste the answer below.
@@ -162,6 +157,7 @@ export function Sounds(props: {
           <button class="btn" disabled={!idea.trim() || asking} onClick={askHelper}>
             {asking ? 'Asking...' : 'Ask the helper'}
           </button>
+          <span class="hint">{SENDS_NOTICE}</span>
           {note && <span class="hint" role="status">{note}</span>}
           <details>
             <summary>No Wi-Fi or no answer? Use any AI chat</summary>
@@ -176,7 +172,14 @@ export function Sounds(props: {
               />
             </div>
           </details>
-          {parsed && !parsed.ok && <span class="hint" role="alert">{parsed.message}</span>}
+          {parsed && !parsed.ok && (
+            <div class="card" role="alert" style={{ whiteSpace: 'pre-wrap' }}>
+              {findBlock(reply, 'json').cutOff
+                ? 'That answer was cut off before the sound ended, so it cannot be used. Ask again.'
+                : `${parsed.message}\n\nHere is what it said:\n\n${proseOf(reply) || reply}`}
+            </div>
+          )}
+          {parsed?.ok && proseOf(reply) && <span class="hint" style={{ whiteSpace: 'pre-wrap' }}>{proseOf(reply)}</span>}
           {parsed?.ok && (
             <button class="btn good" onClick={() => {
               addSound(freshName(names), parsed.recipe);

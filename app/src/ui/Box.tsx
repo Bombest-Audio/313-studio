@@ -72,7 +72,7 @@ export function Box(props: {
           }}
         />
       </label>
-      <p class="hint">The code is on the card a mentor gave your team. It stays on this Chromebook.</p>
+      <p class="hint">The code is on the card a mentor gave your team. It is saved on this Chromebook and sent with each ask, so the helper counts asks per team.</p>
       <p class="hint">On batteries the box plays at half of this volume at most.</p>
 
       <h2>Starting point</h2>

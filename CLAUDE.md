@@ -70,7 +70,12 @@ Run both test suites before calling any change done. `.claude/commands/check.md`
   server builds the prompt, so a team code buys help with the box and nothing else. The Claude key lives only in the
   Vercel env var `ANTHROPIC_API_KEY`: never in `app/src`, the bundle, the repo or a project file. Teams use a card
   code (`TEAM_CODES`, 8+ random characters from `app/scripts/team-codes.mjs`; the helper stays off with shorter
-  ones), limited per day (`ASK_LIMIT`, `ASK_GLOBAL_LIMIT`), and wrong codes per address per hour (`ASK_FAIL_LIMIT`).
+  ones), limited per event day in Detroit time (`ASK_LIMIT`, `ASK_GLOBAL_LIMIT`; the Redis keys
+  `313studio:<production|preview>:config:team_limit` and `global_limit` override them live with no redeploy). A wrong code
+  costs no counter and never blocks a right one; a flood is for a Vercel WAF rate rule. An ask that gets no answer is
+  given back. Counter keys hold a team position and the deployment name, never a team code or an address. The prompt rules
+  are in the system prompt; the user turn is student data in fences the data cannot close, and every project fact is a
+  token from a closed list or a strict pattern (`app/src/ai/packText.ts`).
   The server reads `docs/box-api.md` from `app/api/_cheatsheet.gen.ts`, which build, test and typecheck regenerate.
   The browser side is `app/src/ai/askAi.ts`; "Copy prompt" stays as the no-Wi-Fi fallback for any AI chat.
 - Storage is per Chromebook (localStorage today, IndexedDB planned) and the box; guard every storage call.

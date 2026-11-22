@@ -1,25 +1,13 @@
 import { useState } from 'preact/hooks';
 import type { Project } from '../project/types';
 import type { FriendlyError } from '../errors/friendly';
-import { buildPack, extractBlock, lineDiff, type AiLogEntry } from '../ai/promptPack';
+import { buildPack, findBlock, lineDiff, proseOf, type AiLogEntry } from '../ai/promptPack';
 import { projectFacts, type AskInput } from '../ai/packText';
-import { askAi } from '../ai/askAi';
+import { codeReplyNote, runHelper, SENDS_NOTICE, type HelperDraft } from '../ai/helperDraft';
 import { getTeamCode } from '../ai/teamCode';
 import { Editor } from './Editor';
 
 const DIFF_MARK = { add: '+ ', del: '- ', same: '  ' };
-
-/**
- * What a team has typed or got back from the helper. It lives in app.tsx, not here, because this panel unmounts
- * when the team opens another one (for example the Box panel to type the team code) and would lose it.
- */
-export interface AiDraft {
-  request: string;
-  reply: string;
-  explanation: string;
-}
-
-export const EMPTY_DRAFT: AiDraft = { request: '', reply: '', explanation: '' };
 
 export function Code(props: {
   project: Project;
@@ -35,19 +23,20 @@ export function Code(props: {
   onLog: (entry: AiLogEntry) => void;
   canGoBack: boolean;
   onGoBack: () => void;
-  draft: AiDraft;
-  onDraft: (change: Partial<AiDraft>) => void;
+  draft: HelperDraft;                                  // lives in app.tsx, so it survives opening another panel
+  onDraft: (change: Partial<HelperDraft>) => void;
 }) {
   const [selection, setSelection] = useState('');
-  const [note, setNote] = useState('');
-  const [asking, setAsking] = useState(false);
   const { log, onLog: addLog, onDraft } = props;
-  const { request, reply, explanation } = props.draft;
+  const { request, reply, explanation, note, asking } = props.draft;
   const setRequest = (request: string) => onDraft({ request });
   const setReply = (reply: string) => onDraft({ reply });
   const setExplanation = (explanation: string) => onDraft({ explanation });
-  const proposed = reply ? extractBlock(reply) : null;
+  const setNote = (note: string) => onDraft({ note });
+  const found = reply ? findBlock(reply) : { code: null, cutOff: false };
+  const proposed = found.code;
   const diff = proposed ? lineDiff(props.code, proposed) : [];
+  const words = reply ? proseOf(reply) : '';
 
   function inputFor(kind: 'code' | 'explain' | 'fix'): AskInput {
     return {
@@ -68,25 +57,14 @@ export function Code(props: {
   }
 
   async function ask(kind: 'code' | 'explain' | 'fix') {
-    setAsking(true);
-    setNote('Thinking about it. This can take a minute.');
-    try {
-      const result = await askAi(getTeamCode(), inputFor(kind));
-      if (!result.ok) {
-        setNote(result.message);
-        return;
-      }
-      if (kind === 'explain') {
-        setExplanation(result.reply);
-        setNote('');
-      } else {
-        setReply(result.reply);
-        setNote('Here is what the helper suggests. Check the changes, then accept or discard.');
-      }
-      logAsk(kind);
-    } finally {
-      setAsking(false);
-    }
+    const ok = await runHelper(onDraft, {
+      team: getTeamCode(),
+      build: () => inputFor(kind),
+      onReply: (answer): Partial<HelperDraft> => (kind === 'explain'
+        ? { explanation: answer }
+        : { reply: answer, note: codeReplyNote(answer) }),
+    });
+    if (ok) logAsk(kind);
   }
 
   // The fallback for when the helper is out of reach: copy the pack, use any AI chat, paste the answer below.
@@ -158,7 +136,7 @@ export function Code(props: {
           <button class="btn primary" disabled={!request.trim() || asking} onClick={() => ask('code')}>
             {asking ? 'Asking...' : 'Ask the helper'}
           </button>
-          <span class="hint">Sends your request and my_box.py to the helper. Nothing else leaves this Chromebook.</span>
+          <span class="hint">{SENDS_NOTICE}</span>
           {note && <span class="hint" role="status">{note}</span>}
           <details>
             <summary>No Wi-Fi or no answer? Use any AI chat</summary>
@@ -171,13 +149,19 @@ export function Code(props: {
             </div>
           </details>
           {reply && !proposed && (
-            <span class="hint">No Python block found in that answer. Ask the AI to reply with one code block.</span>
+            <div class="card" role="status" style={{ whiteSpace: 'pre-wrap' }}>
+              {found.cutOff
+                ? 'That answer was cut off before the code ended, so there is nothing to accept. Ask again, or ask for a smaller change.'
+                : `There is no Python code in that answer, so there is nothing to accept. Here is what it said:\n\n${words || reply}`}
+              <div><button class="btn" onClick={() => setReply('')}>Close</button></div>
+            </div>
           )}
           {proposed && (
             <>
               <div class="diff">
                 {diff.map((d, i) => <div key={i} class={d.type}>{DIFF_MARK[d.type]}{d.text}</div>)}
               </div>
+              {words && <span class="hint" style={{ whiteSpace: 'pre-wrap' }}>{words}</span>}
               <div class="row">
                 <button class="btn good" onClick={accept}>Accept changes</button>
                 <button class="btn" onClick={() => setReply('')}>Discard</button>

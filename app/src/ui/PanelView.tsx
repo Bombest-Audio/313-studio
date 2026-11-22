@@ -6,7 +6,8 @@ import type { Project, SoundRecipe } from '../project/types';
 import type { Hand as HandAction } from '../serial/link';
 import { Beat } from './Beat';
 import { Box } from './Box';
-import { Code, type AiDraft } from './Code';
+import type { HelperDraft } from '../ai/helperDraft';
+import { Code } from './Code';
 import { Controls } from './Controls';
 import type { Live } from './live';
 import { LiveBox } from './LiveBox';
@@ -30,7 +31,8 @@ export interface PanelViewProps {
   error: (FriendlyError & { traceback: string }) | null;
   busy: string | null;
   aiLog: AiLogEntry[];
-  aiDraft: AiDraft;
+  aiDraft: HelperDraft;
+  soundDraft: HelperDraft;
   canGoBack: boolean;
   onChange: (path: string, value: unknown) => void;
   onPlay: (name: string) => void;
@@ -39,7 +41,8 @@ export interface PanelViewProps {
   onGoBack: () => void;
   onClearError: () => void;
   onLog: (entry: AiLogEntry) => void;
-  onAiDraft: (change: Partial<AiDraft>) => void;
+  onAiDraft: (change: Partial<HelperDraft>) => void;
+  onSoundDraft: (change: Partial<HelperDraft>) => void;
   onRecordOnBox: (name: string) => void;
   onAddSound: (name: string, recipe: SoundRecipe) => void;
   onClip: (name: string, wav: Uint8Array) => void;
@@ -64,7 +67,7 @@ export function PanelView(p: PanelViewProps) {
         <Sounds
           project={project} onChange={onChange} onPlay={p.onPlay} connected={p.connected} code={p.code}
           boxNote={p.boxNote} onRecordOnBox={p.onRecordOnBox} onAddSound={p.onAddSound}
-          onClip={p.onClip} onAsk={p.onAskSound}
+          onClip={p.onClip} onAsk={p.onAskSound} draft={p.soundDraft} onDraft={p.onSoundDraft}
         />
       );
     case 'beat':
