@@ -48,7 +48,8 @@ recoveries in 20 s. A 14 ms collection never fits an 11.6 ms block, whatever the
 ### 2. Freezing the box's Python code into the firmware (done)
 
 The collector traces everything that is alive, and the box's own code is most of it: about 165 KB was in use in one early measurement, before a
-team writes anything. Code that is frozen into the firmware lives in flash and is not traced.
+team writes anything. Frozen code lives in flash. Any live objects the code creates still occupy the heap and
+can be traced during a collection.
 
 The first try did nothing. `make` does not rebuild old objects when the compile flags change, so `main.c` was never built with
 frozen-module support: `sys.path` had no `.frozen` entry and the box kept loading `/lib/box`. `FREEZE=1 firmware/cpfork/build.sh` now
@@ -79,7 +80,7 @@ Worst collection, 20 s runs, 2048-byte buffer (23.2 ms blocks), same script on b
 | One 1,000-item list | 17.3 to 17.6 ms | 11.8 to 11.9 ms |
 | One 3,000-item list | 43.7 to 44.3 ms, 197 recoveries | 35.8 to 38.6 ms, 50 recoveries |
 
-Frozen takes about 5 ms off every row. The 3,000-item row still fails.
+The frozen runs had shorter collections for all four cases. The 3,000-item row still exceeds the budget.
 
 At 1024 bytes (11.6 ms blocks) in 20 s, frozen counted 0 recoveries for the starter, 1 with a 200-item list and 17 with a 1,000-item list.
 
@@ -87,19 +88,20 @@ At 1024 bytes (11.6 ms blocks) in 20 s, frozen counted 0 recoveries for the star
 
 The plan's bar is the longest collection in five minutes, not 20 seconds. Frozen firmware, 2048 bytes, a collection every 400 ms:
 
-| Team code keeps | Collections | Shortest to longest | Recoveries | Rule (`gc_ms + 3 < 23.2`) |
+| Team code keeps | Collections | Shortest to longest | Recoveries | Firmware rule (`gc_ms + 3 < 23`) |
 |---|---|---|---|---|
 | Nothing extra | 727 | 8.4 to 11.0 ms | 0 | passes |
 | One 200-item list | 724 | 9.1 to 11.4 ms | 0 | passes |
 | One 1,000-item list | 719 | 11.8 to 24.1 ms | 0 | **fails** |
 
-The 20 s run of the 1,000-item case had a worst collection of 12.2 ms. Five minutes found 24.1 ms, twice as long and past the block. No
-recovery was counted, because a stall only starves the output when it covers the end of two blocks in a row, and the I2S queue holds a few
-frames after that. But the repo rule is about margin, not luck, and this case has none. I did not find what made the outlier. It was in a
-collection with the engine running; a screen send cannot land inside a collection, so something else took the processor.
+The 20 s run of the 1,000-item case had a worst collection of 12.2 ms. Five minutes found 24.1 ms.
+The nominal block holds 23.2 ms of audio. The firmware rounds that down to 23 ms for the margin check.
+No DMA recovery was counted during the longer run. A long stall can miss a refill depending on when it
+lands, and the I2S queue can still have samples left. The recovery count and the margin check measure
+different things. I did not find the cause of the outlier.
 
-So "23 ms blocks are safe" is **not** true for team code that keeps a 1,000-item list, even with frozen code. It holds for the starter and for a 200-item list
-in these runs, which are 5 minutes each on a single box. The not-frozen rows in the first table were only run for 20 s, so they are still unproven.
+The starter and the 200-item list passed the margin check for five minutes on one box. The 1,000-item
+list failed it. The non-frozen comparison runs lasted 20 s.
 
 ## What this means
 
@@ -123,7 +125,7 @@ change: `_setup_audio` now logs the error and runs without sound, and `test_audi
 ## Next
 
 - Find what produced the 24.1 ms collection with a 1,000-item list. Run it with the screen off, then with USB idle.
-- Run the same five minutes on the not-frozen research build, so its row is not a guess.
+- Run the same five minutes on the non-frozen research build to compare runs of the same length.
 - Decide whether the box moves to 23 ms blocks. Frozen code makes it possible for the starter and small lists, but
   it uses 97% of the firmware's flash and a box file edit needs a reflash, so it is not for event boxes.
 - Phase 3b (a step clock in C) is still the way to exact timing whatever the block size.

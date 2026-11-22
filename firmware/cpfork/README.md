@@ -14,8 +14,9 @@ The script prints the UF2 path when the build succeeds. Use the [Phase 1 steps](
 to flash a bench box and to restore stock firmware.
 
 `FREEZE=1 firmware/cpfork/build.sh [work-folder]` also puts a copy of `firmware/CIRCUITPY/lib/box` into the firmware, in
-flash, where the garbage collector never looks at it. It builds in its own folder (`build-waveshare_rp2350_plus-frozen`),
-because `make` does not rebuild old objects when the compile flags change. A box running this build loads `box`
+flash. Objects created at runtime still use heap memory. It builds in its own folder (`build-waveshare_rp2350_plus-frozen`),
+because `make` does not rebuild old objects when the compile flags change.
+The script stages Python sources for each build, so removed modules are also removed from the next image. A box running this build loads `box`
 from flash, not from `/lib/box`: edits to the files on the box have no effect until you flash a new build. `sys.path`
 lists `.frozen` and `box.__file__` is `box/__init__.py` when it works. The frozen code adds about 100 KB, so on 10.3.2
 the firmware uses 97% of its flash. See [Phase 3a](../../docs/research-phase3a.md).
