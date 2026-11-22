@@ -56,11 +56,18 @@ what we believed, what the box showed, and how we found out. Numbers are from th
   CircuitPython collects first, with 145 KB free, wherever an allocation trips it. Same job, different timing.
 - When you cannot time something from inside, get ahead of it: collect yourself, timed, just before the system would.
 
+- Read what the number means. `gc.mem_free()` on CircuitPython 10 adds RAM the collector has not been given yet, so
+  it said 145 KB free right before a collection. The engine's "collect below 48 KB" rule never fired. Found by reading
+  `py/modgc.c` and `py/gc.c` (split heap), not by measuring more. Watch `gc.mem_alloc()` drop instead.
+- When the system will not tell you its limit, learn it: see where it collected by itself once, then get ahead of it
+  next time (`gcplan.py`).
+
 ## Open questions (good for students to argue about)
 
 - What made the one-in-700 slow collection?
 - Is 23 ms safe in real use? One box, five minutes per case, says yes up to a 1,000-item list. Is that enough?
-- Why does CircuitPython collect with 145 KB still free on the frozen build?
+- Why does CircuitPython collect with 145 KB still free on the frozen build? (Answer from the source: split heap and
+  what `mem_free` counts. Still to confirm on the box.)
 - Would a step clock in C (Phase 3b) make block size stop mattering for timing?
 
 ## Workshop shape (draft idea)
