@@ -190,7 +190,8 @@ def run(project_text, duration_ms):
     say("firmware", os.uname().version)
     say("cpu_mhz", microcontroller.cpu.frequency // 1000000)
     box, buffer_bytes = startup(project_text)
-    say("mix_buffer_bytes", buffer_bytes)
     measure_audio(box.hw)
     measure_beat(box, duration_ms)
+    # The engine may have moved to a bigger mixer after a long garbage collection: report the one it ended on.
+    say("mix_buffer_bytes", getattr(box.hw, "mixer_bytes", buffer_bytes))
     print("DONE 1")

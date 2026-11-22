@@ -7,7 +7,7 @@ import random
 import sys
 
 import box
-from . import api, bootanim, fxsend, hooks, keymodel, mic, toast, validate, view
+from . import api, audiobudget, bootanim, fxsend, hooks, keymodel, mic, toast, validate, view
 from . import project as projectmod
 from .controls import Controls, KNOB_NAMES
 from .knobcc import KnobCC
@@ -99,6 +99,8 @@ class Engine:
         self._next_screen = 0
         self._screen_due = 0               # when a waiting screen change must be sent, or 0 if none waits
         self._next_gc_check = 0
+        self._gc_ms = GC_MS                # how long a collection takes here: measured as the box runs
+        self._gc_warned = False
         self._last_step_sent = -1
         if hardware is None:
             from .hw import Hardware
@@ -378,8 +380,22 @@ class Engine:
         if _mem_free() > GC_FREE_BELOW:
             return
         due = self.beat.next_at
-        if due is not None and due - now >= GC_MS + SCREEN_GAP_MS:
-            _gc_collect()
+        if due is not None and due - now >= self._gc_ms + SCREEN_GAP_MS:
+            self._timed_collect()
+
+    def _timed_collect(self):
+        """Collect garbage and see how long it took. A collection is normally about 14 ms, but it can take twice
+        as long when the box keeps more in memory (audiobudget.py). The sound drops out if a collection outlasts
+        one block of sound, so the first time one does, say so: the mixer buffer in hw.py is then too small for
+        this project."""
+        start = self.clock()
+        _gc_collect()
+        took = self.clock() - start
+        self._gc_ms = max(GC_MS, took + 2)     # the gap a collection needs before the next step
+        if not self._gc_warned and not audiobudget.fits(took, self.hw.mixer_bytes):
+            self._gc_warned = True
+            self.log("memory cleanup took %d ms, longer than one block of sound (%d ms): the sound may click. "
+                     "Tell a mentor." % (took, audiobudget.block_ms(self.hw.mixer_bytes)))
 
     @staticmethod
     def _in_time_order(events, now):
@@ -416,6 +432,8 @@ class Engine:
         """Play the sounds of the steps that are due at `now`. Returns how many fired. A pass of the loop may call
         this more than once (tick() catches up before each late input), and the calls share one limit, _steps_left:
         after a stall the box plays two late steps, never a burst."""
+        if not self.beat.pending(now):
+            return 0                       # nothing due: most passes end here, and make no garbage
         due = self.beat.tick(now, self._steps_left)
         self._steps_left -= len(due)
         for i, (step, sounds) in enumerate(due):
