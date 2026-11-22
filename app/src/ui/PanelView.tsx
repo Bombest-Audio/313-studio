@@ -1,11 +1,12 @@
 // Shows the page the team picked in the left menu. All state and actions come in as props from app.tsx.
 // Six pages: what the box does part by part lives on one Controls page (Controls.tsx), so the menu stays short.
 import type { FriendlyError } from '../errors/friendly';
-import type { AiLogEntry } from '../gemini/promptPack';
+import type { AiLogEntry } from '../ai/promptPack';
 import type { Project, SoundRecipe } from '../project/types';
 import type { Hand as HandAction } from '../serial/link';
 import { Beat } from './Beat';
 import { Box } from './Box';
+import type { HelperDraft } from '../ai/helperDraft';
 import { Code } from './Code';
 import { Controls } from './Controls';
 import type { Live } from './live';
@@ -30,6 +31,8 @@ export interface PanelViewProps {
   error: (FriendlyError & { traceback: string }) | null;
   busy: string | null;
   aiLog: AiLogEntry[];
+  aiDraft: HelperDraft;
+  soundDraft: HelperDraft;
   canGoBack: boolean;
   onChange: (path: string, value: unknown) => void;
   onPlay: (name: string) => void;
@@ -38,6 +41,8 @@ export interface PanelViewProps {
   onGoBack: () => void;
   onClearError: () => void;
   onLog: (entry: AiLogEntry) => void;
+  onAiDraft: (change: Partial<HelperDraft>) => void;
+  onSoundDraft: (change: Partial<HelperDraft>) => void;
   onRecordOnBox: (name: string) => void;
   onAddSound: (name: string, recipe: SoundRecipe) => void;
   onClip: (name: string, wav: Uint8Array) => void;
@@ -62,7 +67,7 @@ export function PanelView(p: PanelViewProps) {
         <Sounds
           project={project} onChange={onChange} onPlay={p.onPlay} connected={p.connected} code={p.code}
           boxNote={p.boxNote} onRecordOnBox={p.onRecordOnBox} onAddSound={p.onAddSound}
-          onClip={p.onClip} onAsk={p.onAskSound}
+          onClip={p.onClip} onAsk={p.onAskSound} draft={p.soundDraft} onDraft={p.onSoundDraft}
         />
       );
     case 'beat':
@@ -79,6 +84,7 @@ export function PanelView(p: PanelViewProps) {
           project={project} code={p.code} onCode={p.onCode} onRun={p.onRun} busy={p.busy}
           connected={p.connected} consoleText={p.consoleText} error={p.error} onClearError={p.onClearError}
           log={p.aiLog} onLog={p.onLog} canGoBack={p.canGoBack} onGoBack={p.onGoBack}
+          draft={p.aiDraft} onDraft={p.onAiDraft}
         />
       );
     case 'box':

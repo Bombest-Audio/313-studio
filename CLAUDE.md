@@ -36,7 +36,7 @@ Run both test suites before calling any change done. `.claude/commands/check.md`
   Protocol: `docs/live-link.md`. Both sides implement it: `lib/box/link.py`, `app/src/serial/link.ts`.
 - Simple mode only edits data: `project.json` (`docs/project-format.md`). Advanced mode edits `my_box.py`.
 - The box API students use is `lib/box/api.py` + `lib/box/hooks.py`, documented in `docs/box-api.md`. That page
-  is also pasted into every Gemini prompt pack (`app/src/gemini/promptPack.ts` imports it), so it must stay short
+  is also pasted into every AI prompt pack (`app/src/ai/promptPack.ts` imports it), so it must stay short
   and exact. `app/src/errors/friendly.ts` keeps a list of known API names for "Did you mean ...?" hints.
 - Single sources of truth: the app imports the starter `project.json` and `my_box.py` straight from
   `firmware/CIRCUITPY/`, and the cheat sheet from `docs/box-api.md`. Never copy them into `app/`.
@@ -65,8 +65,21 @@ Run both test suites before calling any change done. `.claude/commands/check.md`
 ## App rules
 
 - Chrome on ChromeOS is the only target. Web Serial needs a user click for the first `requestPort()`.
-- No accounts, no analytics, no network calls except loading the app itself. Nothing student-made leaves the
-  Chromebook except what a student pastes into Gemini. Never add a Gemini (or any AI) API key or call.
+- No student accounts, no analytics. The only network call besides loading the app is the AI helper:
+  `POST /api/ask` (`app/api/ask.ts`, a Vercel function; logic in `app/api/_ask.ts`). It sends plain fields (the
+  request, `my_box.py`, a few project facts, the error or selection; `app/src/ai/packText.ts`), never prompt text: the
+  server builds the prompt and drops replies that are not code or a sound recipe. That makes off-topic use harder; it
+  does not prove the helper only helps with the box. The Claude key lives only in the
+  Vercel env var `ANTHROPIC_API_KEY`: never in `app/src`, the bundle, the repo or a project file. Teams use a card
+  code (`TEAM_CODES`, 8+ random characters from `app/scripts/team-codes.mjs`; the helper stays off with shorter
+  ones), limited per event day in Detroit time (`ASK_LIMIT` 60, `ASK_GLOBAL_LIMIT` 400, 0 turns the helper off; the Redis keys
+  `313studio:<production|preview>:config:team_limit` and `global_limit` override them live with no redeploy). A wrong code
+  costs no counter and never blocks a right one; a flood is for a Vercel WAF rate rule. An ask is given back only when the model
+  certainly never ran; a timeout, a cut-off reply or a failure after streaming began keeps it. Counter keys hold a short hash of the team code (so editing `TEAM_CODES` moves no counts) and the deployment name, never a team code or an address. The prompt rules
+  are in the system prompt; the user turn is student data in fences the data cannot close, and every project fact is a
+  token from a closed list or a strict pattern (`app/src/ai/packText.ts`).
+  The server reads `docs/box-api.md` from `app/api/_cheatsheet.gen.ts`, which build, test and typecheck regenerate.
+  The browser side is `app/src/ai/askAi.ts`; "Copy prompt" stays as the no-Wi-Fi fallback for any AI chat.
 - Storage is per Chromebook (localStorage today, IndexedDB planned) and the box; guard every storage call.
 - Accessibility: real `<button>`/`<input>`/`<label>`, visible focus, 4.5:1 text contrast, 44 px touch targets.
 - `app.tsx` holds the shell and the box messages. Stored state is `state/useStored.ts`, the boot animation is
@@ -90,5 +103,5 @@ Run both test suites before calling any change done. `.claude/commands/check.md`
 
 `docs/build-plan.md` has the weekly gates (Nov 15: works on a fleet Chromebook; Nov 22: missions 1-5 end to end;
 freeze Dec 3; event Dec 5). Open questions: app web address (for Chromebook admin policy), which Google accounts
-students use for Gemini. Settled on the first board: the OLED is an SH1106 (`colstart=2`), and the RP2350-Plus
+students use for any AI chat fallback. Settled on the first board: the OLED is an SH1106 (`colstart=2`), and the RP2350-Plus
 build has `audiodelays`, `audiofilters`, `synthio` and `ulab`.

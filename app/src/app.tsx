@@ -11,9 +11,10 @@ import { explain, type FriendlyError } from './errors/friendly';
 import { Connect } from './ui/Connect';
 import { IDLE_LIVE, withKey, withKnob, withPad, type Live } from './ui/live';
 import { PanelView, PANELS, type Panel } from './ui/PanelView';
+import { EMPTY_DRAFT, type HelperDraft } from './ai/helperDraft';
 import { MissionsRail } from './ui/MissionsRail';
 import { asView } from './ui/oledView';
-import type { AiLogEntry } from './gemini/promptPack';
+import type { AiLogEntry } from './ai/promptPack';
 import { adoptFromBox } from './project/adopt';
 import { acceptedCount, exportAiLog } from './ai/aiLog';
 import { upgradeProject } from './project/upgrade';
@@ -40,6 +41,10 @@ export function App() {
   const [busy, setBusy] = useState<string | null>(null);
   const [live, setLive] = useState<Live>(IDLE_LIVE);
   const [aiLog, setAiLog] = useStored<AiLogEntry[]>('ailog', () => []);
+  // The helper's text and answers live here, not in the Code and Sounds panels, so opening another panel loses nothing
+  // and an ask that finishes while its panel is closed still lands.
+  const [aiDraft, setAiDraft] = useState<HelperDraft>(EMPTY_DRAFT);
+  const [soundDraft, setSoundDraft] = useState<HelperDraft>(EMPTY_DRAFT);
   const [history, setHistory] = useStoredBig<Version[]>('history', []);
   const [clips, setClips] = useState<Record<string, Uint8Array>>({});
   const [seen, setSeen] = useState({ pads: [] as number[], knob: false, sensor: false, saved: false, ran: false });
@@ -48,6 +53,7 @@ export function App() {
   const errorCount = useRef(0);
   const connRef = useRef<BoxConnection | null>(null);      // box messages arrive through a handler made at connect time, so it reads the connection here
   const sentSets = useRef<Record<string, number>>({});       // paths this page sent that the box has not answered yet; an ack for anything else is ignored
+  const dumpWaiter = useRef<((boxProject: unknown) => void) | null>(null);   // Save to box waits here for the box's project
   const refusedPaths = useRef<string[]>([]);               // sets the box refused, waiting for its project to copy the real values from
   const [boxNote, setBoxNote] = useState('');
   const playBoot = useBootSplash((frame) => setLive((live) => ({ ...live, splash: frame })));
@@ -120,6 +126,8 @@ export function App() {
   }
 
   function onBoxProject(boxProject: unknown) {
+    dumpWaiter.current?.(boxProject);
+    dumpWaiter.current = null;
     const paths = refusedPaths.current;
     refusedPaths.current = [];
     if (paths.length) setProject((p) => paths.reduce((next, path) => adoptFromBox(next, path, boxProject), p));
@@ -212,12 +220,30 @@ export function App() {
   const clipFiles = (): BoxFile[] =>
     Object.entries(clips).map(([name, wav]) => ({ path: `/sounds/${name}.wav`, data: wav }));
 
-  const saveAll = () =>
-    writeToBox(
-      [...clipFiles(), { path: '/project.json', data: JSON.stringify(project, null, 1) }, { path: '/my_box.py', data: code }],
+  /** Edits made on the box (steps, LIVE takes, new patterns, chains) exist only there until the box is asked.
+   *  Ask for its project and take its beat, or Save to box would write the page's older beat over them. */
+  async function projectWithBoxBeat(p: Project): Promise<Project> {
+    if (!conn) return p;
+    const reply = new Promise<unknown>((resolve) => {
+      dumpWaiter.current = resolve;
+      setTimeout(() => resolve(null), 1500);
+    });
+    await conn.send({ cmd: 'dump' });
+    const boxProject = await reply;
+    dumpWaiter.current = null;
+    const beat = boxProject !== null && typeof boxProject === 'object' ? (boxProject as { beat?: unknown }).beat : undefined;
+    return beat !== null && typeof beat === 'object' ? { ...p, beat: structuredClone(beat) as Project['beat'] } : p;
+  }
+
+  async function saveAll() {
+    const saved = await projectWithBoxBeat(projectRef.current);
+    setProject(saved);
+    await writeToBox(
+      [...clipFiles(), { path: '/project.json', data: JSON.stringify(saved, null, 1) }, { path: '/my_box.py', data: code }],
       'Save to box',
       { saved: true, ranCode: true },
     );
+  }
   const runCode = () => writeToBox([{ path: '/my_box.py', data: code }], 'Run', { ranCode: true });
 
   function addSound(name: string, recipe: SoundRecipe) {
@@ -296,9 +322,12 @@ export function App() {
           <PanelView
             panel={panel} project={project} live={live} code={code} connected={!!conn}
             pluggedAddons={hello?.addons ?? []} boxNote={boxNote} consoleText={consoleText} error={error}
-            busy={busy} aiLog={aiLog} canGoBack={canGoBack}
+            busy={busy} aiLog={aiLog} aiDraft={aiDraft} canGoBack={canGoBack}
             onChange={change} onPlay={playSound} onCode={setCode} onRun={runCode} onGoBack={goBack}
             onClearError={() => setError(null)} onLog={addLog} onRecordOnBox={recordOnBox}
+            onAiDraft={(change) => setAiDraft((d) => ({ ...d, ...change }))}
+            soundDraft={soundDraft}
+            onSoundDraft={(change) => setSoundDraft((d) => ({ ...d, ...change }))}
             onAddSound={addSound} onClip={(name, wav) => setClips((c) => ({ ...c, [name]: wav }))}
             onAskSound={logSoundIdea}
             onBeatTransport={(action) => conn?.send({ cmd: 'beat', action })}

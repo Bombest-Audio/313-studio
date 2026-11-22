@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { acceptedCount, exportAiLog } from '../src/ai/aiLog';
-import type { AiLogEntry } from '../src/gemini/promptPack';
+import type { AiLogEntry } from '../src/ai/promptPack';
 import { blankLogo, isBlank, isLit, isValidLogo, togglePixel } from '../src/project/logo';
 import { exportProject, fileNameFor, importProject, missingClips, toBase64 } from '../src/project/projectFile';
 import { lastWorking, MAX_VERSIONS, remember } from '../src/project/history';
@@ -158,7 +158,7 @@ describe('run history', () => {
 describe('describe a sound', () => {
   const reply = 'Here you go:\n```json\n{"wave":"square","pitch":110,"drop":{"octaves":2,"ms":60},"decay_ms":300,"tone_hz":2000,"volume":0.9}\n```\nBig and low.';
 
-  it('reads a recipe out of a Gemini answer', () => {
+  it('reads a recipe out of an AI answer', () => {
     const r = parseRecipe(reply);
     expect(r.ok).toBe(true);
     if (r.ok) {

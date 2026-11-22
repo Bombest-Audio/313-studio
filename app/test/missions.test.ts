@@ -53,7 +53,7 @@ describe('missions', () => {
     expect(byId(4).done({ ...s, project: mapped, knobMoved: false })).toBe(false);
   });
 
-  it('5: needs changed code, a run without errors, and one used Gemini answer', () => {
+  it('5: needs changed code, a run without errors, and one used AI answer', () => {
     const s = freshState({ code: 'import box\n# mine\n', hookRan: true, aiAnswersUsed: 1 });
     expect(byId(5).done(s)).toBe(true);
     expect(byId(5).done({ ...s, aiAnswersUsed: 0 })).toBe(false);

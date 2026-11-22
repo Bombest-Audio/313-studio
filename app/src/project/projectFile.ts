@@ -1,5 +1,5 @@
 // Export and import of a whole team project as one file, so work can move between Chromebooks.
-import type { AiLogEntry } from '../gemini/promptPack';
+import type { AiLogEntry } from '../ai/promptPack';
 import type { Project } from './types';
 import { upgradeProject } from './upgrade';
 

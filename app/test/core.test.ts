@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { encode, LinkParser } from '../src/serial/link';
 import { base64Chunks, parseRawReply, writeFileScripts } from '../src/serial/rawRepl';
 import { closest, errorLine, explain } from '../src/errors/friendly';
-import { buildPack, extractBlock, lineDiff } from '../src/gemini/promptPack';
+import { buildPack, extractBlock, lineDiff } from '../src/ai/promptPack';
+import { projectFacts } from '../src/ai/packText';
 import { planVoices } from '../src/audio/virtualBox';
 import { setPath, starter, STARTER_MY_BOX } from '../src/project/starter';
 import { countSteps, toggleStep } from '../src/ui/Beat';
@@ -82,11 +83,11 @@ describe('friendly errors', () => {
   });
 });
 
-describe('Gemini hand-off', () => {
+describe('AI hand-off', () => {
   const project = starter();
 
   it('builds a pack with the request, rules, code, project and API', () => {
-    const pack = buildPack({ request: 'shake to stop', code: STARTER_MY_BOX, project });
+    const pack = buildPack({ kind: 'code', request: 'shake to stop', code: STARTER_MY_BOX, facts: projectFacts(project) });
     expect(pack).toContain('shake to stop');
     expect(pack).toContain('ONE complete my_box.py');
     expect(pack).toContain('import box');
