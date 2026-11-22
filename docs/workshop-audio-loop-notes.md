@@ -48,10 +48,19 @@ what we believed, what the box showed, and how we found out. Numbers are from th
   allocation trips it, so the engine's "collect in a gap between steps" code never ran on the frozen build.
 - A fast cadence hid the outlier: 0 slow collections in 7,726 at 100 ms spacing, 2 in about 1,400 at 400 ms.
 
+- Measure the real thing. In the engine's own rhythm (no forced collections), a 1,000-item list passed the 23 ms rule
+  on both builds (worst 17.9 ms not frozen, 14.8 ms frozen). The forced every-400 ms test had said it failed. A test
+  that is harsher than real use can make you reject a design that works; a gentler one can make you ship one that
+  does not. Know which one you ran.
+- Two builds, two rhythms. Without frozen code the engine collects in a gap between steps. With frozen code
+  CircuitPython collects first, with 145 KB free, wherever an allocation trips it. Same job, different timing.
+- When you cannot time something from inside, get ahead of it: collect yourself, timed, just before the system would.
+
 ## Open questions (good for students to argue about)
 
 - What made the one-in-700 slow collection?
-- Is 23 ms safe in real use? Depends on the natural rhythm measurement (in progress).
+- Is 23 ms safe in real use? One box, five minutes per case, says yes up to a 1,000-item list. Is that enough?
+- Why does CircuitPython collect with 145 KB still free on the frozen build?
 - Would a step clock in C (Phase 3b) make block size stop mattering for timing?
 
 ## Workshop shape (draft idea)
