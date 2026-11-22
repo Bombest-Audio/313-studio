@@ -7,7 +7,7 @@ import sys
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 import unittest
-from unittest.mock import MagicMock, Mock, patch
+from unittest.mock import MagicMock, Mock, PropertyMock, patch
 
 FIRMWARE = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(FIRMWARE / "tools"))
@@ -84,7 +84,13 @@ class CommandTests(unittest.TestCase):
             self.assertEqual(results["method"], bench_audio.METHOD)
             self.assertEqual(results["firmware"], METRICS["firmware"])
             bench_audio.main(["/dev/x", "--compare", str(report)])
-            self.assertEqual(check.call_count, 2)
+            # Earlier reports are still comparable. Their refill count is unavailable.
+            old_report = dict(results)
+            del old_report["dma_refill_recoveries"]
+            for method in (2, 3):
+                report.write_text(json.dumps(dict(old_report, method=method)))
+                bench_audio.main(["/dev/x", "--compare", str(report)])
+            self.assertEqual(check.call_count, 4)
             self.assertIs(check.call_args.args[0], serial_port)
             serial_context.__exit__.assert_called()
 
@@ -92,11 +98,34 @@ class CommandTests(unittest.TestCase):
 class DevicePayloadTests(unittest.TestCase):
     def test_payload_uses_starter_and_runs_the_real_engine_loop(self):
         with TemporaryDirectory() as root:
-            self.run_payload(root)
+            result = self.run_payload(root)
+        self.assertEqual(result["dma_refill_recoveries"], -1)      # a plain output (stock firmware) cannot count them
 
-    def run_payload(self, root):
+    def test_payload_counts_refill_recoveries_on_the_research_firmware(self):
+        for counter in ([5, 8], [0xFFFFFFFE, 1]):
+            samples = iter(counter)
+            playing_on_read = []
+
+            def read_counter():
+                playing_on_read.append(box.beat.playing)
+                return next(samples)
+
+            out = Mock()
+            type(out).dma_refill_recoveries = PropertyMock(side_effect=read_counter)
+            with self.subTest(counter=counter), TemporaryDirectory() as root:
+                result = self.run_payload(root, out)
+                self.assertEqual(result["dma_refill_recoveries"], 3)
+                self.assertEqual(playing_on_read, [False, True])
+
+    def test_original_restart_counter_is_not_reported_as_a_refill_recovery(self):
+        with TemporaryDirectory() as root:
+            result = self.run_payload(root, Mock(underruns=7))
+        self.assertEqual(result["dma_refill_recoveries"], -1)
+
+    def run_payload(self, root, out=None):
         hardware = FakeHardware()
-        hardware.out = Mock()
+        hardware.mixer_bytes = 4096                 # the size the engine ended on is what the bench reports
+        hardware.out = out or Mock(spec=["play", "stop"])   # like stock firmware: no counter at all
         hardware.synth.release_all = Mock()
         hardware.send_synth.release_all = Mock()
         display = FakeDisplay()
@@ -144,6 +173,7 @@ class DevicePayloadTests(unittest.TestCase):
         self.assertEqual(box.beat.tempo, 120)
         hardware.out.stop.assert_called_once_with()
         hardware.out.play.assert_called_once_with(hardware.mixer)
+        return result
 
 
 if __name__ == "__main__":
