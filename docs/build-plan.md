@@ -12,6 +12,8 @@ test on a real box with a real A4K Chromebook.
 
 ## Week 2: Nov 16-22, panels + code editor
 - [ ] Pads, Knobs, Keys, Moves, Hand, Screen, Effects panels (each with Show the code)
+- [x] Minimal UI (PRs 17, 21 and the one after): pad-grid box screens benched on the first board, six-page menu with
+  a Controls page, quiet look, line-drawn box (Nov 19). Not yet looked at by eye on the OLED glass.
 - [ ] Recording: Chromebook mic -> trim -> WAV to `/sounds/`; box mic (`pocket_mic.py` path)
 - [ ] Editor: `box.` autocomplete, error-line marker, run history + Back to last working (IndexedDB)
 - [ ] Missions rail with self-checks over the live link

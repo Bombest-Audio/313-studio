@@ -26,8 +26,9 @@ STEP + MUTE runs undo once instead of latching LIVE. Entering SHIFT ends a LIVE 
 to 100 ms before doing their normal job, so a chord does not also reset, copy, clear or mute. PLAY, TEMPO and the
 pads do not wait, except while SHIFT is on: then a pad or key that comes while a chord key waits waits with it, so
 SOUND, a pad and PATTERN still make the chord that turns SHIFT off. With a real SHIFT switch held, STEP + MUTE is
-undo, as SHIFT + LIVE is. The physical shoulder switches keep their original jobs when fitted. The screen says "SHIFT ON/OFF" or
-"LIVE ON/OFF" when a chord changes the layer. Locking the box lets a latched layer go, and a LIVE take that was
+undo, as SHIFT + LIVE is. The physical shoulder switches keep their original jobs when fitted. When a chord changes the
+layer, the screen shows it on the next refresh: the S mark for SHIFT, the LIVE label (REC while the beat plays) for LIVE.
+The "SHIFT ON/OFF" and "LIVE ON/OFF" messages still go to the toasts and the log, not to the screen. Locking the box lets a latched layer go, and a LIVE take that was
 open ends there, so it is still one undo after unlocking.
 
 ### A1. Pad numbering
@@ -311,7 +312,9 @@ Rules:
 
 - **Hit fade:** a pad that fires is solid on its step, then fades through Bayer levels 4, 8 and 12 (4x4 matrix `[[0,8,2,10],[12,4,14,6],[3,11,1,9],[15,7,13,5]]`).
   Fade frames are the first thing dropped under budget, and a hit with none is a one-step flash.
-- **Takeover in and out:** while stopped, a hard cut both ways. While playing, a top-down wipe in 4 bands of 2 pages over 4 refreshes. The band goes first, so on a wipe out the label, grid and marks under it are corrected after the wipe ends.
+- **Takeover in and out:** while stopped, a hard cut both ways. While playing, a top-down wipe in 7 bands of one page (8 rows) each, one band per
+  refresh. Refreshes also run between steps when they end before the next step, so a wipe takes about 60 to 80 ms. The band goes first, so on a
+  wipe out the label, grid and marks under it are corrected after the wipe ends.
 - **Glitch** (value group x +2 for one refresh, plus an XOR scanline): only on SAVED.
 - Mode changes and grid changes are hard cuts.
 
@@ -353,27 +356,44 @@ Rules:
 18. UNDO / REDO / NO UNDO; RESET KICK; RESET 120
 19. MIC and RECORD 2S, then GOT CLIP and NO SOUND
 20. Team DROP! and `on_start` text right after the hand-off
-21. A takeover over a playing beat: wipe in at bands 1 to 4, wipe out
+21. A takeover over a playing beat: wipe in at bands 1 to 7, wipe out
 
 ## C. Cost check
 
-- **Model:** 0.2 ms per area + 0.042 ms per page-column. The numbers below are estimates until the day-1 bench on the box.
-- **Budget:** `REFRESH_BUDGET_MS = 12`. `view.plan(old, new, budget)` writes areas in priority order: step row and marks, then label and note, then grid
-  tiles, then the takeover, then hit fades (dropped first). The rest goes out on the next refresh.
+Measured on the first box on 2026-11-19 with `firmware/tools/bench_screen.py` (SH1106, 400 kHz I2C, RP2350 at 150 MHz). Run it again after
+any change to `display.py`, `view.py` or the screen bus.
 
-| Event | Areas | Estimate |
+- **Where the time goes:** mostly the wire. A two-page band across the screen takes 12 ms at 400 kHz, 35 ms at 100 kHz and 8 ms at 1 MHz, so
+  about 7.6 ms of it is the bus and 4.5 ms is displayio. The SH1106 is rated to 400 kHz, so the box stays there.
+- **Model:** `view.cost(width, pages) = 0.8 ms + 0.055 ms per page-column`, fitted to the numbers below. Pad tiles use their measured cost
+  (2.3 ms on 2 pages, 4.0 ms on 3). `SEND_PYTHON_MS = 2` is kept out of each send's budget for the Python part of the send.
+- **Budget:** `REFRESH_BUDGET_MS = 12`. `view.plan(old, new, budget)` writes areas in priority order: step row, wipe band and marks, then label and
+  note, then grid tiles, then the takeover, then hit fades (dropped first). The rest goes out on the next send.
+- **When sends happen:** while the beat plays, right after a step, and between steps whenever the send ends at least `SCREEN_GAP_MS` (3 ms)
+  before the next step is due (`engine._room_before_step`). So a change bigger than one send goes out over a few loop passes, not a few steps.
+- **Garbage collection** takes about 15 ms on the box and can land anywhere. While the beat plays, the engine collects early, in a gap between
+  steps, once less than 48 KB is free (`engine._collect_in_gap`).
+
+| Area | Measured |
+|---|---|
+| A step row cell (6x6) | 1.1-1.3 ms |
+| A pad tile (12x12), 2 pages / 3 pages | 2.1-2.5 ms / 2.9-4.8 ms |
+| All 16 pad tiles | 32 ms |
+| Label, note (36x9) | 3.1-3.6 ms |
+| A takeover band, one page, shown / hidden | 6-9 ms / 5 ms |
+| The whole takeover at once (stopped) | about 54 ms, plus about 9 ms of Python |
+| Garbage collection | 14-15 ms |
+
+| Playing (each send, Python and wire) | Middle | Worst |
 |---|---|---|
-| Step tick, home | up to 4 pad tiles (a 12x12 tile spans 2 or 3 pages, about 1.7 ms each) + 2 row cells (0.45 each) | 1-8 ms |
-| Hit fade frame | the fading tiles, between steps | up to 7 ms |
-| Mode change | label (about 2 ms), then up to 16 grid tiles (about 27 ms) | 3 refreshes, about 10 ms each |
-| Takeover in or out | x0-127, y0-55 (7 pages of 128 columns, about 38 ms) | while playing: 4 bands over 4 refreshes. While stopped: at once |
-| Knob turn in a takeover | the changed digits only (18x21 each, about 2.5 ms) | 3-8 ms |
-| Boot, hand-off | full frames | 45-50 ms each, beat stopped only |
+| Demo beat, 120 and 180 BPM | 5.5-7 ms | about 17 ms (a garbage collection inside the send) |
+| All 16 pads hitting every step, 120 BPM | 11.5 ms | 17.5 ms |
+| All 16 pads hitting every step, 180 BPM | 12.3 ms | 23 ms |
+| Knob takeovers over all 16 pads, 120 BPM | 10 ms | about 30-48 ms when a takeover's big value changes at once |
 
-- At 180 BPM a step is 83 ms, and no refresh while playing may go over 12 ms.
-- **Fallback:** if the day-1 bench shows the wipe is too slow, keep the strips and grid outside the takeover and draw the value over the grid area only (x37-90), about 16 ms, so 2 refreshes.
-- **First job on day 1:** measure the per-TileGrid area cost with `probe_screen.py`. If page-aligned grid rows save real time, the grid may move to
-  page-aligned rows, as long as pad 1 stays bottom left and the step row stays at y58.
+- **Not good enough yet:** a knob value changing inside a takeover is sent as one area (the big value crosses 4 pages), up to about 30 ms when
+  every digit changes. Splitting it by page is the next step if it shows as a late pad while playing.
+- At 180 BPM a step is 83 ms. Free memory with the engine running: about 155 KB.
 
 ## D. Keys panel copy
 
@@ -390,6 +410,7 @@ Rules:
 | PLAY | Starts and stops the beat. It works in every mode. |
 | LIVE | Hold it while the beat plays and hit pads. Each hit lands on the nearest step. Tilt moves work while you hold it. Hold a pad down while you hold LIVE and it repeats on every step. |
 | SHIFT | Hold it for the second job of a key, a pad or a knob. The jobs are listed below. |
+| No SHIFT or LIVE key? | Some boxes don't have them yet. Press SOUND and PATTERN together to turn SHIFT on or off. Press STEP and MUTE together to turn LIVE on or off. |
 | SHIFT + PLAY | Hold PLAY for half a second while holding SHIFT to save your work to the box. |
 | SHIFT + STEP | Clear the picked sound from this pattern. |
 | SHIFT + PATTERN | Copy this pattern into a new one and go there. |

@@ -2,6 +2,7 @@
 # Order each pass: live-link commands -> inputs (built-in behaviour, then team hooks) -> beat -> timers ->
 # knob/sensor mappings -> sensor stream -> screen. CircuitPython only (hardware); logic lives in the pure modules.
 # Time inside the engine is whole milliseconds (small ints), never a float: see clock.py.
+import gc
 import random
 import sys
 
@@ -25,6 +26,14 @@ SENSOR_STREAM_MS = 50       # 20 Hz while the app watches
 MAP_MS = 20                 # 50 Hz knob/tilt mappings
 SCREEN_MS = 100
 SCREEN_LATE_MS = 200     # while the beat plays, the screen waits for a step to be sent (see display.py), but never longer
+SCREEN_GAP_MS = 3        # between steps, send only if the send (at most the screen's budget) ends this long before the next
+# Garbage collection: CircuitPython collects when its heap runs out, wherever the loop is: about 15 ms on the box
+# (measured with tools/bench_screen.py). While the beat plays, collect a little early, in a gap between steps.
+GC_MS = 16
+GC_FREE_BELOW = 48000    # bytes free. The box has about 155 KB free once the engine runs
+GC_CHECK_MS = 50
+_mem_free = getattr(gc, "mem_free", None)   # CircuitPython only; CPython has no mem_free, so there is nothing to do
+_gc_collect = gc.collect
 SPLASH_PATH = "/splash.bin"  # the boot animation, made by tools/make_splash.py
 LOCKED_TOAST_MS = 2000      # a locked key says LOCKED at most this often
 MIDI_VELOCITY = 100
@@ -89,6 +98,7 @@ class Engine:
         self._next_stream = 0
         self._next_screen = 0
         self._screen_due = 0               # when a waiting screen change must be sent, or 0 if none waits
+        self._next_gc_check = 0
         self._last_step_sent = -1
         if hardware is None:
             from .hw import Hardware
@@ -354,6 +364,22 @@ class Engine:
         self._report_team_code_errors()
         if self.display:
             self._screen(now, stepped)
+        self._collect_in_gap()
+
+    def _collect_in_gap(self):
+        """While the beat plays and the heap is getting full, collect garbage now if it ends before the next step,
+        rather than letting CircuitPython do it when the heap runs out, which may be just before a step or a pad."""
+        if _mem_free is None or not self.beat.playing:
+            return
+        now = self.clock()
+        if now < self._next_gc_check:
+            return
+        self._next_gc_check = now + GC_CHECK_MS
+        if _mem_free() > GC_FREE_BELOW:
+            return
+        due = self.beat.next_at
+        if due is not None and due - now >= GC_MS + SCREEN_GAP_MS:
+            _gc_collect()
 
     @staticmethod
     def _in_time_order(events, now):
@@ -365,8 +391,9 @@ class Engine:
 
     def _screen(self, now, stepped):
         """Draw at most every SCREEN_MS (and on every step, so the playhead is never behind), then send it.
-        Sending stops the loop for a few ms, so while the beat plays it happens right after a step fires:
-        the sounds have just started and the next step is as far away as it gets."""
+        Sending stops the loop for a few ms, so while the beat plays it happens right after a step fires (the sounds
+        have just started and the next step is as far away as it gets), or between steps when the send fits before
+        the next one. Each send is cut to the screen's budget (view.REFRESH_BUDGET_MS)."""
         if stepped or now >= self._next_screen:
             self._next_screen = now + SCREEN_MS
             self._draw(now)
@@ -374,9 +401,16 @@ class Engine:
             return
         if not self._screen_due:
             self._screen_due = now + SCREEN_LATE_MS
-        if stepped or not self.beat.playing or now >= self._screen_due or getattr(self.display, "fades_only", False):
+        if (stepped or not self.beat.playing or now >= self._screen_due or getattr(self.display, "fades_only", False)
+                or self._room_before_step(now)):
             self.display.refresh(now)
             self._screen_due = 0
+
+    def _room_before_step(self, now):
+        """True if a screen send started now ends before the next step is due. Then a change that did not fit the
+        step's send (a takeover wipe, a mode's 16 tiles) goes out in the gap instead of waiting for later steps."""
+        due = self.beat.next_at
+        return due is not None and due - now >= view.REFRESH_BUDGET_MS + SCREEN_GAP_MS
 
     def _play_beat_sounds(self, now):
         """Play the sounds of the steps that are due at `now`. Returns how many fired. A pass of the loop may call

@@ -71,6 +71,11 @@ class Beat:
             length += 1
         return length
 
+    @property
+    def next_at(self):
+        """When the next step is due (ms), or None while stopped."""
+        return self._next_at if self.playing else None
+
     # transport
     def play(self, now=None):
         if not self.playing:

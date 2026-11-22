@@ -12,6 +12,22 @@ def fit(text, cols):
     return text + " " * (cols - len(text))
 
 
+UNKNOWN = 255                     # a code not looked up in the font yet
+
+
+def _lut(font):
+    """One table per font: ASCII code -> tile number. A bytearray index costs far less than a dict lookup on the box,
+    and 128 bytes per font is cheap where a list per grid was not (about 0.5 KB each)."""
+    lut = getattr(font, "_textgrid_lut", None)
+    if lut is None:
+        lut = bytearray([UNKNOWN] * 128)
+        try:
+            font._textgrid_lut = lut
+        except AttributeError:            # a font that takes no attributes (a built-in one): this grid keeps its own
+            pass
+    return lut
+
+
 class TextGrid:
     def __init__(self, tiles, font, cols):
         """tiles: a TileGrid cols wide and 1 tall, cut from font.bitmap. font: has get_glyph(code) -> .tile_index."""
@@ -19,8 +35,10 @@ class TextGrid:
         self.font = font
         self.cols = cols
         self._index = {}          # character -> tile number, so the font is only searched once per character
-        self._text = None         # None: nothing drawn yet, so the first set() writes every tile
-        self._raw = None          # the last text passed in, before fit(): the cheap "nothing changed" check
+        self._lut = _lut(font)    # the same for ASCII, by code, shared by every grid on this font
+        self._drawn = [None] * cols   # the tile each column shows now. None: nothing drawn yet
+        self._raw = None          # the last text passed in, before fitting: the cheap "nothing changed" check
+        self._shift = 0
         self.set("")
 
     def _tile(self, ch):
@@ -38,22 +56,44 @@ class TextGrid:
 
     @property
     def text(self):
-        return self._text
+        return None if self._raw is None else fit(self._raw, self.cols)
 
-    def set(self, text):
-        """Show text. Returns True if anything on screen changed."""
-        if text == self._raw:                 # the usual case: the engine redraws 10 times a second
+    def set(self, text, shift=0):
+        """Show text. shift is added to every tile number: a font that keeps an inverted copy of each glyph after the
+        plain ones is drawn inverted with shift = its glyph count. Returns True if anything on screen changed.
+        Measured on the box, Python is slow and making new strings is slower: this touches no string but `text`
+        itself on the usual (ASCII) path, and writes only the tiles that change."""
+        if text == self._raw and shift == self._shift:   # the usual case: the engine redraws 10 times a second
             return False
-        self._raw = text
-        text = fit(text, self.cols)
-        old = self._text
-        if text == old:
-            return False
-        tiles = self.tiles                    # locals are faster than attribute lookups in a loop
-        tile = self._tile
+        self._raw, self._shift = text, shift
+        codes = text.encode()
+        if len(codes) != len(text):                      # not plain ASCII: one character at a time
+            return self._set_chars(text, shift)
+        lut, drawn, tiles = self._lut, self._drawn, self.tiles   # locals are faster than attribute lookups
+        n = len(codes)
+        changed = False
         for i in range(self.cols):
-            ch = text[i]
-            if old is None or old[i] != ch:   # only touch the tiles that change
-                tiles[i] = tile(ch)
-        self._text = text
-        return True
+            c = codes[i] if i < n else 32
+            t = lut[c]
+            if t == UNKNOWN:
+                t = self._tile(chr(c))
+                if t < UNKNOWN:
+                    lut[c] = t
+            t += shift
+            if drawn[i] != t:                            # only touch the tiles that change
+                tiles[i] = t
+                drawn[i] = t
+                changed = True
+        return changed
+
+    def _set_chars(self, text, shift):
+        text = fit(text, self.cols)
+        drawn, tiles = self._drawn, self.tiles
+        changed = False
+        for i in range(self.cols):
+            t = self._tile(text[i]) + shift
+            if drawn[i] != t:
+                tiles[i] = t
+                drawn[i] = t
+                changed = True
+        return changed

@@ -150,7 +150,7 @@ class Screen:
 
 
 class Midi:
-    """Sends on the channel set in the MIDI panel (project.json midi.channel)."""
+    """Sends on the channel set in the app under Controls, then MIDI (project.json midi.channel)."""
     def _send(self, status, a, b):
         if _engine:
             _engine.send_midi(status, int(a), int(b))
