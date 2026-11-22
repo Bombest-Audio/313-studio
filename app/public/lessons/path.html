@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Python to speaker</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;600&family=Public+Sans:wght@400;600&family=JetBrains+Mono:wght@400;600&display=swap">
+<link rel="stylesheet" href="lesson.css">
+</head>
+<body>
+<div class="wrap">
+  <nav class="topnav" id="topnav" aria-label="Lessons"></nav>
+  <header>
+    <div class="eyebrow">Lesson 1 · the whole trip</div>
+    <h1>From Python to the speaker</h1>
+    <p class="lede">You hit a pad and hear a kick drum. In between, your hit passes through seven stops in well under a tenth of a second. Follow one hit all the way.</p>
+  </header>
+
+  <section class="stage" aria-label="Animation of a pad hit travelling to the speaker">
+    <canvas id="cv" role="img" aria-label="A pad hit travels through seven stops: your code, the engine, the synth, the effects, the mixer, the sound chip and the speaker."></canvas>
+    <p id="detail" class="note" style="padding:10px 4px 2px;min-height:4.5em" aria-live="polite"></p>
+  </section>
+
+  <section class="controls" aria-label="Controls">
+    <div class="group">
+      <span>Send a hit</span>
+      <div class="row">
+        <button id="hit" class="primary" type="button">Hit the pad</button>
+        <button id="play" type="button">Pause</button>
+      </div>
+    </div>
+    <div class="group">
+      <span>Which part is which</span>
+      <div class="legend" style="padding:0">
+        <span><i style="background:var(--amber)"></i>Python: easy to change, slower</span>
+        <span><i style="background:var(--teal)"></i>C: fast, built into the firmware</span>
+        <span><i style="background:var(--blue)"></i>hardware: chips and wires</span>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2>What the synth makes</h2>
+    <p class="lede">A sound is a list of numbers: 22,050 of them for every second. The synth works them out from a short recipe. This is close to the box's kick drum. Change the recipe and listen.</p>
+  </section>
+  <section class="stage" aria-label="The kick drum's waveform">
+    <canvas id="wave" role="img" aria-label="The waveform of the kick drum for the chosen settings."></canvas>
+  </section>
+  <section class="controls" aria-label="Kick recipe">
+    <div class="group">
+      <label class="cap" for="pitch">Pitch: <span class="num" id="pitchv">55 Hz</span></label>
+      <input autocomplete="off" id="pitch" type="range" min="30" max="220" step="1" value="55">
+    </div>
+    <div class="group">
+      <label class="cap" for="drop">Pitch drop: <span class="num" id="dropv">2 octaves</span></label>
+      <input autocomplete="off" id="drop" type="range" min="0" max="4" step="0.25" value="2">
+    </div>
+    <div class="group">
+      <label class="cap" for="decay">Decay: <span class="num" id="decayv">350 ms</span></label>
+      <input autocomplete="off" id="decay" type="range" min="30" max="900" step="10" value="350">
+    </div>
+    <div class="group">
+      <span>Listen</span>
+      <div class="row">
+        <button id="hear" class="primary" type="button">Play this kick</button>
+        <button id="reset" type="button">Back to the box's kick</button>
+      </div>
+    </div>
+  </section>
+
+  <div class="try">
+    <h3>Try this</h3>
+    <ol>
+      <li>Set the pitch drop to 0. The kick turns into a plain beep. Why does a drum need the drop?</li>
+      <li>Make a tom: pitch 110, drop 0.5, decay 250. Make a laser: pitch 200, drop 4, decay 250.</li>
+      <li>On your box, the same numbers live in the Sounds page. In code they are <code>box.sounds["kick"].pitch</code> and <code>.decay</code>.</li>
+      <li>Which stops would you have to change to add a brand new effect? Which stop could you change today, without new firmware?</li>
+    </ol>
+  </div>
+  <nav class="pager" id="pager" aria-label="Previous and next lesson"></nav>
+</div>
+<script src="lesson.js"></script>
+<script>
+// The seven stops. kind: py (Python), c (C code in the firmware), hw (hardware). ms: about how long a hit spends there.
+var STOPS = [
+  { name: 'YOUR CODE', kind: 'py', ms: 'under 1 ms', text: 'A pad press, or a line of your code like box.sounds["kick"].play(). Python runs it. This is the part you write.' },
+  { name: 'ENGINE', kind: 'py', ms: 'about 1 ms', text: 'The engine is the box\'s main program, also in Python. It looks up the kick\'s recipe (pitch, decay, volume) and asks the synth for a note.' },
+  { name: 'SYNTH', kind: 'c', ms: 'waits for a block', text: 'The synth is written in C, so it is fast. It turns the recipe into numbers, 22,050 for every second of sound. It works one block at a time, so the hit waits here for the next block.' },
+  { name: 'EFFECTS', kind: 'c', ms: 'same block', text: 'Drive, lo-fi and echo each change the numbers. Drive squashes the loud parts. Lo-fi throws detail away. Echo adds a quieter copy from a moment ago.' },
+  { name: 'MIXER', kind: 'c', ms: 'same block', text: 'The mixer adds all the sounds playing right now into one stream and packs it into a block: 1,024 numbers, 46 ms of sound.' },
+  { name: 'SOUND CHIP', kind: 'hw', ms: 'up to 46 ms in line', text: 'The block waits its turn, then goes down three wires to the sound chip (a DAC), one bit at a time. The chip turns each number into a tiny voltage.' },
+  { name: 'SPEAKER', kind: 'hw', ms: 'at once', text: 'An amplifier makes the voltage strong enough to push the speaker cone. The cone pushes air. The air reaches your ear. The whole trip takes roughly a twentieth to a tenth of a second. Nobody has measured it exactly yet.' }
+];
+
+// ---------- the kick recipe (pure) ----------
+function kickSample(i, sr, r) {                 // sample i of a kick with recipe r = {pitch, drop, decay}
+  var t = i / sr;
+  // the pitch starts `drop` octaves high and falls to `pitch` in about 62 ms; phase is the running total of pitch
+  var k = 0.062 / 3, f0 = r.pitch * Math.pow(2, r.drop);
+  var phase = 2 * Math.PI * (r.pitch * t + (f0 - r.pitch) * k * (1 - Math.exp(-t / k)));
+  return Math.exp(-t / (r.decay / 1000 / 3)) * Math.sin(phase);
+}
+
+if (typeof document !== 'undefined') (function () {
+  var el = Lab.el, hits = [], shown = -1, recipe = { pitch: 55, drop: 2, decay: 350 };
+  function kindColor(C, kind) { return kind === 'py' ? C.amber : kind === 'c' ? C.teal : C.blue; }
+  function show(i) {
+    if (i === shown) return; shown = i;
+    el('detail').textContent = i < 0 ? 'Press "Hit the pad" and watch where the hit goes.'
+      : (i + 1) + ' of 7. ' + STOPS[i].name + ' (' + STOPS[i].ms + '). ' + STOPS[i].text;
+  }
+  function spots(W) {                              // where each stop is drawn: one row when wide, two when narrow
+    var narrow = W < 700, per = narrow ? 4 : 7, bw = (W - (per - 1) * 10) / per, out = [];
+    for (var i = 0; i < 7; i++) {
+      var row = narrow ? Math.floor(i / 4) : 0, col = narrow ? i % 4 : i;
+      out.push({ x: col * (bw + 10), y: 18 + row * 104, w: bw, h: 70 });
+    }
+    return out;
+  }
+  var st = Lab.stage(el('cv'), {
+    ownButton: true,
+    height: function (W) { return W < 700 ? 250 : 150; },
+    draw: function (ctx, W, H, C, dt) {
+      var F = Lab.F, sp = spots(W), active = -1;
+      hits.forEach(function (h) { h.p += dt * 0.42; });           // one stop takes about 2.4 s to cross
+      hits = hits.filter(function (h) { return h.p < 7.2; });
+      if (hits.length) active = Math.min(6, Math.floor(hits[hits.length - 1].p));
+      sp.forEach(function (b, i) {
+        var s = STOPS[i], col = kindColor(C, s.kind), on = i === active;
+        Lab.box(ctx, b.x, b.y, b.w, b.h, null, null, on, col);
+        ctx.fillStyle = col; ctx.fillRect(b.x + 1, b.y + 1, b.w - 2, 4);
+        Lab.text(ctx, s.name, b.x + b.w / 2, b.y + 26, on ? C.fg : C.muted, F.head, 'center');
+        Lab.text(ctx, s.kind === 'py' ? 'Python' : s.kind === 'c' ? 'C' : 'hardware', b.x + b.w / 2, b.y + 46, col, F.small, 'center');
+        if (i < 6 && sp[i + 1].y === b.y) { ctx.fillStyle = C.line; ctx.fillRect(b.x + b.w, b.y + b.h / 2, 10, 2); }
+      });
+      hits.forEach(function (h) {
+        var i = Math.min(6, Math.floor(h.p)), f = Math.min(1, h.p - i), b = sp[i];
+        var x = b.x + 12 + (b.w - 24) * f, y = b.y + b.h - 12;
+        ctx.beginPath(); ctx.arc(x, y, 6, 0, 6.3); ctx.fillStyle = C.fg; ctx.fill();
+        if (i === 6) {                             // the speaker: rings spread out
+          ctx.strokeStyle = C.blue; ctx.lineWidth = 2;
+          for (var r = 0; r < 3; r++) { ctx.globalAlpha = 1 - f; ctx.beginPath(); ctx.arc(b.x + b.w / 2, b.y + b.h / 2, 10 + f * 30 + r * 8, -0.9, 0.9); ctx.stroke(); }
+          ctx.globalAlpha = 1;
+        }
+      });
+      show(active);
+    }
+  });
+  Lab.playButton(el('play'), st);
+  el('hit').addEventListener('click', function () { hits.push({ p: 0 }); st.running = true; el('play').textContent = 'Pause'; });
+  show(-1);
+
+  // the waveform of the kick: the first 250 ms
+  Lab.stage(el('wave'), {
+    ownButton: true,
+    height: function () { return 150; },
+    draw: function (ctx, W, H, C) {
+      var mid = H / 2, amp = H * 0.42, sr = 22050, n = Math.floor(sr * 0.25);
+      ctx.strokeStyle = C.line; ctx.beginPath(); ctx.moveTo(0, mid); ctx.lineTo(W, mid); ctx.stroke();
+      ctx.strokeStyle = C.teal; ctx.lineWidth = 1.6; ctx.beginPath();
+      for (var x = 0; x <= W; x++) { var y = mid - amp * kickSample(Math.floor(x / W * n), sr, recipe); if (x) ctx.lineTo(x, y); else ctx.moveTo(x, y); }
+      ctx.stroke();
+      Lab.text(ctx, 'the first quarter of a second: ' + n + ' numbers', 4, 12, C.muted, Lab.F.small);
+    }
+  });
+  function bind(id, key, unit, fix) {
+    el(id).addEventListener('input', function () { recipe[key] = +this.value; el(id + 'v').textContent = (fix ? (+this.value).toFixed(fix) : this.value) + ' ' + unit; });
+  }
+  bind('pitch', 'pitch', 'Hz'); bind('drop', 'drop', 'octaves'); bind('decay', 'decay', 'ms');
+  el('reset').addEventListener('click', function () {
+    [['pitch', 55], ['drop', 2], ['decay', 350]].forEach(function (p) { el(p[0]).value = p[1]; el(p[0]).dispatchEvent(new Event('input')); });
+  });
+  el('hear').addEventListener('click', function () {
+    Lab.play(this, function (sr) {
+      var data = new Float32Array(Math.floor(sr * (recipe.decay / 1000 + 0.3)));
+      for (var i = 0; i < data.length; i++) data[i] = 0.8 * kickSample(i, sr, recipe);
+      return Lab.fade(data, sr);
+    }, 'Playing');
+  });
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>On the beat</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;600&family=Public+Sans:wght@400;600&family=JetBrains+Mono:wght@400;600&display=swap">
+<link rel="stylesheet" href="lesson.css">
+</head>
+<body>
+<div class="wrap">
+  <nav class="topnav" id="topnav" aria-label="Lessons"></nav>
+  <header>
+    <div class="eyebrow">Lesson 4 · a trade-off</div>
+    <h1>On the beat</h1>
+    <p class="lede">Big blocks of sound stopped the pops. Then the beat started to feel loose, like a drummer who rushes and drags. Same cause: the box makes sound one block at a time, and a note can only start when a block starts.</p>
+  </header>
+
+  <section class="stage" aria-label="Animation of notes waiting for the next block">
+    <canvas id="cv" role="img" aria-label="Notes are asked for at even times. Each one waits for the next block of sound, so the times you hear them are uneven."></canvas>
+    <div class="legend">
+      <span><i style="background:var(--amber)"></i>when the beat asks for a note</span>
+      <span><i style="background:var(--dim)"></i>one block of sound</span>
+      <span><i style="background:var(--teal)"></i>when you hear it</span>
+      <span><i style="background:var(--red)"></i>a gap that is too long or too short</span>
+    </div>
+  </section>
+
+  <section class="controls" aria-label="Controls">
+    <div class="group">
+      <span>Playback</span>
+      <div class="row">
+        <button id="play" class="primary" type="button">Pause</button>
+        <button id="hear" type="button">Hear 4 seconds</button>
+      </div>
+      <span class="big">gaps off by more than 5 ms: <b id="off">0</b> of <span id="of">0</span></span>
+    </div>
+    <div class="group">
+      <span>How much sound one block holds</span>
+      <div class="seg">
+        <input autocomplete="off" type="radio" name="blk" id="k256" value="256"><label for="k256">11.6 ms</label>
+        <input autocomplete="off" type="radio" name="blk" id="k512" value="512"><label for="k512">23 ms</label>
+        <input autocomplete="off" type="radio" name="blk" id="k1024" value="1024" checked><label for="k1024">46 ms (the box)</label>
+        <input autocomplete="off" type="radio" name="blk" id="k2048" value="2048"><label for="k2048">93 ms</label>
+      </div>
+    </div>
+    <div class="group">
+      <span>How a note starts</span>
+      <div class="seg">
+        <input autocomplete="off" type="radio" name="mode" id="mblock" value="block" checked><label for="mblock">At the next block</label>
+        <input autocomplete="off" type="radio" name="mode" id="mexact" value="exact"><label for="mexact">At its exact time</label>
+      </div>
+    </div>
+    <div class="group">
+      <label class="cap" for="bpm">Tempo: <span class="num" id="bpmv">120 BPM</span></label>
+      <input autocomplete="off" id="bpm" type="range" min="60" max="180" step="1" value="120">
+    </div>
+  </section>
+
+  <section class="cols">
+    <div>
+      <h2>What you are seeing</h2>
+      <ol>
+        <li>The beat asks for notes at perfectly even times (top row).</li>
+        <li>The box builds sound in blocks. A note that is asked for in the middle of a block has to wait for the next one.</li>
+        <li>Some notes wait a long time and some hardly at all. So the gaps between the notes you hear are uneven (the bars).</li>
+        <li>Small blocks mean short waits and a tight beat. But small blocks pop when a memory cleanup runs long. That is the trade-off.</li>
+      </ol>
+    </div>
+    <div>
+      <h2>What a listener heard</h2>
+      <p class="note">We played a steady tick three ways. The listener did not know which was which. That is called a blind test, and it keeps you honest.</p>
+      <div class="scroll"><table>
+        <tr><th>How the notes started</th><th>Sounded</th></tr>
+        <tr><td>At the next block, 46 ms blocks</td><td>very off</td></tr>
+        <tr><td>At the next block, 11.6 ms blocks</td><td>a little off</td></tr>
+        <tr><td>At the exact time, 46 ms blocks</td><td>even</td></tr>
+      </table></div>
+      <p class="note">The box uses 46 ms blocks, because smaller ones popped as soon as a team's code kept one long list (lesson 3). So its beat is a little loose. Starting every note at its exact time needs new firmware written in C. That is the next project.</p>
+      <p class="note" style="margin-top:8px">This page is a simple model. The real box has other small delays that it leaves out.</p>
+    </div>
+  </section>
+
+  <div class="try">
+    <h3>Try this</h3>
+    <ol>
+      <li>Press "Hear 4 seconds" with 93 ms blocks, then with 11.6 ms. Tap your foot along. Which one fights you?</li>
+      <li>Set the tempo so that every gap is the same even with big blocks. Why does that tempo work? (Hint: how many blocks fit in one step?)</li>
+      <li>Switch to "At its exact time". The notes are all late by the same amount. Can you hear a delay that never changes?</li>
+    </ol>
+  </div>
+  <nav class="pager" id="pager" aria-label="Previous and next lesson"></nav>
+</div>
+<script src="lesson.js"></script>
+<script>
+// ---------- the model ----------
+var RATE = 22.05;                                  // samples per ms
+function stepMs(bpm) { return 60000 / bpm / 4; }   // 16th notes
+// When step n is heard. A press waits for the next block to be made, and that block plays after the one before it.
+function heardAt(n, bpm, blockN, exact) {
+  var want = n * stepMs(bpm), block = blockN / RATE;
+  return exact ? want + 2 * block : (Math.floor(want / block) + 2) * block;
+}
+
+if (typeof document !== 'undefined') (function () {
+  var el = Lab.el, t = 0, opt = { bpm: 120, blockN: 1024, exact: false }, SPEED = 110;   // ms of box time per second
+  function gaps(count, upTo) {                      // the last `count` gaps between heard notes before time upTo
+    var out = [], n = Math.floor(upTo / stepMs(opt.bpm));
+    for (var i = Math.max(1, n - count + 1); i <= n; i++) {
+      out.push(heardAt(i, opt.bpm, opt.blockN, opt.exact) - heardAt(i - 1, opt.bpm, opt.blockN, opt.exact));
+    }
+    return out;
+  }
+  var st = Lab.stage(el('cv'), {
+    ownButton: true,
+    height: function (W) { return W < 620 ? 400 : 380; },
+    draw: function (ctx, W, H, C, dt) {
+      t += dt * SPEED;
+      var F = Lab.F, span = W < 620 ? 520 : 900, ppm = W / span, tmin = t - span;
+      var X = function (x) { return W - (t - x) * ppm; };
+      var step = stepMs(opt.bpm), block = opt.blockN / RATE;
+      var yAsk = 34, yBlk = 78, hBlk = 46, yHear = 168;
+      Lab.text(ctx, 'THE BEAT ASKS FOR A NOTE', 0, 10, C.muted, F.head);
+      Lab.text(ctx, 'BLOCKS OF SOUND', 0, yBlk - 12, C.muted, F.head);
+      Lab.text(ctx, 'YOU HEAR IT', 0, yHear + 26, C.muted, F.head);
+      // blocks: every other one shaded
+      for (var b = Math.floor(tmin / block); b * block < t; b++) {
+        var bx = X(b * block), bw = block * ppm;
+        if (b % 2 === 0) { ctx.fillStyle = C.dim; ctx.globalAlpha = 0.55; ctx.fillRect(bx, yBlk, bw, hBlk); ctx.globalAlpha = 1; }
+        ctx.fillStyle = C.line; ctx.fillRect(bx, yBlk, 1, hBlk);
+      }
+      // notes: asked for (top), heard (bottom), joined by the wait
+      for (var n = Math.max(0, Math.floor(tmin / step) - 2); n * step <= t; n++) {
+        var want = n * step, heard = heardAt(n, opt.bpm, opt.blockN, opt.exact), xa = X(want), xh = X(heard);
+        ctx.fillStyle = C.amber; ctx.fillRect(xa - 1, yAsk - 12, 2, 24);
+        ctx.beginPath(); ctx.arc(xa, yAsk - 12, 4, 0, 6.3); ctx.fill();
+        if (heard <= t) {
+          ctx.strokeStyle = C.muted; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(xa, yAsk + 12); ctx.lineTo(xh, yHear - 12); ctx.stroke();
+          ctx.fillStyle = C.teal; ctx.fillRect(xh - 1, yHear - 12, 2, 24);
+          ctx.beginPath(); ctx.arc(xh, yHear + 12, 4, 0, 6.3); ctx.fill();
+          if (ppm * step > 78) Lab.text(ctx, 'waits ' + (heard - want).toFixed(0), xh + 5, yHear - 4, C.muted, F.small);
+        } else if (want <= t) {                     // still waiting for its block
+          ctx.strokeStyle = C.amber; ctx.setLineDash([3, 3]); ctx.beginPath(); ctx.moveTo(xa, yAsk + 12); ctx.lineTo(xa, yBlk + hBlk); ctx.stroke(); ctx.setLineDash([]);
+        }
+      }
+      // the gaps between the notes you heard, as bars. Even gaps make even bars.
+      var gy = 232, gh = H - gy - 30, g = gaps(W < 620 ? 8 : 12, t - 2 * block - 1), bwid = Math.min(54, (W - 20) / Math.max(1, g.length) - 6);
+      Lab.text(ctx, W < 620 ? 'GAPS (ms)' : 'GAPS BETWEEN THE NOTES YOU HEARD (ms)', 0, gy - 12, C.muted, F.head);
+      var top = Math.max(step * 1.5, Math.max.apply(null, g.concat([0])) * 1.1), off = 0;
+      g.forEach(function (gap, i) {
+        var bad = Math.abs(gap - step) > 5; if (bad) off++;
+        var x = i * (bwid + 6), h = Math.max(2, gh * gap / top);
+        ctx.fillStyle = bad ? C.red : C.teal; ctx.fillRect(x, gy + gh - h, bwid, h);
+        Lab.text(ctx, gap.toFixed(0), x + bwid / 2, gy + gh + 12, bad ? C.red : C.fg, F.small, 'center');
+      });
+      var ideal = gy + gh - gh * step / top;
+      ctx.strokeStyle = C.fg; ctx.setLineDash([4, 4]); ctx.beginPath(); ctx.moveTo(0, ideal); ctx.lineTo(W, ideal); ctx.stroke(); ctx.setLineDash([]);
+      Lab.text(ctx, 'dashed: even = ' + step.toFixed(0) + ' ms', W - 2, gy - 12, C.fg, F.small, 'right');
+      el('off').textContent = off; el('of').textContent = g.length;
+    }
+  });
+  t = 1400;                                         // start with history on screen
+  Lab.playButton(el('play'), st);
+  Array.prototype.forEach.call(document.querySelectorAll('input[name=blk]'), function (r) {
+    r.addEventListener('change', function () { opt.blockN = +r.value; });
+  });
+  Array.prototype.forEach.call(document.querySelectorAll('input[name=mode]'), function (r) {
+    r.addEventListener('change', function () { opt.exact = r.value === 'exact'; });
+  });
+  el('bpm').addEventListener('input', function () { opt.bpm = +this.value; el('bpmv').textContent = this.value + ' BPM'; });
+  el('hear').addEventListener('click', function () {
+    Lab.play(this, function (sr) {
+      var data = new Float32Array(Math.floor(sr * 4)), n = 0, first = heardAt(0, opt.bpm, opt.blockN, opt.exact);
+      for (;;) {
+        var at = heardAt(n, opt.bpm, opt.blockN, opt.exact) - first;
+        if (at > 3900) break;
+        Lab.tick(data, sr, Math.floor(at * sr / 1000), n % 4 === 0 ? 2200 : 1700, n % 4 === 0 ? 0.7 : 0.45);
+        n++;
+      }
+      return data;
+    }, 'Playing');
+  });
+})();
+</script>
+</body>
+</html>
