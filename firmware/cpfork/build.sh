@@ -1,38 +1,66 @@
 #!/bin/sh
-# Build the 313 Box research firmware: stock CircuitPython plus the patches in patches/, for the first board.
-#
-#   firmware/cpfork/build.sh [work-folder]        # default work folder: ../circuitpython-313 next to the repo
-#
-# Needs the Arm toolchain (brew install --cask gcc-arm-embedded), git and python3. The first run clones and fetches
-# about 1 GB and takes a few minutes; later runs rebuild in under a minute. The result is printed at the end.
-# Flashing it: docs/research-phase1.md.
+# Build the research firmware in a dedicated CircuitPython checkout.
+# Usage: firmware/cpfork/build.sh [work-folder]
 set -eu
 
 TAG=10.3.2
+REV=b443389ed800401ba01a96bfbe0eb623b28f5bfd
 BOARD=waveshare_rp2350_plus
-HERE=$(cd "$(dirname "$0")" && pwd)
+HERE=$(cd "$(dirname "$0")" && pwd -P)
 WORK=${1:-"$HERE/../../../circuitpython-313"}
+UPSTREAM=https://github.com/adafruit/circuitpython.git
 
-if [ ! -d "$WORK/.git" ]; then
-    git clone --branch "$TAG" --depth 1 https://github.com/adafruit/circuitpython.git "$WORK"
-    (cd "$WORK" && make -C ports/raspberrypi fetch-port-submodules)
+fail() {
+    printf '%s\n' "$*" >&2
+    exit 1
+}
+
+[ "$#" -le 1 ] || fail "Usage: $0 [work-folder]"
+unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE
+if [ ! -e "$WORK/.git" ]; then
+    git clone --branch "$TAG" --depth 1 "$UPSTREAM" "$WORK"
 fi
 cd "$WORK"
+WORK=$(pwd -P)
+[ "$(git rev-parse --show-toplevel)" = "$WORK" ] || fail "Use the root of a dedicated CircuitPython checkout."
+[ "$(git rev-parse HEAD)" = "$REV" ] || fail "Expected CircuitPython $TAG at $REV. Use a fresh build folder."
+if git symbolic-ref -q HEAD >/dev/null; then
+    fail "Use a dedicated checkout with detached HEAD at CircuitPython $TAG."
+fi
+
+lock="$WORK/.cpfork-build.lock"
+mkdir "$lock" || fail "The build folder is locked. Check whether another build is running."
+trap 'rm -f "$lock/index"; rmdir "$lock"' 0
+trap 'exit 1' HUP INT TERM
+
+git diff --quiet --ignore-submodules=untracked -- ||
+    fail "The build checkout has unstaged changes. Use a fresh build folder to preserve them."
+
+# Compare Git trees in a private index. A rerun can reuse exactly these patches without undoing any edits.
+set -- "$HERE"/patches/*.patch
+GIT_INDEX_FILE="$lock/index" git read-tree "$REV"
+GIT_INDEX_FILE="$lock/index" git apply --cached --whitespace=error "$@"
+expected=$(GIT_INDEX_FILE="$lock/index" git write-tree)
+staged=$(git write-tree)
+if [ "$staged" = "$(git rev-parse 'HEAD^{tree}')" ]; then
+    git apply --index --whitespace=error "$@"
+elif [ "$staged" != "$expected" ]; then
+    fail "The build checkout has unexpected staged changes. Use a fresh build folder to preserve them."
+fi
+
 if [ ! -x .venv/bin/python ]; then
     python3 -m venv .venv
-    .venv/bin/pip install -q -r requirements-dev.txt
+fi
+requirements=$(git hash-object requirements-dev.txt)
+if [ ! -f .venv/cpfork-requirements ] || [ "$(cat .venv/cpfork-requirements)" != "$requirements" ]; then
+    .venv/bin/python -m pip install -r requirements-dev.txt
+    printf '%s\n' "$requirements" > .venv/cpfork-requirements
 fi
 PATH="$WORK/.venv/bin:$PATH"
 export PATH
 
-# Start from the clean tag every time, then apply our patches in order, so the build always matches this repo.
-git checkout -q -- .
-for p in "$HERE"/patches/*.patch; do
-    git apply "$p"
-    echo "applied $(basename "$p")"
-done
-
-make -C mpy-cross -j8 >/dev/null
+# Retry submodule setup even in an existing checkout if a previous fetch was interrupted.
+make -C ports/raspberrypi fetch-port-submodules
+make -C mpy-cross -j8
 make -C ports/raspberrypi BOARD="$BOARD" -j8
-echo
-echo "Built: $WORK/ports/raspberrypi/build-$BOARD/firmware.uf2"
+printf '\nBuilt: %s/ports/raspberrypi/build-%s/firmware.uf2\n' "$WORK" "$BOARD"

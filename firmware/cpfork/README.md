@@ -1,14 +1,19 @@
 # Research firmware for the 313 Box
 
-Stock CircuitPython for the first board (`waveshare_rp2350_plus`, tag 10.3.2), plus small patches used by the C
-engine research track (`docs/research-c-engine.md`). Event boxes run the stock download, not this.
+CircuitPython 10.3.2 for the Waveshare RP2350-Plus with the patches in this folder applied. Event boxes use
+the stock download.
 
-| Patch | What it adds | Why |
-|---|---|---|
-| `0001-i2sout-underrun-counter.patch` | `audiobusio.I2SOut.underruns`: how many times the output ran out of audio | Counts dropouts without anyone listening (`docs/research-phase2.md`) |
+| Patch | What it adds |
+|---|---|
+| `0001-i2sout-underrun-counter.patch` | `audiobusio.I2SOut.dma_refill_recoveries` counts idle DMA refill recoveries during playback. See [the Phase 2 measurements](../../docs/research-phase2.md). |
 
-Build: `firmware/cpfork/build.sh`. Flash: the steps in `docs/research-phase1.md`. Going back: flash the stock file
-from downloads.circuitpython.org the same way.
+Run `firmware/cpfork/build.sh [work-folder]` with Git, Make, Python 3, and the Arm GNU toolchain installed.
+The default checkout is `circuitpython-313` beside this repository. The first build downloads dependencies.
+The script prints the UF2 path when the build succeeds. Use the [Phase 1 steps](../../docs/research-phase1.md#how-to-flash-it)
+to flash a bench box and to restore stock firmware.
 
-The patches change files inside CircuitPython, which is MIT licensed. Keep them small and readable, and say in each
-one what it is for.
+The script needs a dedicated checkout at the pinned CircuitPython revision. It stages the research patches
+there and reuses them on the next build. It stops if the checkout contains other tracked edits. Use a fresh work
+folder for a different patch set or if you built with the earlier script.
+
+The patched CircuitPython files are MIT licensed.

@@ -1,8 +1,8 @@
 # Phase 2: how a note gets from Python to the speaker
 
-Part of the C engine research plan (`docs/research-c-engine.md`). Goal: read the audio path in the CircuitPython
-source, explain the dropouts in issue #23 from the code, and make dropouts countable without anyone listening. Done
-on the first box on 2026-11-21, with CircuitPython 10.3.2 built from source (Phase 1).
+Part of the [C engine research plan](https://github.com/Bombest-Audio/313-studio/pull/24). I traced the
+CircuitPython audio path and looked for a signal that could explain the clicks in #23. The measurements below
+came from the first box on 2026-11-21, using CircuitPython 10.3.2 built from source.
 
 ## The path
 
@@ -20,58 +20,61 @@ File names are inside the CircuitPython source tree.
    block through the chain at once: echo, the two distortion stages, then the synth, which renders in pieces of up to
    256 samples (`synthio_synth_synthesize`, `SYNTHIO_MAX_DUR`). The block is copied into the empty DMA buffer and the
    channel is turned back on.
-5. **Background tasks run between Python bytecodes.** `RUN_BACKGROUND_TASKS` is the VM's loop hook
-   (`py/circuitpy_mpconfig.h`). It does not run inside a long C call: a garbage collection (`py/gc.c`), a screen send
-   over I2C, or any single built-in that takes a while. That is why a plain Python busy loop never caused a dropout in
-   the tests, but one 13 ms call did.
-6. **If the refill is late, the output holds still.** The I2S program (`common-hal/audiobusio/I2SOut.c`) starts each
-   frame with `pull noblock`: with nothing new in its queue it sends the last sample again. The sound flatlines until
-   the refill lands and the DMA is restarted. The jump back to real audio is the click.
+5. **The VM services background tasks between bytecodes.** `RUN_BACKGROUND_TASKS` is a VM loop hook.
+   A native call can also service tasks explicitly. When a call holds the VM without servicing them, DMA
+   continues to play the queued samples while the refill waits. The Python busy loop kept servicing the
+   refill in these tests. A 13 ms stall did not. [VM hook](https://github.com/adafruit/circuitpython/blob/10.3.2/py/circuitpy_mpconfig.h#L466-L470)
+6. **If the I2S queue empties, the output repeats the last frame.** The PIO program starts each frame with
+   `pull noblock`. If the FIFO is empty, it reuses the previous frame. A gap followed by a jump back to the
+   waveform can produce a click. [I2S program](https://github.com/adafruit/circuitpython/blob/10.3.2/ports/raspberrypi/common-hal/audiobusio/I2SOut.c#L21-L44)
 
 ## Findings
 
-### The slack is one mixer block, which is half the buffer
+### One mixer block sets the refill budget
 
 `audiomixer.Mixer` splits `buffer_size` into two blocks (`self->len = buffer_size / 2`). The DMA plays one block while
-the other waits to be refilled, so one block is all the time a refill can be late. For 16-bit mono at 22,050 Hz:
+the other waits to be refilled. That gives the background task roughly one block of time before DMA runs
+out of blocks. The I2S FIFO can still hold a few frames after DMA stops. For 16-bit mono at 22,050 Hz:
 
-| `buffer_size` | One block | Quiet, 3 s | Dropouts per 9 stalls, by stall length |
+| `buffer_size` | One block | Quiet, 3 s | Original DMA restart counts per 9 stalls, by stall length |
 |---|---|---|---|
 | 1024 bytes (as shipped) | 11.6 ms | 0 | 4, 7, 10 ms: 0. 13 ms: 5. 17 ms and up: 9 |
 | 2048 bytes | 23.2 ms | 0 | up to 22 ms: 0. 29 ms: 3. 44 ms: 9 |
 | 4096 bytes (#25) | 46.4 ms | 0 | none, up to 44 ms |
 
-These counts come from the new counter (below), with a steady tone and the loop frozen in one C call. They match
-what was heard: 1024 bytes dropped out from the 13 ms stalls, 4096 bytes never. The 2048 result looked strange by ear
-earlier; the counter shows it behaves exactly as the block size predicts, and the odd run was most likely the loose
-DAC wire.
+The original counter counted every time the driver entered its refill restart branch. In these runs I used a
+steady tone and stalled the VM with a native call. Restarts appeared at 13 ms with 1024 bytes and at 29 ms
+with 2048 bytes. I saw none through 44 ms with 4096 bytes. The measured thresholds fit the block lengths.
+The discrepancy with the earlier 2048-byte listening runs remains unresolved.
 
-### The engine needs the 4096-byte buffer
+### The larger buffer reduced refill restarts
 
-The real engine playing the starter beat for 30 s, dropouts counted:
+Original DMA restart counts with the real engine playing the starter beat for 30 s:
 
-| `buffer_size` | Dropouts in 30 s | Worst loop pass |
+| `buffer_size` | Original DMA restarts in 30 s | Worst loop pass |
 |---|---|---|
 | 1024 bytes | 76 | 57 ms |
 | 2048 bytes | 18, 19 (two runs) | 56 to 59 ms |
 | 4096 bytes | 0, 0 (two runs) | 57 to 61 ms |
 
 The engine has loop passes of up to about 60 ms (screen sends, drawing and garbage collection landing together).
-Only a 46 ms block rides those out, mostly because a long pass is rarely one single C call. Shortening the longest
-passes is what would let the box go back to a smaller buffer.
+4096 bytes gave zero recorded restarts in those two runs. A loop pass can contain several native calls,
+with time for a refill between them. Its total length alone cannot predict a dropout.
 
 ### The bigger buffer costs delay and timing precision
 
-The timing cost was confirmed in a blind listening test (below). The delay is from the code, not measured:
+The blind listening test below found a timing difference. The following estimates come from the output path:
 
-- **Pad delay.** A press can only change blocks made after it. One block is playing and the next is already made, so
-  a pad hit is heard 1 to 2 blocks later: 46 to 93 ms with 4096 bytes, 12 to 23 ms with 1024.
-- **Note timing.** The synth has no idea when inside a block a press happened. Every note starts at the beginning of
-  the next block it lands in, so steps are rounded to block boundaries: up to 46 ms off with 4096 bytes. At 120 BPM a
-  16th note is 125 ms, so a steady hi-hat sounds uneven.
+- **Pad delay.** The press can only change samples the synth has yet to render. With one DMA block playing and
+  the next queued, waiting for already-rendered audio can contribute roughly one to two blocks of delay.
+  That is about 46 to 93 ms at 4096 bytes and 12 to 23 ms at 1024 bytes. The estimates exclude input polling,
+  effects buffering and the rest of the output path. End-to-end pad delay remains unmeasured.
+- **Note timing.** The mixer pulls new blocks from the synth and effects in bursts. A Python press can miss a
+  refill and wait about one more block, which is about 46 ms at 4096 bytes. The synth and effects can buffer
+  smaller spans internally, so the mixer block boundary alone does not determine the exact onset.
 
 **Blind test.** A steady tick at 16th notes, 120 BPM, timed by an allocation-free Python loop (dispatch late by
-0 ms at the 95th percentile, no dropouts), in three set-ups in hidden order:
+0 ms at the 95th percentile, with no recorded DMA restarts), in three set-ups in hidden order:
 
 | Set-up | Heard as |
 |---|---|
@@ -82,46 +85,45 @@ The timing cost was confirmed in a blind listening test (below). The delay is fr
 So the 4096-byte buffer that removed the dropouts made the beat's timing clearly worse, and exact timing with big
 blocks is possible once notes are scheduled by sample in C.
 
-### `synthio.MidiTrack` already does sample-accurate timing
+### `synthio.MidiTrack` schedules events at sample positions
 
 `shared-module/synthio/MidiTrack.c` turns each event's delay into a sample count and renders exactly that many samples
-before applying the event. Its notes start on the right sample whatever the buffer size. It plays a fixed MIDI track,
-so the engine cannot use it directly, but it is the model for Phase 3: a step clock that renders up to each step's
-sample and starts its notes there.
+before applying the event. It uses integer math, which can round each event delay down by less than a
+sample. The relevant model for Phase 3 is splitting the render at the next event inside a buffer.
+[MIDI track source](https://github.com/adafruit/circuitpython/blob/10.3.2/shared-module/synthio/MidiTrack.c#L30-L86)
 
 ### The real sample rate is 22,048.3 Hz
 
 The I2S state machine runs at 6 clocks per bit, 32 bits per frame. At 150 MHz that needs a divider of 35.43, which the
 PIO approximates as 35 + 111/256 (`common_hal_rp2pio_statemachine_set_frequency` rounds up). The result is 22,048.3 Hz,
-77 ppm flat: far too small to hear. The fractional divider adds 6.7 ns of jitter to the bit clock, which the PCM5102A's
-own clock recovery absorbs.
+about 78 parts per million below the target. This is calculated from the PIO divider at a 150 MHz system
+clock. [I2S clock setup](https://github.com/adafruit/circuitpython/blob/10.3.2/ports/raspberrypi/common-hal/audiobusio/I2SOut.c#L351-L372)
+and [PIO divider](https://github.com/adafruit/circuitpython/blob/10.3.2/ports/raspberrypi/common-hal/rp2pio/StateMachine.c#L916-L932).
 
 ### How DSPi avoids the problem
 
-DSPi (see the research plan) feeds its outputs from free-running DMA rings, with processing on a dedicated core. Its
-output never waits on a background task that Python code can hold up. In CircuitPython the refill shares the core and
-the queue with everything else, so any long call on that core can starve it. Phase 4 (audio on the second core) is the
-same fix in this setup.
+The research plan uses DSPi as a reference for separating audio from the Python workload. Phase 4 can use
+that separation to remove Python's long calls from the refill path. The audio core still needs to meet its
+own refill deadlines.
 
 ## The counter
 
-`firmware/cpfork/patches/0001-i2sout-underrun-counter.patch` adds `audiobusio.I2SOut.underruns`. The refill code
-already restarts the DMA whenever both blocks drained before it ran; the patch counts those restarts. Other ports
-report 0. Build with `firmware/cpfork/build.sh`, flash as in Phase 1.
+The research patch adds the read-only `audiobusio.I2SOut.dma_refill_recoveries` property. It counts a
+refill restart during active playback when both DMA channels are idle and the channel being restarted
+has samples ready. The property is absent on stock CircuitPython and returns `None` on patched ports
+without support. The count is cumulative per object and wraps at 32 bits.
 
-`firmware/tools/bench_audio.py` now reports dropouts during the beat on this firmware (-1 on stock). On the box with
-the 4096-byte buffer it reports 0.
+DMA recovery is a software signal. The PIO FIFO can bridge a short gap, so a recovery does not prove that
+the DAC repeated a sample or that anyone heard a click. The tables above used the earlier restart
+counter. They predate the narrower recovery check.
 
-## Answers to the plan's first two questions
-
-1. **What makes the click?** A late refill. One C call longer than one mixer block (11.6 ms as shipped) stops the
-   output; the I2S repeats its last sample, and the jump back is the click. Step lateness is a separate, smaller issue
-   that nobody heard once the dropouts were gone.
-2. **How much slack does the refill have?** One mixer block: `buffer_size / 4` samples for 16-bit mono, so 11.6 ms at
-   1024 bytes and 46.4 ms at 4096 bytes.
+`firmware/tools/bench_audio.py` reports the change in the counter during the beat and shows `-1` when it
+is unavailable. Older JSON runs of the same timing workload still compare, with their recovery count
+marked unavailable. Build the patched image with `firmware/cpfork/build.sh` and flash a bench box using
+the Phase 1 steps.
 
 ## Next
 
-- Phase 3: a step clock in C that starts notes on their exact sample, like `MidiTrack`. That removes the timing cost
-  of a big buffer; only live pad delay would remain tied to it.
+- Phase 3: a step clock in C that starts notes on their exact sample, like `MidiTrack`. That can improve relative
+  step timing while the large buffer still contributes output latency.
 - Find the 30 to 60 ms loop passes and split them, so a smaller buffer becomes possible.

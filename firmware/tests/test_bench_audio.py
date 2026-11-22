@@ -84,7 +84,13 @@ class CommandTests(unittest.TestCase):
             self.assertEqual(results["method"], bench_audio.METHOD)
             self.assertEqual(results["firmware"], METRICS["firmware"])
             bench_audio.main(["/dev/x", "--compare", str(report)])
-            self.assertEqual(check.call_count, 2)
+            # Earlier reports are still comparable. Their refill count is unavailable.
+            old_report = dict(results)
+            del old_report["dma_refill_recoveries"]
+            for method in (2, 3):
+                report.write_text(json.dumps(dict(old_report, method=method)))
+                bench_audio.main(["/dev/x", "--compare", str(report)])
+            self.assertEqual(check.call_count, 4)
             self.assertIs(check.call_args.args[0], serial_port)
             serial_context.__exit__.assert_called()
 
@@ -93,14 +99,28 @@ class DevicePayloadTests(unittest.TestCase):
     def test_payload_uses_starter_and_runs_the_real_engine_loop(self):
         with TemporaryDirectory() as root:
             result = self.run_payload(root)
-        self.assertEqual(result["dropouts"], -1)      # a plain output (stock firmware) cannot count them
+        self.assertEqual(result["dma_refill_recoveries"], -1)      # a plain output (stock firmware) cannot count them
 
-    def test_payload_counts_dropouts_on_the_research_firmware(self):
-        out = Mock()
-        type(out).underruns = PropertyMock(side_effect=[5, 8])
+    def test_payload_counts_refill_recoveries_on_the_research_firmware(self):
+        for counter in ([5, 8], [0xFFFFFFFE, 1]):
+            samples = iter(counter)
+            playing_on_read = []
+
+            def read_counter():
+                playing_on_read.append(box.beat.playing)
+                return next(samples)
+
+            out = Mock()
+            type(out).dma_refill_recoveries = PropertyMock(side_effect=read_counter)
+            with self.subTest(counter=counter), TemporaryDirectory() as root:
+                result = self.run_payload(root, out)
+                self.assertEqual(result["dma_refill_recoveries"], 3)
+                self.assertEqual(playing_on_read, [False, True])
+
+    def test_original_restart_counter_is_not_reported_as_a_refill_recovery(self):
         with TemporaryDirectory() as root:
-            result = self.run_payload(root, out)
-        self.assertEqual(result["dropouts"], 3)
+            result = self.run_payload(root, Mock(underruns=7))
+        self.assertEqual(result["dma_refill_recoveries"], -1)
 
     def run_payload(self, root, out=None):
         hardware = FakeHardware()
