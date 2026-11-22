@@ -1,6 +1,7 @@
 // Offline cache so 313 Studio opens with no Wi-Fi at the venue. Cache-first for our own files,
-// network-only for everything else (Gemini, fonts are optional). Bump VERSION on every release.
-const VERSION = '313-studio-v0.1.0';
+// network-only for everything else (the AI helper's POST, fonts are optional). The build replaces __BUILD_ID__ with a
+// hash of the built files (scripts/stampSw.ts), so every new build gets a new cache and old Chromebooks drop the old one.
+const VERSION = '313-studio-__BUILD_ID__';
 
 self.addEventListener('install', (event) => {
   event.waitUntil(caches.open(VERSION).then((cache) => cache.addAll(['/', '/index.html', '/manifest.webmanifest', '/icon.svg'])));
