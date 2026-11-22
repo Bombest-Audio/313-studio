@@ -7,7 +7,8 @@ This track is separate from the D-Hack build plan (`docs/build-plan.md`). Event 
 Research firmware goes on a bench box only.
 
 **Status, 2026-11-21.** Phases 0, 1 and 2 are done: `docs/research-phase1.md`, `docs/research-phase2.md`, issue #23.
-The lessons in `docs/lessons.md` teach what they found. Next is Phase 3a.
+Phase 3a is half done (`docs/research-phase3a.md`): a bigger work list for the collector stops a long list from
+doubling the collection. The lessons in `docs/lessons.md` teach what all of this found.
 
 This page is written for mentors and curious students. "Words used here", at the end, explains the terms.
 

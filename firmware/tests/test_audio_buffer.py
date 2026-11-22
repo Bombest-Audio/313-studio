@@ -39,6 +39,16 @@ class MixerBufferTests(unittest.TestCase):
         self.mixer.assert_called_once_with(voice_count=3, sample_rate=22050, channel_count=1,
                                            bits_per_sample=16, samples_signed=True, buffer_size=4096)
 
+    def test_the_box_runs_silent_when_the_sound_card_cannot_start(self):
+        self.mixer.return_value = Mock(voice=[Mock(), Mock(), Mock()])
+        out = Mock()
+        out.play.side_effect = RuntimeError("Unable to allocate buffers for signed conversion")
+        self.hardware._make_output = Mock(return_value=out)
+        with patch.dict(sys.modules, audiodelays=Mock(), audiofilters=Mock()):
+            self.hardware._setup_audio()                  # must not raise
+        self.assertIsNone(self.hardware.out)
+        self.hardware.log.assert_called_once()
+
     def test_drops_the_optional_voice_before_reducing_the_buffer(self):
         mixer = self.mixer.return_value
         self.mixer.side_effect = [MemoryError, mixer]
