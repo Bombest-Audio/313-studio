@@ -11,6 +11,7 @@ import gc
 import keypad
 import supervisor
 import synthio
+from . import audiobudget
 from . import pins as P
 from . import power
 from .clock import edge_time
@@ -19,16 +20,15 @@ from .midiout import wrote_all
 from .padmap import pad_from_key
 from .rolloff import RollOff
 
-RATE = 22050
-# CircuitPython splits this total across two blocks. At 22050 Hz, 16-bit mono, 2048 bytes is two blocks of 512
-# samples, 23 ms each. The sound card plays one block while the other is refilled, and the refill cannot run
-# during a garbage collection, so a block must last longer than one collection: 14 ms on the first box.
-# The block is also the timing grid: a note can only start at the beginning of a block, so bigger blocks make the
-# beat looser. Counted on the first box with I2S (issue #23), dropouts in 60 s of the starter beat: 51 at 1024
-# bytes (11.6 ms blocks), none at 1536, 2048 or 2560. 2048 leaves 9 ms of room for a bigger project, whose
-# collections take longer. 4096 bytes never dropped out either, but its 46 ms grid made a steady beat sound
-# clearly uneven in a blind listening test.
-MIX_BUFFER_BYTES = 2048
+RATE = audiobudget.RATE
+# The mixer buffer: two blocks of 1024 samples, 46 ms each. A block is the room a garbage collection has before the
+# sound drops out, and it is also the timing grid: a note can only start when a block starts, so a shorter block
+# would give a tighter beat. Counted on the first box (issue #23, docs/research-phase2.md), 2048 bytes (23 ms blocks)
+# never dropped out with the starter project, where a collection takes 14 ms. But one 200-item list in a team's code
+# made every collection take 27 ms, and 2048 bytes then dropped out 17 times in 20 s. 4096 bytes rides that out.
+# audiobudget.py has the sums; the engine times its collections and says so if one is too long even for this.
+# The size cannot be changed while the box runs: the sound card's own buffers have no room to grow then.
+MIX_BUFFER_BYTES = 4096
 LOW_MEMORY_MIX_BUFFER_BYTES = 1024
 FN_NAMES = tuple(P.FN_KEYS.keys()) + tuple(P.SHOULDER.keys())     # SOUND PATTERN TEMPO STEP MUTE PLAY SHIFT LIVE
 ADDON_NAMES = {"MPR121": "touch", "VL53L0X": "distance", "BME280": "weather", "PN532": "nfc",
@@ -97,6 +97,7 @@ class Hardware:
 
     def _setup_mixer(self):
         # Mixer voices: 0 = synth through effects, 1 = recorded clips, 2 = the optional effect send.
+        self.mixer_bytes = MIX_BUFFER_BYTES
         try:
             return self._make_mixer(3, MIX_BUFFER_BYTES)
         except MemoryError:
@@ -109,6 +110,7 @@ class Hardware:
             pass
         gc.collect()
         mixer = self._make_mixer(2, LOW_MEMORY_MIX_BUFFER_BYTES)
+        self.mixer_bytes = LOW_MEMORY_MIX_BUFFER_BYTES
         self.log("audio buffer reduced (low memory); sound may click during playback")
         return mixer
 

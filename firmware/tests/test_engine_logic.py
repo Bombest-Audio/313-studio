@@ -439,6 +439,44 @@ class BeatPendingTests(unittest.TestCase):
         self.assertFalse(b.pending(1124))
         self.assertTrue(b.pending(1125))             # 16th notes at 120 BPM are 125 ms apart
 
+    def test_pending_right_after_play_with_no_time(self):
+        b = self.beat()
+        b.play()                                     # how team code starts the beat: box.beat.play()
+        self.assertTrue(b.pending(5))
+        self.assertEqual([step for step, _ in b.tick(5)], [0])
+
+    def test_pending_after_stop_and_play(self):
+        b = self.beat()
+        b.play(0); b.tick(0); b.stop()
+        self.assertFalse(b.pending(500))
+        b.play(700)
+        self.assertTrue(b.pending(700))
+
+    def test_pending_through_a_stall_and_a_resync(self):
+        b = self.beat()
+        b.play(0); b.tick(0)
+        self.assertTrue(b.pending(1000))             # eight steps behind
+        self.assertEqual(len(b.tick(1000)), 2)       # two late steps, then it resyncs
+        self.assertFalse(b.pending(1001))
+
+    def test_pending_with_no_steps_left_still_lets_tick_resync(self):
+        b = self.beat()
+        b.play(0); b.tick(0)
+        self.assertTrue(b.pending(400))
+        self.assertEqual(b.tick(400, 0), [])
+        self.assertFalse(b.pending(401))
+
+    def test_a_gated_beat_plays_the_same_as_an_ungated_one(self):
+        for tempo, swing in ((133, 0.5), (180, 0.3), (61, 0.0)):
+            gated, plain = self.beat(), self.beat()
+            for b in (gated, plain):
+                b.tempo = tempo; b.swing = swing; b.play(0)
+            for now in range(0, 4000):
+                if now == 1500:
+                    gated.tempo = plain.tempo = 170
+                heard = gated.tick(now) if gated.pending(now) else []
+                self.assertEqual(heard, plain.tick(now), (tempo, swing, now))
+
     def test_pending_agrees_with_tick_on_every_millisecond(self):
         b = self.beat()
         b.play(0)
