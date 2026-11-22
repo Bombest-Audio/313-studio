@@ -6,6 +6,7 @@ import { checkedOf, textOf } from './fromEvent';
 import { getTeamCode, setTeamCode } from '../ai/teamCode';
 import { briefOf, type Brief } from '../project/brief';
 import { BriefFields } from './BriefFields';
+import { Sparks } from './Sparks';
 
 export const STARTING_POINTS = [
   ['beat_machine', 'Beat machine', 'Ships on the box. Pads, beat, knobs.'],
@@ -108,6 +109,8 @@ export function Box(props: {
           This replaces the code on the Code page. Your last working version stays in "Back to last working".
         </span>
       </div>
+
+      <Sparks />
 
       <label class="row">
         <input
