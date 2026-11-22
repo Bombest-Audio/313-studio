@@ -106,7 +106,7 @@ def read_results(printed, expected=None):
 
 def open_port(port):
     import serial                       # pyserial. Imported here so the rest of this file loads without it
-    return serial.Serial(port, 115200, timeout=0.2)
+    return serial.Serial(port, 115200, timeout=0.2, write_timeout=5)
 
 
 def raw_repl(box, pause=0.6):
@@ -137,10 +137,11 @@ def run_on_box(box, code, seconds, on_line=None, quiet=False, most=None):
     out = b""
     told = 0                                # how much of `out` has been read line by line
     ok_seen = False
-    start = time.time()
+    start = time.monotonic()
     end = start + seconds
-    while time.time() < end and b"DONE " not in out and b"Traceback" not in out and len(out) < MOST_OUTPUT:
-        if most is not None and time.time() - start > most:
+    finished = False
+    while not finished and time.monotonic() < end and len(out) < MOST_OUTPUT:
+        if most is not None and time.monotonic() - start > most:
             break
         out += box.read(4096)
         if not ok_seen and len(out) >= 2:   # the raw REPL's "got it" comes first, with no line break after it
@@ -150,9 +151,13 @@ def run_on_box(box, code, seconds, on_line=None, quiet=False, most=None):
         while b"\n" in out[told:]:
             line, _, _rest = out[told:].partition(b"\n")
             told += len(line) + 1
-            text = line.decode(errors="replace").strip()
+            text = line.decode(errors="replace").strip().lstrip("\x04")
+            marker, _, count = text.partition(" ")
+            done = marker == "DONE" and count.isascii() and count.isdecimal()
+            if done or text.startswith("Traceback (most recent call last):"):
+                finished = True
             if quiet and text.startswith(("ASK ", "RESULT ")):
-                end = time.time() + seconds     # the check moved on: wait for the next step
+                end = time.monotonic() + seconds     # the check moved on: wait for the next step
             if on_line:
                 on_line(text)
     out += box.read(4096)

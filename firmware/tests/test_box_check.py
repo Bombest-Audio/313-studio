@@ -120,6 +120,15 @@ class TheHandsCheckTalks(unittest.TestCase):
         printed = box_check.check(box, "steps", pause=0)
         self.assertEqual(box_check.read_results(printed), [("PASS", "first", "1", "1")])
 
+    def test_waits_for_a_complete_marker_after_noisy_output(self):
+        import box_check
+        box = FakeSerial([b"OKA message mentions DONE 1\r\n", b"RESULT PASS | test | 1 | 1\r\nDONE 1",
+                          b"0\r\n", b"DONE 2\r\n"])
+        heard = []
+        box_check.run_on_box(box, "steps", seconds=1, on_line=heard.append)
+        self.assertEqual(heard[-1], "DONE 10")
+        self.assertNotIn("DONE 2", heard)
+
     def test_an_ask_becomes_a_sentence_for_the_person(self):
         import box_check
         self.assertEqual(box_check.for_the_person("ASK PAD 7"), "Press pad 7: second row, third from the left")
@@ -192,7 +201,7 @@ class FakeClock:
     def __init__(self, step):
         self.now, self.step = 0.0, step
 
-    def time(self):
+    def monotonic(self):
         return self.now
 
     def sleep(self, seconds):
