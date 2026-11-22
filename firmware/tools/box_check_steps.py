@@ -49,8 +49,9 @@ def run(e, go):
         at(ms + hold, "pad", n, False)
 
     def said():
+        """The newest message: a takeover, or a note-line reply."""
         toast = e.toasts.current(clock())
-        return toast[0] if toast else None
+        return toast[0] if toast else (e.toasts.note_text(clock()) or None)
 
     def check(name, got, want):
         results.append((got == want, name, got, want))
@@ -161,6 +162,24 @@ def run(e, go):
         playing = e.playing_notes.get("kick")
         check("send: a sound with a send plays a copy into the echo", bool(playing and playing[1]), True)
         e.settings.set("sounds.kick.fx", 0)
+
+        # ---- temporary shoulder substitute, through the same input path as the face keys ----
+        key("SOUND", 0, 120)
+        key("PATTERN", 40, 120)
+        go(300)
+        check("chord: SOUND + PATTERN turns SHIFT on", e.controls.shift, True)
+        key("SOUND", 0, 120)
+        key("PATTERN", 40, 120)
+        go(300)
+        check("chord: SOUND + PATTERN turns SHIFT off", e.controls.shift, False)
+        key("STEP", 0, 120)
+        key("MUTE", 40, 120)
+        go(300)
+        check("chord: STEP + MUTE turns LIVE on", e.controls.live, True)
+        key("STEP", 0, 120)
+        key("MUTE", 40, 120)
+        go(300)
+        check("chord: STEP + MUTE turns LIVE off", e.controls.live, False)
     finally:
         e.hw.poll, e.hw.knob, e.hw.midi_send = real_poll, real_knob, real_midi
         if beat.playing:

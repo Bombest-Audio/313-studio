@@ -2,12 +2,15 @@
 
     python3 firmware/tools/box_check.py                      # finds the box by its USB name, "313 Box"
     python3 firmware/tools/box_check.py /dev/cu.usbmodem1201
+    python3 firmware/tools/box_check.py --hands              # the part that needs a person: see below
 
 It stops the engine on the box, starts a fresh one from the REPL, and drives it with the presses in
 box_check_steps.py: a chain made with PATTERN, a roll with LIVE, tap and hold, MIDI from pads and knobs, an effect
 send. Everything is real except the switches: the presses are put in where the hardware hands them to the engine.
 So it proves the box's code on the box's own clock, screen, audio path and USB. It does not prove that pad 7 is
-soldered: press every pad and key once for that (.claude/commands/bringup.md).
+soldered. That is what --hands is for: it asks you to press each pad and key and turn each knob, one at a time, and
+checks the box saw that one and nothing else (box_hands_steps.py). About two minutes. Presses are only watched, not
+acted on.
 
 The MIDI checks pass only if the box's USB MIDI took the messages, which needs a computer on the other end of the
 cable (this one). To see them arrive as well, listen while it runs:  receivemidi dev "<the box's MIDI port>"
@@ -50,6 +53,9 @@ print("DONE", len(_results))
 '''
 
 
+# The hands check takes a third thing, `say`: each line it prints with ASK is shown to the person as it arrives.
+HANDS_RUNNER = RUNNER.replace("_results = run(_e, _go)", "_results = run(_e, _go, lambda text: print('ASK', text))")
+
 BOX_NAME = "313 Box"                # the USB product name boot.py gives the box
 
 
@@ -71,10 +77,12 @@ def find_port():
     return pick_port([(p.device, p.product) for p in list_ports.comports()])
 
 
-def read_results(printed):
+def read_results(printed, expected=None):
     """The checks' results from what the box printed, as (PASS or FAIL, what, got, wanted).
     The box ends with "DONE <how many>". Serial text can lose a line, so a run counts only if that many different
-    results were seen. Anything less raises ValueError: a pass has to mean every check was seen to pass."""
+    results were seen. Anything less raises ValueError: a pass has to mean every check was seen to pass.
+    expected: the names of the checks this tool wants. Then the box does not get to say how many make a pass:
+    a box that skipped one fails here, even if it reported the rest."""
     results, count = [], None
     for line in printed.splitlines():
         if line.startswith("RESULT "):
@@ -86,8 +94,13 @@ def read_results(printed):
     if count is None:
         raise ValueError("the checks did not finish")
     names = [name for _verdict, name, _got, _want in results]
+    if count == 0:
+        raise ValueError("the box ran no checks")
     if len(results) != count or len(set(names)) != count:
         raise ValueError("the box ran %d checks but %d results came back" % (count, len(set(names))))
+    if expected is not None and sorted(names) != sorted(expected):
+        missing = [name for name in expected if name not in names]
+        raise ValueError("the box did not run every check: missing %s" % (", ".join(missing) or "none, but others ran"))
     return results
 
 
@@ -111,13 +124,37 @@ def raw_repl(box, pause=0.6):
     return True
 
 
-def run_on_box(box, code, seconds):
-    """Send a program, let it run, and return what it printed."""
+MOST_OUTPUT = 1000000               # bytes: far more than any run prints. Past this the program is stuck in a loop
+
+
+def run_on_box(box, code, seconds, on_line=None, quiet=False, most=None):
+    """Send a program, let it run, and return what it printed. on_line(text) is called for each whole line as it
+    arrives, so a person can be told what to press while the program is still running.
+    seconds: how long to wait for the end. With quiet=True it is how long the box may go without moving the check
+    on: a person can take a long time over many asks, and each new ask or result is a line. Other output (a log
+    line printed again and again) does not count. most: with quiet=True, the longest the whole run may take."""
     box.write(code.encode() + CTRL_D)
     out = b""
-    end = time.time() + seconds
-    while time.time() < end and b"DONE " not in out and b"Traceback" not in out:
+    told = 0                                # how much of `out` has been read line by line
+    ok_seen = False
+    start = time.time()
+    end = start + seconds
+    while time.time() < end and b"DONE " not in out and b"Traceback" not in out and len(out) < MOST_OUTPUT:
+        if most is not None and time.time() - start > most:
+            break
         out += box.read(4096)
+        if not ok_seen and len(out) >= 2:   # the raw REPL's "got it" comes first, with no line break after it
+            ok_seen = True
+            if out.startswith(b"OK"):
+                out = out[2:]
+        while b"\n" in out[told:]:
+            line, _, _rest = out[told:].partition(b"\n")
+            told += len(line) + 1
+            text = line.decode(errors="replace").strip()
+            if quiet and text.startswith(("ASK ", "RESULT ")):
+                end = time.time() + seconds     # the check moved on: wait for the next step
+            if on_line:
+                on_line(text)
     out += box.read(4096)
     return out.decode(errors="replace")
 
@@ -134,28 +171,62 @@ def restart(box, pause=0.5):
     box.write(CTRL_D)
 
 
-def check(box, steps, pause=0.5, seconds=90):
+def check(box, steps, pause=0.5, seconds=90, runner=RUNNER, on_line=None, quiet=False, most=None):
     """Run the steps on the box and return what it printed. However this ends, the box is restarted: its own
     program was stopped at the very first step, before the tool knew whether anything else would work."""
     try:
         if not raw_repl(box, pause):
             sys.exit("The box did not give its REPL. Is another program (313 Studio?) holding the port?")
-        return run_on_box(box, steps + RUNNER, seconds)
+        return run_on_box(box, steps + runner, seconds, on_line, quiet, most)
     finally:
         restart(box, pause)
 
 
+def for_the_person(line):
+    """What to show the person for a line the box printed: a sentence for an ASK, nothing for anything else."""
+    if not line.startswith("ASK "):
+        return None
+    import box_hands_steps
+    return box_hands_steps.describe(line[len("ASK "):])
+
+
+def arguments(argv):
+    """(hands check?, port or None) from the command line."""
+    rest = [a for a in argv if a != "--hands"]
+    return "--hands" in argv, (rest[0] if rest else None)
+
+
 def main():
-    port = sys.argv[1] if len(sys.argv) > 1 else find_port()
-    with open(os.path.join(HERE, "box_check_steps.py")) as f:
+    hands, port = arguments(sys.argv[1:])
+    port = port or find_port()
+    with open(os.path.join(HERE, "box_hands_steps.py" if hands else "box_check_steps.py")) as f:
         steps = f.read()
-    print("Checking the box on %s (about half a minute)." % port)
+
+    def expected():
+        """The hands check's names come from the tool's own copy of the steps, not from what the box says."""
+        if not hands:
+            return None
+        import box_hands_steps
+        return box_hands_steps.expected()
     print("This restarts the box: anything on it not saved with SHIFT + PLAY is lost.")
-    printed = check(open_port(port), steps)
+    if hands:
+        print("Hands check on %s. Do what each line says. The box's screen says it too. 15 seconds for each." % port)
+
+        def tell(line):
+            sentence = for_the_person(line)
+            if sentence:
+                print("  " + sentence, flush=True)
+        # Each ask prints a line and waits at most 15 s for a press and 15 s for the release, so a box that has
+        # not moved on in a minute has stopped. About 35 asks of half a minute each: no run needs half an hour.
+        printed = check(open_port(port), steps, seconds=60, runner=HANDS_RUNNER, on_line=tell, quiet=True,
+                        most=1800)
+    else:
+        print("Checking the box on %s (about half a minute)." % port)
+        printed = check(open_port(port), steps)
     if "STUCK" in printed:
         sys.exit("The box is still holding its pins from an earlier run. Unplug it, plug it back in, and run again.")
     try:
-        results = read_results(printed)
+        results = read_results(printed, expected())
     except ValueError as problem:
         print(printed[-1500:])
         sys.exit("Not a result to trust: %s. What the box printed is above." % problem)

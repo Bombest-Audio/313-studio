@@ -22,12 +22,17 @@ class StageTests(unittest.TestCase):
         self.assertEqual((st[1], st[2], st[4]), (4, 4, 2))       # everything hidden, rule dropping
         self.assertFalse(st[6])
 
-    def test_no_card_hands_over_with_a_two_frame_glitch(self):
+    def test_no_card_hands_over_as_the_grid_dithers_in(self):
         self.assertEqual(B.stage(2390, False)[5:], (3, True))
-        self.assertEqual(B.stage(2440, False)[5:], (1, True))
-        self.assertEqual(B.stage(2490, False)[5:], (0, True))
-        self.assertFalse(B.finished(2489, False))
-        self.assertTrue(B.finished(2490, False))
+        self.assertEqual(B.stage(2440, False)[5:], (2, True))
+        self.assertEqual(B.stage(2490, False)[5:], (1, True))
+        self.assertEqual(B.stage(2540, False)[5:], (0, True))
+        self.assertFalse(B.finished(2589, False))
+        self.assertTrue(B.finished(2590, False))
+
+    def test_handoff_drops_the_rule_into_the_row_with_no_chip(self):
+        st = B.stage(2300, False)
+        self.assertEqual((st[4], st[5], st[6]), (2, 0, False))   # the rule falls; nothing of the play screen yet
 
     def test_card_path_shows_the_card_then_drops(self):
         self.assertFalse(B.stage(2199, True)[3])                  # still dithering "313" out
@@ -36,7 +41,7 @@ class StageTests(unittest.TestCase):
         self.assertEqual(B.stage(3000, True)[1:4], (0, 0, True))  # hold
         self.assertFalse(B.stage(3850, True)[3])                  # card gone, rule dropping
         self.assertEqual(B.stage(3990, True)[5:], (3, True))
-        self.assertTrue(B.finished(4090, True))
+        self.assertTrue(B.finished(4190, True))
 
     def test_levels_never_go_backwards_while_dithering_out(self):
         last = -1

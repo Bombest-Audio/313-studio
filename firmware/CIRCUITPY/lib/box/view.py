@@ -1,41 +1,17 @@
 # What the OLED shows, as plain data. Pure Python: the engine builds a state dict, build() turns it into a View dict,
-# display.py draws it on the box and the simulator and the app draw the same dict. Layout: docs/box-ux.md B2 to B6.
-# The cost model and plan() (spec C) decide how much of a change fits in one screen send.
+# display.py draws it on the box, and the simulator and the app draw the same dict. Layout: docs/box-ux.md B2 to B8.
+# The cost model and plan() (docs/box-ux.md C) decide how much of a change fits in one screen send.
 from .toast import display_name  # noqa: F401  (re-exported: the one place names are made fit for the screen)
 
-# Chip kinds
-PLAIN, FILL, OUTLINE = "plain", "fill", "outline"
-# Map tile codes: Blank, Dot, Outline, Solid, Mark, Hole, muted (X), Plus
-MAP_CODES = "BDOSMHXP"
-# Strip flags (one int per step). The beat marks (steps 1, 5, 9, 13) are drawn from the step number, not stored.
-ON, DIM, HEAD, FLASH = 1, 2, 4, 8
+# Pad tile codes: Blank, Dot, Outline, Solid, Mark (dot + outline), Hole, Centre, muted (X), Plus
+GRID_CODES = "BDOSMHCXP"
+# Step row flags (one int per step)
+ON, HEAD = 1, 4
 
-EXIT_LATCHED = "TAP AGAIN=EXIT"
-EXIT_HELD = "LET GO = BACK"
-HINTS = {"SOUND": "PAD = PICK", "PATTERN": "PAD = PATTERN", "TEMPO": "TAP IN TIME", "STEP": "PAD = STEP",
-         "MUTE": "PAD = MUTE"}
-SHEET = ("PLAY=SAVE  LIVE=UNDO", "STEP=CLEAR PATRN=COPY", "MUTE=ALL ON PAD=PICK", "SOUND/TEMPO=RESET",
-         "KNOBS PITCH LEVEL VOL")
-LINE_COLS = 14
-KNOB_LABEL_COLS, KNOB_VALUE_COLS = 5, 8
-
-
-MODES = ("SOUND", "PATTERN", "TEMPO", "STEP", "MUTE")
-# The 15 chips the header can show: each is pre-drawn once as a 46 x 9 tile (display.py).
-CHIPS = ([("HOME", PLAIN)] + [(m, k) for m in MODES for k in (FILL, OUTLINE)]
-         + [("LIVE", OUTLINE), ("REC", FILL), ("DEMO", FILL), ("MIC", FILL)])
-
-
-def strip_key(flags, beat):
-    """The strip tile a step needs: its flags, minus what the tile art ignores. (flags, on_a_beat_mark)."""
-    if flags & FLASH:
-        return (FLASH, False)
-    if flags & ON:
-        return (flags & (ON | DIM | HEAD), False)
-    return (flags & HEAD, bool(beat))
-
-
-STRIP_KEYS = sorted(set(strip_key(f, b) for f in range(16) for b in (0, 1)))
+LABEL_COLS = 6        # the left strip: label and note line
+TAKE_COLS = 10        # a takeover holds at most 10 characters
+BIG_COLS = 6          # up to this many characters use the scale 3 value (5 when an arrow shows)
+PLAIN, INV = "plain", "inv"
 
 
 def fit(text, width, right=False):
@@ -44,167 +20,168 @@ def fit(text, width, right=False):
     return gap + text if right else text + gap
 
 
-_KLINES = {}          # (label, value, arrow) -> line. A draw makes the same few lines again and again, and each one costs ~1 ms on the box
-CACHE_MAX = 48        # most results a memo keeps. When one fills it is emptied, so it can't grow without limit
+def note_text(text):
+    """A note-line reply: capitals, underscores as spaces, cut to the strip's 6 columns."""
+    return text.upper().replace("_", " ")[:LABEL_COLS]
 
 
-def kline(label, value, arrow=""):
-    """A knob line: LABEL(5) value(8, right-aligned) arrow(1). The arrow says which way to turn an uncaught knob."""
-    key = (label, value, arrow)
-    line = _KLINES.get(key)
-    if line is None:
-        if len(_KLINES) >= CACHE_MAX:
-            _KLINES.clear()
-        line = (fit(label[:KNOB_LABEL_COLS], KNOB_LABEL_COLS) + fit(str(value)[:KNOB_VALUE_COLS], KNOB_VALUE_COLS, True)
-                + (arrow or " "))[:LINE_COLS]
-        _KLINES[key] = line
-    return line
+# ---------- build: state in, View out ----------
+def grid_mode(s):
+    """Which grid the pads show. Demo lock and LIVE show the home grid, whatever mode is latched underneath."""
+    if s.get("locked") or s.get("live"):
+        return None
+    return s.get("mode")
 
 
-def status_text(pattern, queued, tempo):
-    """The header status, 10 columns. While a pattern waits for the bar to end the BPM suffix gives way to it."""
-    if queued is not None:
-        return ("P%d>%d %3d" % (pattern, queued, tempo))[:10]
-    return "P%-2d %3dBPM" % (pattern, tempo)
-
-
-def chip_for(s):
-    """(text, kind) for the mode chip. Priority: demo, mic, LIVE, mode, home. SHIFT is only the badge."""
+def label_for(s):
+    """[text, style] for the left strip. Priority: demo, mic, LIVE, mode, home (empty). SHIFT never changes it."""
     if s.get("locked"):
-        return "DEMO", FILL
+        return ["DEMO", PLAIN]
     if s.get("mic"):
-        return "MIC", FILL
+        return ["MIC", INV]
     if s.get("live"):
-        return ("REC", FILL) if s.get("playing") else ("LIVE", OUTLINE)
+        return ["REC", INV] if s.get("playing") else ["LIVE", PLAIN]
     mode = s.get("mode")
-    if mode:
-        return mode, OUTLINE if s.get("held") else FILL
-    return "HOME", PLAIN
+    if not mode:
+        return ["", PLAIN]
+    style = PLAIN if s.get("held") else INV
+    if mode == "PATTERN":
+        return [("PAT %d" % s.get("pattern", 1))[:LABEL_COLS], style]
+    if mode == "TEMPO":
+        return [("%dBPM" % s.get("tempo", 120))[:LABEL_COLS], style]
+    return [mode[:LABEL_COLS], style]
 
 
-def transport_for(s):
-    if s.get("live") and s.get("playing"):
-        return "rec"
-    if not s.get("playing"):
-        return "stop"
-    step = s.get("step", -1)
-    return "playinv" if step >= 0 and step % 4 == 0 else "play"
-
-
-def map_for(s):
-    """16 tile codes, pad 1 first (bottom left; the display places them)."""
-    pads, sel = s["pads"], s.get("sel", 0)
+def grid_for(s):
+    """16 tile codes, pad 1 first (bottom left; the renderer places them). docs/box-ux.md B4."""
+    pads = s["pads"]
+    sel = s.get("sel", 0)
     muted = s.get("muted", ())
-    mode = None if (s.get("locked") or s.get("live")) else s.get("mode")
-    steps = s.get("steps", ())
+    mode = grid_mode(s)
     out = []
     if mode == "SOUND":
         for n in range(16):
-            out.append("S" if n == sel else ("D" if not pads[n] else "O"))
+            out.append("S" if n == sel and pads[n] else ("O" if pads[n] else "B"))
     elif mode == "PATTERN":
         count, cur, queued = s.get("pattern_count", 1), s.get("pattern", 1) - 1, s.get("queued")
+        chain = s.get("chain") or ()
         for n in range(16):
             if n < count:
-                out.append("S" if n == cur else "O")
+                if chain:
+                    out.append("H" if n == cur else ("S" if (n + 1) in chain else "O"))
+                else:
+                    out.append("S" if n == cur else "O")
             else:
                 out.append("P" if n == count and count < 16 else "B")
-        if queued is not None and s.get("blink"):
+        if queued is not None and 0 < queued <= count and s.get("blink"):
             out[queued - 1] = "S"
     elif mode == "TEMPO":
         taps = s.get("beat_count", 0)
         for n in range(16):
-            out.append("S" if n < 4 and n < taps else "O")
+            out.append(("S" if n < taps else "O") if n < 4 else "B")
     elif mode == "STEP":
-        head = s.get("head", -1)
+        steps = s.get("steps", ())
+        head = s.get("head", -1) if s.get("playing") else -1
         for n in range(16):
-            on = bool(steps[n]) if n < len(steps) else False
-            if head == n:
-                out.append("H" if on else "M")
+            on = n < len(steps) and bool(steps[n])
+            if n == head:
+                out.append("H" if on else "C")
             else:
                 out.append("S" if on else "O")
     elif mode == "MUTE":
         for n in range(16):
             name = pads[n]
-            out.append("D" if not name else ("X" if name in muted else "O"))
+            out.append("B" if not name else ("X" if name in muted else "O"))
     else:
         fired = s.get("fired", ())
         for n in range(16):
             name = pads[n]
-            c = "D" if not name else "O"
-            if name and name in muted:
+            if not name:
+                c = "B"
+            elif name in muted:
                 c = "X"
-            elif n == sel and name:
+            elif n == sel:
                 c = "M"
-            if n in fired:
+            else:
+                c = "D"
+            if n in fired and name:
                 c = "S"
             out.append(c)
     return "".join(out)
 
 
-def strip_for(s):
-    """16 ints of ON / DIM / HEAD / FLASH flags: the selected sound's steps (or the last LIVE hit's), and the playhead."""
-    steps = s.get("steps", ())
-    dim = bool(s.get("sel_muted"))
+def row_for(s):
+    """16 ints: ON where any sound in the current pattern has a hit, HEAD on the playhead while playing."""
+    hits = s.get("row_hits", ())
     head = s.get("head", -1) if s.get("playing") else -1
-    flash = s.get("flash", -1)
     out = []
     for i in range(16):
-        v = 0
-        if i < len(steps) and steps[i]:
-            v |= ON | (DIM if dim else 0)
+        v = ON if i < len(hits) and hits[i] else 0
         if i == head:
             v |= HEAD
-        if i == flash:
-            v |= FLASH
         out.append(v)
     return out
 
 
-def lines_for(s):
-    """The four info lines. s["knobs"] is three (label, value, arrow) tuples for what the knobs do right now."""
-    knobs = [kline(*k) if k else "" for k in s.get("knobs", ((), (), ()))]
-    knobs += [""] * (3 - len(knobs))
-    if s.get("locked"):
-        return ["PADS + PLAY", "", "KNOBS LOCKED", ""]
-    if s.get("shift"):
-        return ["SHIFT=2ND JOB", knobs[0], knobs[1], knobs[2]]
-    if s.get("live"):
-        return ["HITS RECORD" if s.get("playing") else "PLAY TO REC", knobs[0], knobs[1], knobs[2]]
-    mode = s.get("mode")
-    if mode is None:
-        return ["PADS PLAY", knobs[0], knobs[1], knobs[2]]
-    exit_line = EXIT_HELD if s.get("held") else EXIT_LATCHED
-    last = knobs[2] if (s.get("show_fx") and mode != "TEMPO") else exit_line
-    return [HINTS[mode], knobs[0], knobs[1], last]
+def _take(label, value, style=PLAIN, arrow="", bar=None, glitch=False):
+    return {"label": label[:TAKE_COLS], "value": value[:TAKE_COLS], "arrow": arrow, "style": style,
+            "bar": None if bar is None else float(bar), "glitch": bool(glitch)}
+
+
+def take_for(s):
+    """The takeover, or None. Order: an error, the save bar, any other message, a knob turned in the last second.
+    s["toast"] is (text, priority) from toast.Toasts.current(); s["knob"] is (label, value, arrow) or None."""
+    toast = s.get("toast")
+    if toast and toast[1] >= 3:
+        return _take("", toast[0], INV)
+    bar = s.get("save_bar")
+    if bar is not None:
+        return _take("SAVE", "", bar=bar)
+    if toast:
+        return _take("MIC" if s.get("mic") else "", toast[0], glitch=s.get("glitch"))
+    knob = s.get("knob")
+    if knob:
+        return _take(str(knob[0]), str(knob[1]), arrow=knob[2] if len(knob) > 2 else "")
+    return None
+
+
+def note_for(s):
+    note = s.get("note")
+    return note_text(note) if note else ""
 
 
 def build(s):
-    """State dict in, View dict out. Keys the engine must give: pads (16 sound names or None). The rest default."""
-    chip = chip_for(s)
-    toast = s.get("toast")                       # (text, priority) or None
-    big = (toast[0] if toast else s.get("resting", ""))[:10]
-    inv = bool(toast and toast[1] >= 3)
-    bar = s.get("save_bar")
+    """State dict in, View dict out (docs/box-ux.md B3). The engine must give pads (16 sound names or None)."""
     return {
-        "chip": [chip[0], chip[1]],
-        "status": status_text(s.get("pattern", 1), s.get("queued"), s.get("tempo", 120)),
-        "shift": bool(s.get("shift")),
-        "hook": bool(s.get("hook_paused")),
-        "transport": transport_for(s),
-        "big": big,
-        "bigStyle": "bar" if bar is not None else ("inv" if inv else "plain"),
-        "bar": 0.0 if bar is None else float(bar),
-        "glitch": bool(s.get("glitch")),
-        "lines": [t[:LINE_COLS] for t in lines_for(s)],
-        "map": map_for(s),
-        "strip": strip_for(s),
-        "sheet": bool(s.get("sheet")) and not s.get("locked"),
+        "label": label_for(s),
+        "note": note_for(s),
+        "marks": {"shift": bool(s.get("shift")), "hook": bool(s.get("hook_paused"))},
+        "grid": grid_for(s),
+        "row": row_for(s),
+        "take": take_for(s),
     }
 
 
+def fades(view):
+    """True if this View's S tiles are hits the renderer fades out within the step (home, LIVE and DEMO grids).
+    False for a screen still being drawn from blank, whose label has not been sent yet."""
+    label = view["label"]
+    return label is not None and label[0] in ("", "LIVE", "REC", "DEMO")
+
+
+def playing(view):
+    return any(f & HEAD for f in view["row"])
+
+
 # ---------- cost model and plan (docs/box-ux.md C) ----------
-AREA_MS, PAGE_COL_MS = 0.2, 0.042
+# Measured on the first box with tools/bench_screen.py (2026-11-19, SH1106 on a 400 kHz bus): a 6 x 6 row cell 1.2 ms,
+# a 12 x 12 pad tile 2.2 ms (2 pages) or 2.9 ms (3 pages), a one-page band across the screen 7.9 ms, a two-page band
+# 12 to 15 ms, the whole takeover at once about 54 ms. Most of it is wire time: at 100 kHz the band takes 35 ms.
+AREA_MS, PAGE_COL_MS = 0.8, 0.055
 REFRESH_BUDGET_MS = 12
+SEND_PYTHON_MS = 2.0               # the Python part of a send on the box (plan, merge, writing the tiles), measured
+BAND_PAGES = (1, 1, 1, 1, 1, 1, 1)  # the takeover's seven bands, top down, one page each: y0-7, y8-15 ... y48-55
+FADE_PRIORITY = 5
 
 
 def cost(width_px, pages):
@@ -212,60 +189,113 @@ def cost(width_px, pages):
     return AREA_MS + PAGE_COL_MS * width_px * pages
 
 
-def _span(a, b, width):
-    """(first, last) changed index of two equal-length texts, or None if the same."""
-    a, b = fit(a, width), fit(b, width)
-    idx = [i for i in range(width) if a[i] != b[i]]
-    return (idx[0], idx[-1]) if idx else None
+def _tile_pages(n):
+    """How many 8-row pages pad n's 12 x 12 tile touches."""
+    y = 14 * (3 - n // 4)
+    return (y + 11) // 8 - y // 8 + 1
+
+
+TILE_MS = [2.3 if _tile_pages(n) == 2 else 4.0 for n in range(16)]   # measured: the model says 2.1 and 2.8
+ROW_MS = cost(6, 1)
+LABEL_MS = cost(36, 2)
+NOTE_MS = cost(36, 2)
+MARKS_MS = cost(6, 3)
+TAKE_MS = cost(128, 7)
+BAND_MS = [cost(128, p) for p in BAND_PAGES]
+BANDS = len(BAND_PAGES)
+
+# Area keys, made once: building "row.%d" strings for every send is a real cost on the box.
+ROW_KEYS = ["row.%d" % n for n in range(16)]
+GRID_KEYS = ["grid.%d" % n for n in range(16)]
+TAKE_KEYS = ["take.%d" % b for b in range(BANDS)]
+_WHERE = {}                          # key -> (part, index), for merge() and display.py
+for _n in range(16):
+    _WHERE[ROW_KEYS[_n]] = ("row", _n)
+    _WHERE[GRID_KEYS[_n]] = ("grid", _n)
+for _b in range(BANDS):
+    _WHERE[TAKE_KEYS[_b]] = ("band", _b)
+
+
+def where(key):
+    """(part, index) for a row, grid or band key, or (key, None) for label, note, marks and take."""
+    return _WHERE.get(key) or (key, None)
 
 
 def blank():
     """The View of a screen nothing has been drawn on. Every area of a real View differs from it."""
-    return {"chip": None, "status": "", "shift": None, "hook": None, "transport": None, "big": "", "bigStyle": None,
-            "bar": None, "glitch": None, "lines": ["", "", "", ""], "map": " " * 16, "strip": [None] * 16,
-            "sheet": False}
+    return {"label": None, "note": None, "marks": None, "grid": " " * 16, "row": [None] * 16, "take": None}
 
 
-def areas(old, new):
+ALL, NONE = "1" * BANDS, "0" * BANDS
+
+
+def bands(v):
+    """Which takeover bands show, top down, as a mask of one character per band. A settled View: all with a takeover, none without.
+    Only a View merged in the middle of a wipe carries its own "bands" key."""
+    b = v.get("bands")
+    if b is not None:
+        return b
+    return ALL if v["take"] is not None else NONE
+
+
+def _take_change_ms(a, b):
+    """A takeover changing while it shows: only what moved. A value change costs its new width, 3 pages."""
+    if a.get("style") != b.get("style") or (a.get("bar") is None) != (b.get("bar") is None):
+        return TAKE_MS
+    ms = 0.0
+    if a["label"] != b["label"]:
+        ms += cost(6 * max(len(a["label"]), len(b["label"])), 1)
+    if a["value"] != b["value"] or a["arrow"] != b["arrow"] or a["glitch"] != b["glitch"]:
+        ms += cost(18 * max(len(a["value"]), len(b["value"]), 1), 3)
+    if a["bar"] != b["bar"]:
+        ms += cost(100, 2)
+    return ms or AREA_MS
+
+
+def areas(old, new, whole=False):
     """What differs between two Views, as (priority, key, ms) in send order. Lower priority numbers go first.
-    Keys: chip, status, flags, transport, line.0..3, map.n, strip.n, big. Map flashes get the last priority."""
-    out = []
+    Keys: row.n, take.b and marks (0), label and note (1), grid.n (2, or 5 for a hit fade on a home grid), take (3).
+    take.b is one band of a takeover wiping in or out while the beat plays, top down. It goes right after the row
+    cells so the busy screens (STEP, with tiles changing every step) cannot starve it. whole: no wipe, one hard cut.
+    While a takeover covers the screen the grid, strips and marks under it are not sent: they go when it leaves.
+    Runs on every step: it skips whole parts that did not change and fills one list per priority instead of sorting."""
     if old is None:
         old = blank()
-    if old["chip"] != new["chip"]:
-        out.append((0, "chip", cost(46, 2)))
-    sp = _span(old["status"], new["status"], 10)
-    if sp:
-        out.append((0, "status", cost((sp[1] - sp[0] + 1) * 6, 1)))
-    if (old["shift"], old["hook"]) != (new["shift"], new["hook"]):
-        out.append((0, "flags", cost(12, 1)))
-    if old["transport"] != new["transport"]:
-        out.append((0, "transport", cost(6, 1)))
-    if old["lines"][0] != new["lines"][0]:
-        sp = _span(old["lines"][0], new["lines"][0], 14)
-        out.append((1, "line.0", cost((sp[1] - sp[0] + 1) * 6, 1)))
-    for n in range(16):
-        a, b = old["map"][n], new["map"][n]
-        if a != b:
-            flash = "S" in (a, b) and new["chip"][0] in ("HOME", "LIVE", "REC", "DEMO", "MIC")
-            out.append((5 if flash else 2, "map.%d" % n, cost(8, 1)))
-        if old["strip"][n] != new["strip"][n]:
-            out.append((2, "strip.%d" % n, cost(8, 1)))
-    if (old["big"], old["bigStyle"], old["bar"], old["glitch"]) != (new["big"], new["bigStyle"], new["bar"], new["glitch"]):
-        if old["bigStyle"] != new["bigStyle"] or old["bigStyle"] == "bar" or new["bigStyle"] == "bar":
-            width = 120
-        else:
-            sp = _span(old["big"], new["big"], 10)
-            width = 12 * (sp[1] - sp[0] + 1) if sp else 120
-        out.append((3, "big", cost(width, 2)))
-    for i in (1, 2, 3):
-        if old["lines"][i] != new["lines"][i]:
-            sp = _span(old["lines"][i], new["lines"][i], 14)
-            out.append((4, "line.%d" % i, cost((sp[1] - sp[0] + 1) * 6, 1)))
-    if old["sheet"] != new["sheet"]:
-        out.append((3, "sheet", 3 * cost(128, 2)))
-    out.sort(key=lambda a: a[0])
-    return out
+    first, strips, tiles, take, fades_ = [], [], [], [], []
+    orow, nrow = old["row"], new["row"]
+    if orow != nrow:
+        for n in range(16):
+            if orow[n] != nrow[n]:
+                first.append((0, ROW_KEYS[n], ROW_MS))
+    shown, want = bands(old), bands(new)
+    wipe = shown != want and not whole and playing(new)
+    if wipe:
+        b = shown.index("0" if want == ALL else "1")            # the top band still to change
+        first.append((0, TAKE_KEYS[b], BAND_MS[b]))
+    if not (want == ALL and shown == ALL):
+        if old["marks"] != new["marks"]:
+            first.append((0, "marks", MARKS_MS))
+        same_label = old["label"] == new["label"]
+        if not same_label:
+            strips.append((1, "label", LABEL_MS))
+        if old["note"] != new["note"]:
+            strips.append((1, "note", NOTE_MS))
+        og, ng = old["grid"], new["grid"]
+        if og != ng:
+            fade = same_label and fades(new)
+            for n in range(16):
+                a, b = og[n], ng[n]
+                if a != b:
+                    if fade and (a == "S" or b == "S"):
+                        fades_.append((FADE_PRIORITY, GRID_KEYS[n], TILE_MS[n]))
+                    else:
+                        tiles.append((2, GRID_KEYS[n], TILE_MS[n]))
+    if shown == want:
+        if want == ALL and old["take"] != new["take"]:
+            take.append((3, "take", _take_change_ms(old["take"], new["take"])))
+    elif not wipe:
+        take.append((3, "take", TAKE_MS))                        # stopped, or forced: a hard cut
+    return first + strips + tiles + take + fades_
 
 
 def plan(old, new, budget=REFRESH_BUDGET_MS):
@@ -282,38 +312,43 @@ def plan(old, new, budget=REFRESH_BUDGET_MS):
     return now, later
 
 
-BIG_KEYS = ("big", "bigStyle", "bar", "glitch")
-
-
-def merge(old, target, sent, sheet_done=True):
+def merge(old, target, sent):
     """The View the screen holds after some areas were sent: old (or None for a blank screen), with the parts named
-    in `sent` taken from target. sent: areas() entries. sheet_done: False while the help sheet is still wiping."""
+    in `sent` taken from target. sent: areas() entries. In a wipe the result has a "bands" mask (see bands())."""
     if old is None:
         old = blank()
     shown = dict(old)
-    lines = shown["lines"] = list(old["lines"])
-    strip = shown["strip"] = list(old["strip"])
-    tiles = list(old["map"])
+    mask = None
+    row = tiles = None
     for area in sent:
-        key = area[1]
-        if key == "flags":
-            shown["shift"], shown["hook"] = target["shift"], target["hook"]
-        elif key == "big":
-            for k in BIG_KEYS:
-                shown[k] = target[k]
-        elif key == "sheet":
-            if sheet_done:
-                shown["sheet"] = target["sheet"]
-        elif key.startswith("line."):
-            i = int(key[5:])
-            lines[i] = target["lines"][i]
-        elif key.startswith("map."):
-            n = int(key[4:])
-            tiles[n] = target["map"][n]
-        elif key.startswith("strip."):
-            n = int(key[6:])
-            strip[n] = target["strip"][n]
-        elif key in ("chip", "status", "transport"):
-            shown[key] = target[key]
-    shown["map"] = "".join(tiles)
+        part, n = where(area[1])
+        if part == "row":
+            if row is None:
+                row = shown["row"] = list(old["row"])
+            row[n] = target["row"][n]
+        elif part == "grid":
+            if tiles is None:
+                tiles = list(old["grid"])
+            tiles[n] = target["grid"][n]
+        elif part == "take":
+            shown["take"] = target["take"]
+            mask = list(bands(target))
+        elif part == "band":
+            if mask is None:
+                mask = list(bands(old))
+            mask[n] = bands(target)[n]
+            if target["take"] is not None:
+                shown["take"] = target["take"]
+        else:
+            shown[part] = target[part]
+    if tiles is not None:
+        shown["grid"] = "".join(tiles)
+    if mask is None:
+        return shown                       # no band moved: old's mask (a "bands" key, if any) still holds
+    mask = "".join(mask)
+    shown.pop("bands", None)
+    if mask == NONE:
+        shown["take"] = None
+    elif mask != ALL:
+        shown["bands"] = mask              # mid-wipe: the View alone can't say which bands show
     return shown

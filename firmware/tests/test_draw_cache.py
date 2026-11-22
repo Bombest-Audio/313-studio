@@ -10,15 +10,6 @@ from box import mapping, view  # noqa: E402
 
 
 class Memos(unittest.TestCase):
-    def test_kline_gives_the_same_line_every_time_and_stays_small(self):
-        first = view.kline("TONE", "2400HZ", "<")
-        self.assertEqual(first, view.kline("TONE", "2400HZ", "<"))
-        self.assertEqual(len(first), view.LINE_COLS)
-        for i in range(view.CACHE_MAX * 3):
-            view.kline("TONE", "%dHZ" % i, "")
-        self.assertLessEqual(len(view._KLINES), view.CACHE_MAX)
-        self.assertEqual(first, view.kline("TONE", "2400HZ", "<"))
-
     def test_knob_parts_keeps_each_answer_apart_and_stays_small(self):
         self.assertEqual(mapping.knob_parts("beat.tempo", 120), ("BPM", "120"))
         self.assertEqual(mapping.knob_parts("beat.tempo", 90), ("BPM", "90"))

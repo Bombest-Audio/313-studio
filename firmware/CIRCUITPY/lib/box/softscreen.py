@@ -5,9 +5,6 @@ from . import pixfont as F
 from . import view as V
 
 W, H = 128, 64
-BAND_Y = ((9, 24), (24, 40), (40, 56))          # the help sheet covers these rows, one band at a time
-SHEET_Y = (16, 24, 32, 40, 48)
-SHEET_BAND = (0, 1, 1, 2, 2)
 
 
 def new_frame():
@@ -63,109 +60,127 @@ def text57b(fb, text, x, y, scale=2, v=1):
         glyph(fb, ch, x + i * F.F57_ADVANCE * scale, y, scale, v)
 
 
-def map_tile(fb, x, y, code):
-    """One map tile: art is 7 x 7 inside the 8 x 8 cell."""
+BAYER = ((0, 8, 2, 10), (12, 4, 14, 6), (3, 11, 1, 9), (15, 7, 13, 5))
+GRID_X, GRID_PITCH, TILE = 37, 14, 12      # docs/box-ux.md B2
+ROW_Y = 58
+
+
+def dither(fb, x, y, w, h, level):
+    """Hide the pixels of an area whose Bayer value is below level (0, 4, 8, 12 or 16)."""
+    for j in range(h):
+        for i in range(w):
+            if BAYER[(y + j) & 3][(x + i) & 3] < level:
+                px(fb, x + i, y + j, 0)
+
+
+def pad_tile(fb, x, y, code, fade=0):
+    """One 12 x 12 pad tile with its top-left at (x, y). fade 1 to 3 dithers a solid tile (Bayer 4, 8, 12)."""
     if code == "D":
-        rect(fb, x + 2, y + 2, 3, 3)
+        rect(fb, x + 5, y + 5, 2, 2)
     elif code == "O":
-        rect_outline(fb, x, y, 7, 7)
+        rect_outline(fb, x, y, TILE, TILE)
     elif code == "S":
-        rect(fb, x, y, 7, 7)
+        rect(fb, x, y, TILE, TILE)
+        if fade:
+            dither(fb, x, y, TILE, TILE, fade * 4)
     elif code == "M":
-        rect_outline(fb, x, y, 7, 7)
-        rect(fb, x + 2, y + 2, 3, 3)
+        rect_outline(fb, x, y, TILE, TILE)
+        rect(fb, x + 5, y + 5, 2, 2)
     elif code == "H":
-        rect(fb, x, y, 7, 7)
-        rect(fb, x + 2, y + 2, 3, 3, 0)
+        rect(fb, x, y, TILE, TILE)
+        rect(fb, x + 4, y + 4, 4, 4, 0)
+    elif code == "C":
+        rect_outline(fb, x, y, TILE, TILE)
+        rect(fb, x + 4, y + 4, 4, 4)
     elif code == "X":
-        rect_outline(fb, x, y, 7, 7)
-        for i in range(1, 6):
-            px(fb, x + i, y + i)
-            px(fb, x + i, y + 6 - i)
+        for i in range(5):
+            px(fb, x + 3 + i, y + 3 + i)
+            px(fb, x + 7 - i, y + 3 + i)
     elif code == "P":
-        rect_outline(fb, x, y, 7, 7)
-        for k in range(1, 6):
-            px(fb, x + 3, y + k)
-            px(fb, x + k, y + 3)
+        rect(fb, x + 3, y + 6, 7, 1)
+        rect(fb, x + 6, y + 3, 1, 7)
 
 
 def map_xy(n):
     """Top-left of pad n's tile: pad 1 (n = 0) is bottom left."""
-    return 2 + 8 * (n % 4), 24 + 8 * (3 - n // 4)
+    return GRID_X + GRID_PITCH * (n % 4), GRID_PITCH * (3 - n // 4)
 
 
-def strip_tile(fb, x, y, flags, beat):
-    if flags & V.FLASH:
-        rect(fb, x + 1, y, 6, 8)
-        return
-    if flags & V.ON:
-        for j in range(3, 8):
-            for i in range(6):
-                if not flags & V.DIM or (i + j) % 2 == 0:
-                    px(fb, x + 1 + i, y + j)
-    else:
-        rect(fb, x + 1, y + 7, 6, 1)
-        if beat:
-            rect(fb, x + 1, y + 6, 6, 1)
+def row_cell(fb, k, flags, y=ROW_Y):
+    """Step k of the step row: the playhead solid, a step with hits an outline, an empty step a line at the bottom."""
+    x = 1 + 8 * k
     if flags & V.HEAD:
-        rect(fb, x + 1, y, 6, 2)
-
-
-def draw_chip(fb, text, kind, dx=0):
-    text = text[:7]
-    if kind == V.FILL:
-        rect(fb, dx, 0, 46, 9)
-        for i, ch in enumerate(text):
-            glyph(fb, ch, 2 + dx + i * 6, 1, 1, 0)
-    elif kind == V.OUTLINE:
-        rect_outline(fb, dx, 0, 46, 9)
-        text57(fb, text, 2 + dx, 0)
+        rect(fb, x, y, 6, 6)
+    elif flags & V.ON:
+        rect_outline(fb, x, y, 6, 6)
     else:
-        text57(fb, text, 2 + dx, 0)
+        rect(fb, x, y + 5, 6, 1)
 
 
-def render(view, bands=(True, True, True), chip_dx=0, chip_glitch=False):
-    """The View as a frame: a list of 64 bytearrays of 128 pixels (1 = lit). bands: which help-sheet bands are in."""
+def take_layout(take):
+    """Where a takeover's parts go: (label_x, value_scale, value_x, value_y, arrow_x or None)."""
+    label, value, arrow = take["label"][:10], take["value"][:10], take["arrow"]
+    lx = (W - len(label) * 6 + 1) // 2
+    scale = 3 if len(value) <= (V.BIG_COLS - 1 if arrow else V.BIG_COLS) else 2
+    vx = (W - len(value) * 6 * scale + 1) // 2
+    vy = 20 if scale == 3 else 24
+    ax = None if not arrow else (3 if arrow == "<" else 113)
+    return lx, scale, vx, vy, ax
+
+
+def draw_take(fb, take):
+    inv = take["style"] == V.INV
+    v = 0 if inv else 1
+    dx = 2 if take["glitch"] else 0
+    if inv:
+        rect(fb, 0, 4, W, 40)
+    lx, scale, vx, vy, ax = take_layout(take)
+    for i, ch in enumerate(take["label"][:10]):
+        glyph(fb, ch, lx + i * 6 + dx, 9, 1, v)
+    if take["bar"] is not None:
+        rect_outline(fb, 14, 24, 100, 12)
+        rect(fb, 16, 26, int(96 * min(1.0, max(0.0, take["bar"])) + 0.5), 8)
+    if take["value"]:
+        text57b(fb, take["value"][:10], vx + dx, vy, scale, v)
+    if ax is not None:
+        text57b(fb, take["arrow"], ax, 24, 2, v)
+    if take["glitch"]:
+        xor_row(fb, 0, W, 15)
+
+
+def draw_label(fb, label):
+    text, style = label[0][:V.LABEL_COLS], label[1]
+    if not text:
+        return
+    inv = style == V.INV
+    if inv:
+        rect(fb, 0, 0, 36, 9)               # an inverted label is always six columns wide
+    for i, ch in enumerate(text):
+        glyph(fb, ch, i * 6, 1, 1, 0 if inv else 1)
+
+
+def render(view, fade=0):
+    """The View as a frame: a list of 64 bytearrays of 128 pixels (1 = lit). fade 0 to 3 ages the hit tiles of a
+    home grid within their step (docs/box-ux.md B8); the View itself never says how old a hit is."""
     fb = new_frame()
-    draw_chip(fb, view["chip"][0], view["chip"][1], chip_dx)
-    if chip_glitch:
-        xor_row(fb, 0, 46, 4)
-    text57(fb, view["status"], 48, 0)
-    if view["shift"]:
-        text57(fb, "S", 108, 0, True)
-    if view["hook"]:
-        text57(fb, "!", 114, 0)
-    t = view["transport"]
-    text57(fb, {"rec": F.REC, "stop": F.STOP}.get(t, F.PLAY), 122, 0, t == "playinv")
-    big = view["big"][:10]
-    style = view["bigStyle"]
-    if style == "bar":
-        rect_outline(fb, 4, 9, 120, 14)
-        text57b(fb, big, (W - len(big) * 12) // 2, 9)
-        for y in range(10, 22):
-            xor_row(fb, 5, 5 + int(round(118 * view["bar"])), y)
-    elif style == "inv":
-        rect(fb, 4, 9, 120, 14)
-        text57b(fb, big, 4, 9, 2, 0)
-    else:
-        text57b(fb, big, 4 + (2 if view["glitch"] else 0), 9)
-    if view["glitch"]:
-        xor_row(fb, 4, 124, 15)
-    rect(fb, 0, 23, W, 1)
+    for k in range(16):
+        row_cell(fb, k, view["row"][k])
+    take = view["take"]
+    if take is not None:
+        draw_take(fb, take)
+        return fb
     for n in range(16):
         x, y = map_xy(n)
-        map_tile(fb, x, y, view["map"][n])
-    for i in range(4):
-        text57(fb, view["lines"][i], 40, 24 + 8 * i)
-    for s in range(16):
-        strip_tile(fb, 8 * s, 56, view["strip"][s], s % 4 == 0)
-    if view["sheet"]:
-        for b in range(3):
-            if bands[b]:
-                rect(fb, 0, BAND_Y[b][0], W, BAND_Y[b][1] - BAND_Y[b][0], 0)
-        for i in range(5):
-            if bands[SHEET_BAND[i]]:
-                text57(fb, V.SHEET[i], 1, SHEET_Y[i])
+        pad_tile(fb, x, y, view["grid"][n], fade)
+    draw_label(fb, view["label"])
+    for i, ch in enumerate(view["note"][:V.LABEL_COLS]):
+        glyph(fb, ch, i * 6, 11)
+    marks = view["marks"]
+    if marks["shift"]:
+        rect(fb, 122, 0, 6, 9)
+        glyph(fb, "S", 122, 1, 1, 0)
+    if marks["hook"]:
+        glyph(fb, "!", 122, 11)
     return fb
 
 

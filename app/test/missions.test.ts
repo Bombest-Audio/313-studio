@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { doneIds, MISSIONS, nextMission } from '../src/missions/missions';
 import { setPath } from '../src/project/starter';
+import { SECTIONS } from '../src/ui/Controls';
+import { PANELS } from '../src/ui/PanelView';
 import { freshState } from './helpers';
 
 const byId = (id: number) => MISSIONS.find((m) => m.id === id)!;
@@ -83,4 +85,22 @@ describe('missions', () => {
     expect(MISSIONS).toHaveLength(7);
     expect(nextMission(freshState({ padsSeen: [...Array(16).keys()] }))?.id).toBe(2);
   });
+
+  it('names only pages and Controls sections that exist', () => {
+    const pages = PANELS.map(([, label]) => label);
+    const sections = SECTIONS.map(([, label]) => label);
+    let s = freshState();
+    const hints = [byId(6).hint(s), byId(7).hint(s)];
+    let project = setPath(s.project, 'screen.boot_text', 'MIC CHECK');
+    hints.push(byId(7).hint({ ...s, project }));
+    project = setPath(project, 'screen.logo', [...Array(31).fill(0), 1]);
+    hints.push(byId(7).hint({ ...s, project }));
+    s = { ...s, project };
+    for (const hint of hints) {
+      for (const m of hint.matchAll(/on the (\w+) page/g)) expect(pages).toContain(m[1]);
+      for (const m of hint.matchAll(/in Controls, then (\w+)/g)) expect(sections).toContain(m[1]);
+      expect(hint).not.toMatch(/ panel\b/);
+    }
+  });
 });
+

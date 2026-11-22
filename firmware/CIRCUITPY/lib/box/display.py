@@ -5,12 +5,13 @@
 # Every screen update stops the main loop (and audio buffer refills) while it is sent, so this file is built to
 # send as little as possible. Measured with lessons/01_screen/probe_screen.py and probe_text.py:
 #   - A full redraw takes ~45-50 ms. Only changed areas are sent, and their cost grows with their size.
-#   - The SH1106 is sent 8-row "pages". Everything here sits inside as few pages as it can.
+#   - The SH1106 is sent 8-row "pages". The takeover is cut into one band per page, so a wipe sends one page per
+#     refresh (about 8 ms on the 400 kHz bus; a two-page band took 12 to 15 ms, over the budget).
 #   - Text uses TextGrid (one tile per character), not Label: a changed digit costs ~2 ms instead of ~12 ms.
-#   - The map and the step strip are 16 TileGrids each, so one changed cell sends one 8 x 8 area.
+#   - The pad grid and the step row are 16 TileGrids each, so one changed pad sends one 12 x 12 area.
 #   - auto_refresh is off. The engine calls refresh() right after a step fires, the moment furthest from the next step.
 #   - show() only records the View the engine wants. refresh() sends what view.plan() says fits in the budget
-#     (12 ms) and leaves the rest for the next refresh, so no send while the beat plays gets long.
+#     (12 ms) and leaves the rest for the next refresh, so no send while the beat plays gets long. Hit fades go last.
 import displayio
 from . import bootanim, pixfont, softscreen
 from . import pins as P
@@ -19,7 +20,12 @@ from .textgrid import TextGrid
 
 W, H = 128, 64
 INV = 0x100                      # add to a character's code to ask the font for its inverted tile
-BAYER = ((0, 8, 2, 10), (12, 4, 14, 6), (3, 11, 1, 9), (15, 7, 13, 5))
+BAYER = softscreen.BAYER
+BAND_Y = (0, 8, 16, 24, 32, 40, 48, 56)   # the takeover's seven bands, top down, one 8-row page each
+BIG = 3                          # the large takeover value: drawn from glyphs made 3 times bigger, cut on page edges
+BIG_Y = 20                       # where it starts (softscreen.take_layout), and where the pages cut it: y24, 32, 40
+BIG_CUTS = ((20, 24), (24, 32), (32, 40), (40, 41))
+FADE_TILES = 3                   # faded copies of the solid tile: Bayer 4, 8, 12
 
 
 class _Glyph:
@@ -45,20 +51,22 @@ class _Font:
         if i < 0:
             i = self.chars.find(ch.upper())
         if i < 0:
+            i = self.chars.find(" ")                  # a character the font lacks is a blank, as in pixfont.glyph57
+        if i < 0:
             return None
         return _Glyph(i + (self._n if inverted else 0))
 
 
-def _font_bitmap(chars, row0, height):
+def _font_bitmap(chars, row0, height, first=0):
     """One bitmap of every glyph, then every glyph inverted, in tiles 6 wide and `height` tall. row0: the tile row the
-    glyph's first row lands on (1 for 6 x 8 tiles, 0 for the 6 x 7 tiles of the big line)."""
+    glyph's row `first` lands on. first: the glyph row a tile starts at, so a tall glyph can be cut into two pieces."""
     n = len(chars)
     bm = displayio.Bitmap(6 * n * 2, height, 2)
     for i, ch in enumerate(chars):
         rows = pixfont.glyph57(ch)
         for y in range(height):
-            gy = y - row0
-            line = rows[gy] if 0 <= gy < 7 else None
+            gy = y - row0 + first
+            line = rows[gy] if 0 <= gy < 7 and y >= row0 else None
             for x in range(6):
                 lit = line is not None and x < 5 and line[x] == "#"
                 bm[6 * i + x, y] = 1 if lit else 0
@@ -66,17 +74,34 @@ def _font_bitmap(chars, row0, height):
     return bm
 
 
-def _tile_sheet(count, w, h, draw):
-    """One bitmap of `count` tiles side by side, each w x h. draw(frame, i) draws tile i at the top left of a blank
-    softscreen frame, so the box's tiles are the same pixels as the reference picture."""
-    bm = displayio.Bitmap(w * count, h, 2)
-    for i in range(count):
-        fb = softscreen.new_frame()
-        draw(fb, i)
-        for y in range(h):
-            row = fb[y]
-            for x in range(w):
-                bm[w * i + x, y] = row[x]
+def _big_font_bitmap(chars, y0, y1):
+    """Every glyph drawn BIG times bigger (tiles 6 * BIG wide), keeping only rows y0 to y1 of a value drawn at BIG_Y.
+    No inverted copies: an error's value is drawn black by swapping the palette."""
+    n = len(chars)
+    w = 6 * BIG
+    bm = displayio.Bitmap(w * n, y1 - y0, 2)
+    for i, ch in enumerate(chars):
+        rows = pixfont.glyph57(ch)
+        for y in range(y0, y1):
+            line = rows[(y - BIG_Y) // BIG]
+            for gx in range(5):
+                if line[gx] == "#":
+                    for k in range(BIG):
+                        bm[w * i + gx * BIG + k, y - y0] = 1
+    return bm
+
+
+def _copy(fb, bm, ox, oy, x0, y0, w, h):
+    """Copy a w x h area of a softscreen frame (top-left x0, y0) into a bitmap at (ox, oy)."""
+    for y in range(h):
+        row = fb[y0 + y]
+        for x in range(w):
+            bm[ox + x, oy + y] = row[x0 + x]
+
+
+def _solid(w, h):
+    bm = displayio.Bitmap(w, h, 2)
+    bm.fill(1)
     return bm
 
 
@@ -84,13 +109,20 @@ class Display:
     def __init__(self, i2c, log):
         self.ok = False
         self.dirty = False                 # something changed that refresh() hasn't sent yet
+        self.step_ms = 125                 # how long one step lasts: hit fades run over it. The engine keeps it set
         self._log = log
         self._splash = None                # the open splash.bin, the bitmap and the picture on top while the boot plays
         self._shown = None                 # the View the TileGrids hold now
         self._target = None                # the View the engine wants
-        self._bands = 0                    # help-sheet bands showing, 0 to 3
         self._boot = None                  # the last boot stage shown
         self._card = None                  # the team card layer while the boot plays
+        self._hit_at = [None] * 16         # when each pad tile turned solid on a home grid, for its fade
+        self._fade = [0] * 16              # the fade level each solid tile shows now
+        self._bar = 0                      # columns of the save bar filled
+        self._rehit = []                   # pads hit again while their tile was still solid: the fade starts over
+        self._redraw = False               # a boot layer changed: send even if the View did not
+        self._sent_for = None              # the target the last plan was made for, when nothing of it was left
+        self._take_set = {}                # what the takeover's pieces hold now, so a change touches only what moved
         try:
             displayio.release_displays()
             try:
@@ -121,107 +153,157 @@ class Display:
         black = displayio.Palette(2)               # opaque black and white: for layers that hide what is under them
         black[0], black[1] = 0x000000, 0xFFFFFF
         self._opaque = black
+        ink = displayio.Palette(2)                 # black letters on the error's white band; colour 0 transparent
+        ink[0], ink[1] = 0x000000, 0x000000
+        ink.make_transparent(0)
+        self._ink = ink
         chars = pixfont.F57_CHARS
+        self._inv_shift = len(chars)               # a font bitmap keeps each glyph inverted after the plain ones
         small = _Font(chars, 6, 8)
-        big = _Font(chars, 6, 7)
         small_bm = _font_bitmap(chars, 1, 8)
-        big_bm = _font_bitmap(chars, 0, 7)
+        tall = _Font(chars, 6, 9)                  # the label and the SHIFT mark: an inverted tile is 9 rows tall
+        tall_bm = _font_bitmap(chars, 1, 9)
+        top = _Font(chars, 6, 4)                   # takeover values are cut at glyph row 4, which lands on y32
+        top_bm = _font_bitmap(chars, 0, 4, 0)
+        bot = _Font(chars, 6, 3)
+        bot_bm = _font_bitmap(chars, 0, 3, 4)
         self.root = displayio.Group()
-        self.play = displayio.Group()              # the play screen, hidden while the boot owns the screen
+        self.play = displayio.Group()              # the grid, the strips and the marks; hidden while the boot plays
         self.root.append(self.play)
 
-        # header: chip, status, flags, transport
-        self._chip_bm = self._chip_bitmap()
-        self._chip_index = dict((c, i) for i, c in enumerate(V.CHIPS))
-        self.chip = displayio.TileGrid(self._chip_bm, pixel_shader=self.pal, width=1, height=1, tile_width=46, tile_height=9)
-        self.play.append(self.chip)
-        self.status = self._grid(small_bm, small, 10, 6, 8, 48, 0)
-        self.flags = self._grid(small_bm, small, 2, 6, 8, 108, 0)
-        self._transport_bm = self._transport_bitmap()
-        self.transport = displayio.TileGrid(self._transport_bm, pixel_shader=self.pal, width=1, height=1, tile_width=6, tile_height=8, x=122, y=0)
-        self.play.append(self.transport)
-
-        # big line: F57B at scale 2 (10 columns of 12 x 14), and the rule under it
-        self.big_group = displayio.Group(x=4, y=9, scale=2)
-        tiles = displayio.TileGrid(big_bm, pixel_shader=self.pal, width=10, height=1, tile_width=6, tile_height=7)
-        self.big_group.append(tiles)
-        self.play.append(self.big_group)
-        self.big = TextGrid(tiles, big, 10)
-        rule = displayio.Bitmap(W, 1, 2)
-        for x in range(W):
-            rule[x, 0] = 1
-        self.play.append(displayio.TileGrid(rule, pixel_shader=self.pal, x=0, y=23))
-
-        # pad map: 16 cells, pad 1 bottom left
-        self._map_bm = self._map_bitmap()
-        self._map = []
+        # pad grid: 16 tiles, pad 1 bottom left
+        self._grid_bm = self._grid_bitmap()
+        self._grid = []
         for n in range(16):
             x, y = softscreen.map_xy(n)
-            cell = displayio.TileGrid(self._map_bm, pixel_shader=self.pal, width=1, height=1, tile_width=8, tile_height=8, x=x, y=y)
+            cell = displayio.TileGrid(self._grid_bm, pixel_shader=self.pal, width=1, height=1, tile_width=12,
+                                      tile_height=12, x=x, y=y)
             self.play.append(cell)
-            self._map.append(cell)
+            self._grid.append(cell)
 
-        # info lines A to D
-        self.lines = [self._grid(small_bm, small, 14, 6, 8, 40, 24 + 8 * i) for i in range(4)]
+        # left strip: label (6 x 9 tiles) and note line; right strip: the marks
+        self.label = self._text(tall_bm, tall, 6, 6, 9, 0, 0, self.play)
+        self.note = self._text(small_bm, small, 6, 6, 8, 0, 10, self.play)
+        self.shift_mark = self._text(tall_bm, tall, 1, 6, 9, 122, 0, self.play)
+        self.hook_mark = self._text(small_bm, small, 1, 6, 8, 122, 10, self.play)
 
-        # help sheet: three opaque bands, each with its lines of text
-        self._sheet = []
-        for b in range(3):
-            y0, y1 = softscreen.BAND_Y[b]
+        # takeover: seven opaque bands, one per page, each holding the pieces of the message that fall inside it
+        self._bands = []
+        cover = displayio.Bitmap(W, 8, 2)                     # black; one bitmap behind all seven bands
+        for b in range(len(BAND_Y) - 1):
             g = displayio.Group()
-            bg = displayio.Bitmap(W, y1 - y0, 2)           # all colour 0: opaque black
-            g.append(displayio.TileGrid(bg, pixel_shader=self._opaque, x=0, y=y0))
-            for i in range(5):
-                if softscreen.SHEET_BAND[i] == b:
-                    grid = self._grid(small_bm, small, 21, 6, 8, 1, softscreen.SHEET_Y[i], g)
-                    grid.set(V.SHEET[i])
+            g.append(displayio.TileGrid(cover, pixel_shader=self._opaque, x=0, y=BAND_Y[b]))
             g.hidden = True
-            self.play.append(g)
-            self._sheet.append(g)
+            self.root.append(g)
+            self._bands.append(g)
+        band = self._bands
+        white8, white4 = _solid(W, 8), _solid(W, 4)            # an error's white band, y4 to y43
+        self._inv = [self._tile(white4, 0, 4, band[0])]
+        for b in range(1, 5):
+            self._inv.append(self._tile(white8, 0, BAND_Y[b], band[b]))
+        self._inv.append(self._tile(white4, 0, 40, band[5]))
+        self.take_label = self._text(small_bm, small, 10, 6, 8, 0, 8, band[1])
+        self._scan = self._tile(_solid(W, 1), 0, 15, band[1])  # SAVED's glitch scanline
+        self._values = {}
+        big = _Font(chars, 6 * BIG, 1)
+        pieces = []
+        for y0, y1 in BIG_CUTS:                                # the big value: one TextGrid per page it crosses
+            tiles = displayio.TileGrid(_big_font_bitmap(chars, y0, y1), pixel_shader=self.pal, width=V.BIG_COLS,
+                                       height=1, tile_width=6 * BIG, tile_height=y1 - y0, x=0, y=y0)
+            tiles.hidden = True
+            band[y0 // 8].append(tiles)
+            pieces.append((tiles, TextGrid(tiles, big, V.BIG_COLS)))
+        self._values[BIG] = tuple(pieces)
+        self._values[2] = (self._scaled(top_bm, top, V.TAKE_COLS, 6, 4, 2, 24, band[3]),   # cut at y32 already
+                           self._scaled(bot_bm, bot, V.TAKE_COLS, 6, 3, 2, 32, band[4]))
+        self._arrow = (self._scaled(top_bm, top, 1, 6, 4, 2, 24, band[3]),
+                       self._scaled(bot_bm, bot, 1, 6, 3, 2, 32, band[4]))
+        frame = softscreen.new_frame()                        # the save bar's outline, cut at y32 like the text
+        softscreen.rect_outline(frame, 0, 0, 100, 12)
+        out_top, out_bot = displayio.Bitmap(100, 8, 2), displayio.Bitmap(100, 4, 2)
+        _copy(frame, out_top, 0, 0, 0, 0, 100, 8)
+        _copy(frame, out_bot, 0, 0, 0, 8, 100, 4)
+        self._bar_fill = (displayio.Bitmap(96, 6, 2), displayio.Bitmap(96, 2, 2))
+        self._bar_parts = [self._tile(out_top, 14, 24, band[3]), self._tile(out_bot, 14, 32, band[4]),
+                           self._tile(self._bar_fill[0], 16, 26, band[3]), self._tile(self._bar_fill[1], 16, 32, band[4])]
+        # the keys _put() remembers each piece by, made once: formatting strings on every send costs real time
+        self._inv_keys = ["inv%d" % i for i in range(len(self._inv))]
+        self._bar_keys = ["bar%d" % i for i in range(len(self._bar_parts))]
+        self._value_parts = [(s, self._values[s], [("v%d%d.hidden" % (s, i), "v%d%d.x" % (s, i), "v%d%d.shader" % (s, i))
+                                                   for i in range(len(self._values[s]))]) for s in (BIG, 2)]
+        self._arrow_keys = [("a%d.hidden" % i, "a%d.x" % i, "a%d.shader" % i) for i in range(len(self._arrow))]
+        for part in self._inv + self._bar_parts + [self._scan]:
+            part.hidden = True
 
-        # step strip: its own group, so the boot can drop the rule into it before the play screen shows
-        self.strip_group = displayio.Group()
-        self._strip_bm = self._strip_bitmap()
-        self._strip_index = dict((k, i) for i, k in enumerate(V.STRIP_KEYS))
-        self._strip = []
-        for s in range(16):
-            cell = displayio.TileGrid(self._strip_bm, pixel_shader=self.pal, width=1, height=1, tile_width=8, tile_height=8, x=8 * s, y=56)
-            cell[0] = self._strip_index[(0, False)]
-            self.strip_group.append(cell)
-            self._strip.append(cell)
-        self.root.append(self.strip_group)
-        self.play.hidden = False
+        # step row: its own group, above the bands, so the boot can drop the rule into it before the play screen shows
+        self.row_group = displayio.Group()
+        self._row_bm = displayio.Bitmap(6 * 3, 6, 2)          # tiles: empty step, step with hits, playhead
+        frame = softscreen.new_frame()
+        for i, flags in enumerate((0, V.ON, V.HEAD)):
+            softscreen.row_cell(frame, i, flags, 0)
+        for i in range(3):
+            _copy(frame, self._row_bm, 6 * i, 0, 1 + 8 * i, 0, 6, 6)
+        self._row = []
+        for k in range(16):
+            cell = displayio.TileGrid(self._row_bm, pixel_shader=self.pal, width=1, height=1, tile_width=6,
+                                      tile_height=6, x=1 + 8 * k, y=softscreen.ROW_Y)
+            self.row_group.append(cell)
+            self._row.append(cell)
+        self.root.append(self.row_group)
 
         # boot dither: 16 x 8 tiles of 5 Bayer levels, black where hidden. Only shown during the boot.
         self._dither_bm = self._dither_bitmap()
-        self.overlay = displayio.TileGrid(self._dither_bm, pixel_shader=self._dither_palette(), width=16, height=8, tile_width=8, tile_height=8)
+        self.overlay = displayio.TileGrid(self._dither_bm, pixel_shader=self._dither_palette(), width=16, height=8,
+                                          tile_width=8, tile_height=8)
         self.overlay.hidden = True
         self.root.append(self.overlay)
 
-    def _grid(self, bitmap, font, cols, tw, th, x, y, parent=None):
-        tiles = displayio.TileGrid(bitmap, pixel_shader=self.pal, width=cols, height=1, tile_width=tw, tile_height=th, x=x, y=y)
-        (parent or self.play).append(tiles)
+    def _tile(self, bitmap, x, y, parent):
+        t = displayio.TileGrid(bitmap, pixel_shader=self.pal, x=x, y=y)
+        parent.append(t)
+        return t
+
+    def _text(self, bitmap, font, cols, tw, th, x, y, parent):
+        tiles = displayio.TileGrid(bitmap, pixel_shader=self.pal, width=cols, height=1, tile_width=tw, tile_height=th,
+                                   x=x, y=y)
+        parent.append(tiles)
         return TextGrid(tiles, font, cols)
 
-    def _chip_bitmap(self):
-        return _tile_sheet(len(V.CHIPS), 46, 9, lambda fb, i: softscreen.draw_chip(fb, V.CHIPS[i][0], V.CHIPS[i][1]))
+    def _scaled(self, bitmap, font, cols, tw, th, scale, y, parent):
+        """A line of text drawn `scale` times bigger, in its own group so it can move as one. (group, TextGrid)."""
+        g = displayio.Group(x=0, y=y, scale=scale)
+        tiles = displayio.TileGrid(bitmap, pixel_shader=self.pal, width=cols, height=1, tile_width=tw, tile_height=th)
+        g.append(tiles)
+        g.hidden = True
+        parent.append(g)
+        return g, TextGrid(tiles, font, cols)
 
-    def _transport_bitmap(self):
-        bm = displayio.Bitmap(6 * 4, 8, 2)
-        for i, (icon, inv) in enumerate(((pixfont.STOP, False), (pixfont.PLAY, False), (pixfont.REC, False), (pixfont.PLAY, True))):
-            rows = pixfont.glyph57(icon)
-            for y in range(8):
-                for x in range(6):
-                    lit = 1 <= y <= 7 and x < 5 and rows[y - 1][x] == "#"
-                    bm[6 * i + x, y] = (0 if lit else 1) if inv else (1 if lit else 0)
+    def _grid_bitmap(self):
+        """Every pad tile code, then the solid tile faded at Bayer 4, 8 and 12 for each of the four places a pad can
+        sit on the 4 x 4 Bayer pattern (x mod 4 is 1 or 3, y mod 4 is 0 or 2), so a fade matches the reference."""
+        codes = V.GRID_CODES
+        count = len(codes) + 4 * FADE_TILES
+        bm = displayio.Bitmap(12 * count, 12, 2)
+        for i, code in enumerate(codes):
+            frame = softscreen.new_frame()
+            softscreen.pad_tile(frame, 0, 0, code)
+            _copy(frame, bm, 12 * i, 0, 0, 0, 12, 12)
+        for phase in range(4):
+            ox, oy = (1, 3)[phase & 1], (0, 2)[phase >> 1]
+            for level in range(1, FADE_TILES + 1):
+                frame = softscreen.new_frame()
+                softscreen.pad_tile(frame, ox, oy, "S", level)
+                _copy(frame, bm, 12 * self._fade_index(phase, level), 0, ox, oy, 12, 12)
         return bm
 
-    def _map_bitmap(self):
-        return _tile_sheet(len(V.MAP_CODES), 8, 8, lambda fb, i: softscreen.map_tile(fb, 0, 0, V.MAP_CODES[i]))
+    @staticmethod
+    def _fade_index(phase, level):
+        return len(V.GRID_CODES) + phase * FADE_TILES + level - 1
 
-    def _strip_bitmap(self):
-        return _tile_sheet(len(V.STRIP_KEYS), 8, 8,
-                           lambda fb, i: softscreen.strip_tile(fb, 0, 0, V.STRIP_KEYS[i][0], V.STRIP_KEYS[i][1]))
+    @staticmethod
+    def _phase(n):
+        x, y = softscreen.map_xy(n)
+        return (1 if x & 3 == 3 else 0) + (2 if y & 3 == 2 else 0)
 
     def _dither_bitmap(self):
         bm = displayio.Bitmap(8 * 5, 8, 2)
@@ -246,16 +328,34 @@ class Display:
             self._target = view
             self.dirty = True
 
-    def refresh(self):
-        """Send as much of the change as fits the 12 ms budget. Stops the main loop while it is sent."""
+    @property
+    def fading(self):
+        """True while a hit on the home grid still has fade frames to show."""
+        return any(t is not None and f < FADE_TILES for t, f in zip(self._hit_at, self._fade))
+
+    @property
+    def fades_only(self):
+        """True when the only thing left to send is hit fades: cheap, so the loop may send them between steps."""
+        return self.fading and self._target is not None and self._target is self._sent_for
+
+    def hit(self, pads):
+        """These pads were just hit. A tile that is already solid (a hit on the step before) starts its fade again."""
+        if not self.ok or self._boot is not None or len(self._rehit) > 32:
+            return                                    # nothing will send them: the list must not grow
+        self._rehit.extend(pads)
+        self.dirty = True
+
+    def refresh(self, now=None):
+        """Send as much of the change as fits the 12 ms budget. Stops the main loop while it is sent.
+        now (ms) ages the hit fades; without it they stay solid."""
         if not (self.ok and self.dirty):
             return
-        self._send(V.REFRESH_BUDGET_MS)
+        self._send(V.REFRESH_BUDGET_MS, now)
 
     def force(self):
         """Send everything that changed, whatever it costs. For when the loop is about to stop for a while (the mic)."""
         if self.ok:
-            self._send(None)
+            self._send(None, None)
 
     def _send_boot(self):
         """The boot animation draws into its own layers (splash_frame, boot_stage). auto_refresh is off, so nothing reaches
@@ -267,7 +367,7 @@ class Display:
             self.ok = False
             self._log("screen stopped: %s" % e)
 
-    def _send(self, budget):
+    def _send(self, budget, now):
         if self._boot is not None:
             self._send_boot()
             return
@@ -276,72 +376,181 @@ class Display:
             self.dirty = False
             return
         old = self._shown
+        if target is self._sent_for and old is not None:
+            # Nothing new to plan: only hit fades (and a boot layer that changed) are left. Planning costs ~4 ms on the box.
+            try:
+                faded = self._age_fades(old, now, budget)
+                if faded or self._redraw:
+                    self._redraw = False
+                    self.dev.refresh(target_frames_per_second=None)
+                self.dirty = self.fading and old.get("take") is None   # under a takeover the fades wait
+            except Exception as e:  # noqa: BLE001 (hardware)
+                self.ok = False
+                self._log("screen stopped: %s" % e)
+            return
         try:
             if budget is None:
-                now = V.areas(old, target)
-                later = []
+                send, later = V.areas(old, target, True), []
             else:
-                now, later = V.plan(old, target, budget)
-            for _, key, _ in now:
-                self._apply(key, target)
-            if later or self._bands_pending(target):
-                self.dirty = True                  # the rest goes out on the next refresh
-            else:
-                self.dirty = False
-            self._shown = V.merge(old, target, now, not self._bands_pending(target))   # what the TileGrids hold now
-            if now:
+                budget = budget - V.SEND_PYTHON_MS          # the model counts the wire; this leaves room for Python
+                send, later = V.plan(old, target, budget)
+            for _, key, _ in send:
+                self._apply(key, target, now)
+            shown = self._shown = V.merge(old, target, send)       # what the TileGrids hold now
+            spent = sum(a[2] for a in send)
+            faded = self._age_fades(shown, now, None if budget is None else budget - spent)
+            pending = bool(later) or "bands" in shown                       # "bands": a wipe is half done
+            self._sent_for = None if pending else target
+            self.dirty = pending or self.fading
+            if send or faded or self._redraw:
+                self._redraw = False
                 self.dev.refresh(target_frames_per_second=None)
         except Exception as e:  # noqa: BLE001 (hardware: a loose screen must not stop the beat)
             self.ok = False
             self._log("screen stopped: %s" % e)
 
-    def _bands_pending(self, target):
-        want = 3 if target["sheet"] else 0
-        return self._bands != want
+    def _age_fades(self, shown, now, room):
+        """Move each solid hit tile on to the fade level its age asks for, while there is room in the budget.
+        Fades are the first thing dropped: a tile that gets no room just stays solid a little longer."""
+        rehit, self._rehit = self._rehit, []
+        if now is None or shown.get("take") is not None:
+            return False
+        # A screen still being drawn from blank has no label yet. Its hit tiles may already be out: let them fade.
+        sent = False
+        if shown["label"] is not None and not V.fades(shown):
+            for n in range(16):                       # a mode took the grid over: a hit's fade is over, the tile is plain
+                if self._hit_at[n] is not None:
+                    if self._fade[n]:
+                        self._grid[n][0] = V.GRID_CODES.index(shown["grid"][n])
+                        sent = True
+                    self._hit_at[n] = None
+                    self._fade[n] = 0
+            return sent
+        for n in rehit:
+            if shown["grid"][n] != "S":
+                continue
+            was = self._fade[n]
+            self._hit_at[n] = now                     # the new hit's time, even if the tile is still solid
+            self._fade[n] = 0
+            if was:                                   # the tile was dimmed: draw it solid again, and pay for it
+                ms = V.TILE_MS[n]
+                if room is None or room >= ms:
+                    self._grid[n][0] = V.GRID_CODES.index("S")
+                    sent = True
+                    if room is not None:
+                        room -= ms
+                else:
+                    self._fade[n] = was               # no room now: the dim tile stays until the next send has room
+        step = max(1, self.step_ms)
+        for n in range(16):
+            at = self._hit_at[n]
+            if at is None:
+                continue
+            level = min(FADE_TILES, (now - at) * 4 // step)
+            if level <= self._fade[n]:
+                continue
+            ms = V.TILE_MS[n]
+            if room is not None and room < ms:
+                continue
+            if room is not None:
+                room -= ms
+            self._fade[n] = level
+            self._grid[n][0] = self._fade_index(self._phase(n), level)
+            sent = True
+        return sent
 
-    def _apply(self, key, v):
+    def _apply(self, key, v, now):
         """Write one area of the View into the TileGrids."""
-        if key == "chip":
-            self.chip[0] = self._chip_index[tuple(v["chip"])]
-        elif key == "status":
-            self.status.set(v["status"])
-        elif key == "flags":
-            self.flags.set((chr(INV + ord("S")) if v["shift"] else " ") + ("!" if v["hook"] else " "))
-        elif key == "transport":
-            self.transport[0] = ("stop", "play", "rec", "playinv").index(v["transport"])
-        elif key == "big":
-            self._apply_big(v)
-        elif key.startswith("line."):
-            i = int(key[5:])
-            self.lines[i].set(v["lines"][i])
-        elif key.startswith("map."):
+        if key.startswith("row."):
             n = int(key[4:])
-            self._map[n][0] = V.MAP_CODES.index(v["map"][n])
-        elif key.startswith("strip."):
-            n = int(key[6:])
-            self._strip[n][0] = self._strip_index[V.strip_key(v["strip"][n], n % 4 == 0)]
-        elif key == "sheet":
-            self._step_sheet(v["sheet"])
+            f = v["row"][n]
+            self._row[n][0] = 2 if f & V.HEAD else (1 if f & V.ON else 0)
+        elif key.startswith("grid."):
+            n = int(key[5:])
+            code = v["grid"][n]
+            self._grid[n][0] = V.GRID_CODES.index(code)
+            self._fade[n] = 0
+            self._hit_at[n] = now if (code == "S" and now is not None and V.fades(v)) else None
+        elif key == "label":
+            text, style = v["label"][0][:V.LABEL_COLS], v["label"][1]
+            text = V.fit(text, V.LABEL_COLS) if style == V.INV or text else ""
+            self.label.set(text, self._inv_shift if style == V.INV else 0)
+        elif key == "note":
+            self.note.set(v["note"][:V.LABEL_COLS])
+        elif key == "marks":
+            if v["marks"]["shift"]:
+                self.shift_mark.set("S", self._inv_shift)
+            else:
+                self.shift_mark.set(" ")
+            self.hook_mark.set("!" if v["marks"]["hook"] else " ")
+        elif key == "take":
+            if v["take"] is not None:
+                self._fill_take(v["take"])
+            hide = v["take"] is None
+            for g in self._bands:
+                if g.hidden != hide:
+                    g.hidden = hide
+        elif key.startswith("take."):
+            b = int(key[5:])
+            if v["take"] is not None:
+                self._fill_take(v["take"])
+                self._bands[b].hidden = False
+            else:
+                self._bands[b].hidden = True
 
-    def _apply_big(self, v):
-        text = v["big"][:10] + " " * (10 - len(v["big"][:10]))
-        style = v["bigStyle"]
-        if style == "inv":
-            text = "".join(chr(INV + ord(c)) for c in text)
-        elif style == "bar":
-            filled = int(round(v["bar"] * 10))
-            text = "".join(chr(INV + ord(c)) if i < filled else c for i, c in enumerate(text))
-        self.big.set(text)
-        self.big_group.x = 6 if v["glitch"] else 4
+    def _put(self, key, obj, attr, value):
+        """Set obj.attr, but only if it changed: every write marks the layer's whole area to be sent again."""
+        if self._take_set.get(key, ()) != value:
+            setattr(obj, attr, value)
+            self._take_set[key] = value
 
-    def _step_sheet(self, want):
-        """The help sheet wipes in or out one band per refresh. Each call moves one band; refresh() calls again."""
-        if want and self._bands < 3:
-            self._sheet[self._bands].hidden = False
-            self._bands += 1
-        elif not want and self._bands > 0:
-            self._bands -= 1
-            self._sheet[self._bands].hidden = True
+    def _fill_take(self, take):
+        """Write a takeover's text, bar and colours into the band pieces. Shown or hidden band by band by the caller.
+        Only what differs from the last takeover is touched: a knob turn changes a digit or two, not the layout."""
+        put = self._put
+        inv = take["style"] == V.INV
+        dx = 2 if take["glitch"] else 0
+        lx, scale, vx, vy, ax = softscreen.take_layout(take)
+        for part, key in zip(self._inv, self._inv_keys):
+            put(key, part, "hidden", not inv)
+        shader = self._ink if inv else self.pal    # on the white band the letters are drawn black
+        put("label.shader", self.take_label.tiles, "pixel_shader", shader)
+        put("label.x", self.take_label.tiles, "x", lx + dx)
+        self.take_label.set(take["label"][:10])
+        value = take["value"][:10]
+        for s, pieces, keys in self._value_parts:
+            mine = s == scale and value
+            for (group, grid), (k_hidden, k_x, k_shader) in zip(pieces, keys):
+                put(k_hidden, group, "hidden", not mine)
+                if mine:
+                    put(k_x, group, "x", vx + dx)
+                    put(k_shader, grid.tiles, "pixel_shader", shader)
+                    grid.set(value)
+        arrow = take["arrow"]
+        for (group, grid), (k_hidden, k_x, k_shader) in zip(self._arrow, self._arrow_keys):
+            put(k_hidden, group, "hidden", not arrow)
+            if arrow:
+                put(k_x, group, "x", ax)
+                put(k_shader, grid.tiles, "pixel_shader", shader)
+                grid.set(arrow)
+        put("scan", self._scan, "hidden", not take["glitch"])
+        self._set_bar(take["bar"])
+
+    def _set_bar(self, bar):
+        for part, key in zip(self._bar_parts, self._bar_keys):
+            self._put(key, part, "hidden", bar is None)
+        want = 0 if bar is None else int(96 * min(1.0, max(0.0, bar)) + 0.5)
+        have = self._bar
+        if want == have:
+            return
+        lo, hi, colour = (have, want, 1) if want > have else (want, have, 0)
+        top, bot = self._bar_fill
+        for x in range(lo, hi):                    # only the columns that changed: the bar grows a few each send
+            for y in range(6):
+                top[x, y] = colour
+            bot[x, 0] = colour
+            bot[x, 1] = colour
+        self._bar = want
 
     # ---------- boot ----------
     def splash_begin(self, path):
@@ -359,9 +568,9 @@ class Display:
                 raise ValueError("not a splash file")
             bitmap = displayio.Bitmap(W, H, 2)
             picture = displayio.TileGrid(bitmap, pixel_shader=self._opaque)       # opaque, so nothing shows through
-            self.root.insert(1, picture)                  # above the play screen, below the strip and the dither
+            self.root.insert(1, picture)                  # above the play screen, below the bands, row and dither
             self.play.hidden = True
-            self.strip_group.hidden = True
+            self.row_group.hidden = True
             self._splash = (f, bitmap, picture, bitmaptools, _msb_first(bitmaptools))
             self._boot = (-1,)
             return info
@@ -412,44 +621,46 @@ class Display:
             self._card = None
 
     def boot_stage(self, st):
-        """Show a stage from bootanim.stage(): the dither levels, the card, the rule dropping into the strip, the hand-off."""
+        """Show a stage from bootanim.stage(): the dither levels, the card, the rule dropping into the row, the hand-off."""
         if self._splash is None:
             return
-        frame, top, tag, card_shown, drop, glitch, ready = st
-        grid = self.overlay
-        grid.hidden = False
+        frame, top, tag, card_shown, drop, grid_level, ready = st
+        overlay = self.overlay
+        overlay.hidden = False
         for ty in range(8):
-            level = top if ty < 6 else (tag if ty == 7 else 0)
+            if ready:
+                level = grid_level if ty < 7 else 0      # the pad grid dithers in above the step row
+            else:
+                level = top if ty < 6 else (tag if ty == 7 else 0)
             for tx in range(16):
-                grid[tx, ty] = level
+                overlay[tx, ty] = level
         if self._card is not None:
             self._card.hidden = not card_shown
         picture = self._splash[2]
         if drop is not None:
-            picture.hidden = True                     # only the rule was left in it; the strip tiles carry it down
+            picture.hidden = True                     # only the rule was left in it; the row cells carry it down
             self._drop(drop)
         if ready:
-            self._ready(glitch)
+            self._ready()
+        self._redraw = True
         self.dirty = True
 
     def _drop(self, step):
-        """The rule splits into 16 dashes and falls from y51 to the strip's baseline in four steps."""
-        self.strip_group.hidden = False
-        dash = self._strip_index[(0, False)]          # the baseline tile: one row of 6 px at the bottom of the cell
-        for cell in self._strip:
-            cell[0] = dash
-            cell.y = 44 + (12 * step) // 4 if step < 4 else 56
+        """The rule splits into 16 dashes and falls from y51 to the step row's baseline (y63) in four steps."""
+        self.row_group.hidden = False
+        for cell in self._row:
+            cell[0] = 0                               # the empty-step tile: a 6 px line on its bottom row
+            cell.y = softscreen.ROW_Y - 12 + (12 * step) // 4 if step < 4 else softscreen.ROW_Y
 
-    def _ready(self, glitch):
-        for cell in self._strip:
-            cell.y = 56
-        self.overlay.hidden = True
+    def _ready(self):
+        for cell in self._row:
+            cell.y = softscreen.ROW_Y
         self.play.hidden = False
-        self.strip_group.hidden = False
-        self.chip.x = glitch                          # the chip glitches in for two frames
+        self.row_group.hidden = False
         if self._boot is not None:
             self._boot = None                         # from here the play screen is drawn as usual
-            self._shown = None                        # everything is drawn again under the finished boot
+            self._shown = None                        # everything is drawn again under the dither
+            self._sent_for = None
 
     def splash_end(self):
         if self._splash is None:
@@ -464,11 +675,12 @@ class Display:
             self._card = None
         self.overlay.hidden = True
         self.play.hidden = False
-        self.strip_group.hidden = False
-        for cell in self._strip:
-            cell.y = 56
-        self.chip.x = 0
+        self.row_group.hidden = False
+        for cell in self._row:
+            cell.y = softscreen.ROW_Y
         self._shown = None                            # draw the whole play screen
+        self._sent_for = None
+        self._redraw = True
         self.dirty = True
 
 

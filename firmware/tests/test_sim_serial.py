@@ -169,12 +169,13 @@ class ScreenTests(SerialTestCase):
         self.assertEqual(first["top"], "")
         self.assertEqual(len(first["steps"]), 16)
 
-    def test_once_running_it_shows_the_status_line_and_a_message(self):
+    def test_once_running_it_shows_the_home_grid(self):
         self.port.read()
         self.port.tick(0.5)
         shown = self.screens(self.port.read())[-1]
-        self.assertTrue(shown["top"].startswith("P1"))
-        self.assertEqual(shown["big"], "KICK")
+        self.assertEqual(shown["top"], "")                     # home has no label
+        self.assertEqual(shown["view"]["grid"][0], "M")        # pad 1 holds the picked sound
+        self.assertIsNone(shown["view"]["take"])
 
     def test_it_is_sent_again_only_when_it_changes(self):
         self.port.tick(0.5)

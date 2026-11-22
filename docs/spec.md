@@ -4,7 +4,7 @@ The full, living spec is the doc **313 Studio: software spec** (https://claude.a
 Screens: **313 Studio screens** design canvas (https://claude.ai/artifact/YRBy23ZXDV5HNWnDh5Jfd1). This page is
 the summary Claude Code works from; if they disagree, the doc wins and this page gets updated.
 
-On-box controls, screens and the boot animation are specified in `docs/box-ux.md`.
+On-box controls, screens and the boot animation are specified in `docs/box-ux.md`. The minimal screen and app look is designed in `docs/superpowers/specs/2026-11-17-minimal-ui-design.md`.
 
 ## What it is
 

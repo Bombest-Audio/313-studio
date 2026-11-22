@@ -129,7 +129,7 @@ class LockedBoxTests(BoxCase):
         self.assertEqual(self.big(), "LOCKED")
         self.engine.toasts.clear(self.box.now_ms())
         self.key("MUTE")                                       # too soon: no second toast
-        self.assertEqual(self.big(), "KICK")
+        self.assertEqual(self.big(), "")
         self.box.run(2.1)
         self.key("MUTE")
         self.assertEqual(self.big(), "LOCKED")
@@ -186,7 +186,7 @@ class LockedHooksTests(BoxCase):
 
     def test_no_locked_toast_when_the_team_handles_keys(self):
         self.key("STEP")
-        self.assertEqual(self.big(), "KICK")
+        self.assertEqual(self.big(), "")
 
     def test_pads_keep_playing_hooks_and_midi(self):
         self.box.send(**{"set": "midi.enabled", "v": True})

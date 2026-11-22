@@ -2,6 +2,7 @@
 # Order each pass: live-link commands -> inputs (built-in behaviour, then team hooks) -> beat -> timers ->
 # knob/sensor mappings -> sensor stream -> screen. CircuitPython only (hardware); logic lives in the pure modules.
 # Time inside the engine is whole milliseconds (small ints), never a float: see clock.py.
+import gc
 import random
 import sys
 
@@ -17,6 +18,7 @@ from .moves import Moves
 from .roll import Roll
 from .sequencer import LATE_STEPS
 from .settings import Settings
+from .softshoulders import SoftShoulders
 from .undo import Undo
 
 PROJECT_PATH = "/project.json"
@@ -24,6 +26,14 @@ SENSOR_STREAM_MS = 50       # 20 Hz while the app watches
 MAP_MS = 20                 # 50 Hz knob/tilt mappings
 SCREEN_MS = 100
 SCREEN_LATE_MS = 200     # while the beat plays, the screen waits for a step to be sent (see display.py), but never longer
+SCREEN_GAP_MS = 3        # between steps, send only if the send (at most the screen's budget) ends this long before the next
+# Garbage collection: CircuitPython collects when its heap runs out, wherever the loop is: about 15 ms on the box
+# (measured with tools/bench_screen.py). While the beat plays, collect a little early, in a gap between steps.
+GC_MS = 16
+GC_FREE_BELOW = 48000    # bytes free. The box has about 155 KB free once the engine runs
+GC_CHECK_MS = 50
+_mem_free = getattr(gc, "mem_free", None)   # CircuitPython only; CPython has no mem_free, so there is nothing to do
+_gc_collect = gc.collect
 SPLASH_PATH = "/splash.bin"  # the boot animation, made by tools/make_splash.py
 LOCKED_TOAST_MS = 2000      # a locked key says LOCKED at most this often
 MIDI_VELOCITY = 100
@@ -33,7 +43,7 @@ BLINK_MS = 250
 NO_STEPS = (False,) * 16        # the strip of a pad with no sound, or a sound with no row in this pattern. Never changed.
 FLASH_MS = 120              # a pad that fired shows solid on the map for about one step
 GLITCH_MS = 60              # SAVED lands with one glitch frame
-KNOB_FX_MS = 1000           # an FX turn inside a mode shows on the last line this long
+KNOB_SHOW_MS = 1000         # a knob turn takes over the screen until this long after the last move
 INPUT_KINDS = ("pad", "key")  # a press of one of these ends the boot early
 
 
@@ -59,20 +69,21 @@ class Engine:
         self.beat.stop()                   # a restart always begins stopped (matters on a computer, where box.beat lives on)
         self.beat.on_change = self._beat_changed
         self.controls = Controls()
+        self.soft_shoulders = SoftShoulders()
         self.controls.locked = self.project["demo_lock"]
         self._send_failed = False          # the last effect send copy could not be made (logged once, not per hit)
         self.playing_notes = {}            # sound name -> (notes, its echo copy's notes), so a re-hit or choke releases cleanly
-        self.toasts = toast.Toasts()       # the big line's one message slot
+        self.toasts = toast.Toasts()       # the takeover's one message slot, and the note line
         self.toasts.hold()                 # nothing is said until the boot is over
         self._now = self.clock()           # the time of this pass, for messages posted from anywhere
         self._flash = set()                # pads shown solid on the map: they fired a moment ago
         self._flash_until = 0
-        self._rec_flash = (-1, 0)          # (step, until): the step a LIVE hit just landed on
-        self._live_last = None             # the sound last hit with LIVE held; the strip shows it
         self._steps_row, self._steps = None, NO_STEPS    # the last row drawn for the strip, and its steps (see _steps_of)
         self._glitch_until = 0
         self._mic = False                  # recording from the box mic: the chip says MIC
-        self._fx_until = 0                 # when the FX knob's line stops replacing the exit line
+        self._knob_seen = (-1, -KNOB_SHOW_MS)   # (knob, ms): the knob that moved last, for the knob takeover
+        self._hits_rows = None             # the current pattern's rows when row_hits was last worked out
+        self._hits = NO_STEPS              # steps where any sound in the current pattern plays
         self._fired = set()                # pads whose press fired on_pad, so their release fires on_release
         self._midi_on = {}                 # pad -> (note, channel, wipes) its press sent, so the matching note off follows
         self.undo = Undo(self.beat)
@@ -82,11 +93,12 @@ class Engine:
         self._steps_left = LATE_STEPS      # how many more steps this pass of the loop may play
         self.roll = Roll()                 # pads held down with LIVE: they repeat on every step
         self._locked_toast_at = -LOCKED_TOAST_MS
-        self._skip_once = {}               # LIVE: sound -> upcoming step it was just recorded on (already heard)
+        self._skip_once = {}               # LIVE: sound -> (step, pattern) it was just recorded on (already heard)
         self._next_map = 0
         self._next_stream = 0
         self._next_screen = 0
         self._screen_due = 0               # when a waiting screen change must be sent, or 0 if none waits
+        self._next_gc_check = 0
         self._last_step_sent = -1
         if hardware is None:
             from .hw import Hardware
@@ -285,6 +297,11 @@ class Engine:
 
     def _error(self, text):
         self.toasts.error(text, self._now)
+        self._knob_seen = (-1, -KNOB_SHOW_MS)         # an error replaces a knob takeover, and the knob does not come back
+
+    def _note(self, text):
+        """A reply to a pad tap inside a mode, in the note line under the label (docs/box-ux.md B6)."""
+        self.toasts.note(text, self._now)
 
     def selected_sound(self):
         return self.project["pads"][self.controls.selected_pad]
@@ -303,6 +320,7 @@ class Engine:
         self._steps_left = LATE_STEPS      # one pass plays at most this many steps, however it gets to them
         fired = 0
         events = self._in_time_order(self.hw.poll(now), now)   # first, while `now` is fresh: it dates each event
+        events = self.soft_shoulders.feed(events, now, self.controls.locked)
         commands = self.link.poll()
         if self.boot.playing:
             self._run_commands(commands)   # the link still answers during the boot (the beat is stopped)
@@ -346,6 +364,22 @@ class Engine:
         self._report_team_code_errors()
         if self.display:
             self._screen(now, stepped)
+        self._collect_in_gap()
+
+    def _collect_in_gap(self):
+        """While the beat plays and the heap is getting full, collect garbage now if it ends before the next step,
+        rather than letting CircuitPython do it when the heap runs out, which may be just before a step or a pad."""
+        if _mem_free is None or not self.beat.playing:
+            return
+        now = self.clock()
+        if now < self._next_gc_check:
+            return
+        self._next_gc_check = now + GC_CHECK_MS
+        if _mem_free() > GC_FREE_BELOW:
+            return
+        due = self.beat.next_at
+        if due is not None and due - now >= GC_MS + SCREEN_GAP_MS:
+            _gc_collect()
 
     @staticmethod
     def _in_time_order(events, now):
@@ -357,8 +391,9 @@ class Engine:
 
     def _screen(self, now, stepped):
         """Draw at most every SCREEN_MS (and on every step, so the playhead is never behind), then send it.
-        Sending stops the loop for a few ms, so while the beat plays it happens right after a step fires:
-        the sounds have just started and the next step is as far away as it gets."""
+        Sending stops the loop for a few ms, so while the beat plays it happens right after a step fires (the sounds
+        have just started and the next step is as far away as it gets), or between steps when the send fits before
+        the next one. Each send is cut to the screen's budget (view.REFRESH_BUDGET_MS)."""
         if stepped or now >= self._next_screen:
             self._next_screen = now + SCREEN_MS
             self._draw(now)
@@ -366,9 +401,16 @@ class Engine:
             return
         if not self._screen_due:
             self._screen_due = now + SCREEN_LATE_MS
-        if stepped or not self.beat.playing or now >= self._screen_due:
-            self.display.refresh()
+        if (stepped or not self.beat.playing or now >= self._screen_due or getattr(self.display, "fades_only", False)
+                or self._room_before_step(now)):
+            self.display.refresh(now)
             self._screen_due = 0
+
+    def _room_before_step(self, now):
+        """True if a screen send started now ends before the next step is due. Then a change that did not fit the
+        step's send (a takeover wipe, a mode's 16 tiles) goes out in the gap instead of waiting for later steps."""
+        due = self.beat.next_at
+        return due is not None and due - now >= view.REFRESH_BUDGET_MS + SCREEN_GAP_MS
 
     def _play_beat_sounds(self, now):
         """Play the sounds of the steps that are due at `now`. Returns how many fired. A pass of the loop may call
@@ -377,8 +419,11 @@ class Engine:
         due = self.beat.tick(now, self._steps_left)
         self._steps_left -= len(due)
         for i, (step, sounds) in enumerate(due):
-            heard = [n for n, s in self._skip_once.items() if s == step]
-            for n in heard:
+            # A sound just played by hand and recorded on this step is not played again. Only if this step comes from
+            # the pattern it was recorded into: if another pattern took over, its own note on this step is new.
+            here = [n for n, (s, _) in self._skip_once.items() if s == step]
+            heard = [n for n in here if self._skip_once[n][1] == self.beat.due_patterns[i]]
+            for n in here:
                 del self._skip_once[n]
             playing = [name for name in sounds if name not in self.controls.muted and name not in heard]
             # Pads held down with LIVE play again on this step, unless the step sounds them anyway. A pad is judged
@@ -387,6 +432,8 @@ class Engine:
             self._flash = set(n for n, name in enumerate(self.project["pads"])
                               if name and (name in sounds or name in rolled))
             self._flash_until = now + int(self.beat.step_ms())
+            if self.display:
+                self.display.hit(self._flash)
             for name in playing:
                 self.play_sound(name)
             for name in rolled:
@@ -419,6 +466,9 @@ class Engine:
             self._pad_event(ev[1], ev[2], now)
         elif kind == "key":
             self._key_event(ev[1], ev[2], now)
+        elif kind == "soft":
+            # Quiet: the S mark and the LIVE label already show it on the very next refresh (docs/box-ux.md B6).
+            self.toasts.event("%s %s" % (ev[1], "ON" if ev[2] else "OFF"), self._now, quiet=True)
         elif kind == "lost_input":
             self._input_lost()
         elif kind == "swipe":
@@ -442,6 +492,7 @@ class Engine:
             self._act_live(("live", False), self._now)     # close the take, so its hits are one undo as usual
         self.roll.clear()
         self.controls.all_keys_up()
+        self.soft_shoulders.reset()
         for n in list(self._fired):
             self._pad_event(n, False, self._now)           # the release hook and the note off each press is owed
 
@@ -465,6 +516,8 @@ class Engine:
     def _key_event(self, name, down, now):
         self.link.event("key", name=name, on=down)
         at = self._input_at
+        if down:
+            self._knob_seen = (-1, -KNOB_SHOW_MS)              # a key ends a knob takeover: the mode shows at once
         actions = self.controls.key_down(name, at) if down else self.controls.key_up(name, at)
         for action in actions:
             self._do(action, now)
@@ -498,6 +551,8 @@ class Engine:
         """With MIDI on, a knob that moved sends its controller number. This is the raw knob, whatever layer the
         knobs are in and whether or not the box is locked: like a pad's note, it only leaves the box."""
         moved = self.knob_cc.changes([self.hw.knob(i) for i in range(len(KNOB_NAMES))])   # read even when off
+        if self.knob_cc.fresh and not self.controls.locked:
+            self._knob_seen = (self.knob_cc.fresh[-1], self._now)   # caught or not, a turn shows on the screen
         midi = self.project["midi"]
         if not midi["enabled"]:
             return
@@ -509,16 +564,15 @@ class Engine:
         """A knob changed a setting (pickup.py)."""
         self.controls.note_used()                              # a held mode key becomes a hold
         self.link.event("knob", k=name, v=round(raw, 3))
-        if shows_fx:
-            self._fx_until = self._now + KNOB_FX_MS            # inside a mode the FX line shows for a moment
+        self._knob_seen = (i, self._now)
 
     # ---------- actions: what controls.py asks for ----------
-    # Each action is a tuple, its name first. "mode", "shift" and "select" only change state in controls, so they
-    # have no entry here. Modes never toast.
+    # Each action is a tuple, its name first. "mode" and "shift" only change state in controls, so they have no
+    # entry here. "select" has one: it posts the sound's name on the note line. Modes never toast.
     def _action_table(self):
         return {
             "play_pad": self._act_play_pad, "transport": self._act_transport, "save": self._act_save,
-            "toast": self._act_toast, "select_pattern": self._act_select_pattern,
+            "toast": self._act_toast, "select": self._act_select, "select_pattern": self._act_select_pattern,
             "chain": self._act_chain,
             "new_pattern": self._act_new_pattern, "toggle_step": self._act_toggle_step, "mute": self._act_mute,
             "tempo": self._act_tempo, "record": self._act_record, "live": self._act_live,
@@ -542,6 +596,8 @@ class Engine:
             self._flash = set()
         self._flash.add(n)
         self._flash_until = max(self._flash_until, now + FLASH_MS)
+        if self.display:
+            self.display.hit((n,))
 
     def _act_transport(self, action, now):
         self.beat.toggle_play(now)
@@ -550,8 +606,23 @@ class Engine:
         self.save()
 
     def _act_toast(self, action, now):
-        if action[1] != "HOLD TO SAVE":                        # the fill bar says it
-            self._event(action[1])
+        text = action[1]
+        if text == "HOLD TO SAVE":                             # the fill bar says it
+            return
+        if text.endswith(" EMPTY"):
+            self._note("EMPTY")
+        elif text == "TAP AGAIN":
+            self._note("TAP %d" % self.controls.tap_count())
+        elif text.startswith("NO PAT "):
+            self._note("NO P" + text[7:])
+        else:
+            self._event(text)
+
+    def _act_select(self, action, now):
+        """A pad picked a sound (SOUND mode, or SHIFT + pad): its name in the note line."""
+        name = self.project["pads"][action[1]]
+        if name:
+            self._note(view.note_text(name))
 
     def _act_select_pattern(self, action, now):
         """A pattern pad: switch now when stopped, or at the end of the bar while playing. One pattern picked on its
@@ -559,45 +630,48 @@ class Engine:
         had_chain = bool(self.beat.chain)
         self.beat.queue(action[1])                             # the header shows P1>3 while it waits for the bar to end
         if had_chain:
-            self._event("NO CHN")
+            self._note("NO CHN")
 
     def _act_chain(self, action, now):
         """PATTERN held and a second, third... pad tapped: those patterns now play in that order, round and round."""
         self.beat.set_chain(list(action[1]))
-        self._event("CHN %d" % len(self.beat.chain))           # how many bars long
+        self._note("CHN %d" % len(self.beat.chain))            # how many bars long
 
     def _act_new_pattern(self, action, now):
         snap = self.beat.snapshot()
         if self.beat.add_empty():
             self.undo.remember(snap)
-            self._event("NEW PAT %d" % (self.beat.current + 1))
+            self._note("NEW P%d" % (self.beat.current + 1))
 
     def _act_toggle_step(self, action, now):
         self.beat.toggle(action[1], action[2])
 
     def _act_mute(self, action, now):
-        self._event(view.display_name(action[1], 7) + (" OFF" if action[2] else " ON"))
+        self._note("OFF" if action[2] else "ON")
 
     def _act_tempo(self, action, now):
-        self.beat.tempo = action[1]                            # TEMPO mode's big line shows it
+        self.beat.tempo = action[1]                            # TEMPO mode's label shows it
+        self._note("TAP %d" % self.controls.tap_count())
 
     def _act_record(self, action, now):
         """LIVE + pad: put the hit on the nearest step. Only while the beat plays, so there is a step to land on."""
         sound = action[1]
-        self._live_last = sound                                # the strip follows the last hit while LIVE is held
         if not self.beat.playing:
             return                                             # line A says PLAY TO REC
         step = self.beat.nearest_step(self._input_at)          # by the time the pad was really hit
-        self._record_hit(sound, step, now)
+        # A hit just before the downbeat goes on step 1 of the bar that is about to start. With a chain or a queued
+        # pattern that bar is another pattern, so the hit is recorded there, where it will be heard.
+        early_for_next_bar = step == 0 and self.beat.step == projectmod.STEPS - 1
+        pattern = self.beat.next_bar_pattern() if early_for_next_bar else self.beat.current
+        self._record_hit(sound, step, now, pattern)
         self.roll.press(action[2], sound, self._input_at)      # if the pad stays down it repeats on every step
         if step != self.beat.step:
-            self._skip_once[sound] = step                      # it was heard just now; don't play it again a moment later
+            self._skip_once[sound] = (step, pattern)           # heard just now: don't play it again a moment later
 
     def _record_hit(self, sound, step, now, pattern=None):
-        """Put one LIVE hit into the current pattern (or the one given), count it for this take and flash its step."""
+        """Put one LIVE hit into the current pattern (or the one given), count it for this take."""
         self.beat.set_step(sound, step, True, pattern)
         self._live_hits += 1
-        self._rec_flash = (step, now + int(self.beat.step_ms()))
 
     def _act_live(self, action, now):
         """LIVE goes down or up. A take is one undo step: the beat as it was when LIVE went down."""
@@ -799,7 +873,13 @@ class Engine:
 
     def _set_lock(self, locked):
         was = self.controls.locked
+        if locked and self.controls.live:
+            # A LIVE take still open (LIVE held, or latched by its face-key chord) ends here, so its hits stay one
+            # undo. Locking lets every key go, and a lock would otherwise end the take without closing it.
+            self._act_live(("live", False), self._now)
         self.controls.locked = locked
+        if locked:
+            self.soft_shoulders.reset()                # the lock lets every key go: a latched SHIFT or LIVE too
         self.roll.clear()
         if was and not locked:
             self.knobs.rearm()                         # unlocked: the knobs must catch their settings again
@@ -849,27 +929,39 @@ class Engine:
         c = self.controls
         beat = self.beat
         sel = self.selected_sound()
-        mode = c.mode
-        shown = self._live_last if (c.live and self._live_last) else sel
-        steps = self._steps_of(shown)
-        flash_step, flash_until = self._rec_flash
-        pads = self.project["pads"]
-        resting = toast.resting(mode, sel, beat.current + 1, beat.tempo, self.project["screen"]["play_view"],
-                                self.toasts.last_team_text)
         queued = beat.queued
+        knob_i, knob_at = self._knob_seen
+        knob = None
+        if knob_i >= 0 and now - knob_at < KNOB_SHOW_MS and not c.locked:
+            line = self.knobs.lines()[knob_i]
+            knob = line or None
         return {
-            "pads": pads, "sel": c.selected_pad, "muted": c.muted, "mode": mode, "held": c.km.held is not None,
-            "shift": c.shift, "live": c.live, "locked": c.locked, "mic": self._mic, "playing": beat.playing,
-            "step": beat.step, "head": beat.step, "pattern": beat.current + 1,
+            "pads": self.project["pads"], "sel": c.selected_pad, "muted": c.muted, "mode": c.mode,
+            "held": c.km.held is not None, "shift": c.shift, "live": c.live, "locked": c.locked, "mic": self._mic,
+            "playing": beat.playing, "head": beat.step, "pattern": beat.current + 1,
             "queued": None if queued is None else queued + 1, "pattern_count": len(beat.patterns),
-            "chain": [i + 1 for i in beat.chain],
-            "tempo": beat.tempo, "steps": steps, "sel_muted": bool(sel and sel in c.muted),
-            "fired": self._flash if now < self._flash_until else (), "flash": flash_step if now < flash_until else -1,
-            "blink": (now // BLINK_MS) % 2 == 0, "beat_count": self._beat_count(), "knobs": self.knobs.lines(),
-            "show_fx": now < self._fx_until, "hook_paused": bool(hooks.paused()),
-            "toast": self.toasts.current(now), "resting": resting, "save_bar": c.save_progress(now),
-            "glitch": now < self._glitch_until, "sheet": c.sheet_visible(now),
+            "chain": [i + 1 for i in beat.chain], "tempo": beat.tempo, "steps": self._steps_of(sel),
+            "row_hits": self._row_hits(), "fired": self._flash if now < self._flash_until else (),
+            "blink": (now // BLINK_MS) % 2 == 0, "beat_count": self._beat_count(), "knob": knob,
+            "hook_paused": bool(hooks.paused()), "toast": self.toasts.screen(now), "note": self.toasts.note_text(now),
+            "save_bar": c.save_progress(now), "glitch": now < self._glitch_until,
         }
+
+    def _row_hits(self):
+        """The step row: the steps where any sound in the current pattern plays. Worked out again only when a row
+        string changed (a changed step always makes a new string), since reading them costs ms on the box."""
+        rows = list(self.beat.pattern().values())
+        last = self._hits_rows
+        if last is not None and len(last) == len(rows) and all(a is b for a, b in zip(last, rows)):
+            return self._hits
+        self._hits_rows = rows
+        hits = [False] * 16
+        for row in rows:
+            for i in range(min(16, len(row))):
+                if row[i] == "x":
+                    hits[i] = True
+        self._hits = hits
+        return hits
 
     def _steps_of(self, sound):
         """The 16 on/off steps of a sound in the current pattern, for the strip. The row string is replaced whenever a step
@@ -889,5 +981,6 @@ class Engine:
         return min(4, self.controls.tap_count())
 
     def _draw(self, now):
+        self.display.step_ms = int(self.beat.step_ms())       # hit fades run over one step
         self.display.show(view.build(self._view_state(now)))
 

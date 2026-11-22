@@ -1,5 +1,7 @@
-"""display.py against a stand-in displayio: it builds, applies a View, steps the help sheet, plays the boot hand-off.
-This checks the logic of the file, not the hardware: the real screen is untested on the P5 board until bring-up."""
+"""display.py against a stand-in displayio: it builds, draws a View, wipes a takeover in bands, fades hits, plays the
+boot hand-off. The stand-in also composes its layers into pixels, so the box's TileGrids are checked against
+softscreen.render, the reference picture. This checks the logic of the file, not the hardware: the real screen is
+untested on the P5 board until bring-up."""
 import os
 import sys
 import types
@@ -22,13 +24,52 @@ class Bitmap:
     def __getitem__(self, k):
         return self.px.get(k, 0)
 
+    def fill(self, v):
+        for y in range(self.height):
+            for x in range(self.width):
+                self.px[(x, y)] = v
+
 
 class Palette(list):
     def __init__(self, n):
         super().__init__([0] * n)
+        self.clear_ = set()
 
     def make_transparent(self, i):
-        pass
+        self.clear_.add(i)
+
+
+def compose(root):
+    """The stand-in screen as a softscreen frame: every shown layer drawn in order, like displayio does."""
+    fb = [bytearray(128) for _ in range(64)]
+
+    def draw(node, ox, oy, scale):
+        if node.hidden:
+            return
+        if isinstance(node, Group):
+            for child in node:
+                draw(child, ox + node.x * scale, oy + node.y * scale, scale * node.scale)
+            return
+        pal = node.pixel_shader
+        tw, th = node.tile_width, node.tile_height
+        for ty in range(node.height):
+            for tx in range(node.width):
+                t = node.tiles[ty * node.width + tx]
+                for y in range(th):
+                    for x in range(tw):
+                        c = node.bitmap[t * tw + x, y]
+                        if c in pal.clear_:
+                            continue
+                        lit = 1 if pal[c] else 0
+                        for sy in range(scale):
+                            for sx in range(scale):
+                                X = ox + (node.x + tx * tw + x) * scale + sx
+                                Y = oy + (node.y + ty * th + y) * scale + sy
+                                if 0 <= X < 128 and 0 <= Y < 64:
+                                    fb[Y][X] = lit
+
+    draw(root, 0, 0, 1)
+    return fb
 
 
 class TileGrid:
@@ -37,6 +78,7 @@ class TileGrid:
         self.tile_width = tile_width or bitmap.width
         self.tile_height = tile_height or bitmap.height
         self.x, self.y, self.hidden = x, y, False
+        self.pixel_shader = pixel_shader
         self.tiles = [0] * (width * height)
         self.writes = 0
 
@@ -90,7 +132,7 @@ FAKED = ("displayio", "adafruit_displayio_sh1106", "board")
 SAVED = {k: sys.modules.get(k) for k in FAKED}
 install_fakes()
 from box import display as D  # noqa: E402
-from box import bootanim, pixfont, view as V  # noqa: E402
+from box import bootanim, pixfont, softscreen, view as V  # noqa: E402
 
 
 def tearDownModule():
@@ -104,10 +146,26 @@ def tearDownModule():
         sys.modules.pop(k, None)
 
 
+PADS = ["kick", "snare", "hat", None, "clap"] + [None] * 11
+STEPS = [True, False, False, False] * 4
+
+
 def state(**kw):
-    s = {"pads": ["kick"] + [None] * 15, "tempo": 120, "resting": "KICK"}
+    s = {"pads": PADS, "tempo": 120, "row_hits": STEPS, "steps": STEPS, "pattern_count": 3}
     s.update(kw)
     return s
+
+
+SCREENS = [
+    state(), state(playing=True, head=0, fired=(0, 2)), state(mode="SOUND", sel=1), state(mode="SOUND", held=True),
+    state(mode="PATTERN", pattern=2), state(mode="PATTERN", pattern=3, chain=[1, 3]), state(mode="TEMPO", beat_count=2),
+    state(mode="STEP", playing=True, head=4), state(mode="STEP", playing=True, head=1), state(mode="MUTE", muted=("kick",)),
+    state(shift=True, mode="STEP"), state(live=True), state(live=True, playing=True, head=8), state(locked=True),
+    state(mic=True, toast=("RECORD 2S", 2)), state(note="snare_drum", mode="SOUND"), state(hook_paused=True),
+    state(knob=("TONE", "1800HZ", "")), state(knob=("DECAY", "350MS", ">")), state(knob=("DECAY", "90MS", "<")),
+    state(toast=("ERR L12", 3)), state(toast=("RESET KICK", 2)), state(save_bar=0.0), state(save_bar=0.5),
+    state(save_bar=1.0), state(toast=("SAVED", 2), glitch=True), state(toast=("NO SAVE", 3), knob=("TONE", "1", "")),
+]
 
 
 class DisplayStubTests(unittest.TestCase):
@@ -117,14 +175,33 @@ class DisplayStubTests(unittest.TestCase):
         self.logs = logs
         self.assertTrue(self.d.ok, logs)
 
-    def test_builds_and_first_send_goes_out_in_pieces(self):
-        self.d.show(V.build(state()))
+    def send_all(self, now=None, limit=40):
         sends = 0
-        while self.d.dirty and sends < 30:
-            before = self.d.dev.refreshes
-            self.d.refresh()
-            self.assertEqual(self.d.dev.refreshes, before + 1)
+        while self.d.dirty and sends < limit:
+            self.d.refresh(now)
             sends += 1
+        return sends
+
+    def test_every_screen_matches_the_reference_picture(self):
+        for s in SCREENS:
+            v = V.build(s)
+            self.d.show(v)
+            self.d.force()
+            got, want = compose(self.d.root), softscreen.render(v)
+            if got != want:
+                diff = sum(got[y][x] != want[y][x] for y in range(64) for x in range(128))
+                self.fail("%s: %d pixels differ\n%s" % (v, diff, softscreen.ascii_art(got)))
+
+    def test_screens_reached_in_budgeted_pieces_match_too(self):
+        for s in SCREENS:
+            v = V.build(s)
+            self.d.show(v)
+            self.send_all()
+            self.assertEqual(compose(self.d.root), softscreen.render(v), v)
+
+    def test_builds_and_first_send_goes_out_in_pieces(self):
+        self.d.show(V.build(state(mode="SOUND")))
+        sends = self.send_all()
         self.assertFalse(self.d.dirty)
         self.assertGreater(sends, 1)                  # the first full draw is bigger than one 12 ms budget
         self.assertEqual(self.d._shown, self.d._target)
@@ -138,63 +215,180 @@ class DisplayStubTests(unittest.TestCase):
         self.assertEqual(self.d.dev.refreshes, n)
 
     def test_force_sends_everything_at_once(self):
-        self.d.show(V.build(state()))
+        self.d.show(V.build(state(mode="MUTE")))
         self.d.force()
         self.assertFalse(self.d.dirty)
         self.assertEqual(self.d.dev.refreshes, 1)
         self.assertEqual(self.d._shown, self.d._target)
 
-    def test_a_step_tick_writes_only_the_cells_that_changed(self):
-        steps = [True] + [False] * 15
-        self.d.show(V.build(state(playing=True, steps=steps, head=0)))
+    def test_a_forced_takeover_while_playing_is_whole(self):
+        self.d.show(V.build(state(playing=True, head=3)))
         self.d.force()
-        writes = [c.writes for c in self.d._strip]
-        self.d.show(V.build(state(playing=True, steps=steps, head=1)))
-        self.d.refresh()
-        changed = [i for i, c in enumerate(self.d._strip) if c.writes != writes[i]]
-        self.assertEqual(changed, [0, 1])
-
-    def test_big_line_shows_the_text_in_inverted_tiles_for_an_error(self):
-        self.d.show(V.build(state(toast=("OOPS", 3))))
+        v = V.build(state(playing=True, head=3, mic=True, toast=("RECORD 2S", 2)))
+        self.d.show(v)
         self.d.force()
-        n = len(pixfont.F57_CHARS)
-        first = self.d.big.tiles[0]
-        self.assertGreaterEqual(first, n)             # inverted tiles come after the normal ones
+        self.assertEqual(compose(self.d.root), softscreen.render(v))
+        self.assertFalse(self.d.dirty)
 
-    def test_help_sheet_wipes_in_one_band_per_send_and_out_again(self):
+    def test_the_first_refresh_after_the_boot_hand_off_keeps_working(self):
+        """The boot's last stage re-draws the play screen: a View that did not change must not stop the screen."""
         self.d.show(V.build(state()))
         self.d.force()
-        self.d.show(V.build(state(sheet=True)))
+        self.d._boot = object()
+        self.d.dirty = True
+        self.d._ready()
+        self.d._redraw = True
+        self.d.refresh(1000)
+        self.assertTrue(self.d.ok, self.logs)
+        self.assertEqual(compose(self.d.root), softscreen.render(V.build(state())))
+
+    def test_a_layer_changed_by_the_boot_is_sent_even_if_the_view_is_the_same(self):
+        self.d.show(V.build(state()))
+        self.send_all(1000)
+        n = self.d.dev.refreshes
+        self.d._redraw = True
+        self.d.dirty = True
+        self.d.refresh(1100)
+        self.assertEqual(self.d.dev.refreshes, n + 1)
+
+    def test_a_hit_on_a_tile_that_is_already_solid_fades_again(self):
+        self.d.step_ms = 100
+        v = V.build(state(playing=True, head=0, fired=(0,)))
+        self.d.show(v)
+        self.send_all(1000)
+        self.d.refresh(1090)                         # (the fade is down to its last level)
+        self.d._age_fades(self.d._shown, 1090, None)
+        self.assertGreater(self.d._fade[0], 0)
+        self.d.hit((0,))
+        self.d._age_fades(self.d._shown, 1100, None)
+        self.assertEqual(self.d._fade[0], 0)
+        self.assertEqual(self.d._hit_at[0], 1100)
+
+    def test_hits_are_not_kept_when_nothing_will_send_them(self):
+        self.d.ok = False
+        for _ in range(100):
+            self.d.hit((0, 1, 2))
+        self.assertEqual(self.d._rehit, [])
+        self.d.ok = True
+        for _ in range(100):
+            self.d.hit((0, 1, 2))
+        self.assertLessEqual(len(self.d._rehit), 35)
+
+    def test_a_hit_fade_ends_when_a_mode_takes_the_grid(self):
+        self.d.step_ms = 100
+        self.d.show(V.build(state(fired=(0,))))
+        self.send_all(1000)
+        self.d._age_fades(self.d._shown, 1075, None)
+        self.assertGreater(self.d._fade[0], 0)
+        self.d.show(V.build(state(mode="SOUND", sel=0)))
+        self.send_all(1080)
+        self.d._age_fades(self.d._shown, 1090, None)
+        self.assertEqual(compose(self.d.root), softscreen.render(V.build(state(mode="SOUND", sel=0))))
+
+    def test_a_missing_character_is_a_blank_like_the_reference(self):
+        v = V.build(state(knob=("DON'T", "A~", "")))
+        self.d.show(v)
+        self.d.force()
+        self.assertEqual(compose(self.d.root), softscreen.render(v))
+
+    def test_a_step_tick_writes_only_the_cells_that_changed(self):
+        self.d.show(V.build(state(playing=True, head=0)))
+        self.d.force()
+        writes = [c.writes for c in self.d._row]
+        self.d.show(V.build(state(playing=True, head=1)))
+        self.d.refresh()
+        changed = [i for i, c in enumerate(self.d._row) if c.writes != writes[i]]
+        self.assertEqual(changed, [0, 1])
+
+    def test_an_error_is_black_letters_on_a_white_band(self):
+        self.d.show(V.build(state(toast=("OOPS", 3))))
+        self.d.force()
+        self.assertIs(self.d._values[3][0][1].tiles.pixel_shader, self.d._ink)
+        self.assertFalse(self.d._inv[0].hidden)
+        self.d.show(V.build(state(toast=("OK", 2))))
+        self.d.force()
+        self.assertIs(self.d._values[3][0][1].tiles.pixel_shader, self.d.pal)
+        self.assertTrue(self.d._inv[0].hidden)
+
+    def test_takeover_hides_the_grid_and_keeps_the_row(self):
+        self.d.show(V.build(state(playing=True, head=3)))
+        self.d.force()
+        self.d.show(V.build(state(playing=True, head=3, knob=("TONE", "2400", ""))))
+        self.send_all()
+        fb = compose(self.d.root)
+        self.assertTrue(all(not b.hidden for b in self.d._bands))
+        self.assertEqual(fb[58][1 + 8 * 3], 1)                           # the playhead is still drawn
+        self.assertEqual(fb[42][37], 0)                                  # pad 1's tile is covered
+
+    def test_wipe_takes_seven_sends_while_playing(self):
+        self.d.show(V.build(state(playing=True, head=3)))
+        self.d.force()
+        self.d.show(V.build(state(playing=True, head=3, knob=("TONE", "2400", ""))))
         seen = []
-        for _ in range(6):
-            if not self.d.dirty:
-                break
+        while self.d.dirty:
             self.d.refresh()
-            seen.append(self.d._bands)
-        self.assertEqual(seen[-1], 3)
-        self.assertEqual(sorted(seen), seen)
+            seen.append("".join("0" if b.hidden else "1" for b in self.d._bands))
+        self.assertEqual(seen, ["1" * k + "0" * (7 - k) for k in range(1, 8)])
+        self.d.show(V.build(state(playing=True, head=3)))
+        seen = []
+        while self.d.dirty:
+            self.d.refresh()
+            seen.append("".join("0" if b.hidden else "1" for b in self.d._bands))
+        self.assertEqual(seen[-7:], ["0" * k + "1" * (7 - k) for k in range(1, 8)])     # out, top down too
+
+    def test_wipe_is_one_send_while_stopped(self):
+        self.d.show(V.build(state()))
+        self.d.force()
+        n = self.d.dev.refreshes
+        self.d.show(V.build(state(knob=("TONE", "2400", ""))))
+        self.d.refresh()
         self.assertFalse(self.d.dirty)
-        self.d.show(V.build(state(sheet=False)))
-        for _ in range(6):
-            if not self.d.dirty:
+        self.assertEqual(self.d.dev.refreshes, n + 1)
+        self.assertTrue(all(not b.hidden for b in self.d._bands))
+
+    def test_each_wipe_send_fits_the_budget(self):
+        old = V.build(state(playing=True, head=3))
+        new = V.build(state(playing=True, head=3, knob=("TONE", "2400", "")))
+        shown = old
+        while True:
+            now, _ = V.plan(shown, new)
+            if not now:
                 break
-            self.d.refresh()
-        self.assertEqual(self.d._bands, 0)
-        self.assertTrue(all(g.hidden for g in self.d._sheet))
+            self.assertLessEqual(sum(a[2] for a in now), V.REFRESH_BUDGET_MS)
+            shown = V.merge(shown, new, now)
 
-    def test_chip_tile_per_view(self):
-        for s in (state(), state(mode="SOUND"), state(mode="PATTERN", held=True), state(live=True, playing=True),
-                  state(locked=True), state(mic=True)):
-            v = V.build(s)
-            self.d.show(v)
-            self.d.force()
-            self.assertEqual(self.d.chip[0], V.CHIPS.index(tuple(v["chip"])))
+    def test_a_hit_fades_over_the_step_then_stops_asking(self):
+        d = self.d
+        d.step_ms = 120
+        d.show(V.build(state(playing=True, head=0)))
+        d.force()
+        d.show(V.build(state(playing=True, head=0, fired=(0,))))
+        d.refresh(1000)
+        self.assertEqual(d._grid[0][0], V.GRID_CODES.index("S"))
+        self.assertTrue(d.fading and d.dirty)
+        levels = []
+        for t in (1031, 1061, 1091, 1200):
+            d.refresh(t)
+            levels.append(d._fade[0])
+        self.assertEqual(levels, [1, 2, 3, 3])
+        self.assertFalse(d.fading)
+        self.assertFalse(d.dirty)
+        fb = compose(d.root)
+        self.assertEqual(fb, softscreen.render(V.build(state(playing=True, head=0, fired=(0,))), 3))
 
-    def test_map_and_strip_tiles_stay_inside_their_bitmaps(self):
-        for mode in (None, "SOUND", "PATTERN", "TEMPO", "STEP", "MUTE"):
-            self.d.show(V.build(state(mode=mode, steps=[True, False] * 8, head=3, playing=True, flash=2,
-                                      fired=(0,), sel_muted=True)))
-            self.d.force()
+    def test_fades_only_on_home_grids(self):
+        d = self.d
+        d.show(V.build(state(mode="SOUND", sel=0)))
+        d.refresh(0)
+        self.send_all(0)
+        self.assertFalse(d.fading)
+
+    def test_marks_and_label_on_their_strips(self):
+        self.d.show(V.build(state(mode="STEP", shift=True, hook_paused=True)))
+        self.d.force()
+        n = len(pixfont.F57_CHARS)
+        self.assertGreaterEqual(self.d.shift_mark.tiles.tiles[0], n)       # inverted S
+        self.assertGreaterEqual(self.d.label.tiles.tiles[5], n)            # an inverted label is always 6 wide
 
     def test_missing_splash_is_skipped_and_logged(self):
         self.assertIsNone(self.d.splash_begin("/no/such/file"))
@@ -213,24 +407,28 @@ class DisplayStubTests(unittest.TestCase):
         finally:
             sys.modules.pop("bitmaptools", None)
         self.assertEqual(info, (30, 50))
-        self.assertTrue(d.play.hidden and d.strip_group.hidden)
+        self.assertTrue(d.play.hidden and d.row_group.hidden)
         d.boot_card("TEAM 7", None)
         self.assertIsNotNone(d._card)
         d.splash_frame(29)
-        stages = [bootanim.stage(ms, True) for ms in (2100, 2300, 3000, 3700, 3850, 3990, 4040, 4090)]
+        stages = [bootanim.stage(ms, True) for ms in (2100, 2300, 3000, 3700, 3850, 3990, 4040, 4090, 4140)]
         for st in stages:
             d.boot_stage(st)
+            if st[4] is not None and st[4] < 4:
+                self.assertTrue(all(c.y < softscreen.ROW_Y for c in d._row))   # the rule is still falling
             if st[6]:
                 self.assertFalse(d.play.hidden)
-                self.assertFalse(d.strip_group.hidden)
-                self.assertTrue(d.overlay.hidden)
+                self.assertFalse(d.row_group.hidden)
+                self.assertTrue(all(c.y == softscreen.ROW_Y for c in d._row))
+                self.assertEqual(d.overlay[0, 0], st[5])                 # the grid dithers in above the row
+                self.assertEqual(d.overlay[0, 7], 0)                     # the row itself is never hidden
         d.boot_stage(stages[2])
         self.assertFalse(d._card.hidden)                          # card up while held
         d.splash_end()
         self.assertIsNone(d._splash)
         self.assertIsNone(d._card)
-        self.assertEqual(d.chip.x, 0)
-        self.assertTrue(all(c.y == 56 for c in d._strip))
+        self.assertTrue(d.overlay.hidden)
+        self.assertTrue(all(c.y == softscreen.ROW_Y for c in d._row))
         self.assertTrue(d.dirty)
 
 

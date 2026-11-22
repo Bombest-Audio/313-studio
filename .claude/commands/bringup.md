@@ -31,6 +31,9 @@ replies showing what passed.
 
 12. **The controls, hands free**: `python3 firmware/tools/box_check.py` drives the real engine on the box with pads,
     keys and knobs put in after the switches (chain, roll, tap and hold, MIDI, effect send). All of it must pass.
-    It does not replace steps 4 to 6: only a finger proves a switch.
+    Then `python3 firmware/tools/box_check.py --hands` for steps 4 to 6: it asks for each pad, key and knob in
+    turn and checks the box saw that one and nothing else, then two three-corner chords that would show a ghost
+    pad. Two chords do not test every diode, and the roll-off rule is off while it runs, so try both of those in
+    step 4 by hand.
 
 Record what changed and anything still open in `docs/spec.md` (Status) when done.

@@ -68,7 +68,7 @@ class PickupTests(BoxCase):
         self.turn(1, 0.9)
         self.assertEqual(self.engine.knobs.arrow[1], "<")      # the setting is below the knob: turn down
         self.box.run(0.11)
-        self.assertTrue(self.box.display.snapshot()["view"]["lines"][2].endswith("<"))      # on the knob's own line
+        self.assertEqual(self.box.display.snapshot()["view"]["take"]["arrow"], "<")      # the takeover shows the way
         self.turn(1, 0.0)                                      # crossing catches it
         self.assertEqual(self.engine.knobs.arrow[1], "")
 
@@ -106,7 +106,8 @@ class PickupTests(BoxCase):
         self.turn(0, 1.0)
         self.assertEqual(self.engine.project["sounds"]["kick"]["tone_hz"], 0)
         self.box.run(0.11)
-        self.assertEqual(self.box.display.snapshot()["view"]["lines"][1].split(), ["TONE", "OFF"])
+        take = self.box.display.snapshot()["view"]["take"]
+        self.assertEqual((take["label"], take["value"]), ("TONE", "OFF"))
 
     def test_jitter_is_not_used(self):
         self.down("SOUND")
