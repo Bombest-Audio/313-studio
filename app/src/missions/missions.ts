@@ -19,6 +19,7 @@ export interface MissionState {
   knobMoved: boolean;
   sensorMoved: boolean;        // a tilt, shake, tap, swipe or hand event arrived
   savedToBox: boolean;
+  demoSaved: boolean;          // the current demo fields reached the box in a successful save
   hookRan: boolean;            // my_box.py ran on the box without an error
   aiAnswersUsed: number;
 }
@@ -56,6 +57,13 @@ const pitchFilled = (p: Project) => { const b = briefOf(p); return filled(pitchW
 // A brand name the team wrote: not the starter's, and not blank (the toolkit starts with no boot text).
 const hasBrandName = (s: MissionState) =>
   String(s.project.screen.boot_text ?? '').trim() !== '' && s.project.screen.boot_text !== s.starter.screen.boot_text;
+
+/** The values that must be saved together for Brand and pitch. */
+export function demoDetails(project: Project): string {
+  const brief = briefOf(project);
+  return JSON.stringify([project.screen.boot_text, project.screen.logo, project.demo_lock === true,
+    pitchWho(brief), brief.pitch.problem, brief.pitch.sound]);
+}
 
 const sensorMapped = (p: Project) => isMapped(p.moves.tilt_x) || isMapped(p.moves.tilt_y) || isMapped(p.hand.distance);
 
@@ -114,7 +122,7 @@ export const MISSIONS: Mission[] = [
       !isBlank(s.project.screen.logo) &&
       s.project.demo_lock === true &&
       pitchFilled(s.project) &&
-      s.savedToBox,
+      s.demoSaved,
     hint: (s) => {
       if (!hasBrandName(s)) return 'Write your brand name in Controls, then Screen.';
       if (isBlank(s.project.screen.logo)) return 'Draw a pixel logo in Controls, then Screen.';

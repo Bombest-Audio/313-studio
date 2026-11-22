@@ -35,5 +35,10 @@ export function adoptFromBox(project: Project, path: string, boxProject: unknown
 export function withBoxBeat(project: Project, boxProject: unknown, appReplacedProject: boolean): Project {
   if (appReplacedProject) return project;
   const beat = boxProject !== null && typeof boxProject === 'object' ? (boxProject as { beat?: unknown }).beat : undefined;
-  return beat !== null && typeof beat === 'object' ? { ...project, beat: structuredClone(beat) as Project['beat'] } : project;
+  if (!beat || typeof beat !== 'object' || Array.isArray(beat)) return project;
+  const candidate = beat as Partial<Project['beat']>;
+  if (!Number.isFinite(candidate.tempo) || !Array.isArray(candidate.patterns) || !candidate.patterns.length ||
+      !candidate.patterns.every((pattern) => pattern && typeof pattern === 'object' && !Array.isArray(pattern) &&
+        Object.values(pattern).every((row) => typeof row === 'string'))) return project;
+  return { ...project, beat: structuredClone(beat) as Project['beat'] };
 }

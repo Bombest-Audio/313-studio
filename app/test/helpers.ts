@@ -11,7 +11,7 @@ export function freshState(over: Partial<MissionState> = {}): MissionState {
     padsSeen: [],
     knobMoved: false,
     sensorMoved: false,
-    savedToBox: false,
+    savedToBox: false, demoSaved: false,
     hookRan: false,
     aiAnswersUsed: 0,
     ...over,

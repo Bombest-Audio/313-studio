@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { doneIds, earnedIds, MISSIONS, nextMission } from '../src/missions/missions';
+import { demoDetails, doneIds, earnedIds, MISSIONS, nextMission } from '../src/missions/missions';
 import { emptyBrief, type Brief } from '../src/project/brief';
 import { setPath } from '../src/project/starter';
 import { SECTIONS } from '../src/ui/Controls';
@@ -84,6 +84,13 @@ describe('missions', () => {
     expect(byId(6).done({ ...s, project: setPath(s.project, 'personality', 'pocket_synth') })).toBe(false);
   });
 
+  it('changing a pitch line makes the earlier saved demo out of date', () => {
+    const project = setPath(freshState().project, 'brief', { ...emptyBrief(), pitch: { who: 'Us', problem: 'X', sound: 'Y' } });
+    const saved = demoDetails(project);
+    expect(demoDetails(setPath(project, 'brief.pitch.sound', 'Z'))).not.toBe(saved);
+    expect(demoDetails(setPath(project, 'volume', 0.5))).toBe(saved);
+  });
+
   it('7: needs name, logo, demo lock, three pitch lines and a save, and says which is missing', () => {
     let s = freshState();
     expect(byId(7).hint(s)).toContain('brand name');
@@ -95,7 +102,7 @@ describe('missions', () => {
     s = { ...s, project };
     expect(byId(7).hint(s)).toBe('Write your three pitch lines on the Box page.');
     expect(byId(7).done(s)).toBe(false);
-    const saved = { ...s, savedToBox: true };
+    const saved = { ...s, demoSaved: true };
     expect(byId(7).done(saved)).toBe(false);
     expect(byId(7).hint(saved)).toBe('Write your three pitch lines on the Box page.');
     const pitch: Brief['pitch'] = { who: 'kids on my block', problem: 'no music room', sound: '' };
@@ -103,7 +110,7 @@ describe('missions', () => {
     expect(byId(7).done(partly)).toBe(false);
     const full = { ...saved, project: setPath(saved.project, 'brief', { ...emptyBrief(), pitch: { ...pitch, sound: 'big drums' } }) };
     expect(byId(7).done(full)).toBe(true);
-    expect(byId(7).hint({ ...full, savedToBox: false })).toContain('Save');   // save is the last thing asked
+    expect(byId(7).hint({ ...full, demoSaved: false })).toContain('Save');   // save is the last thing asked
     // the pitch "who" shows the community until the team writes its own, so that counts
     const fromCard = { ...emptyBrief(), community: 'my block', pitch: { who: '', problem: 'no music room', sound: 'big drums' } };
     expect(byId(7).done({ ...saved, project: setPath(saved.project, 'brief', fromCard) })).toBe(true);

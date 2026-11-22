@@ -21,10 +21,11 @@ import { acceptedCount, exportAiLog, readAiLog } from './ai/aiLog';
 import { upgradeProject } from './project/upgrade';
 import { exportProject, fileNameFor, importProject, missingClips } from './project/projectFile';
 import { lastWorking, remember, type Version } from './project/history';
-import { earnedIds, sensorWasUsed, type MissionState } from './missions/missions';
+import { demoDetails, earnedIds, sensorWasUsed, type MissionState } from './missions/missions';
 import { downloadText } from './download';
 import { useBootSplash } from './state/useBootSplash';
 import { useStored, useStoredBig } from './state/useStored';
+import { load, store } from './storage';
 
 const RUN_CHECK_MS = 3000;     // a run counts as "worked" if no error shows up this long after the restart
 
@@ -40,6 +41,13 @@ export function App() {
   const [consoleText, setConsoleText] = useState('');
   const [error, setError] = useState<FriendlyError & { traceback: string } | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  const writing = useRef(false);
+  const [writeError, setWriteError] = useState<string | null>(null);
+  const writeGeneration = useRef(0);
+  const [lastSavedDemo, setLastSavedDemo] = useState<string | null>(null);
+  const [verifiedCode, setVerifiedCode] = useState<string | null>(null);
+  const [replacementOnLoad] = useState(() => load<unknown>('project_replaced', false) === true);
+  const replacedProject = useRef(replacementOnLoad);
   const [live, setLive] = useState<Live>(IDLE_LIVE);
   const [aiLog, setAiLog] = useStored<AiLogEntry[]>('ailog', () => [], readAiLog);
   const [earned, setEarned] = useStored<number[]>('missions_earned', () => [], fixEarned);
@@ -49,7 +57,7 @@ export function App() {
   const [soundDraft, setSoundDraft] = useState<HelperDraft>(EMPTY_DRAFT);
   const [history, setHistory] = useStoredBig<Version[]>('history', []);
   const [clips, setClips] = useState<Record<string, Uint8Array>>({});
-  const [seen, setSeen] = useState({ pads: [] as number[], knob: false, sensor: false, saved: false, ran: false });
+  const [seen, setSeen] = useState({ pads: [] as number[], knob: false, sensor: false, saved: false });
   const projectRef = useRef(project);
   projectRef.current = project;
   const errorCount = useRef(0);
@@ -64,6 +72,7 @@ export function App() {
   const mark = (part: Partial<typeof seen>) => setSeen((seen) => ({ ...seen, ...part }));
 
   function recordOnBox(name: string) {
+    if (writing.current) return;
     setBoxNote('Recording on the box for 2 seconds...');
     conn?.send({ cmd: 'record', name });
   }
@@ -113,7 +122,7 @@ export function App() {
 
   function onBoxError(text: string) {
     errorCount.current++;
-    mark({ ran: false });
+    setVerifiedCode(null);
     setError({ ...explain(text), traceback: text });
     setConsoleText((t) => t + text + '\n');
   }
@@ -132,7 +141,7 @@ export function App() {
     dumpWaiter.current = null;
     const paths = refusedPaths.current;
     refusedPaths.current = [];
-    if (paths.length) setProject((p) => paths.reduce((next, path) => adoptFromBox(next, path, boxProject), p));
+    if (paths.length && !replacedProject.current) setProject((p) => paths.reduce((next, path) => adoptFromBox(next, path, boxProject), p));
   }
 
   function onMessage(m: BoxMessage) {
@@ -165,6 +174,10 @@ export function App() {
         connRef.current = null;
         refusedPaths.current = [];
         sentSets.current = {};
+        dumpWaiter.current?.(null);
+        dumpWaiter.current = null;
+        setVerifiedCode(null);
+        setLastSavedDemo(null);
         setConn(null);
         setHello(null);
         setLive((live) => ({ ...live, screen: null, step: -1 }));   // the box is gone: drop its last screen
@@ -180,8 +193,13 @@ export function App() {
   }
 
   function change(path: string, value: unknown) {
+    if (writing.current) {
+      setWriteError('Wait for the box to finish saving before changing its settings.');
+      return;
+    }
     try {
       setProject((p) => setPath(p, path, value));
+      if (replacedProject.current) return;
       if (conn) sentSets.current[path] = (sentSets.current[path] ?? 0) + 1;
       conn?.send({ set: path, v: value });
     } catch (e) {
@@ -194,13 +212,28 @@ export function App() {
     setProject((p) => ({ ...p, brief }));
   }
 
+  // Keep the app's replacement beat across reloads until a complete save reaches the box.
+  function setReplacement(pending: boolean) {
+    replacedProject.current = pending;
+    store('project_replaced', pending);
+    if (pending) {
+      refusedPaths.current = [];
+      sentSets.current = {};
+    }
+  }
+
   /** The sixth starting point. It replaces the project and code here, so it asks first. The card and pitch stay. */
   function startFromNothing() {
-    const ok = confirm('This replaces your project and code on this Chromebook. Back to last working still has your code. Export your project first if you want to keep it.');
+    if (writing.current) {
+      alert('Wait for the box to finish saving before switching projects.');
+      return;
+    }
+    const ok = confirm('This replaces your project and code on this Chromebook. Export your project first to keep a copy. Continue?');
     if (!ok) return;
-    replacedProject.current = true;
+    setReplacement(true);
     setProject((p) => ({ ...toolkitProject(), brief: { ...briefOf(p), picked: true } }));
     setCode(STARTING_CODE.toolkit);
+    setClips({});
   }
 
   function playSound(name: string, where: 'box' | 'here' = conn ? 'box' : 'here') {
@@ -208,67 +241,83 @@ export function App() {
     else virtualBox.play(project.sounds[name]);
   }
 
-  /** True when the files reached the box. */
-  async function writeToBox(files: BoxFile[], label: string, effects: { saved?: boolean; ranCode?: boolean }): Promise<boolean> {
-    if (!conn) return false;
+  async function writeToBox(label: string, prepare: (active: BoxConnection) => Promise<BoxFile[]> | BoxFile[], onSaved?: () => void) {
+    if (!conn || writing.current) return;
+    const active = conn;
+    writing.current = true;
+    const generation = ++writeGeneration.current;
     setBusy(label);
     setError(null);
+    setWriteError(null);
     const errorsBefore = errorCount.current;
     try {
-      await saveFiles(conn, files);
+      const files = await prepare(active);
+      if (connRef.current !== active) throw new Error('The box disconnected. Connect it and try again.');
+      setVerifiedCode(null);
+      await saveFiles(active, files);
+      if (connRef.current !== active) throw new Error('The box disconnected. Connect it and try again.');
       setConsoleText((t) => t + `\n--- ${label}: done, box restarting ---\n`);
-      mark({ ...(effects.saved ? { saved: true } : {}), ...(effects.ranCode ? { ran: true } : {}) });
-      if (effects.ranCode) rememberIfWorked(code, errorsBefore);
-      return true;
+      onSaved?.();
+      setTimeout(() => {
+        if (connRef.current === active && writeGeneration.current === generation && errorCount.current === errorsBefore) {
+          setVerifiedCode(code);
+          setHistory((h) => remember(h, code, new Date().toISOString()));
+        }
+      }, RUN_CHECK_MS);
     } catch (e) {
-      setConsoleText((t) => t + `\n--- ${label} failed: ${(e as Error).message} ---\n`);
-      return false;
+      const message = (e as Error).message;
+      setWriteError(`${label} failed: ${message}`);
+      setConsoleText((t) => t + `\n--- ${label} failed: ${message} ---\n`);
     } finally {
+      writing.current = false;
       setBusy(null);
-      setTimeout(() => conn.send({ cmd: 'watch', on: true }), 2500);
+      setTimeout(() => {
+        if (connRef.current === active && writeGeneration.current === generation) {
+          void active.send({ cmd: 'watch', on: true }).catch(() => undefined);
+        }
+      }, 2500);
     }
-  }
-
-  /** After a run, wait a moment. If no error came back, this version of my_box.py goes in the history. */
-  function rememberIfWorked(ranCode: string, errorsBefore: number) {
-    setTimeout(() => {
-      if (errorCount.current === errorsBefore) setHistory((h) => remember(h, ranCode, new Date().toISOString()));
-    }, RUN_CHECK_MS);
   }
 
   const clipFiles = (): BoxFile[] =>
     Object.entries(clips).map(([name, wav]) => ({ path: `/sounds/${name}.wav`, data: wav }));
 
-  /** Edits made on the box (steps, LIVE takes, new patterns, chains) exist only there until the box is asked.
-   *  Ask for its project and take its beat, or Save to box would write the page's older beat over them. */
-  // True after the app replaced the whole project (start from nothing, import) until the next Save to box: the box
-  // still holds the old project then, so its beat must not be copied back.
-  const replacedProject = useRef(false);
-
-  async function projectWithBoxBeat(p: Project): Promise<Project> {
-    if (!conn) return p;
-    if (replacedProject.current) return withBoxBeat(p, null, true);
+  async function requestBoxProject(active: BoxConnection): Promise<unknown> {
+    let timer: ReturnType<typeof setTimeout> | undefined;
     const reply = new Promise<unknown>((resolve) => {
       dumpWaiter.current = resolve;
-      setTimeout(() => resolve(null), 1500);
+      timer = setTimeout(() => resolve(null), 1500);
     });
-    await conn.send({ cmd: 'dump' });
-    const boxProject = await reply;
-    dumpWaiter.current = null;
-    return withBoxBeat(p, boxProject, false);
+    try {
+      await active.send({ cmd: 'dump' });
+      return await reply;
+    } finally {
+      clearTimeout(timer);
+      dumpWaiter.current = null;
+    }
   }
 
-  async function saveAll() {
-    const saved = await projectWithBoxBeat(projectRef.current);
-    setProject(saved);
-    const ok = await writeToBox(
-      [...clipFiles(), { path: '/project.json', data: JSON.stringify(saved, null, 1) }, { path: '/my_box.py', data: code }],
-      'Save to box',
-      { saved: true, ranCode: true },
-    );
-    if (ok) replacedProject.current = false;
+  function saveAll() {
+    let saved: Project;
+    return writeToBox('Save to box', async (active) => {
+      const before = projectRef.current;
+      if (replacedProject.current) {
+        saved = before;
+      } else {
+        const reply = await requestBoxProject(active);
+        if (projectRef.current !== before) throw new Error('The project changed while reading the box. Press Save to box again.');
+        saved = withBoxBeat(before, reply, false);
+        if (saved === before) throw new Error('The box did not send its beat. Press Save to box again.');
+      }
+      setProject((current) => current === before ? saved : current);
+      return [...clipFiles(), { path: '/project.json', data: JSON.stringify(saved, null, 1) }, { path: '/my_box.py', data: code }];
+    }, () => {
+      setReplacement(false);
+      setLastSavedDemo(demoDetails(saved));
+      mark({ saved: true });
+    });
   }
-  const runCode = () => writeToBox([{ path: '/my_box.py', data: code }], 'Run', { ranCode: true });
+  const runCode = () => writeToBox('Run', () => [{ path: '/my_box.py', data: code }]);
 
   function addSound(name: string, recipe: SoundRecipe) {
     setProject((p) => ({ ...p, sounds: { ...p.sounds, [name]: recipe } }));
@@ -283,9 +332,10 @@ export function App() {
   }
 
   function importFile(text: string): string | null {
+    if (writing.current) return 'Wait for the box to finish saving, then import again.';
     const result = importProject(text);
     if (!result.ok) return result.message;
-    replacedProject.current = true;
+    setReplacement(true);
     setProject(result.file.project);
     setClips(result.clips);
     if (result.file.code) setCode(result.file.code);
@@ -307,7 +357,8 @@ export function App() {
     knobMoved: seen.knob,
     sensorMoved: seen.sensor,
     savedToBox: seen.saved,
-    hookRan: seen.ran,
+    hookRan: code === verifiedCode,
+    demoSaved: lastSavedDemo === demoDetails(project),
     aiAnswersUsed: acceptedCount(aiLog),
   };
   // A mission ticks once and stays ticked on this Chromebook, even if a later change (like a new starting point)
@@ -351,6 +402,7 @@ export function App() {
           <MissionsRail state={missionState} earned={earnedNow} />
         </nav>
         <main>
+          {writeError && <div class="errcard" role="alert">{writeError}</div>}
           <PanelView
             panel={panel} project={project} live={live} code={code} connected={!!conn}
             pluggedAddons={hello?.addons ?? []} boxNote={boxNote} consoleText={consoleText} error={error}
@@ -377,5 +429,5 @@ export function App() {
 
 /** A stored earned list from any version: whole mission numbers only. */
 function fixEarned(stored: unknown): number[] {
-  return Array.isArray(stored) ? stored.filter((n): n is number => Number.isInteger(n) && n >= 1 && n <= 7) : [];
+  return Array.isArray(stored) ? [...new Set(stored.filter((n): n is number => Number.isInteger(n) && n >= 1 && n <= 7))] : [];
 }

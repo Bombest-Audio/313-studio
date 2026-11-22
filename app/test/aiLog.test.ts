@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { acceptedCount, exportAiLog, outsideEntry } from '../src/ai/aiLog';
+import { acceptedCount, exportAiLog, outsideEntry, readAiLog } from '../src/ai/aiLog';
 import type { AiLogEntry } from '../src/ai/promptPack';
 
 describe('AI log entries for outside AI', () => {
@@ -30,8 +30,7 @@ describe('AI log entries for outside AI', () => {
     expect(exportAiLog('Team', [odd])).toContain('Kept: 7');
   });
 
-  it('an imported log keeps only entries that look like entries', async () => {
-    const { readAiLog } = await import('../src/ai/aiLog');
+  it('an imported log keeps only entries that look like entries', () => {
     const good = outsideEntry('names?', 'Pulse');
     const log = readAiLog([null, 5, 'x', { kind: 'code' }, good, { at: 'now', kind: 'code', request: 'hi', accepted: 'yes', added: 2, removed: 0 }]);
     expect(log).toHaveLength(2);
@@ -39,6 +38,12 @@ describe('AI log entries for outside AI', () => {
     expect(log[1]).toMatchObject({ kind: 'code', request: 'hi', accepted: false, added: 2, removed: 0 });
     expect(readAiLog('nope')).toEqual([]);
     expect(() => acceptedCount(log)).not.toThrow();
+  });
+
+  it('a malformed outside entry cannot break the project import or count as an answer', () => {
+    const [entry] = readAiLog([{ ...outsideEntry('names?', 'Pulse'), kept: { toString: null, valueOf: null } }]);
+    expect(entry).toMatchObject({ accepted: false, kept: '' });
+    expect(exportAiLog('Team', [entry])).toContain('Kept nothing.');
   });
 
   it('an entry from another app version still exports a readable line', () => {

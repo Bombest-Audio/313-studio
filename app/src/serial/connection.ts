@@ -99,6 +99,8 @@ export class BoxConnection implements Transport {
   }
 
   send(cmd: AppCommand) {
+    // App commands share the wire. Raw REPL writes use write() directly.
+    if (this.quiet) return Promise.resolve();
     return this.write(encode(cmd));
   }
 

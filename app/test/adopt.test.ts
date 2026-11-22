@@ -60,6 +60,6 @@ describe('the beat that Save to box writes', () => {
     const { withBoxBeat } = await import('../src/project/adopt');
     const { starter } = await import('../src/project/starter');
     const app = starter();
-    for (const box of [null, 'x', {}, { beat: null }]) expect(withBoxBeat(app, box, false).beat).toEqual(app.beat);
+    for (const box of [null, 'x', {}, { beat: null }, { beat: [] }, { beat: {} }, { beat: { tempo: 120, patterns: [{ kick: 42 }] } }]) expect(withBoxBeat(app, box, false).beat).toEqual(app.beat);
   });
 });

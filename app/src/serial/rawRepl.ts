@@ -101,11 +101,6 @@ export async function execRaw(t: Transport, code: string, timeoutMs = 5000) {
   return result.out;
 }
 
-export async function exitAndReboot(t: Transport) {
-  await t.write(CTRL_B);
-  await t.write(CTRL_D);          // soft reboot: boot.py does not rerun, code.py (the engine) starts again
-}
-
 /** Write files and restart the engine. onProgress gets 0..1. */
 export async function saveFiles(t: Transport & { quiet: boolean }, files: BoxFile[], onProgress?: (f: number) => void) {
   const scripts = files.flatMap((f) => writeFileScripts(f));
@@ -117,7 +112,12 @@ export async function saveFiles(t: Transport & { quiet: boolean }, files: BoxFil
       onProgress?.((i + 1) / scripts.length);
     }
   } finally {
-    await exitAndReboot(t);
-    t.quiet = false;
+    // Parse live messages again before reboot so a startup error can reach the app.
+    try {
+      await t.write(CTRL_B);
+    } finally {
+      t.quiet = false;
+    }
+    await t.write(CTRL_D); // Soft reboot loads the saved files and starts the engine again.
   }
 }

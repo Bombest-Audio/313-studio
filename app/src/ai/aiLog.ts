@@ -18,6 +18,9 @@ export function outsideEntry(request: string, kept: string, at: Date = new Date(
   return { at: at.toISOString(), kind: 'outside', request: request.trim().slice(0, ENTRY_MAX), accepted: keptText !== '', added: 0, removed: 0, kept: keptText };
 }
 
+const logText = (v: unknown): string =>
+  typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean' ? String(v) : '';
+
 const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
 
 /** A safe AI log from any value (an imported file, an old stored log): entries without a time, kind and request are
@@ -33,7 +36,8 @@ export function readAiLog(raw: unknown): AiLogEntry[] {
       at: r.at, kind: r.kind as AiLogEntry['kind'], request: r.request.slice(0, ENTRY_MAX),
       accepted: r.accepted === true, added: num(r.added), removed: num(r.removed),
     };
-    if (r.kept !== undefined && r.kept !== null) entry.kept = String(r.kept).slice(0, ENTRY_MAX);
+    if (r.kept !== undefined && r.kept !== null) entry.kept = logText(r.kept).slice(0, ENTRY_MAX);
+    if (entry.kind === 'outside') entry.accepted = !!entry.kept?.trim();
     out.push(entry);
   }
   return out;
@@ -50,7 +54,7 @@ export function acceptedCount(log: AiLogEntry[]): number {
 
 function describeOutcome(e: AiLogEntry): string {
   if (e.kind === 'outside') {
-    const kept = String(e.kept ?? '').trim();
+    const kept = logText(e.kept).trim();
     return kept ? `Kept: ${kept}` : 'Kept nothing.';
   }
   if (e.kind === 'explain') return 'Read the explanation.';
@@ -62,8 +66,8 @@ export function exportAiLog(teamName: string, log: AiLogEntry[]): string {
   const lines = [`AI log for ${teamName}`, `${log.length} questions, ${acceptedCount(log)} answers used`, ''];
   log.forEach((e, i) => {
     // an imported log can come from another app version, so read each value defensively
-    lines.push(`${i + 1}. ${new Date(e.at).toLocaleString()} · ${KIND_WORDS[e.kind] ?? 'Asked an AI'}`);
-    lines.push(`   Asked: ${String(e.request ?? '').trim() || '(nothing written)'}`);
+    lines.push(`${i + 1}. ${new Date(e.at).toLocaleString()} · ${Object.hasOwn(KIND_WORDS, e.kind) ? KIND_WORDS[e.kind] : 'Asked an AI'}`);
+    lines.push(`   Asked: ${logText(e.request).trim() || '(nothing written)'}`);
     lines.push(`   ${describeOutcome(e)}`);
   });
   return lines.join('\n') + '\n';
