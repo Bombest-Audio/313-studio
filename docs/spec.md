@@ -28,11 +28,23 @@ theme M.I.C.: Music Impact Community) build a music product for a community they
 | 3 | Your beat | A pattern with 8+ steps plays on the box | Workshop 2 |
 | 4 | Make it move | A knob and a sensor change a sound | Workshop 2 |
 | 5 | Build with AI | Their hook runs; AI log has an entry | Workshop 3 |
-| 6 | Your product | Starting point chosen; core works at 3:30 | 2:00 sprint |
-| 7 | Demo ready | Brand name + pixel logo on boot screen, demo lock, export | 5:30 freeze |
+| 6 | Your product | Community card filled in (who it's for, one person, what they need) and a starting point clicked, even the beat machine | 2:00 sprint |
+| 7 | Brand and pitch | Brand name + pixel logo on boot screen, demo lock, three pitch lines, saved to the box | 5:30 freeze |
+
+A mission stays ticked once it is done on a Chromebook, even if a later change would make its check false.
+
+The day plan additions (community card at kickoff, idea sparks, pitch prompt, outside-AI log entries, toolkit) are
+designed in `docs/superpowers/specs/2026-11-22-day-plan-enhancements-design.md`. 15 teams.
+
+- **Community card**: at kickoff each team fills in who it's for, one person in it (described, no real name) and what
+  they need, on paper (`docs/community-card.md`) and on the Box page. Kept in `project.json` as `brief`.
+- **Idea sparks**: twelve music product ideas on the Box page, each with a first ask. Inspiration only.
+- **Pitch help**: the Box page copies a name and pitch prompt for the team's own AI chat (the organizers give each
+  team an account). Nothing new goes to `/api/ask`, and the one person field is never in the prompt.
+- **AI log**: an "Add an entry" form records what a team asked its own AI chat and what it kept.
 
 Starting points: beat machine (ships on the box), pocket synth, MIDI controller, rhythm game, add-on mods (sensor
-library opens 3:30). No Wi-Fi jam: the Waveshare RP2350-Plus has no Wi-Fi.
+library opens 3:30), and start from nothing (a toolkit that shows each part on the screen; opens after mission 5). No Wi-Fi jam: the Waveshare RP2350-Plus has no Wi-Fi.
 
 ## Simple-mode panels
 

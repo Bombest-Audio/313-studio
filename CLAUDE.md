@@ -102,6 +102,7 @@ Run both test suites before calling any change done. `.claude/commands/check.md`
 ## Status and plan
 
 `docs/build-plan.md` has the weekly gates (Nov 15: works on a fleet Chromebook; Nov 22: missions 1-5 end to end;
-freeze Dec 3; event Dec 5). Open questions: app web address (for Chromebook admin policy), which Google accounts
-students use for any AI chat fallback. Settled on the first board: the OLED is an SH1106 (`colstart=2`), and the RP2350-Plus
+freeze Dec 3; event Dec 5). Open question: app web address (for Chromebook admin policy). Settled: the organizers give each
+team its own AI chat account on the day. The Box page's pitch prompt is copied by the team into it; nothing new goes to
+`/api/ask`. Settled on the first board: the OLED is an SH1106 (`colstart=2`), and the RP2350-Plus
 build has `audiodelays`, `audiofilters`, `synthio` and `ulab`.

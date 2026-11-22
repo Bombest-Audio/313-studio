@@ -23,12 +23,12 @@ test on a real box with a real A4K Chromebook.
 - [ ] Describe a sound (JSON recipe paste), AI log export for judges
 - [ ] Starting points: pocket synth, MIDI controller, rhythm game projects + example my_box.py files
 - [ ] Screen panel pixel-logo editor, demo lock, project export/import file
-- [ ] AI helper live on Vercel (key set, 16 team codes, spend limit on its own Console workspace); tested with real
+- [ ] AI helper live on Vercel (key set, 15 team codes plus 1 spare, spend limit on its own Console workspace); tested with real
   answers; tighten the cheat sheet where it goes wrong. Revoke the key Dec 6.
 
 ## Dry run + freeze: Nov 30-Dec 3
 - [ ] 2-3 teens or mentors run the missions cold; fix what they trip on
-- [ ] Code freeze Dec 3; flash all 16 boxes; set A4K Chromebook policies; install the PWA
+- [ ] Code freeze Dec 3; flash 15 boxes plus 1 spare; set A4K Chromebook policies; install the PWA
 
 ## Cut order if a week slips
 Add-ons panel -> MIDI -> Describe a sound -> virtual box. Mentors cover each in code on the day.
