@@ -47,7 +47,7 @@ recoveries in 20 s. A 14 ms collection never fits an 11.6 ms block, whatever the
 
 ### 2. Freezing the box's Python code into the firmware (not done yet)
 
-The collector traces everything that is alive, and the box's own code is most of it: about 165 KB is in use before a
+The collector traces everything that is alive, and the box's own code is most of it: about 165 KB was in use in one early measurement, before a
 team writes anything. Code that is frozen into the firmware lives in flash and is not traced, so a collection should
 get shorter.
 
