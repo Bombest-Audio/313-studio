@@ -150,13 +150,50 @@ My first timing harness stored every reading in a growing list and read about 14
 script had read 11.9 ms. That difference is consistent with the harness keeping more objects alive.
 Use fixed-size storage for the next measurements.
 
+### In the engine's own rhythm
+
+The tests above force a collection every 400 ms. The engine does not work that way, so these runs force nothing: the
+engine plays the starter beat and every collection that happens is timed. Five minutes each, 2048 bytes, the harness
+keeps its results in fixed-size counts.
+
+What happens on its own differs by build:
+
+- **Not frozen:** the engine's own scheduled collection does the work. It collects in a gap between steps when free
+  memory falls to 48 KB, every 650 to 1,100 ms. CircuitPython never had to collect by itself.
+- **Frozen:** the engine's scheduled collection never runs. CircuitPython collects by itself first, with about 145 KB
+  still free, wherever an allocation trips it. Python cannot time that from the inside, so the harness collects
+  itself, timed, when free memory falls 6 KB above the level where the first automatic collection happened. That keeps
+  the same garbage per collection and the same rhythm. One automatic collection per run (the first, used to learn the
+  level) was timed only by the tick around it.
+
+| Build | Team code keeps | Collections | Worst | Recoveries | Rule (`gc_ms + 3 < 23`) |
+|---|---|---|---|---|---|
+| Not frozen | Nothing extra | 267 | 16.1 ms | 0 | passes |
+| Not frozen | One 200-item list | 300 | 17.0 ms | 0 | passes |
+| Not frozen | One 1,000-item list | 456 | 17.9 ms | 0 | passes |
+| Frozen | Nothing extra | 296 | 11.4 ms | 0 | passes |
+| Frozen | One 200-item list | 320 | 12.2 ms | 0 | passes |
+| Frozen | One 1,000-item list | 539 | 14.8 ms | 0 | passes |
+
+In the engine's own rhythm, both builds pass the rule with a 1,000-item list for five minutes. The worst collections
+are 2.4 ms (not frozen) and 9.3 ms (frozen) shorter than in the forced 400 ms runs. No collection over 16 ms appeared
+on the frozen build in 539 collections. At the rate seen in the forced runs (2 in 1,410) that would be about one, so
+this does not rule the slow collection out; it was not seen.
+
+Two things follow:
+
+- The forced tests were harsher than real use, and the earlier "fails" for 1,000 items came from them.
+- On the frozen build, collections happen wherever CircuitPython decides, not in the engine's gaps between steps.
+  That does not change how long a collection takes, but it can make a step late. Why CircuitPython collects with
+  145 KB free is not known yet.
+
 ## What this means
 
 | Firmware | Smallest block that passed the rule | Why |
 |---|---|---|
 | Stock (event boxes) | 46 ms | A long list in team code makes a collection take 27 ms |
-| Research, bigger work list | 23 ms for the starter and a 200-item list (5 minutes each). The 1,000-item list fails by 0.3 ms | Worst collections 15.8, 15.1 and 20.3 ms |
-| Research, frozen modules too | 23 ms for the starter and a 200-item list (5 minutes each). The 1,000-item list fails | Worst collections 11.0, 11.4 and 24.1 ms in the first series. The follow-up reached 26.6 ms |
+| Research, bigger work list | 23 ms with up to a 1,000-item list in the engine's own rhythm (5 minutes each, one box). Forced every 400 ms, the 1,000-item list fails by 0.3 ms | Worst 17.9 ms in its own rhythm, 20.3 ms forced |
+| Research, frozen modules too | 23 ms with up to a 1,000-item list in the engine's own rhythm (5 minutes each, one box). Forced every 400 ms, the 1,000-item list fails | Worst 14.8 ms in its own rhythm. Forced runs reached 24.1 and 26.6 ms once each |
 
 The target in the plan was a collection under 10 ms with a 200-item and a 1,000-item list. Frozen code gets close with the starter (8.4 to 8.6 ms
 in 20 s, up to 11.0 ms in five minutes) and with a 200-item list (up to 11.4 ms), and misses it with a 1,000-item list (up to 26.6 ms in the follow-up).
@@ -171,12 +208,13 @@ change: `_setup_audio` now logs the error and runs without sound, and `test_audi
 
 ## Next
 
-- Run the 1,000-item case on both builds with forced collections turned off. Record the timing of
-  engine-scheduled collections separately from any interpreter-triggered collections the harness can observe.
+- Find out why CircuitPython collects with about 145 KB free on the frozen build, and whether the engine should
+  schedule its collection by garbage made since the last one instead of a fixed 48 KB of free memory, so it lands in a
+  gap on both builds.
 - Repeat the outlier test at 200, 400 and 800 ms with the same beat and screen settings. Set the run length
   before each trial and report both elapsed time and number of collections.
 - Repeat the screen-disabled test at 400 ms for a direct comparison.
-- Decide whether the box moves to 23 ms blocks. Both builds pass for the starter and a 200-item list. Neither passes a
-  1,000-item list. Frozen code adds margin for small lists, but it uses 97% of the firmware's flash and a box file edit
-  needs a reflash, so it is not for event boxes.
+- Decide whether the research box moves to 23 ms blocks. In the engine's own rhythm both builds pass with up to a
+  1,000-item list. Frozen code adds margin, but it uses 97% of the firmware's flash and a box file edit needs a reflash,
+  so it is not for event boxes.
 - Phase 3b (a step clock in C) is still the way to exact timing whatever the block size.
