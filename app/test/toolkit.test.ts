@@ -38,4 +38,8 @@ describe('start from nothing', () => {
     (open.props.onClick as () => void)();
     expect(started).toBe(1);
   });
+
+  it('says it reaches the box only with Save to box', () => {
+    expect(textIn(h(StartFromNothing, { earned: [1, 2, 3, 4, 5], onStart: () => {} }))).toContain('Then press Save to box.');
+  });
 });

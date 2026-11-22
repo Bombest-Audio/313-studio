@@ -35,7 +35,7 @@ export function StartFromNothing(props: { earned: number[]; onStart: () => void 
   }
   return (
     <button class="card choice" onClick={props.onStart}>
-      <b>Start from nothing</b><span class="hint">Every pad plays one plain note, and the screen shows what you touch. Build the rest.</span>
+      <b>Start from nothing</b><span class="hint">Every pad plays one plain note, and the screen shows what you touch. Build the rest. Then press Save to box.</span>
     </button>
   );
 }

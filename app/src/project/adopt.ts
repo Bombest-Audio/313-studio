@@ -28,3 +28,12 @@ export function adoptFromBox(project: Project, path: string, boxProject: unknown
   const section = Object.hasOwn(boxProject, top) ? (boxProject as Record<string, unknown>)[top] : undefined;
   return section === undefined ? project : { ...project, [top]: structuredClone(section) };
 }
+
+/** The project Save to box writes. Its beat comes from the box, because STEP edits on the box are newer than the
+ *  page's copy, unless the app just replaced the whole project (start from nothing, an imported file): then the box
+ *  still holds the old project, and its beat must not come back. */
+export function withBoxBeat(project: Project, boxProject: unknown, appReplacedProject: boolean): Project {
+  if (appReplacedProject) return project;
+  const beat = boxProject !== null && typeof boxProject === 'object' ? (boxProject as { beat?: unknown }).beat : undefined;
+  return beat !== null && typeof beat === 'object' ? { ...project, beat: structuredClone(beat) as Project['beat'] } : project;
+}

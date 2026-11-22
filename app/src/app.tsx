@@ -16,8 +16,8 @@ import { EMPTY_DRAFT, type HelperDraft } from './ai/helperDraft';
 import { MissionsRail } from './ui/MissionsRail';
 import { asView } from './ui/oledView';
 import type { AiLogEntry } from './ai/promptPack';
-import { adoptFromBox } from './project/adopt';
-import { acceptedCount, exportAiLog } from './ai/aiLog';
+import { adoptFromBox, withBoxBeat } from './project/adopt';
+import { acceptedCount, exportAiLog, readAiLog } from './ai/aiLog';
 import { upgradeProject } from './project/upgrade';
 import { exportProject, fileNameFor, importProject, missingClips } from './project/projectFile';
 import { lastWorking, remember, type Version } from './project/history';
@@ -41,7 +41,7 @@ export function App() {
   const [error, setError] = useState<FriendlyError & { traceback: string } | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [live, setLive] = useState<Live>(IDLE_LIVE);
-  const [aiLog, setAiLog] = useStored<AiLogEntry[]>('ailog', () => []);
+  const [aiLog, setAiLog] = useStored<AiLogEntry[]>('ailog', () => [], readAiLog);
   const [earned, setEarned] = useStored<number[]>('missions_earned', () => [], fixEarned);
   // The helper's text and answers live here, not in the Code and Sounds panels, so opening another panel loses nothing
   // and an ask that finishes while its panel is closed still lands.
@@ -198,6 +198,7 @@ export function App() {
   function startFromNothing() {
     const ok = confirm('This replaces your project and code on this Chromebook. Back to last working still has your code. Export your project first if you want to keep it.');
     if (!ok) return;
+    replacedProject.current = true;
     setProject((p) => ({ ...toolkitProject(), brief: { ...briefOf(p), picked: true } }));
     setCode(STARTING_CODE.toolkit);
   }
@@ -207,8 +208,9 @@ export function App() {
     else virtualBox.play(project.sounds[name]);
   }
 
-  async function writeToBox(files: BoxFile[], label: string, effects: { saved?: boolean; ranCode?: boolean }) {
-    if (!conn) return;
+  /** True when the files reached the box. */
+  async function writeToBox(files: BoxFile[], label: string, effects: { saved?: boolean; ranCode?: boolean }): Promise<boolean> {
+    if (!conn) return false;
     setBusy(label);
     setError(null);
     const errorsBefore = errorCount.current;
@@ -217,8 +219,10 @@ export function App() {
       setConsoleText((t) => t + `\n--- ${label}: done, box restarting ---\n`);
       mark({ ...(effects.saved ? { saved: true } : {}), ...(effects.ranCode ? { ran: true } : {}) });
       if (effects.ranCode) rememberIfWorked(code, errorsBefore);
+      return true;
     } catch (e) {
       setConsoleText((t) => t + `\n--- ${label} failed: ${(e as Error).message} ---\n`);
+      return false;
     } finally {
       setBusy(null);
       setTimeout(() => conn.send({ cmd: 'watch', on: true }), 2500);
@@ -237,8 +241,13 @@ export function App() {
 
   /** Edits made on the box (steps, LIVE takes, new patterns, chains) exist only there until the box is asked.
    *  Ask for its project and take its beat, or Save to box would write the page's older beat over them. */
+  // True after the app replaced the whole project (start from nothing, import) until the next Save to box: the box
+  // still holds the old project then, so its beat must not be copied back.
+  const replacedProject = useRef(false);
+
   async function projectWithBoxBeat(p: Project): Promise<Project> {
     if (!conn) return p;
+    if (replacedProject.current) return withBoxBeat(p, null, true);
     const reply = new Promise<unknown>((resolve) => {
       dumpWaiter.current = resolve;
       setTimeout(() => resolve(null), 1500);
@@ -246,18 +255,18 @@ export function App() {
     await conn.send({ cmd: 'dump' });
     const boxProject = await reply;
     dumpWaiter.current = null;
-    const beat = boxProject !== null && typeof boxProject === 'object' ? (boxProject as { beat?: unknown }).beat : undefined;
-    return beat !== null && typeof beat === 'object' ? { ...p, beat: structuredClone(beat) as Project['beat'] } : p;
+    return withBoxBeat(p, boxProject, false);
   }
 
   async function saveAll() {
     const saved = await projectWithBoxBeat(projectRef.current);
     setProject(saved);
-    await writeToBox(
+    const ok = await writeToBox(
       [...clipFiles(), { path: '/project.json', data: JSON.stringify(saved, null, 1) }, { path: '/my_box.py', data: code }],
       'Save to box',
       { saved: true, ranCode: true },
     );
+    if (ok) replacedProject.current = false;
   }
   const runCode = () => writeToBox([{ path: '/my_box.py', data: code }], 'Run', { ranCode: true });
 
@@ -276,6 +285,7 @@ export function App() {
   function importFile(text: string): string | null {
     const result = importProject(text);
     if (!result.ok) return result.message;
+    replacedProject.current = true;
     setProject(result.file.project);
     setClips(result.clips);
     if (result.file.code) setCode(result.file.code);

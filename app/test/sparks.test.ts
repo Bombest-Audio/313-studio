@@ -34,6 +34,10 @@ describe('idea sparks', () => {
     expect(byName('Looper').first).toMatch(/Sounds page/);
   });
 
+  it('recorded sounds play at the pitch they were recorded, so no recording spark asks to change pitch', () => {
+    for (const s of SPARKS.filter((x) => x.parts.includes('mic'))) expect(s.ask).not.toMatch(/pitch|higher|lower/i);
+  });
+
   it('names every part in plain words', () => {
     for (const s of SPARKS) for (const p of s.parts) expect(PART_WORDS[p]).toBeTruthy();
   });

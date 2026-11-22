@@ -25,6 +25,22 @@ describe('AI log entries for outside AI', () => {
     expect(e.kept).toHaveLength(1000);
   });
 
+  it('an outside entry with a number for kept still exports', () => {
+    const odd = { at: '2026-12-05T14:00:00Z', kind: 'outside', request: 'names?', accepted: true, added: 0, removed: 0, kept: 7 } as unknown as AiLogEntry;
+    expect(exportAiLog('Team', [odd])).toContain('Kept: 7');
+  });
+
+  it('an imported log keeps only entries that look like entries', async () => {
+    const { readAiLog } = await import('../src/ai/aiLog');
+    const good = outsideEntry('names?', 'Pulse');
+    const log = readAiLog([null, 5, 'x', { kind: 'code' }, good, { at: 'now', kind: 'code', request: 'hi', accepted: 'yes', added: 2, removed: 0 }]);
+    expect(log).toHaveLength(2);
+    expect(log[0]).toEqual(good);
+    expect(log[1]).toMatchObject({ kind: 'code', request: 'hi', accepted: false, added: 2, removed: 0 });
+    expect(readAiLog('nope')).toEqual([]);
+    expect(() => acceptedCount(log)).not.toThrow();
+  });
+
   it('an entry from another app version still exports a readable line', () => {
     const odd = { at: 'not a date', kind: 'mystery', request: 42, accepted: true, added: 1, removed: 0 } as unknown as AiLogEntry;
     const text = exportAiLog('Team', [odd]);
