@@ -33,8 +33,9 @@
       <div class="row">
         <button id="play" class="primary" type="button">Pause</button>
         <select autocomplete="off" id="speed" aria-label="Animation speed">
+          <option value="6" selected>Slowest</option>
           <option value="12">Very slow</option>
-          <option value="28" selected>Slow</option>
+          <option value="28">Slow</option>
           <option value="70">Faster</option>
         </select>
         <span class="big">pops: <b id="pops">0</b></span>
@@ -196,11 +197,11 @@ function sampleAt(s, segIndex, tau) {           // the sound at box time tau, in
 // ---------- the page ----------
 if (typeof document !== 'undefined') (function () {
   var cv = document.getElementById('cv'), ctx = cv.getContext('2d');
-  var el = Lab.el;
+  var el = Lab.el, speedMenu = el('speed');
   var opt = { auto: true, stallMs: 14, period: 330 };
   var sim = makeSim(512);
   var running = !(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
-  var speed = 28, W = 600, H = 430, C = {}, frame = 0, last = 0;
+  var speed = Number(speedMenu.value), W = 600, H = 430, C = {}, frame = 0, last = 0;
   var tok = { x: 60, y: 60 };
 
   function colors() {
@@ -369,7 +370,7 @@ if (typeof document !== 'undefined') (function () {
   function reset() { sim = makeSim(blockN()); advance(sim, 150, opt); }
 
   el('play').addEventListener('click', function () { running = !running; this.textContent = running ? 'Pause' : 'Play'; });
-  el('speed').addEventListener('change', function () { speed = +this.value; });
+  speedMenu.addEventListener('change', function () { speed = Number(this.value); });
   el('stall').addEventListener('input', function () { opt.stallMs = +this.value; el('stallv').textContent = this.value + ' ms'; });
   el('auto').addEventListener('change', function () { opt.auto = this.checked; sim.nextAuto = sim.t + 20; });
   Array.prototype.forEach.call(document.querySelectorAll('input[name=buf]'), function (r) { r.addEventListener('change', reset); });
