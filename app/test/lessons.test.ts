@@ -42,11 +42,13 @@ describe('lessons', () => {
     }
   });
 
-  it('is linked from the left menu of the app, to a page that exists', () => {
-    const shell = new TextDecoder().decode(readFileSync(new URL('../src/app.tsx', import.meta.url)));
-    const link = shell.match(/href="\/lessons\/([a-z-]+\.html)"/);
-    expect(link).not.toBeNull();
-    expect(pages).toContain(link![1]);
+  it('opens the lesson index from the page menu without replacing the studio tab', () => {
+    const shell = readFileSync(new URL('../src/app.tsx', import.meta.url), 'utf8');
+    const menu = shell.match(/<nav class="nav"[^>]*>([\s\S]*?)<\/nav>/)?.[1];
+    const link = menu?.match(/<a\b[^>]*href="\/lessons\/index\.html"[^>]*>/)?.[0];
+    expect(link).toContain('target="_blank"');
+    expect(link).toMatch(/\brel="[^"]*\bnoopener\b/);
+    expect(pages).toContain('index.html');
   });
 
   it('every idea on the menu starts from an ask the helper can take', () => {
