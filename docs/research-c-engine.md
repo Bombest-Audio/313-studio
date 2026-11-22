@@ -127,9 +127,18 @@ source: confirm them there before relying on them.
 
 Pick one or two after Phases 3 and 4, based on what the numbers allow:
 
-- **Three ways to make sound** (lesson): Python-timed PWM on one pin, a PIO 1-bit output with noise shaping, then
-  the real DAC. Students hear each step up and learn why. DSPi's 1-bit output (delta-sigma at 256 times
-  oversampling into an RC filter) is the model for the middle step.
+- **Four ways to make sound** (lesson): students hear each step up and learn why it is better.
+
+  | Step | Who sets each sample | What it teaches | Model to study |
+  |---|---|---|---|
+  | 1 | A Python loop, tuned by ear | Why software timing drifts | antirez's post |
+  | 2 | An interrupt on every PWM wrap, in C | An interrupt cuts in ahead of the main loop, so nothing starves it. But about 8 bits at 11 kHz is the limit | `pico-pwm-audio` (MIT, about 70 lines) |
+  | 3 | PIO and DMA, with noise shaping | How a 1-bit output beats that limit | DSPi's 1-bit output |
+  | 4 | A DAC over I2S, fed from buffers | Real quality, and why buffers can run dry | The box itself |
+
+  Step 2 also shows why a DAC exists. The carrier rate times the number of levels equals the counter clock: 88 kHz
+  times 251 is 22 MHz. 12-bit sound would pull the carrier down to about 5 kHz, which is heard as a whine. The box
+  already has a PWM path for boards with no DAC (`AUDIO_OUT = "pwm"` in `pins.py`), so steps 1 and 2 can run on it.
 - **The box as a USB sound card**: plug it into a laptop and record it straight into a music program, no cable.
   Check first whether CircuitPython can do this or it needs our own firmware.
 - **New voices with the FPU**: plucked-string and drum models, FM voices. Others reach 10 FM voices at 44.1 kHz on
@@ -170,6 +179,7 @@ The first path is the default unless Phase 1 shows a blocker.
 
 - antirez, "Playing audio files in a Pi Pico without a DAC" (PWM audio timed by a MicroPython loop):
   https://antirez.com/news/143
+- `pico-pwm-audio`, PWM audio in C timed by the PWM wrap interrupt (MIT): https://github.com/rgrosset/pico-pwm-audio
 - picodexed and Pico2Dexed (FM synth ports for the Pico and Pico 2)
 - zeptocore (`schollz/_core`), a sample player for the Pico written in C
 - DSPi, an audio processor that uses fixed-point math on the RP2040 and float on the RP2350 (GPL-3.0):
