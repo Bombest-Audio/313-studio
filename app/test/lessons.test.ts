@@ -42,6 +42,15 @@ describe('lessons', () => {
     }
   });
 
+  it('opens the lesson index from the page menu without replacing the studio tab', () => {
+    const shell = readFileSync(new URL('../src/app.tsx', import.meta.url), 'utf8');
+    const menu = shell.match(/<nav class="nav"[^>]*>([\s\S]*?)<\/nav>/)?.[1];
+    const link = menu?.match(/<a\b[^>]*href="\/lessons\/index\.html"[^>]*>/)?.[0];
+    expect(link).toContain('target="_blank"');
+    expect(link).toMatch(/\brel="[^"]*\bnoopener\b/);
+    expect(pages).toContain('index.html');
+  });
+
   it('every idea on the menu starts from an ask the helper can take', () => {
     const asks = [...read('make-it-yours.html').matchAll(/\['[A-Za-z ]+', [123], '[^']+', '(?:[^'\\]|\\.)+', '((?:[^'\\]|\\.)+)'\]/g)].map((m) => m[1]);
     expect(asks.length).toBe(20);
