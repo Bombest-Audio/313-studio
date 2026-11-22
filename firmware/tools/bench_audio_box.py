@@ -25,6 +25,12 @@ def average_work_ms():
     return sum(work_ms() for _ in range(4)) / 4
 
 
+def refill_recoveries(out):
+    """Return the unsigned hardware counter, or None when it is unavailable."""
+    value = getattr(out, "dma_refill_recoveries", None)
+    return value if type(value) is int and 0 <= value <= 0xFFFFFFFF else None
+
+
 def percentile(samples, percent):
     """Nearest rank for a sorted sample. A missing observation is reported as -1."""
     return samples[(len(samples) * percent + 99) // 100 - 1] if samples else -1
@@ -134,6 +140,7 @@ def measure_beat(box, duration_ms):
     box.display.refresh = timed_refresh
     box._play_beat_sounds = timed_steps
     passes = long_passes = worst = 0
+    recoveries_before = refill_recoveries(box.hw.out)
     box._cmd_beat({"action": "play"})
     start = clock()
     try:
@@ -147,6 +154,7 @@ def measure_beat(box, duration_ms):
             if elapsed > 30:
                 long_passes += 1
             now = clock()
+        recoveries_after = refill_recoveries(box.hw.out)
     finally:
         engine._gc_collect = collect
         box.display.refresh = refresh
@@ -171,6 +179,9 @@ def measure_beat(box, duration_ms):
     say("screen_max_ms", refreshes[-1])
     say("engine_gcs", len(collections))
     say("engine_gc_max_ms", round(max(collections), 1) if collections else -1)
+    counted = recoveries_before is not None and recoveries_after is not None
+    recovered = (recoveries_after - recoveries_before) & 0xFFFFFFFF if counted else -1
+    say("dma_refill_recoveries", recovered)
 
 
 def run(project_text, duration_ms):
