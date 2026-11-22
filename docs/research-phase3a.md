@@ -150,13 +150,42 @@ My first timing harness stored every reading in a growing list and read about 14
 script had read 11.9 ms. That difference is consistent with the harness keeping more objects alive.
 Use fixed-size storage for the next measurements.
 
+### Engine-scheduled and heap-triggered runs
+
+Each run played the starter beat for five minutes with a 2048-byte buffer. The harness stored results
+in fixed-size counts. These runs used no fixed timer for collections, and the measurement method
+differed by build.
+
+- **Non-frozen build.** The engine requested collections in gaps between steps once free heap reached
+  its 48 KB threshold. No interpreter-triggered collection was observed.
+- **Frozen build.** The first interpreter-triggered collection was observed with about 145 KB free.
+  The harness then requested timed collections at a threshold 6 KB above the observed level.
+  The first automatic collection could only be observed as part of a loop pass. The subsequent
+  measurements describe the harness collections. The threshold approximates when the interpreter
+  might collect. It does not establish equivalent spacing, heap contents, or step timing.
+
+| Build | Team code keeps | Collections | Worst | Recoveries | Rule (`gc_ms + 3 < 23`) |
+|---|---|---|---|---|---|
+| Not frozen | Nothing extra | 267 | 16.1 ms | 0 | passes |
+| Not frozen | One 200-item list | 300 | 17.0 ms | 0 | passes |
+| Not frozen | One 1,000-item list | 456 | 17.9 ms | 0 | passes |
+| Frozen | Nothing extra | 296 | 11.4 ms | 0 | passes |
+| Frozen | One 200-item list | 320 | 12.2 ms | 0 | passes |
+| Frozen | One 1,000-item list | 539 | 14.8 ms | 0 | passes |
+
+For the 1,000-item case, the observed maximum stayed under the margin in both runs. The non-frozen
+engine-scheduled run reached 17.9 ms. The frozen harness run reached 14.8 ms. The corresponding
+400 ms runs reached 20.3 ms without frozen code and 24.1 ms and 26.6 ms with it. No collection over
+16 ms was observed in the 539-collection frozen harness run. These samples leave rare slow
+collections and the timing of automatic collections on the frozen build open.
+
 ## What this means
 
 | Firmware | Smallest block that passed the rule | Why |
 |---|---|---|
 | Stock (event boxes) | 46 ms | A long list in team code makes a collection take 27 ms |
-| Research, bigger work list | 23 ms for the starter and a 200-item list (5 minutes each). The 1,000-item list fails by 0.3 ms | Worst collections 15.8, 15.1 and 20.3 ms |
-| Research, frozen modules too | 23 ms for the starter and a 200-item list (5 minutes each). The 1,000-item list fails | Worst collections 11.0, 11.4 and 24.1 ms in the first series. The follow-up reached 26.6 ms |
+| Research, bigger work list | 23 ms with up to a 1,000-item list using engine-scheduled collections (5 minutes each, one box) | The 1,000-item case reached 17.9 ms with engine scheduling and 20.3 ms at 400 ms spacing |
+| Research, frozen modules too | 23 ms with up to a 1,000-item list using the harness's heap threshold (5 minutes each, one box) | The 1,000-item case reached 14.8 ms with the harness. The runs at 400 ms spacing reached 24.1 and 26.6 ms |
 
 The target in the plan was a collection under 10 ms with a 200-item and a 1,000-item list. Frozen code gets close with the starter (8.4 to 8.6 ms
 in 20 s, up to 11.0 ms in five minutes) and with a 200-item list (up to 11.4 ms), and misses it with a 1,000-item list (up to 26.6 ms in the follow-up).
@@ -171,12 +200,11 @@ change: `_setup_audio` now logs the error and runs without sound, and `test_audi
 
 ## Next
 
-- Run the 1,000-item case on both builds with forced collections turned off. Record the timing of
-  engine-scheduled collections separately from any interpreter-triggered collections the harness can observe.
+- Identify what triggered the frozen build's first automatic collection. Measure automatic collections
+  separately from the loop passes around them before changing the engine's scheduling threshold.
 - Repeat the outlier test at 200, 400 and 800 ms with the same beat and screen settings. Set the run length
   before each trial and report both elapsed time and number of collections.
 - Repeat the screen-disabled test at 400 ms for a direct comparison.
-- Decide whether the box moves to 23 ms blocks. Both builds pass for the starter and a 200-item list. Neither passes a
-  1,000-item list. Frozen code adds margin for small lists, but it uses 97% of the firmware's flash and a box file edit
-  needs a reflash, so it is not for event boxes.
+- Revisit 23 ms blocks for the research box after measuring automatic collections on the frozen build
+  and repeating the 1,000-item tests. Event boxes use stock firmware.
 - Phase 3b (a step clock in C) is still the way to exact timing whatever the block size.
