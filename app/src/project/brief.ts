@@ -34,3 +34,6 @@ export function readBrief(raw: unknown): Brief {
 }
 
 export const briefOf = (p: Project): Brief => readBrief(p.brief);
+
+/** The pitch's "who it's for" line: the card's community until the team writes its own. */
+export const pitchWho = (b: Brief): string => b.pitch.who || b.community;

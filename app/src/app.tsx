@@ -6,6 +6,7 @@ import type { BoxMessage, Hand } from './serial/link';
 import { saveFiles, type BoxFile } from './serial/rawRepl';
 import { setPath, starter, STARTER_MY_BOX } from './project/starter';
 import type { Project, SoundRecipe } from './project/types';
+import type { Brief } from './project/brief';
 import { VirtualBox } from './audio/virtualBox';
 import { explain, type FriendlyError } from './errors/friendly';
 import { Connect } from './ui/Connect';
@@ -188,6 +189,11 @@ export function App() {
     }
   }
 
+  /** The brief is app data, so it is not sent to the box on every key press: Save to box carries it. */
+  function changeBrief(brief: Brief) {
+    setProject((p) => ({ ...p, brief }));
+  }
+
   function playSound(name: string, where: 'box' | 'here' = conn ? 'box' : 'here') {
     if (where === 'box' && conn) conn.send({ cmd: 'play', sound: name });
     else virtualBox.play(project.sounds[name]);
@@ -331,7 +337,7 @@ export function App() {
             panel={panel} project={project} live={live} code={code} connected={!!conn}
             pluggedAddons={hello?.addons ?? []} boxNote={boxNote} consoleText={consoleText} error={error}
             busy={busy} aiLog={aiLog} aiDraft={aiDraft} canGoBack={canGoBack}
-            onChange={change} onPlay={playSound} onCode={setCode} onRun={runCode} onGoBack={goBack}
+            onChange={change} onBrief={changeBrief} onPlay={playSound} onCode={setCode} onRun={runCode} onGoBack={goBack}
             onClearError={() => setError(null)} onLog={addLog} onRecordOnBox={recordOnBox}
             onAiDraft={(change) => setAiDraft((d) => ({ ...d, ...change }))}
             soundDraft={soundDraft}

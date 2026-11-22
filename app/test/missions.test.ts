@@ -104,6 +104,9 @@ describe('missions', () => {
     const full = { ...saved, project: setPath(saved.project, 'brief', { ...emptyBrief(), pitch: { ...pitch, sound: 'big drums' } }) };
     expect(byId(7).done(full)).toBe(true);
     expect(byId(7).hint({ ...full, savedToBox: false })).toContain('Save');   // save is the last thing asked
+    // the pitch "who" shows the community until the team writes its own, so that counts
+    const fromCard = { ...emptyBrief(), community: 'my block', pitch: { who: '', problem: 'no music room', sound: 'big drums' } };
+    expect(byId(7).done({ ...saved, project: setPath(saved.project, 'brief', fromCard) })).toBe(true);
   });
 
   it('earned missions stay earned', () => {

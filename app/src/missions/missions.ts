@@ -4,7 +4,7 @@ import { countSteps } from '../project/pattern';
 import type { Project } from '../project/types';
 import { isBlank } from '../project/logo';
 import { isMapped } from '../project/options';
-import { briefOf } from '../project/brief';
+import { briefOf, pitchWho } from '../project/brief';
 
 const PAD_COUNT = 16;
 const STEPS_GOAL = 8;       // mission 3: a pattern with this many steps on
@@ -51,7 +51,7 @@ const bestPattern = (s: MissionState) =>
 // The card is filled when all three fields have text. The pitch is three lines, all needed for a 60 second pitch.
 const filled = (...lines: string[]) => lines.every((t) => t.trim() !== '');
 const cardFilled = (p: Project) => { const b = briefOf(p); return filled(b.community, b.person, b.need); };
-const pitchFilled = (p: Project) => { const { who, problem, sound } = briefOf(p).pitch; return filled(who, problem, sound); };
+const pitchFilled = (p: Project) => { const b = briefOf(p); return filled(pitchWho(b), b.pitch.problem, b.pitch.sound); };
 
 const sensorMapped = (p: Project) => isMapped(p.moves.tilt_x) || isMapped(p.moves.tilt_y) || isMapped(p.hand.distance);
 

@@ -17,3 +17,23 @@ export function freshState(over: Partial<MissionState> = {}): MissionState {
     ...over,
   };
 }
+
+/** Every element in a rendered tree, for components without hooks: function components are called, so their
+ *  elements are included. Lets tests check labels and handlers without a browser DOM. */
+export function elements(node: unknown): { type: unknown; props: Record<string, unknown> }[] {
+  if (node === null || node === undefined || typeof node !== 'object') return [];
+  if (Array.isArray(node)) return node.flatMap(elements);
+  const v = node as { type: unknown; props: Record<string, unknown> };
+  if (typeof v.type === 'function') return elements((v.type as (p: unknown) => unknown)(v.props));
+  return [v, ...elements(v.props?.children)];
+}
+
+/** All text inside an element, joined. */
+export function textIn(node: unknown): string {
+  if (node === null || node === undefined || typeof node === 'boolean') return '';
+  if (typeof node === 'string' || typeof node === 'number') return String(node);
+  if (Array.isArray(node)) return node.map(textIn).join('');
+  const v = node as { type: unknown; props: Record<string, unknown> };
+  if (typeof v.type === 'function') return textIn((v.type as (p: unknown) => unknown)(v.props));
+  return textIn(v.props?.children);
+}

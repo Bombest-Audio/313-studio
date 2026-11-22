@@ -4,6 +4,8 @@ import { STARTING_CODE } from '../project/starter';
 import { ShowCode } from './ShowCode';
 import { checkedOf, textOf } from './fromEvent';
 import { getTeamCode, setTeamCode } from '../ai/teamCode';
+import { briefOf, type Brief } from '../project/brief';
+import { BriefFields } from './BriefFields';
 
 export const STARTING_POINTS = [
   ['beat_machine', 'Beat machine', 'Ships on the box. Pads, beat, knobs.'],
@@ -17,12 +19,15 @@ export function Box(props: {
   project: Project;
   aiCount: number;
   onChange: (path: string, value: unknown) => void;
+  /** The brief is app data: it changes here and reaches the box only with Save to box. */
+  onBrief: (brief: Brief) => void;
   onExport: () => string | null;
   onImport: (text: string) => string | null;
   onExportAiLog: () => void;
   onLoadCode: (code: string) => void;
 }) {
   const { project } = props;
+  const brief = briefOf(project);
   const picker = useRef<HTMLInputElement>(null);
   const [importError, setImportError] = useState<string | null>(null);
   const [exportNote, setExportNote] = useState<string | null>(null);
@@ -75,6 +80,8 @@ export function Box(props: {
       <p class="hint">The code is on the card a mentor gave your team. It is saved on this Chromebook and sent with each ask, so the helper counts asks per team.</p>
       <p class="hint">On batteries the box plays at half of this volume at most.</p>
 
+      <BriefFields brief={brief} onBrief={props.onBrief} />
+
       <h2>Starting point</h2>
       <div class="grid2" role="radiogroup" aria-label="Starting point">
         {STARTING_POINTS.map(([id, title, text]) => (
@@ -85,6 +92,7 @@ export function Box(props: {
             aria-checked={project.personality === id}
             onClick={() => {
               props.onChange('personality', id);
+              if (!brief.picked) props.onBrief({ ...brief, picked: true });   // mission 6, even when it stays the beat machine
               if (id === 'midi_controller') props.onChange('midi.enabled', true);   // its code relies on the engine sending MIDI
             }}
           >
