@@ -67,13 +67,14 @@ Run both test suites before calling any change done. `.claude/commands/check.md`
 - No student accounts, no analytics. The only network call besides loading the app is the AI helper:
   `POST /api/ask` (`app/api/ask.ts`, a Vercel function; logic in `app/api/_ask.ts`). It sends plain fields (the
   request, `my_box.py`, a few project facts, the error or selection; `app/src/ai/packText.ts`), never prompt text: the
-  server builds the prompt, so a team code buys help with the box and nothing else. The Claude key lives only in the
+  server builds the prompt and drops replies that are not code or a sound recipe. That makes off-topic use harder; it
+  does not prove the helper only helps with the box. The Claude key lives only in the
   Vercel env var `ANTHROPIC_API_KEY`: never in `app/src`, the bundle, the repo or a project file. Teams use a card
   code (`TEAM_CODES`, 8+ random characters from `app/scripts/team-codes.mjs`; the helper stays off with shorter
-  ones), limited per event day in Detroit time (`ASK_LIMIT`, `ASK_GLOBAL_LIMIT`; the Redis keys
+  ones), limited per event day in Detroit time (`ASK_LIMIT` 60, `ASK_GLOBAL_LIMIT` 400, 0 turns the helper off; the Redis keys
   `313studio:<production|preview>:config:team_limit` and `global_limit` override them live with no redeploy). A wrong code
-  costs no counter and never blocks a right one; a flood is for a Vercel WAF rate rule. An ask that gets no answer is
-  given back. Counter keys hold a team position and the deployment name, never a team code or an address. The prompt rules
+  costs no counter and never blocks a right one; a flood is for a Vercel WAF rate rule. An ask is given back only when the model
+  certainly never ran; a timeout, a cut-off reply or a failure after streaming began keeps it. Counter keys hold a short hash of the team code (so editing `TEAM_CODES` moves no counts) and the deployment name, never a team code or an address. The prompt rules
   are in the system prompt; the user turn is student data in fences the data cannot close, and every project fact is a
   token from a closed list or a strict pattern (`app/src/ai/packText.ts`).
   The server reads `docs/box-api.md` from `app/api/_cheatsheet.gen.ts`, which build, test and typecheck regenerate.

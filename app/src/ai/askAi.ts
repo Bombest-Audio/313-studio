@@ -18,6 +18,12 @@ function tooBig(input: AskInput): string | null {
   }
   if (input.request.length > LIMITS.request) return `Your request is too long. Keep it under ${LIMITS.request} characters.`;
   if ((input.selection?.length ?? 0) > LIMITS.selection) return 'You selected too many lines. Select fewer lines and try again.';
+  if ((input.error?.message.length ?? 0) > LIMITS.errorMessage) {
+    return 'That error message is too long for the helper. Use Copy prompt instead.';
+  }
+  if ((input.error?.traceback.length ?? 0) > LIMITS.traceback) {
+    return 'The error report from the box is too long for the helper. Use Copy prompt instead.';
+  }
   return null;
 }
 

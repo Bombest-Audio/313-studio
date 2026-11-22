@@ -6,8 +6,8 @@ import Anthropic from '@anthropic-ai/sdk';
 import { Redis } from '@upstash/redis';
 import cheatSheet from './_cheatsheet.gen.js';
 import {
-  configKey, counterKey, dailyLimit, eventDay, handleAsk, MAX_TOKENS, MODEL, SERVER_DEADLINE_MS, teamCodes,
-  type AskDeps, type Counted,
+  configKey, counterKey, dailyLimit, eventDay, handleAsk, ModelDidNotRun, modelNeverRan, modelRequest, SERVER_DEADLINE_MS,
+  takeCount, teamCodes, type AskDeps, type Counted,
 } from './_ask.js';
 
 // One attempt, with a deadline that ends before the function does, so a slow model gives a friendly answer instead of
@@ -20,13 +20,12 @@ if (codes.problem) console.error(`AI helper is off: ${codes.problem} Make codes 
 // Production, Preview and Development can share one Redis database; the deployment name in every key keeps them apart.
 const deployment = process.env.VERCEL_ENV;
 const ENV_LIMIT = dailyLimit(process.env.ASK_LIMIT, 60);
-const ENV_GLOBAL_LIMIT = dailyLimit(process.env.ASK_GLOBAL_LIMIT, 800);
+const ENV_GLOBAL_LIMIT = dailyLimit(process.env.ASK_GLOBAL_LIMIT, 400);
 
-async function counter(scope: string): Promise<Counted> {
+function counter(scope: string): Promise<Counted> {
   const key = counterKey(deployment, scope, eventDay(new Date()));   // read the clock once: undo() must hit the same day's counter
-  const total = await redis.incr(key);
-  if (total === 1) await redis.expire(key, 60 * 60 * 36);
-  return { total, undo: async () => { await redis.decr(key); } };
+  const store = { incr: (k: string) => redis.incr(k), decr: (k: string) => redis.decr(k), expire: (k: string, seconds: number) => redis.expire(k, seconds) };
+  return takeCount(store, key, 60 * 60 * 36, (error) => console.error(JSON.stringify({ at: 'ask', stage: 'expire', scope, message: String((error as Error)?.message ?? error).slice(0, 200) })));
 }
 
 const deps: AskDeps = {
@@ -47,21 +46,25 @@ const deps: AskDeps = {
   count: (label) => counter(label),
   countGlobal: () => counter('all'),
   async complete(prompt, kind) {
-    const stream = client.beta.messages.stream(
-      {
-        model: MODEL,
-        max_tokens: MAX_TOKENS[kind],
-        system: prompt.system,
-        output_config: { effort: 'medium' },
-        betas: ['server-side-fallback-2026-07-01'],
-        fallbacks: 'default',
-        messages: [{ role: 'user', content: prompt.user }],
-      },
-      { signal: AbortSignal.timeout(SERVER_DEADLINE_MS) },
-    );
-    const message = await stream.finalMessage();
-    const text = message.content.flatMap((b) => (b.type === 'text' ? [b.text] : [])).join('');
-    return { text, refused: message.stop_reason === 'refusal', truncated: message.stop_reason === 'max_tokens' };
+    let began = false;   // true once the API has sent a response, so from here on the model may have run
+    try {
+      const stream = client.beta.messages.stream(
+        {
+          ...modelRequest(prompt, kind),
+          output_config: { effort: 'medium' },
+          betas: ['server-side-fallback-2026-07-01'],
+          fallbacks: 'default',
+        },
+        { signal: AbortSignal.timeout(SERVER_DEADLINE_MS) },
+      );
+      stream.on('connect', () => { began = true; });
+      const message = await stream.finalMessage();
+      const text = message.content.flatMap((b) => (b.type === 'text' ? [b.text] : [])).join('');
+      return { text, stopReason: message.stop_reason };
+    } catch (error) {
+      // Only a failure that certainly happened before the model ran may be refunded (see modelNeverRan).
+      throw modelNeverRan(error, began) ? new ModelDidNotRun(error) : error;
+    }
   },
   // Students only see a friendly sentence, so this is where the real cause shows up (Vercel function logs). It names the
   // kind of error, the HTTP status and a short message: never the team code, the prompt or a key.

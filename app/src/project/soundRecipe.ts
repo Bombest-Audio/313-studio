@@ -1,6 +1,6 @@
 // Turns a AI answer ("Describe a sound") into a sound recipe the box accepts.
 // The ranges match lib/box/project.py. Out-of-range numbers are pulled in; unknown waves are refused.
-import { extractBlock } from '../ai/promptPack';
+import { extractBlock } from '../ai/replyBlocks';
 import type { Layer, SoundRecipe, Wave } from './types';
 
 const SYNTH_WAVES = ['sine', 'triangle', 'square', 'saw', 'noise'];

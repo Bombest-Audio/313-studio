@@ -1,6 +1,6 @@
 // The prompt pack as a pure function, shared by the browser ("Copy prompt") and the AI helper server (api/_ask.ts).
-// The server builds the pack itself from these fields, so a team code only buys help with the box, never a free
-// prompt. No Vite or DOM imports here: the cheat sheet comes in as an argument.
+// The server builds the pack itself from these fields, so the browser never supplies prompt text or rules. That keeps
+// the rules out of reach of student text; it does not make the helper box-only (see api/_ask.ts). No Vite or DOM imports here: the cheat sheet comes in as an argument.
 import type { Project } from '../project/types';
 
 export type AskKind = 'code' | 'explain' | 'sound' | 'fix';
