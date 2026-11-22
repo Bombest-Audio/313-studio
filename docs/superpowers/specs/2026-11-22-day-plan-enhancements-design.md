@@ -47,6 +47,9 @@ The box stays a music box. Every idea and example is a music product.
 - The AI helper (`app/api/_ask.ts`, `app/src/ai/packText.ts`) builds every prompt on the server from plain fields.
   New ask kinds follow the same pattern: fixed kind, server-side rules, output gate, token cap, same team-code limits.
 
+- Each team gets a dedicated AI chat account on the day, set up by the organizers (email from the organizers,
+  Nov 20; 15 teams). Student copy never names the product: it says "your team's AI chat".
+
 ## Approaches considered
 
 1. **Blank slate.** Box powers on in a toolkit mode and teams build the product from nothing; missions become open
@@ -119,28 +122,28 @@ the demo lock is on and the project is saved, **and** the three pitch lines are 
 
 These sit on the Box page under "Your pitch", with a note that they are a 60 second pitch in three lines.
 
-New AI helper ask kind `pitch`. On the Box page, a "Help with our name and pitch" panel sends:
+Help with the name and pitch comes from the team's AI chat account, not the built-in helper. On the Box page, a "Get
+help with our name and pitch" panel builds a prompt in the app and copies it (same pattern as "Copy prompt" today).
+The prompt holds:
 
-- the request (what the team wants help with: names, the problem line, tightening the pitch),
-- the community, need and pitch fields, the starting point, boot name, and the existing project facts. Not the
-  "one person" field: it stays in the project and the export, and is never sent to the AI service.
+- what the team wants help with (names, the problem line, tightening the pitch), typed by the team,
+- the community, need and pitch fields, the starting point and boot name,
+- the rules: help a high school team name and pitch a music product made with the 313 Box for the community they
+  named; up to five name ideas or one tightened draft, in plain words; ask one question back that would make it more
+  theirs; no names of real companies or products; only claim what the box can do (the prompt includes
+  `docs/box-api.md`, as the existing prompt pack does).
 
-Privacy: these are new free-text fields sent to `/api/ask`, alongside the request (already free text). The list of
-what the helper sends in `CLAUDE.md` and `docs/spec.md` gets the three fields added, and the field hints say "no real
-names". Each field is capped before it is sent, like the request.
+No server change: the built-in helper keeps its four kinds. The "one person" field is never put in the prompt.
 
-Server rules for `pitch` (in `kindRules`): help a high school team name and pitch a music product made with the 313
-Box for the community they named. Give up to five name ideas or one tightened draft, in plain words. Ask one question
-back that would make it more theirs. No company or brand names of real products, no claims the box cannot do (it may
-read `docs/box-api.md`, already in the system prompt). Stay on this product; anything else gets the same polite
-refusal as other kinds.
+Privacy: the community, need and pitch fields only leave the Chromebook when a team copies the pitch prompt into its
+AI chat. Nothing new goes to `/api/ask`. The field hints say "no real names".
 
-Output gate for `pitch`: plain text, no code fence, under a length the builder sets (suggest 1,200 characters).
-Token cap: small (suggest 1,500). Counts against the same per-team and global daily limits. The AI log records it
-like other asks, so judges see AI used in the brand step. The reply is shown as a suggestion; nothing is filled in
-automatically. The team types or pastes what they keep.
+### AI log entries for outside AI
 
-"Copy prompt" works for `pitch` too, as the no-Wi-Fi fallback.
+The AI log records built-in helper asks only, and judging gives 15% to use of AI. The AI log gets an "Add an entry"
+form: what the team asked their AI chat, and what they kept or changed. Entries are marked as outside AI and export
+with the rest. The pitch panel offers to add an entry after copying.
+
 
 ### 4. "Start from nothing" (toolkit) as a starting point
 
@@ -163,6 +166,11 @@ Mission checks with toolkit: missions 2 to 4 compare against the shipped starter
 sense when the starting project is the toolkit (for example "Your beat" counts any pattern with 8 steps, since the
 toolkit has none).
 
+## Teams and codes
+
+15 teams (organizers' count). Make 15 helper team codes plus 1 spare, and keep a 16th box as a spare. Update the
+build plan's "16 team codes" and "flash all 16 boxes" lines.
+
 ## Day timeline (blocks unchanged)
 
 | When | What | New here |
@@ -179,14 +187,14 @@ Exact kickoff time and pitch format on stage are the organizers' call.
 
 ## Cut order if time runs short
 
-4 (toolkit) first, then the `pitch` ask kind (keep the pitch fields and the mission change; teams use Copy prompt),
-then the sparks in the app (keep them in the lessons), then the app fields for the card (keep the paper card).
+4 (toolkit) first, then the AI log entry form (teams note outside AI on paper), then the sparks in the app (keep them in the lessons), then the app fields for the card (keep the paper card).
 
 ## Testing
 
 - App: mission checks for 6 and 7 with and without brief and pitch; packText builds a `pitch` prompt from fields only;
   server gate, token cap and refusal for `pitch`; sparks list only names things in `docs/box-api.md`; Box page
-  controls have labels.
+  controls have labels; the pitch prompt holds the fields and rules and never the "one person" field; AI log entries
+  marked as outside AI export.
 - Firmware: a project with `brief` loads and runs; `personality: "toolkit"` validates; the toolkit project and
   `my_box.py` run in the engine tests and the pretend box.
 - On a real box before freeze: toolkit loaded from the app shows each part on the screen.
@@ -195,7 +203,9 @@ then the sparks in the app (keep them in the lessons), then the app fields for t
 
 - `brief.picked` so choosing the beat machine counts for mission 6.
 - The "one person" field is described, not named, and never sent to the AI service.
-- Community, need and pitch text are sent to the helper; `CLAUDE.md` and `docs/spec.md` list them.
+- Name and pitch help goes through the team's AI chat with a copied prompt, not a new server ask kind.
+- An "Add an entry" form in the AI log so outside AI use counts for judging.
+- 15 team codes plus 1 spare, and 15 boxes plus 1 spare (the build plan says 16 of each).
 - "Start from nothing" unlocks after mission 5 instead of at a clock time.
 
 ## Left to the builder
