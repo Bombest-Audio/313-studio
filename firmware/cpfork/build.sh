@@ -1,6 +1,7 @@
 #!/bin/sh
 # Build the research firmware in a dedicated CircuitPython checkout.
 # Usage: firmware/cpfork/build.sh [work-folder]
+#        FREEZE=1 firmware/cpfork/build.sh [work-folder]   (also freeze lib/box into the firmware)
 set -eu
 
 TAG=10.3.2
@@ -30,7 +31,15 @@ fi
 
 lock="$WORK/.cpfork-build.lock"
 mkdir "$lock" || fail "The build folder is locked. If no other build is running, remove $lock and try again."
-trap 'rm -f "$lock/index"; rmdir "$lock"' 0
+stage=
+cleanup() {
+    if [ -n "$stage" ]; then
+        rm -rf "$stage"
+    fi
+    rm -f "$lock/index" "$lock/previous.patch"
+    rmdir "$lock"
+}
+trap cleanup 0
 trap 'exit 1' HUP INT TERM
 
 git diff --quiet --ignore-submodules=untracked -- ||
@@ -48,9 +57,9 @@ if [ "$staged" = "$(git rev-parse 'HEAD^{tree}')" ]; then
 elif [ "$staged" = "$expected" ]; then
     :
 elif [ -f "$applied" ] && [ "$staged" = "$(cat "$applied")" ]; then
-    # The index holds exactly what an earlier run of this script staged, and nothing is unstaged (checked above).
-    # So nothing of the user's is here: go back to the pinned revision and stage the patches as they are now.
-    git reset -q --hard "$REV"
+    # Reverse only the recorded patch changes. Git refuses to overwrite a colliding untracked file.
+    git diff --cached --binary "$REV" > "$lock/previous.patch"
+    git apply --reverse --index "$lock/previous.patch"
     git apply --index --whitespace=error "$@"
 else
     fail "The build checkout has unexpected staged changes. Use a fresh build folder to preserve them."
@@ -69,8 +78,22 @@ fi
 PATH="$WORK/.venv/bin:$PATH"
 export PATH
 
+# FREEZE=1 puts a copy of firmware/CIRCUITPY/lib/box into flash, where the garbage collector does not trace it.
+# It builds in its own folder: make does not rebuild objects when CFLAGS change, so reusing the plain build
+# folder would leave main.c without frozen-module support and the box would keep loading /lib/box.
+OUT="build-$BOARD"
+set --
+if [ "${FREEZE:-}" = 1 ]; then
+    OUT="build-$BOARD-frozen"
+    stage=$(mktemp -d "$lock/frozen.XXXXXX")
+    python "$HERE/stage_frozen.py" "$HERE/../CIRCUITPY/lib/box" "$stage"
+    # The manifest tool uses source timestamps and can otherwise keep deleted modules in frozen_content.c.
+    rm -f "ports/raspberrypi/$OUT/frozen_content.c"
+    set -- "FROZEN_MANIFEST=../../.cpfork-build.lock/${stage##*/}/manifest.py"
+fi
+
 # Retry submodule setup even in an existing checkout if a previous fetch was interrupted.
 make -C ports/raspberrypi fetch-port-submodules
 make -C mpy-cross -j8
-make -C ports/raspberrypi BOARD="$BOARD" -j8
-printf '\nBuilt: %s/ports/raspberrypi/build-%s/firmware.uf2\n' "$WORK" "$BOARD"
+make -C ports/raspberrypi BOARD="$BOARD" BUILD="$OUT" "$@" -j8
+printf '\nBuilt: %s/ports/raspberrypi/%s/firmware.uf2\n' "$WORK" "$OUT"
