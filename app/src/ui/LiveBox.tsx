@@ -3,18 +3,27 @@ import type { Hand } from '../serial/link';
 import { BoxModel } from './BoxModel';
 import type { Live } from './live';
 
+/** The line above the picture. With no box nothing drives the picture's screen, so it stays still: say so. */
+export function liveBoxHint(connected: boolean, pressable: boolean): string {
+  if (!connected) return 'Press the pads and keys here. Plug in your box to see its screen change.';
+  if (pressable) return 'Press the pads and keys here, and drag a knob up or down.';
+  return 'Press anything on the box and watch it light up here.';
+}
+
 /** The live picture of the box: press a real pad and it lights here. Clicking a pad plays it (virtual or real). */
-export function LiveBox(props: { project: Project; live: Live; onPad: (n: number) => void; onHand?: (hand: Hand) => void }) {
+export function LiveBox(props: {
+  project: Project;
+  live: Live;
+  connected: boolean;
+  onPad: (n: number) => void;
+  onHand?: (hand: Hand) => void;
+}) {
   const { project, live } = props;
   return (
     <>
       <div class="row" style={{ justifyContent: 'space-between' }}>
         <h1>Your box, live</h1>
-        <span class="hint">
-          {props.onHand
-            ? 'Press the pads and keys here, and drag a knob up or down.'
-            : 'Press anything on the box and watch it light up here.'}
-        </span>
+        <span class="hint" role="status" aria-live="polite">{liveBoxHint(props.connected, !!props.onHand)}</span>
       </div>
       <div class="row" style={{ alignItems: 'flex-start', gap: '28px' }}>
         <BoxModel project={project} live={live} onPad={props.onPad} onHand={props.onHand} />

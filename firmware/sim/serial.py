@@ -15,7 +15,6 @@ class SimSerial:
         self.mode = "live"             # live | repl | raw
         self._decoder = LineDecoder()
         self._sent = 0                 # how many link messages are already written out
-        self._screen = None            # the last screen picture written out
         self._out = []
         self._scripts = ScriptRunner(simbox.root)
         self._emit_new_messages()
@@ -60,7 +59,6 @@ class SimSerial:
         self._out.append("soft reboot\r\n")
         self.box.reboot()
         self._sent = 0
-        self._screen = None
         self._emit_new_messages()
 
     def _run_raw(self, code):
@@ -78,11 +76,7 @@ class SimSerial:
         sent = self.box.link.sent
         for msg in sent[self._sent:]:
             self._out.append(encode(msg) + "\r\n")
-        self._sent = len(sent)
-        screen = self.box.display.snapshot()      # the OLED is not a real live-link message: only the pretend box sends it
-        if screen != self._screen:
-            self._screen = screen
-            self._out.append(encode({"screen": screen}) + "\r\n")
+        self._sent = len(sent)                    # the screen is among them: the engine sends it, as on the real box
 
     def read(self):
         text, self._out = "".join(self._out), []

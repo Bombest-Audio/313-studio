@@ -160,25 +160,39 @@ class HandTests(SerialTestCase):
 
 
 class ScreenTests(SerialTestCase):
+    """The engine sends its screen once the app watches (docs/live-link.md). The pretend box adds nothing of its own."""
+
     def screens(self, text):
         import json
         return [json.loads(m[len("@313 "):])["screen"] for m in self.messages(text) if '"screen"' in m]
 
-    def test_the_first_picture_is_blank_until_the_engine_draws(self):
-        first = self.screens(self.port.read())[0]
-        self.assertEqual(first["top"], "")
-        self.assertEqual(len(first["steps"]), 16)
+    def watch(self):
+        self.port.write('@313 {"cmd": "watch", "on": true}\n')
 
-    def test_once_running_it_shows_the_home_grid(self):
-        self.port.read()
+    def test_no_screen_until_the_app_watches(self):
+        self.port.tick(0.5)
+        self.assertEqual(self.screens(self.port.read()), [])
+
+    def test_once_watched_it_shows_the_home_grid(self):
+        self.watch()
         self.port.tick(0.5)
         shown = self.screens(self.port.read())[-1]
-        self.assertEqual(shown["top"], "")                     # home has no label
+        self.assertEqual(shown["view"]["label"][0], "")         # home has no label
         self.assertEqual(shown["view"]["grid"][0], "M")        # pad 1 holds the picked sound
         self.assertIsNone(shown["view"]["take"])
+        self.assertIsNone(shown["splash"])
 
     def test_it_is_sent_again_only_when_it_changes(self):
+        self.watch()
         self.port.tick(0.5)
         self.port.read()
         self.port.tick(0.3)
         self.assertEqual(self.screens(self.port.read()), [])
+
+    def test_a_key_press_sends_the_new_screen(self):
+        self.watch()
+        self.port.tick(0.5)
+        self.port.read()
+        self.port.write('@313 {"hand": {"key": "TEMPO", "on": true}}\n')
+        self.port.tick(0.3)
+        self.assertEqual(self.screens(self.port.read())[-1]["view"]["label"][0], "120BPM")   # TEMPO held shows the tempo

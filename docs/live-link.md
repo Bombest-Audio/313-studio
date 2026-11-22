@@ -19,6 +19,7 @@ Code: `firmware/CIRCUITPY/lib/box/link.py` (box) and `app/src/serial/link.ts` (a
 | `{"ev":"swipe","dir":"up"}`, `{"ev":"shake"}`, `{"ev":"tap"}` | Gestures |
 | `{"s":{"tilt":[x,y],"prox":0-1,"light":0-1,"knobs":[a,b,c]}}` | 20 times a second, only while watching |
 | `{"step":n,"pattern":p}` | Each beat step, only while watching |
+| `{"screen":{"view":{...},"splash":null}}` | The OLED changed, only while watching, at most 5 times a second. See "The screen" below |
 | `{"beat":"tempo"|"patterns"|"current"|"playing"|"queued"|"chain"}` | Beat data changed on the box (STEP mode, LIVE, swipe, a chain made by holding PATTERN) while watching. The app's copy of the beat is stale after one of these until it sends `dump` |
 | `{"err":{"hook","line","text"}}` | A team hook (or my_box.py import) crashed; `line` is in my_box.py |
 | `{"log":"..."}` | Engine notices (missing sensor, project problems) |
@@ -77,9 +78,9 @@ the engine sees them; a real box never gets one. The app sends them only on a pr
 
 Anything else is ignored.
 
-## Pretend box only: the screen
+## The screen
 
-The pretend box also sends the picture of its OLED, so the app can draw what the real 128 x 64 screen would show. The real box never sends this.
+While the app watches, the box sends the picture of its OLED, so the app can draw what the 128 x 64 screen shows. It is sent as soon as the app starts watching, then only when the screen changes, at most 5 times a second. While the beat plays it goes right after a step, like the OLED itself. A box with no screen fitted sends nothing. The pretend box sends the same message the same way.
 
 ```json
 {"screen":{"view":{"label":["PAT 1","inv"],"note":"","marks":{"shift":false,"hook":false},"grid":"MDDDDDDDDDDDDDDD","row":[1,0,0,0,1,0,0,0,1,0,0,0,1,0,0,0],"take":null},"splash":null}}
@@ -94,4 +95,4 @@ The pretend box also sends the picture of its OLED, so the app can draw what the
 - `row` has one number per step: 1 has a hit, 4 is the playhead. Add them together.
 - `take` is `null`, or a takeover over the whole screen: `{"label","value","arrow","style","bar","glitch"}`. `label` and `value` are up to 10 characters. `arrow` is `""`, `"<"` or `">"`. `style` is `plain` or `inv` (an error). `bar` is `null`, or 0 to 1 for the save bar. `glitch` shifts the text for one frame.
 
-`splash` is `null`, or the boot animation frame number while the boot plays. An older pretend box sent another shape of `view`, or `top`, `big` and `steps`; the app ignores those and shows the home grid. The pretend box sends one message when the screen changes.
+`splash` is always `null`: the app plays the boot animation from its own copy of `splash.bin`. An older pretend box sent another shape of `view`, or `top`, `big` and `steps`; the app ignores those and shows the home grid.
