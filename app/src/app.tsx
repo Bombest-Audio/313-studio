@@ -165,7 +165,7 @@ export function App() {
         sentSets.current = {};
         setConn(null);
         setHello(null);
-        setLive((live) => ({ ...live, screen: null, step: -1 }));   // a real box never sends a screen: drop the last one
+        setLive((live) => ({ ...live, screen: null, step: -1 }));   // the box is gone: drop its last screen
       };
       connRef.current = c;
       setConn(c);

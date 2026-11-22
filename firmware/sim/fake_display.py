@@ -1,4 +1,4 @@
-# Stands in for lib/box/display.py Display. It keeps what the engine asked the OLED to show, so the app can draw it,
+# Stands in for lib/box/display.py Display. It keeps what the engine asked the OLED to show, so tests can read it,
 # and counts refresh() calls so tests can check when the engine sends the screen.
 import os
 import sys
@@ -76,7 +76,7 @@ class FakeDisplay:
             self.dirty = True
 
     def snapshot(self):
-        """Everything on the screen, as plain data for the live link: the View, plus three short keys for quick checks:
+        """Everything on the screen, as plain data for tests: the View, plus three short keys for quick checks:
         top (the label), big (the takeover's value, else the note line) and steps (the step row's lit cells)."""
         v = self._view
         if v is None:

@@ -15,8 +15,8 @@ export interface Take {
 }
 
 /**
- * What the 128 x 64 screen shows, as plain data. The box builds it in lib/box/view.py and the pretend box sends it as
- * {"screen": {"view": ...}}. Layout: docs/box-ux.md section B. renderFrame() in oledRender.ts turns it into pixels.
+ * What the 128 x 64 screen shows, as plain data. The box builds it in lib/box/view.py and sends it, while the app
+ * watches, as {"screen": {"view": ...}}. Layout: docs/box-ux.md section B. renderFrame() in oledRender.ts turns it into pixels.
  */
 export interface View {
   label: [string, Style];          // the left strip: the mode, "" on the home screen

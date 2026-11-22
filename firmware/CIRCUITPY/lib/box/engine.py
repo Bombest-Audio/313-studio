@@ -34,6 +34,7 @@ GC_FREE_BELOW = 48000    # bytes free. The box has about 155 KB free once the en
 GC_CHECK_MS = 50
 _mem_free = getattr(gc, "mem_free", None)   # CircuitPython only; CPython has no mem_free, so there is nothing to do
 _gc_collect = gc.collect
+SCREEN_MIRROR_MS = 200   # the app's copy of the screen: at most 5 sends a second (docs/live-link.md)
 SPLASH_PATH = "/splash.bin"  # the boot animation, made by tools/make_splash.py
 LOCKED_TOAST_MS = 2000      # a locked key says LOCKED at most this often
 MIDI_VELOCITY = 100
@@ -101,6 +102,8 @@ class Engine:
         self._next_gc_check = 0
         self._gc_ms = GC_MS                # how long a collection takes here: measured as the box runs
         self._gc_warned = False
+        self._mirrored = None              # the last View sent to the app, or None if it has none
+        self._next_mirror = 0
         self._last_step_sent = -1
         if hardware is None:
             from .hw import Hardware
@@ -412,7 +415,7 @@ class Engine:
         the next one. Each send is cut to the screen's budget (view.REFRESH_BUDGET_MS)."""
         if stepped or now >= self._next_screen:
             self._next_screen = now + SCREEN_MS
-            self._draw(now)
+            self._draw(now, stepped)
         if not self.display.dirty:
             return
         if not self._screen_due:
@@ -998,7 +1001,22 @@ class Engine:
             return max(0, self.beat.step) // 4 + 1
         return min(4, self.controls.tap_count())
 
-    def _draw(self, now):
+    def _draw(self, now, stepped=False):
         self.display.step_ms = int(self.beat.step_ms())       # hit fades run over one step
-        self.display.show(view.build(self._view_state(now)))
+        shown = view.build(self._view_state(now))
+        self.display.show(shown)
+        self._mirror(shown, now, stepped)
+
+    def _mirror(self, shown, now, stepped):
+        """Send the View to the app, so its picture of the box shows the same screen. Only while the app watches, only
+        when it changed, and at most every SCREEN_MIRROR_MS. While the beat plays it goes right after a step, like the
+        OLED send: a change held back here goes with a later draw (every SCREEN_MS, or the next step)."""
+        if not self.link.watching:
+            self._mirrored = None          # when the app watches again it gets the screen at once
+            return
+        if shown == self._mirrored or now < self._next_mirror or (self.beat.playing and not stepped):
+            return
+        self._mirrored = shown
+        self._next_mirror = now + SCREEN_MIRROR_MS
+        self.link.send({"screen": {"view": shown, "splash": None}})
 
