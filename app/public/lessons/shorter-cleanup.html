@@ -27,16 +27,16 @@
 
   <section class="controls" aria-label="Controls">
     <div class="group">
-      <span>The box's firmware</span>
-      <div class="seg">
+      <span id="firmware-label">The box's firmware</span>
+      <div class="seg" role="radiogroup" aria-labelledby="firmware-label">
         <input autocomplete="off" type="radio" name="fw" id="f0" value="0" checked><label for="f0">Stock</label>
         <input autocomplete="off" type="radio" name="fw" id="f1" value="1"><label for="f1">Longer to-do list</label>
         <input autocomplete="off" type="radio" name="fw" id="f2" value="2"><label for="f2">Plus code in flash</label>
       </div>
     </div>
     <div class="group">
-      <span>Longest list in your code</span>
-      <div class="seg">
+      <span id="list-label">Longest list in your code</span>
+      <div class="seg" role="radiogroup" aria-labelledby="list-label">
         <input autocomplete="off" type="radio" name="lst" id="l0" value="0" checked><label for="l0">None</label>
         <input autocomplete="off" type="radio" name="lst" id="l1" value="1"><label for="l1">200</label>
         <input autocomplete="off" type="radio" name="lst" id="l2" value="2"><label for="l2">1,000</label>
@@ -44,8 +44,8 @@
       </div>
     </div>
     <div class="group">
-      <span>How much sound one block holds</span>
-      <div class="seg">
+      <span id="block-label">How much sound one block holds</span>
+      <div class="seg" role="radiogroup" aria-labelledby="block-label">
         <input autocomplete="off" type="radio" name="blk" id="k11" value="11.6"><label for="k11">11.6 ms</label>
         <input autocomplete="off" type="radio" name="blk" id="k23" value="23.2" checked><label for="k23">23.2 ms</label>
         <input autocomplete="off" type="radio" name="blk" id="k46" value="46.4"><label for="k46">46.4 ms (the box)</label>
@@ -62,30 +62,31 @@
     <div>
       <h2>Two ways to shorten it</h2>
       <ol>
-        <li><b>A longer to-do list.</b> Python checks memory with a to-do list of 128 things. A list of 200 items overflows it, and Python has to start again and go through everything a second time. A list of 1,024 means that one list no longer makes the cleanup twice as long.</li>
-        <li><b>Put the box's code in flash.</b> The box's own Python code is a big part of what sits in memory. Code that is built into the firmware lives in flash, the chip's permanent storage, and the cleanup never looks at it. Less to check means a shorter cleanup, and about 100 KB more memory is left over.</li>
+        <li><b>A longer to-do list.</b> Python checks memory with a to-do list of 128 things. In the test, a list of 200 objects filled it. The cleanup had to go back and check the marked objects again. With a to-do list of 1,024, that test took less time.</li>
+        <li><b>Put the box's code in flash.</b> The box's own Python code is a big part of what sits in memory. Code that is built into the firmware lives in flash, the chip's permanent storage, so the code itself takes up less working memory. Objects the code creates still take up working memory. In the test, about 100 KB more working memory was free.</li>
       </ol>
-      <p class="note">Flash has a price: the code is part of the firmware, so changing a box file means building and flashing new firmware. The firmware has only 27 KB of room left. That is fine for a research box and the wrong choice for 40 boxes at an event.</p>
+      <p class="note">Flash has a price: the code is part of the firmware, so changing a box file means building and flashing new firmware. The firmware has only 27 KB of room left. The event boxes use the stock firmware.</p>
     </div>
     <div>
       <h2>Measured on the real box</h2>
       <p class="note">The worst cleanup seen, in milliseconds, with the engine playing the starter beat. Stock and longer list: 20 second runs. Plus flash: five minute runs, except the 3,000 row (20 seconds).</p>
-      <div class="scroll"><table>
-        <tr><th>Your code keeps</th><th class="n">Stock</th><th class="n">Longer list</th><th class="n">Plus flash</th></tr>
-        <tr><td>Nothing extra</td><td class="n">13.9</td><td class="n">13.8</td><td class="n">11.0</td></tr>
-        <tr><td>A list of 200</td><td class="n">26.7</td><td class="n">16.7</td><td class="n">11.4</td></tr>
-        <tr><td>A list of 1,000</td><td class="n">not tried</td><td class="n">19.7</td><td class="n">24.1</td></tr>
-        <tr><td>A list of 3,000</td><td class="n">not tried</td><td class="n">46.2</td><td class="n">38.6</td></tr>
+      <div class="scroll"><table id="cleanup-measurements">
+        <thead><tr><th scope="col">Your code keeps</th><th scope="col" class="n">Stock</th><th scope="col" class="n">Longer list</th><th scope="col" class="n">Plus flash</th></tr></thead>
+        <tbody>
+        <tr><th scope="row">Nothing extra</th><td class="n">13.9</td><td class="n">13.8</td><td class="n">11.0</td></tr>
+        <tr><th scope="row">A list of 200</th><td class="n">26.7</td><td class="n">16.7</td><td class="n">11.4</td></tr>
+        <tr><th scope="row">A list of 1,000</th><td class="n">not tried</td><td class="n">19.7</td><td class="n">24.1</td></tr>
+        <tr><th scope="row">A list of 3,000</th><td class="n">not tried</td><td class="n">46.2</td><td class="n">38.6</td></tr>
+        </tbody>
       </table></div>
     </div>
   </section>
 
   <section>
     <h2>The box's rule, and why a short test is not proof</h2>
-    <p>A block of sound has a fixed length. If a cleanup takes longer than one block, the sound runs dry and pops. The box checks this with one rule: the cleanup plus 3 ms for the refill must be shorter than the block. For 23.2 ms blocks, that means a cleanup under 20.2 ms.</p>
-    <p>With the code in flash, a list of 1,000 had a worst cleanup of 12.2 ms in a 20 second run. That looked safe for 23.2 ms blocks. Then we ran five minutes, about 720 cleanups, and the worst was <b>24.1 ms</b>. That is longer than the block, so the rule fails. The 20 second run had simply not met the slow one yet. We do not know what made it slow.</p>
-    <p>The sound did not drop out even then, because a pop needs the cleanup to cover the end of two blocks in a row, and the sound chip holds a few spare samples. But a rule that only works by luck is not a rule. For the starter and for a list of 200, five minutes stayed under 11.5 ms, so those two do pass. Stock and longer-list rows were only run for 20 seconds, so they are still a guess.</p>
-    <p class="note">This is how research works. A result you have not tried to break is only a guess.</p>
+    <p>A long cleanup can delay the next block of sound. The firmware rounds the block length down to whole milliseconds, then leaves 3 ms to refill. For a 23.2 ms block, the rule requires a cleanup shorter than 20 ms.</p>
+    <p>With the code in flash, a list of 1,000 had a worst cleanup of 12.2 ms in 20 seconds. In five minutes, the worst was <b>24.1 ms</b>, which fails the rule. The cause of the slow cleanup is still unknown.</p>
+    <p>The box counted zero times when the sound transfer had to restart in that run. The slow cleanup can land when sound is already queued. On this box, the starter and the list of 200 passed the rule for five minutes. The stock and longer-list runs lasted only 20 seconds.</p>
   </section>
 
   <div class="try">
@@ -94,7 +95,7 @@
       <li>Pick "Stock" and a list of 200. Which block lengths does it fit? Now pick "Longer to-do list". What changed?</li>
       <li>Pick "Plus code in flash", a list of 1,000 and 23.2 ms blocks. The 20 second run said 12.2 ms. What did five minutes say? What would you test next?</li>
       <li>Find the longest list that fits a 23.2 ms block on each firmware.</li>
-      <li>The longer to-do list cost about 7 KB of memory. Flash cost 100 KB of flash and made editing slower. Which would you ship to 40 boxes? Argue both sides.</li>
+      <li>The longer to-do list cost about 7 KB of memory. Flash cost 100 KB of flash and made editing slower. Which would you ship for an event? Explain what you would give up.</li>
       <li>Design a test that could prove the claim wrong. How long would it run? What would you measure?</li>
     </ol>
   </div>
@@ -102,59 +103,68 @@
 </div>
 <script src="lesson.js"></script>
 <script>
-// ---------- the model (pure) ----------
-// The worst cleanup seen on the first box, in ms, for [firmware][list]. null: not tried. Starter beat at 2048 bytes
-// (block 23.2 ms) with a cleanup forced every 400 ms. Stock and longer list: 20 s runs. Code in flash: five minute runs,
-// except the 3,000 list (20 s).
-var WORST = [
-  [13.9, 26.7, null, null],     // stock: 128 to-do entries
-  [13.8, 16.7, 19.7, 46.2],     // 1,024 to-do entries
-  [11.0, 11.4, 24.1, 38.6]       // 1,024 to-do entries, the box's code in flash
-];
-var REFILL_MS = 3;              // the box's rule: cleanup + this < one block (lib/box/audiobudget.py)
-function cleanupMs(fw, list) { return WORST[fw][list]; }
-function fits(ms, blockMs) { return ms !== null && ms + REFILL_MS < blockMs; }
-// The chance one cleanup makes the sound drop out: it has to run past two block ends in a row, so one shorter than
-// a block never does and one twice as long always does.
-var COLS = 20, ROWS = 6;
-function layout(W) {             // sizes for a canvas W pixels wide: wide screens put flash beside memory, narrow ones below
-  var narrow = W < 620, cw = Math.min(26, (narrow ? W * 0.95 : W * 0.55) / COLS), ch = cw * 0.7, gy = 22;
-  var gridBottom = gy + ROWS * (ch + 2), flashRow = narrow ? gridBottom + 26 : 0;
-  var by = (narrow ? flashRow + ch + 2 : gridBottom) + 44;
-  return { narrow: narrow, cw: cw, ch: ch, gy: gy, flashRow: flashRow, by: by, height: Math.ceil(by + 62 + 22) };
+// The firmware rounds down before reserving time for a refill (lib/box/audiobudget.py).
+var REFILL_MS = 3;
+function fits(ms, blockMs) { return ms !== null && ms + REFILL_MS < Math.floor(blockMs); }
+function verdictFor(ms, blockMs) {
+  if (ms === null) return 'We did not try this one on the box.';
+  if (fits(ms, blockMs)) return ms.toFixed(1) + ' ms passes the timing rule for a ' + blockMs + ' ms block.';
+  if (ms >= blockMs) return ms.toFixed(1) + ' ms is at least as long as the ' + blockMs + ' ms block. The sound may run dry.';
+  return ms.toFixed(1) + ' ms fails the timing rule for a ' + blockMs + ' ms block. The refill margin is too small.';
 }
-function popChance(ms, blockMs) { return Math.max(0, Math.min(1, (ms - blockMs) / blockMs)); }
+
+var COLS = 20, ROWS = 6;
+function layout(width) {
+  var narrow = width < 620;
+  var cellWidth = Math.min(26, (narrow ? width * 0.95 : width * 0.55) / COLS);
+  var cellHeight = cellWidth * 0.7;
+  var gridTop = 22, gridBottom = gridTop + ROWS * (cellHeight + 2);
+  var flashRow = narrow ? gridBottom + 26 : gridTop;
+  var barTop = (narrow ? flashRow + cellHeight + 2 : gridBottom) + 44;
+  return { narrow: narrow, cw: cellWidth, ch: cellHeight, gy: gridTop,
+    flashRow: flashRow, by: barTop, height: Math.ceil(barTop + 84) };
+}
 
 if (typeof document !== 'undefined') (function () {
-  var el = Lab.el, opt = { fw: 0, list: 0, block: 23.2 }, run = null, result = '';
-  function radios(name, set) {
-    Array.prototype.forEach.call(document.querySelectorAll('input[name=' + name + ']'), function (r) {
-      r.addEventListener('change', function () { set(+r.value); run = null; result = ''; el('verdict').textContent = 'Press the button.'; });
+  var el = Lab.el, status = el('verdict');
+  // The accessible table is the source for the interactive measurements.
+  var measurements = Array.from(el('cleanup-measurements').tBodies[0].rows, function (row) {
+    return Array.from(row.cells).slice(1).map(function (cell) {
+      var text = cell.textContent.trim(), value = Number(text);
+      return text && Number.isFinite(value) ? value : null;
     });
+  });
+  function choice(name) { return Number(document.querySelector('input[name=' + name + ']:checked').value); }
+  var firmware, list, block, duration, progress;
+  function reset() {
+    firmware = choice('fw');
+    list = choice('lst');
+    block = choice('blk');
+    duration = measurements[list][firmware];
+    progress = null;
+    status.textContent = 'Press the button.';
   }
-  radios('fw', function (v) { opt.fw = v; });
-  radios('lst', function (v) { opt.list = v; });
-  radios('blk', function (v) { opt.block = v; });
+  document.querySelector('.controls').addEventListener('change', reset);
+  reset();
+
   var st = Lab.stage(el('cv'), {
     ownButton: true,
     height: function (W) { return layout(W).height; },
     draw: function (ctx, W, H, C, dt) {
-      var F = Lab.F, ms = cleanupMs(opt.fw, opt.list), narrow = W < 620;
-      // memory grid: what a cleanup has to check
-      var L = layout(W), cw = L.cw, ch = L.ch, gx = 0, gy = L.gy, cols = COLS, rows = ROWS;
-      var code = opt.fw === 2 ? 0 : 64, listCells = [0, 6, 14, 30][opt.list], mine = 24, inFlash = opt.fw === 2;
+      var F = Lab.F, L = layout(W), cw = L.cw, ch = L.ch, gy = L.gy;
+      var inFlash = firmware === 2, memoryCells = inFlash ? 24 : 88, listCells = [0, 6, 14, 30][list];
       Lab.text(ctx, 'MEMORY', 0, 10, C.muted, F.head);
-      for (var k = 0; k < cols * rows; k++) {
-        var kind = k < mine ? 1 : k < mine + code ? 1 : k < mine + code + listCells ? 3 : 0;
+      for (var k = 0; k < COLS * ROWS; k++) {
+        var kind = k < memoryCells ? 1 : k < memoryCells + listCells ? 3 : 0;
         ctx.fillStyle = kind === 1 ? C.blue : kind === 3 ? C.amber : C.dim;
         ctx.globalAlpha = kind === 0 ? 0.35 : 1;
-        ctx.fillRect(gx + (k % cols) * cw + 1, gy + Math.floor(k / cols) * (ch + 2), cw - 2, ch);
+        ctx.fillRect((k % COLS) * cw + 1, gy + Math.floor(k / COLS) * (ch + 2), cw - 2, ch);
       }
       ctx.globalAlpha = 1;
       // flash: where the box's own code goes when it is built into the firmware. Never checked by a cleanup.
-      var fx = narrow ? 0 : cols * cw + 18, fy = narrow ? L.flashRow : gy, fcols = narrow ? cols : 6;
+      var narrow = L.narrow, fx = narrow ? 0 : COLS * cw + 18, fy = L.flashRow, fcols = narrow ? COLS : 6;
       Lab.text(ctx, 'FLASH', fx, fy - 12, C.muted, F.head);
-      for (var j = 0; j < (narrow ? cols : 36); j++) {
+      for (var j = 0; j < (narrow ? COLS : 36); j++) {
         var lit = inFlash && j < (narrow ? 16 : 28);
         ctx.fillStyle = lit ? C.teal : C.dim; ctx.globalAlpha = lit ? 1 : 0.35;
         ctx.fillRect(fx + (j % fcols) * (cw - (narrow ? 0 : 2)) + 1, fy + Math.floor(j / fcols) * (ch + 2), cw - (narrow ? 2 : 4), ch);
@@ -162,32 +172,30 @@ if (typeof document !== 'undefined') (function () {
       ctx.globalAlpha = 1;
       // the race: a bar for the cleanup against one block of sound
       var by = L.by, bw = Math.min(W - 10, 560), scale = bw / 60;     // 60 ms across
-      Lab.text(ctx, 'ONE CLEANUP AGAINST ONE BLOCK OF SOUND', 0, by - 22, C.muted, F.head);
+      Lab.text(ctx, 'CLEANUP TIME VS. ONE BLOCK', 0, by - 22, C.muted, F.head);
       ctx.fillStyle = C.dim; ctx.globalAlpha = 0.35; ctx.fillRect(0, by, bw, 22); ctx.globalAlpha = 1;
-      var shown = 0;
-      if (run) {
-        run.t += dt * 40;                                   // 40 ms of box time pass in each real second
-        shown = Math.min(ms === null ? 0 : ms, run.t);
-        if (run.t >= (ms === null ? 0 : ms) && !run.done) {
-          run.done = true;
-          result = ms === null ? 'We did not try this one on the box.' :
-            fits(ms, opt.block) ? ms.toFixed(1) + ' ms + ' + REFILL_MS + ' ms fits in ' + opt.block + ' ms. The sound keeps going.' :
-            ms < opt.block ? ms.toFixed(1) + ' ms is shorter than the block, but not by the 3 ms the refill needs. It may click.' :
-            ms.toFixed(1) + ' ms is longer than ' + opt.block + ' ms. The sound may run dry and pop.';
-          el('verdict').textContent = result;
-          if (st.still) st.running = false;
-        }
+      if (progress !== null && progress < duration) {
+        progress = Math.min(duration, progress + dt * 40);
+        if (progress === duration) status.textContent = verdictFor(duration, block);
       }
-      var over = ms !== null && shown + REFILL_MS >= opt.block;
-      ctx.fillStyle = over ? C.red : C.teal; ctx.fillRect(0, by, shown * scale, 22);
-      ctx.fillStyle = C.fg; ctx.fillRect(opt.block * scale - 1, by - 8, 3, 38);
-      Lab.text(ctx, 'block of sound ' + opt.block + ' ms (the line)', 0, by + 62, C.fg, F.label);
-      if (ms !== null) Lab.text(ctx, 'cleanup ' + ms.toFixed(1) + ' ms (worst seen)', 0, by + 42, C.muted, F.label);
-      else Lab.text(ctx, 'not tried on the box', 0, by + 42, C.muted, F.label);
+      var shown = progress === null ? 0 : progress;
+      ctx.fillStyle = fits(shown, block) ? C.teal : C.red;
+      ctx.fillRect(0, by, shown * scale, 22);
+      ctx.fillStyle = C.fg; ctx.fillRect(block * scale - 1, by - 8, 3, 38);
+      Lab.text(ctx, 'Block: ' + block + ' ms', 0, by + 62, C.fg, F.label);
+      if (duration !== null) Lab.text(ctx, 'Longest cleanup: ' + duration.toFixed(1) + ' ms', 0, by + 42, C.muted, F.label);
+      else Lab.text(ctx, 'Not measured on the box', 0, by + 42, C.muted, F.label);
     }
   });
-  // People who asked for less motion still get the animation when they press the button, and it stops when it ends.
-  el('go').addEventListener('click', function () { run = { t: 0, done: false }; result = ''; el('verdict').textContent = 'Running...'; st.running = true; });
+  el('go').addEventListener('click', function () {
+    if (st.still || duration === null) {
+      progress = duration;
+      status.textContent = verdictFor(duration, block);
+    } else {
+      progress = 0;
+      status.textContent = 'Running...';
+    }
+  });
 })();
 </script>
 </body>
