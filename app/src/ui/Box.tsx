@@ -7,7 +7,8 @@ import { getTeamCode, setTeamCode } from '../ai/teamCode';
 import { briefOf, type Brief } from '../project/brief';
 import { BriefFields } from './BriefFields';
 import { Sparks } from './Sparks';
-import { LogEntryForm } from './LogEntryForm';
+import { KEPT_FIELD_ID, LogEntryForm } from './LogEntryForm';
+import { PitchHelp } from './PitchHelp';
 import { outsideEntry } from '../ai/aiLog';
 import type { AiLogEntry } from '../ai/promptPack';
 
@@ -40,6 +41,13 @@ export function Box(props: {
   const [logRequest, setLogRequest] = useState('');
   const [logKept, setLogKept] = useState('');
   const [logNote, setLogNote] = useState<string | null>(null);
+
+  /** From the pitch panel: start an AI log entry with what they asked, and move to "What did you keep". */
+  function startLogEntry(request: string) {
+    setLogRequest(request);
+    setLogNote(null);
+    requestAnimationFrame(() => document.getElementById(KEPT_FIELD_ID)?.focus());
+  }
 
   function addLogEntry() {
     props.onLog(outsideEntry(logRequest, logKept));
@@ -96,6 +104,7 @@ export function Box(props: {
       <p class="hint">On batteries the box plays at half of this volume at most.</p>
 
       <BriefFields brief={brief} onBrief={props.onBrief} />
+      <PitchHelp project={project} onAddToLog={startLogEntry} />
 
       <h2>Starting point</h2>
       <div class="grid2" role="radiogroup" aria-label="Starting point">
