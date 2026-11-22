@@ -1,0 +1,62 @@
+# Lessons learned: the audio loop and buffers (running notes)
+
+Raw material for a one-hour advanced workshop for interested students. Kept as the research goes. Each item says
+what we believed, what the box showed, and how we found out. Numbers are from the first box unless marked.
+
+## How the sound gets out
+
+- A note does not make sound when Python asks for it. `synth.press()` only adds it to a list. The sound is made
+  later, a block at a time, by a background job (docs/research-phase2.md).
+- Two blocks take turns: the chip plays one while the other is refilled. So the time to refill is one block, not
+  the whole buffer. `buffer_size` 2048 bytes is two blocks of 23.2 ms each (16-bit mono, 22,050 Hz).
+- When the refill is late, the output repeats its last sample. A flat spot then a jump back is the click.
+- The refill can only run when Python lets background jobs run (loop branches, function returns). One long native
+  call, like a garbage collection, holds it off.
+- Notes start on block boundaries. Big blocks stop the clicks and make the beat loose (46 ms grid with 4096 bytes).
+  That is the trade-off students can feel and hear.
+
+## Garbage collection is the long call
+
+- A collection stopped the refill, not the screen. The screen send took longer (up to 63 ms) but services
+  background jobs while it waits. The collection (13 to 14 ms) does not. Measured by timing each engine part and
+  reading the dropout counter right after it.
+- How long a collection takes depends on what is kept, not on how much garbage there is. How often depends on
+  how much garbage is made.
+- The collector's to-do list has 128 entries on stock firmware. One list of 200 items overflows it and the
+  collector goes over everything twice: 14 ms becomes 27 ms. A 1024-entry list removes that (patch 0002).
+- Overflow depends on how many objects are waiting to be traced, not list length alone.
+- Freezing the box's own code into flash takes it out of what the collector checks: 14.6 ms to 9.5 ms, and about
+  100 KB more free memory.
+
+## How we measured, and the traps
+
+- Count, do not listen. A counter in the firmware for late refills (patch 0001) turned "I think it clicked" into a
+  number that can be compared.
+- A build that compiled is not a build that works. The first frozen build changed nothing: `make` does not rebuild
+  old objects when compile flags change. Check the effect on the box (`sys.path` has `.frozen`, `box.__file__`).
+- Same test, same files, both builds. The before and after numbers only mean something with the same engine files
+  on the box and the same script.
+- 20 seconds is not proof. A 1,000-item list looked safe at 12.2 ms worst in 20 s (about 50 collections). Five
+  minutes (about 720) found 24.1 ms. The plan's bar was five minutes for a reason.
+- No dropout counted is not the same as safe. The 24.1 ms collection was past the 23 ms block and the counter
+  stayed at 0, because a stall only starves the output if it covers two block ends in a row. The rule
+  (`gc_ms + 3 < block`) is about margin, not luck.
+- The test can change what it measures. A script that kept every timing in a growing list made every collection
+  about 2 ms longer, because that list is a long list. Use fixed-size storage (counts in bins).
+- A forced test may be the wrong shape. Forcing a collection every 400 ms is not what the engine does. In the
+  engine's own rhythm, CircuitPython collects by itself with about 145 KB still free, about every 620 ms, wherever an
+  allocation trips it, so the engine's "collect in a gap between steps" code never ran on the frozen build.
+- A fast cadence hid the outlier: 0 slow collections in 7,726 at 100 ms spacing, 2 in about 1,400 at 400 ms.
+
+## Open questions (good for students to argue about)
+
+- What made the one-in-700 slow collection?
+- Is 23 ms safe in real use? Depends on the natural rhythm measurement (in progress).
+- Would a step clock in C (Phase 3b) make block size stop mattering for timing?
+
+## Workshop shape (draft idea)
+
+1. 10 min: hear it. Play the beat with 11.6 ms blocks and a long list, then 46 ms. Count the clicks.
+2. 15 min: the model. Two blocks, one refill job, one long call. The lesson pages (pops, memory, shorter cleanup).
+3. 20 min: measure it. Students run a timing script on a box and fill a table. Then the trap: a growing list.
+4. 15 min: decide. Pick a block size for the event and defend it with numbers.
