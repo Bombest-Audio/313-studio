@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { codeReplyNote, EMPTY_DRAFT, runHelper, SENDS_NOTICE, THINKING, type HelperDraft } from '../src/ai/helperDraft';
+import { codeReplyNote, EMPTY_DRAFT, replyView, runHelper, SENDS_NOTICE, THINKING, type HelperDraft } from '../src/ai/helperDraft';
 import { projectFacts, type AskInput } from '../src/ai/packText';
 import { starter } from '../src/project/starter';
 
@@ -84,18 +84,65 @@ describe('the status line for an answer', () => {
   });
 });
 
+describe('which answer is shown, and what can clear it', () => {
+  const noCode = 'Which pad do you mean?';
+  const draft = (over: Partial<HelperDraft>) => ({ ...EMPTY_DRAFT, ...over });
+
+  it('shows the "no code" card only for an answer the helper set', () => {
+    const v = replyView(draft({ reply: noCode, source: 'helper' }));
+    expect(v).toMatchObject({ card: true, hint: false, code: null, words: noCode });
+  });
+  it('shows no card for text typed or pasted into the paste box, at most a quiet hint', () => {
+    for (const text of ['w', 'Which pad', noCode]) {
+      expect(replyView(draft({ pasted: text, source: 'paste' })).card, text).toBe(false);
+    }
+    expect(replyView(draft({ pasted: noCode, source: 'paste' })).hint).toBe(true);
+    expect(replyView(draft({ pasted: '', source: 'paste' }))).toMatchObject({ card: false, hint: false });
+  });
+  it('shows a diff source for either answer, and none for an empty one', () => {
+    const code = '```python\nimport box\n```';
+    expect(replyView(draft({ reply: code, source: 'helper' })).code).toBe('import box\n');
+    expect(replyView(draft({ pasted: code, source: 'paste' })).code).toBe('import box\n');
+    expect(replyView(draft({}))).toMatchObject({ code: null, card: false, hint: false });
+  });
+  it('keeps the paste box when a helper answer arrives or is closed', async () => {
+    const { state, update } = app();
+    update({ pasted: 'my pasted answer', source: 'paste' });
+    await runHelper(update, { team: 'T', build: ok, fetch: answer(200, { reply: noCode }), onReply: (reply) => ({ reply, source: 'helper' }) });
+    expect(state.draft).toMatchObject({ pasted: 'my pasted answer', reply: noCode, source: 'helper' });
+    expect(replyView(state.draft).card).toBe(true);
+    update({ reply: '' });                                  // the card's Close
+    expect(state.draft.pasted).toBe('my pasted answer');
+  });
+});
+
 describe('what the panels tell students about privacy', () => {
   const text = (path: string) => new TextDecoder().decode(readFileSync(new URL(path, import.meta.url)));
 
   it('says what asking sends, including the team code, and does not claim nothing else leaves', () => {
-    for (const part of ['my_box.py', 'team code', 'sound names', 'pads', 'knob', 'error', 'selected lines', 'recordings']) {
-      expect(SENDS_NOTICE).toContain(part);
+    for (const part of ['my_box.py', 'team code', 'sound names', 'pad', 'tempo', 'patterns', 'knob', 'tilt', 'shake', 'swipe', 'error', 'selected lines', 'recordings']) {
+      expect(SENDS_NOTICE, part).toContain(part);
     }
     expect(SENDS_NOTICE).not.toContain('Nothing else');
   });
 
+  it('mentions every project fact the ask carries', () => {
+    const words: Record<string, string> = {
+      personality: 'starting point', sounds: 'sound names', pads: 'pad', tempo: 'tempo', patterns: 'patterns',
+      knobs: 'knob', tilt: 'tilt', shake: 'shake', swipes: 'swipe',
+    };
+    const keys = Object.keys(projectFacts(starter()));
+    expect(keys.sort()).toEqual(Object.keys(words).sort());
+    for (const key of keys) expect(SENDS_NOTICE, key).toContain(words[key]);
+  });
+
+  it('is written in sentences under 25 words', () => {
+    for (const sentence of SENDS_NOTICE.split(/(?<=\.)\s+/)) expect(sentence.split(/\s+/).length, sentence).toBeLessThan(25);
+  });
+
   it('shows that notice on both the Code and the Sounds panels, and no false line anywhere', () => {
     expect(text('../src/ui/Code.tsx')).toContain('SENDS_NOTICE');
+    expect(text('../src/ui/Code.tsx')).not.toMatch(/onClick=\{\(\) => onDraft\(\{ (reply|pasted): '', source/);
     expect(text('../src/ui/Sounds.tsx')).toContain('SENDS_NOTICE');
     for (const file of ['Code', 'Sounds', 'Box']) {
       const source = text(`../src/ui/${file}.tsx`);

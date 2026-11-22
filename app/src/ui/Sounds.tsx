@@ -47,9 +47,11 @@ export function Sounds(props: {
   const names = Object.keys(props.project.sounds);
   const [sel, setSel] = useState(names[0]);
   const [showCode, setShowCode] = useState(true);
-  const { request: idea, reply, note, asking } = props.draft;
+  const { request: idea, pasted, note, asking } = props.draft;
+  const helperAnswer = props.draft.source === 'helper';
+  const reply = helperAnswer ? props.draft.reply : pasted;   // the answer being shown: whichever was set last
   const setIdea = (request: string) => props.onDraft({ request });
-  const setReply = (reply: string) => props.onDraft({ reply });
+  const clearAnswer = () => props.onDraft(helperAnswer ? { reply: '' } : { pasted: '' });
   const setNote = (note: string) => props.onDraft({ note });
   const s = props.project.sounds[sel];
   if (!s) return null;
@@ -70,7 +72,7 @@ export function Sounds(props: {
     const ok = await runHelper(props.onDraft, {
       team: getTeamCode(),
       build: inputFor,
-      onReply: (answer) => ({ reply: answer }),
+      onReply: (answer) => ({ reply: answer, source: 'helper' }),
     });
     if (ok) props.onAsk(asked, false);
   }
@@ -165,14 +167,15 @@ export function Sounds(props: {
               <button class="btn" disabled={!idea.trim()} onClick={copyPack}>Copy prompt</button>
               <textarea
                 rows={3}
-                value={reply}
-                onInput={(e) => setReply((e.target as HTMLTextAreaElement).value)}
+                value={pasted}
+                onInput={(e) => props.onDraft({ pasted: (e.target as HTMLTextAreaElement).value, source: 'paste' })}
                 placeholder="Paste the AI's answer here"
                 aria-label="The AI's answer"
               />
             </div>
           </details>
-          {parsed && !parsed.ok && (
+          {parsed && !parsed.ok && !helperAnswer && <span class="hint" role="alert">{parsed.message}</span>}
+          {parsed && !parsed.ok && helperAnswer && (
             <div class="card" role="alert" style={{ whiteSpace: 'pre-wrap' }}>
               {findBlock(reply, 'json').cutOff
                 ? 'That answer was cut off before the sound ended, so it cannot be used. Ask again.'
@@ -184,7 +187,7 @@ export function Sounds(props: {
             <button class="btn good" onClick={() => {
               addSound(freshName(names), parsed.recipe);
               props.onAsk(idea, true);
-              setReply('');
+              clearAnswer();
             }}>Add this sound</button>
           )}
         </div>

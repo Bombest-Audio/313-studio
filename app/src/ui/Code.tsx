@@ -1,9 +1,9 @@
 import { useState } from 'preact/hooks';
 import type { Project } from '../project/types';
 import type { FriendlyError } from '../errors/friendly';
-import { buildPack, findBlock, lineDiff, proseOf, type AiLogEntry } from '../ai/promptPack';
+import { buildPack, lineDiff, type AiLogEntry } from '../ai/promptPack';
 import { projectFacts, type AskInput } from '../ai/packText';
-import { codeReplyNote, runHelper, SENDS_NOTICE, type HelperDraft } from '../ai/helperDraft';
+import { codeReplyNote, replyView, runHelper, SENDS_NOTICE, type HelperDraft } from '../ai/helperDraft';
 import { getTeamCode } from '../ai/teamCode';
 import { Editor } from './Editor';
 
@@ -28,15 +28,15 @@ export function Code(props: {
 }) {
   const [selection, setSelection] = useState('');
   const { log, onLog: addLog, onDraft } = props;
-  const { request, reply, explanation, note, asking } = props.draft;
+  const { request, pasted, explanation, note, asking } = props.draft;
   const setRequest = (request: string) => onDraft({ request });
-  const setReply = (reply: string) => onDraft({ reply });
+  const clearAnswer = () => onDraft(props.draft.source === 'paste' ? { pasted: '' } : { reply: '' });
   const setExplanation = (explanation: string) => onDraft({ explanation });
   const setNote = (note: string) => onDraft({ note });
-  const found = reply ? findBlock(reply) : { code: null, cutOff: false };
-  const proposed = found.code;
+  const view = replyView(props.draft);
+  const proposed = view.code;
   const diff = proposed ? lineDiff(props.code, proposed) : [];
-  const words = reply ? proseOf(reply) : '';
+  const words = view.words;
 
   function inputFor(kind: 'code' | 'explain' | 'fix'): AskInput {
     return {
@@ -62,7 +62,7 @@ export function Code(props: {
       build: () => inputFor(kind),
       onReply: (answer): Partial<HelperDraft> => (kind === 'explain'
         ? { explanation: answer }
-        : { reply: answer, note: codeReplyNote(answer) }),
+        : { reply: answer, source: 'helper', note: codeReplyNote(answer) }),
     });
     if (ok) logAsk(kind);
   }
@@ -84,7 +84,7 @@ export function Code(props: {
     const removed = diff.filter((d) => d.type === 'del').length;
     props.onCode(proposed);
     addLog({ at: new Date().toISOString(), kind: 'code', request, accepted: true, added, removed });
-    setReply('');
+    clearAnswer();
   }
 
   function quickFix() {
@@ -144,18 +144,20 @@ export function Code(props: {
               <button class="btn" disabled={!request.trim()} onClick={() => copyPack('code')}>Copy prompt</button>
               <label class="slider">
                 <span>Paste the AI's whole answer</span>
-                <textarea rows={4} value={reply} onInput={(e) => setReply((e.target as HTMLTextAreaElement).value)} />
+                <textarea rows={4} value={pasted}
+                  onInput={(e) => onDraft({ pasted: (e.target as HTMLTextAreaElement).value, source: 'paste' })} />
               </label>
             </div>
           </details>
-          {reply && !proposed && (
+          {view.card && (
             <div class="card" role="status" style={{ whiteSpace: 'pre-wrap' }}>
-              {found.cutOff
+              {view.cutOff
                 ? 'That answer was cut off before the code ended, so there is nothing to accept. Ask again, or ask for a smaller change.'
-                : `There is no Python code in that answer, so there is nothing to accept. Here is what it said:\n\n${words || reply}`}
-              <div><button class="btn" onClick={() => setReply('')}>Close</button></div>
+                : `There is no Python code in that answer, so there is nothing to accept. Here is what it said:\n\n${words || view.answer}`}
+              <div><button class="btn" onClick={() => onDraft({ reply: '' })}>Close</button></div>
             </div>
           )}
+          {view.hint && <span class="hint">No Python code block in the pasted answer yet, so there is nothing to accept.</span>}
           {proposed && (
             <>
               <div class="diff">
@@ -164,7 +166,7 @@ export function Code(props: {
               {words && <span class="hint" style={{ whiteSpace: 'pre-wrap' }}>{words}</span>}
               <div class="row">
                 <button class="btn good" onClick={accept}>Accept changes</button>
-                <button class="btn" onClick={() => setReply('')}>Discard</button>
+                <button class="btn" onClick={clearAnswer}>Discard</button>
               </div>
             </>
           )}
