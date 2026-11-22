@@ -48,6 +48,7 @@ class MixerBufferTests(unittest.TestCase):
             self.hardware._setup_audio()                  # must not raise
         self.assertIsNone(self.hardware.out)
         self.hardware.log.assert_called_once()
+        self.assertIn("runs silent", self.hardware.log.call_args[0][0])
 
     def test_drops_the_optional_voice_before_reducing_the_buffer(self):
         mixer = self.mixer.return_value
