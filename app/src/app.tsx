@@ -1,5 +1,5 @@
 // 313 Studio shell: connection, project state, and the panels. Panels live in src/ui/.
-import { useRef, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { BoxConnection, serialSupported } from './serial/connection';
 import { simUrl } from './serial/simUrl';
 import type { BoxMessage, Hand } from './serial/link';
@@ -20,7 +20,7 @@ import { acceptedCount, exportAiLog } from './ai/aiLog';
 import { upgradeProject } from './project/upgrade';
 import { exportProject, fileNameFor, importProject, missingClips } from './project/projectFile';
 import { lastWorking, remember, type Version } from './project/history';
-import { sensorWasUsed, type MissionState } from './missions/missions';
+import { earnedIds, sensorWasUsed, type MissionState } from './missions/missions';
 import { downloadText } from './download';
 import { useBootSplash } from './state/useBootSplash';
 import { useStored, useStoredBig } from './state/useStored';
@@ -41,6 +41,7 @@ export function App() {
   const [busy, setBusy] = useState<string | null>(null);
   const [live, setLive] = useState<Live>(IDLE_LIVE);
   const [aiLog, setAiLog] = useStored<AiLogEntry[]>('ailog', () => []);
+  const [earned, setEarned] = useStored<number[]>('missions_earned', () => [], fixEarned);
   // The helper's text and answers live here, not in the Code and Sounds panels, so opening another panel loses nothing
   // and an ask that finishes while its panel is closed still lands.
   const [aiDraft, setAiDraft] = useState<HelperDraft>(EMPTY_DRAFT);
@@ -285,6 +286,12 @@ export function App() {
     hookRan: seen.ran,
     aiAnswersUsed: acceptedCount(aiLog),
   };
+  // A mission ticks once and stays ticked on this Chromebook, even if a later change (like a new starting point)
+  // would make its check false again.
+  const earnedNow = earnedIds(missionState, earned);
+  useEffect(() => {
+    if (earnedNow.length !== earned.length) setEarned(earnedNow);
+  }, [earnedNow.join()]);
 
   if (!conn && !virtual) {
     return (
@@ -317,7 +324,7 @@ export function App() {
             <button key={id} aria-current={panel === id ? 'page' : undefined} onClick={() => setPanel(id)}>{label}</button>
           ))}
           <a class="nav-link" href="/lessons/index.html" target="_blank" rel="noopener">Lessons (opens a new tab)</a>
-          <MissionsRail state={missionState} />
+          <MissionsRail state={missionState} earned={earnedNow} />
         </nav>
         <main>
           <PanelView
@@ -341,4 +348,9 @@ export function App() {
       </div>
     </div>
   );
+}
+
+/** A stored earned list from any version: whole mission numbers only. */
+function fixEarned(stored: unknown): number[] {
+  return Array.isArray(stored) ? stored.filter((n): n is number => Number.isInteger(n) && n >= 1 && n <= 7) : [];
 }

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { doneIds, MISSIONS, nextMission } from '../src/missions/missions';
+import { doneIds, earnedIds, MISSIONS, nextMission } from '../src/missions/missions';
+import { emptyBrief, type Brief } from '../src/project/brief';
 import { setPath } from '../src/project/starter';
 import { SECTIONS } from '../src/ui/Controls';
 import { PANELS } from '../src/ui/PanelView';
@@ -61,13 +62,29 @@ describe('missions', () => {
     expect(byId(5).done({ ...s, code: s.starterCode })).toBe(false);
   });
 
-  it('6: done once the starting point changes', () => {
+  it('6: needs a picked starting point and a filled card, and says which is missing', () => {
     const s = freshState();
+    const card = { ...emptyBrief(), community: 'my block', person: 'my cousin, 7', need: 'a loud toy' };
     expect(byId(6).done(s)).toBe(false);
-    expect(byId(6).done({ ...s, project: setPath(s.project, 'personality', 'pocket_synth') })).toBe(true);
+    expect(byId(6).hint(s)).toBe("Fill in who it's for on the Box page.");
+    const pickedOnly = setPath(s.project, 'brief', { ...emptyBrief(), picked: true });
+    expect(byId(6).done({ ...s, project: pickedOnly })).toBe(false);
+    expect(byId(6).hint({ ...s, project: pickedOnly })).toBe("Fill in who it's for on the Box page.");
+    const cardOnly = setPath(s.project, 'brief', card);
+    expect(byId(6).done({ ...s, project: cardOnly })).toBe(false);
+    expect(byId(6).hint({ ...s, project: cardOnly })).toBe('Pick a starting point on the Box page.');
+    // staying on the beat machine counts once the team clicks it
+    const both = setPath(s.project, 'brief', { ...card, picked: true });
+    expect(both.personality).toBe('beat_machine');
+    expect(byId(6).done({ ...s, project: both })).toBe(true);
   });
 
-  it('7: needs name, logo, demo lock and a save, and says which is missing', () => {
+  it('6: a changed starting point alone is not enough', () => {
+    const s = freshState();
+    expect(byId(6).done({ ...s, project: setPath(s.project, 'personality', 'pocket_synth') })).toBe(false);
+  });
+
+  it('7: needs name, logo, demo lock, three pitch lines and a save, and says which is missing', () => {
     let s = freshState();
     expect(byId(7).hint(s)).toContain('brand name');
     let project = setPath(s.project, 'screen.boot_text', 'MIC CHECK');
@@ -76,9 +93,27 @@ describe('missions', () => {
     expect(byId(7).hint({ ...s, project })).toContain('demo lock');
     project = setPath(project, 'demo_lock', true);
     s = { ...s, project };
-    expect(byId(7).hint(s)).toContain('Save');
+    expect(byId(7).hint(s)).toBe('Write your three pitch lines on the Box page.');
     expect(byId(7).done(s)).toBe(false);
-    expect(byId(7).done({ ...s, savedToBox: true })).toBe(true);
+    const saved = { ...s, savedToBox: true };
+    expect(byId(7).done(saved)).toBe(false);
+    expect(byId(7).hint(saved)).toBe('Write your three pitch lines on the Box page.');
+    const pitch: Brief['pitch'] = { who: 'kids on my block', problem: 'no music room', sound: '' };
+    const partly = { ...saved, project: setPath(saved.project, 'brief', { ...emptyBrief(), pitch }) };
+    expect(byId(7).done(partly)).toBe(false);
+    const full = { ...saved, project: setPath(saved.project, 'brief', { ...emptyBrief(), pitch: { ...pitch, sound: 'big drums' } }) };
+    expect(byId(7).done(full)).toBe(true);
+    expect(byId(7).hint({ ...full, savedToBox: false })).toContain('Save');   // save is the last thing asked
+  });
+
+  it('earned missions stay earned', () => {
+    const one = freshState({ padsSeen: [...Array(16).keys()] });
+    expect(doneIds(one)).toEqual([1]);
+    expect(earnedIds(one, [4, 3])).toEqual([1, 3, 4]);
+    expect(earnedIds(one, [1])).toEqual([1]);
+    expect(nextMission(freshState(), [1, 2, 3])?.id).toBe(4);
+    expect(nextMission(one, [2])?.id).toBe(3);
+    expect(nextMission(freshState(), [1, 2, 3, 4, 5, 6, 7])).toBeNull();
   });
 
   it('nextMission skips finished ones and ends at null', () => {
