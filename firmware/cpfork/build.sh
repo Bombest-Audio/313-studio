@@ -29,7 +29,7 @@ if git symbolic-ref -q HEAD >/dev/null; then
 fi
 
 lock="$WORK/.cpfork-build.lock"
-mkdir "$lock" || fail "The build folder is locked. Check whether another build is running."
+mkdir "$lock" || fail "The build folder is locked. If no other build is running, remove $lock and try again."
 trap 'rm -f "$lock/index"; rmdir "$lock"' 0
 trap 'exit 1' HUP INT TERM
 
@@ -42,12 +42,22 @@ GIT_INDEX_FILE="$lock/index" git read-tree "$REV"
 GIT_INDEX_FILE="$lock/index" git apply --cached --whitespace=error "$@"
 expected=$(GIT_INDEX_FILE="$lock/index" git write-tree)
 staged=$(git write-tree)
+applied="$(git rev-parse --git-dir)/cpfork-applied"
 if [ "$staged" = "$(git rev-parse 'HEAD^{tree}')" ]; then
     git apply --index --whitespace=error "$@"
-elif [ "$staged" != "$expected" ]; then
+elif [ "$staged" = "$expected" ]; then
+    :
+elif [ -f "$applied" ] && [ "$staged" = "$(cat "$applied")" ]; then
+    # The index holds exactly what an earlier run of this script staged, and nothing is unstaged (checked above).
+    # So nothing of the user's is here: go back to the pinned revision and stage the patches as they are now.
+    git reset -q --hard "$REV"
+    git apply --index --whitespace=error "$@"
+else
     fail "The build checkout has unexpected staged changes. Use a fresh build folder to preserve them."
 fi
+printf '%s\n' "$expected" > "$applied"
 
+command -v arm-none-eabi-gcc >/dev/null || fail "arm-none-eabi-gcc is not on the PATH. Install the Arm GNU toolchain."
 if [ ! -x .venv/bin/python ]; then
     python3 -m venv .venv
 fi

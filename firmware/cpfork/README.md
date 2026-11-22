@@ -13,7 +13,8 @@ The script prints the UF2 path when the build succeeds. Use the [Phase 1 steps](
 to flash a bench box and to restore stock firmware.
 
 The script needs a dedicated checkout at the pinned CircuitPython revision. It stages the research patches
-there and reuses them on the next build. It stops if the checkout contains other tracked edits. Use a fresh work
-folder for a different patch set or if you built with the earlier script.
+there and reuses them on the next build. When a patch in this folder changes, the next run goes back to the pinned
+revision and stages the new patches. It stops if the checkout contains any other tracked edits. Use a fresh work
+folder if you built with the earlier script.
 
 The patched CircuitPython files are MIT licensed.

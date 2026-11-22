@@ -1,8 +1,16 @@
 diff --git a/ports/raspberrypi/audio_dma.c b/ports/raspberrypi/audio_dma.c
-index 8b2f782..0fa97d0 100644
+index 8b2f782..f73b89b 100644
 --- a/ports/raspberrypi/audio_dma.c
 +++ b/ports/raspberrypi/audio_dma.c
-@@ -456,6 +456,7 @@ void audio_dma_init(audio_dma_t *dma) {
+@@ -15,6 +15,7 @@
+ #include "py/runtime.h"
+ 
+ #include "hardware/irq.h"
++#include "hardware/structs/dma_debug.h"
+ 
+ 
+ #if CIRCUITPY_AUDIOCORE
+@@ -456,6 +457,7 @@ void audio_dma_init(audio_dma_t *dma) {
  
      dma->playing_in_progress = false;
      dma->paused = false;
@@ -10,15 +18,16 @@ index 8b2f782..0fa97d0 100644
  }
  
  void audio_dma_deinit(audio_dma_t *dma) {
-@@ -536,6 +537,13 @@ static void dma_callback_fun(void *arg) {
+@@ -536,6 +538,14 @@ static void dma_callback_fun(void *arg) {
      // now. (Two get filled if the second buffer completes while the first is waiting in the
      // background task queue.)
      if (first_filled_channel != NUM_DMA_CHANNELS && (dma->channels_to_load_mask != 0 || filled_count == 2)) {
-+        // Count a recovery only when there is data ready and both channels have gone idle.
++        // Count a recovery only when there is data ready and both channels have gone idle. The count just
++        // loaded is the reload value, which reads back at DBG_TCR: TRANS_COUNT itself reads 0 on an idle channel.
 +        if (dma->playing_in_progress && !dma->paused &&
 +            dma->channel[0] < NUM_DMA_CHANNELS && dma->channel[1] < NUM_DMA_CHANNELS &&
 +            !dma_channel_is_busy(dma->channel[0]) && !dma_channel_is_busy(dma->channel[1]) &&
-+            dma_hw->ch[first_filled_channel].transfer_count != 0) {
++            dma_debug_hw->ch[first_filled_channel].dbg_tcr != 0) {
 +            dma->dma_refill_recoveries++;
 +        }
          dma_channel_start(first_filled_channel);

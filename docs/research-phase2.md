@@ -20,7 +20,7 @@ File names are inside the CircuitPython source tree.
    block through the chain at once: echo, the two distortion stages, then the synth, which renders in pieces of up to
    256 samples (`synthio_synth_synthesize`, `SYNTHIO_MAX_DUR`). The block is copied into the empty DMA buffer and the
    channel is turned back on.
-5. **The VM services background tasks between bytecodes.** `RUN_BACKGROUND_TASKS` is a VM loop hook.
+5. **The VM services background tasks at loop branches and function returns.** `RUN_BACKGROUND_TASKS` is a VM hook.
    A native call can also service tasks explicitly. When a call holds the VM without servicing them, DMA
    continues to play the queued samples while the refill waits. The Python busy loop kept servicing the
    refill in these tests. A 13 ms stall did not. [VM hook](https://github.com/adafruit/circuitpython/blob/10.3.2/py/circuitpy_mpconfig.h#L466-L470)
@@ -38,7 +38,7 @@ out of blocks. The I2S FIFO can still hold a few frames after DMA stops. For 16-
 
 | `buffer_size` | One block | Quiet, 3 s | Original DMA restart counts per 9 stalls, by stall length |
 |---|---|---|---|
-| 1024 bytes (as shipped) | 11.6 ms | 0 | 4, 7, 10 ms: 0. 13 ms: 5. 17 ms and up: 9 |
+| 1024 bytes (the original setting) | 11.6 ms | 0 | 4, 7, 10 ms: 0. 13 ms: 5. 17 ms and up: 9 |
 | 2048 bytes | 23.2 ms | 0 | up to 22 ms: 0. 29 ms: 3. 44 ms: 9 |
 | 4096 bytes (#25) | 46.4 ms | 0 | none, up to 44 ms |
 
@@ -46,6 +46,9 @@ The original counter counted every time the driver entered its refill restart br
 steady tone and stalled the VM with a native call. Restarts appeared at 13 ms with 1024 bytes and at 29 ms
 with 2048 bytes. I saw none through 44 ms with 4096 bytes. The measured thresholds fit the block lengths.
 The discrepancy with the earlier 2048-byte listening runs remains unresolved.
+
+A stall only stops the output when it covers the end of two blocks in a row, so between one and two block
+lengths the chance rises with the stall length. That is why 29 ms at 2048 bytes gave 3 of 9, not 9 of 9.
 
 ### The larger buffer reduced refill restarts
 
@@ -60,6 +63,52 @@ Original DMA restart counts with the real engine playing the starter beat for 30
 The engine has loop passes of up to about 60 ms (screen sends, drawing and garbage collection landing together).
 4096 bytes gave zero recorded restarts in those two runs. A loop pass can contain several native calls,
 with time for a refill between them. Its total length alone cannot predict a dropout.
+
+### Garbage collection is the call that starves the refill
+
+To find which call holds the VM too long, each engine part was timed and the counter read straight after it, for
+30 s of the starter beat at 1024 bytes (original counter, engine from `main` on 2026-11-21):
+
+| Engine part | Calls over 10 ms | Longest | Restarts right after it |
+|---|---|---|---|
+| Screen refresh (`display.refresh`) | 158 | 63 ms | 0 |
+| Garbage collection in the gap between steps | 80 | 17 ms | 36 |
+| Drawing (`_draw`) | 1 | 23 ms | 1 |
+| Everything else | 0 | 8 ms | 0 |
+
+A screen refresh takes far longer than a block and never caused a restart, so the display code must service
+background tasks while it sends. A collection is one native call of 13.7 to 14 ms, 146 to 184 times a minute, and it is
+longer than the 11.6 ms block. So the buffer only has to outlast one collection.
+
+Recoveries in 60 s of the starter beat, counted with the revised counter (below) on the engine from #28:
+
+| `buffer_size` | One block | Recoveries in 60 s | Collections |
+|---|---|---|---|
+| 1024 bytes | 11.6 ms | 59 | 146 |
+| 2048 bytes | 23.2 ms | 0 | 156 |
+
+With the original counter the same engine gave 51 at 1024 bytes and 0 at 1536, 2048 and 2560 bytes, and 0 in a
+five minute run at 2048 bytes (818 collections, the longest 15.9 ms). #28 moves the engine to 2048 bytes.
+
+### A collection can take twice as long
+
+`bench_audio.py` reports 29 ms for one collection where a plain engine takes 13.7 ms, with only 17 KB more memory
+in use (272 KB against 255 KB). The collector keeps a work list of 128 blocks still to trace
+(`MICROPY_ALLOC_GC_STACK_SIZE` in `ports/raspberrypi/mpconfigport.h`). When the list overflows, it starts again and
+traces every marked block a second time (`gc_deal_with_stack_overflow` in `py/gc.c`), which doubles the time.
+The engine object alone has about a hundred attributes, so the box sits near that limit, and a slightly bigger
+program tips it over. At 2048 bytes the bench then counts 12 to 16 recoveries in 15 s, where the plain engine
+counts none. So a collection is either about 14 ms or about 29 ms, and a fixed buffer has to allow for the long one
+or the engine has to notice it (#28).
+
+### In the engine the effects set the timing grid at 1024 bytes
+
+`hw.py` builds the echo and both distortion stages with `buffer_size=1024`, and each effect hands back its whole
+buffer per call: 512 samples, 23.2 ms. A 1024-byte mixer block is 256 samples, so every other mixer block is
+the second half of an effect buffer made earlier. Through the engine's chain, note starts were therefore on a
+23.2 ms grid even with the original 1024-byte mixer. At 2048 bytes the mixer block and the effect buffer are the
+same length, and the grid is still 23.2 ms. The blind test below played the synth straight into a mixer with
+no effects, so its "11.6 ms" row is a real 11.6 ms grid.
 
 ### The bigger buffer costs delay and timing precision
 
@@ -79,7 +128,7 @@ The blind listening test below found a timing difference. The following estimate
 | Set-up | Heard as |
 |---|---|
 | `synthio.MidiTrack`, events on exact samples, 46 ms blocks | even |
-| Python `press()`, 11.6 ms blocks (1024 bytes, as shipped) | a little off |
+| Python `press()`, 11.6 ms blocks (1024 bytes, the original setting) | a little off |
 | Python `press()`, 46 ms blocks (4096 bytes, #25) | very off |
 
 So the 4096-byte buffer that removed the dropouts made the beat's timing clearly worse, and exact timing with big
@@ -90,6 +139,9 @@ blocks is possible once notes are scheduled by sample in C.
 `shared-module/synthio/MidiTrack.c` turns each event's delay into a sample count and renders exactly that many samples
 before applying the event. It uses integer math, which can round each event delay down by less than a
 sample. The relevant model for Phase 3 is splitting the render at the next event inside a buffer.
+Two limits to carry into Phase 3: the remaining-samples counter is 16 bits, so a gap of 65,536 samples
+(2.97 s at 22,050 Hz) or more wraps without warning; and the synth advances its LFOs by a fixed 256 samples
+per render call, so splitting a render at an event makes LFOs and other block inputs run fast.
 [MIDI track source](https://github.com/adafruit/circuitpython/blob/10.3.2/shared-module/synthio/MidiTrack.c#L30-L86)
 
 ### The real sample rate is 22,048.3 Hz
@@ -114,8 +166,27 @@ has samples ready. The property is absent on stock CircuitPython and returns `No
 without support. The count is cumulative per object and wraps at 32 bits.
 
 DMA recovery is a software signal. The PIO FIFO can bridge a short gap, so a recovery does not prove that
-the DAC repeated a sample or that anyone heard a click. The tables above used the earlier restart
-counter. They predate the narrower recovery check.
+the DAC repeated a sample or that anyone heard a click. The first two tables above used the earlier restart
+counter, which also counted a restart when only one channel was late.
+
+The check for "has samples ready" reads the count just loaded into the channel. That value is the reload
+value, which reads back at `DBG_TCR`. The first version of the narrower check read `TRANS_COUNT`, which is 0
+on an idle channel, so it never counted: 0 of 9 even for 100 ms stalls. The patch now reads `DBG_TCR`. Checked
+on the box with a steady tone and the VM stalled in one native call, 9 stalls per cell:
+
+| `buffer_size` | Quiet, 2 s | Recoveries per 9 stalls, by stall length |
+|---|---|---|
+| 1024 bytes | 0 | 7, 13 ms: 0. 17 ms: 8. 29, 44, 100 ms: 9 |
+| 2048 bytes | 0 | 7, 13, 17 ms: 0. 29 ms: 3. 44, 100 ms: 9 |
+
+Zero recoveries is not zero dropouts. A flash write (saving a project) turns interrupts off and pauses every
+audio DMA channel (`supervisor_flash_pre_write` in `ports/raspberrypi/supervisor/internal_flash.c`). The output
+holds its last frame for the whole write and no restart is counted. The bench does not save, so its count
+never covers that case.
+
+From reading the driver, not measured: after both channels drain, the callback loads buffer 0, then buffer 1,
+and restarts the channel for buffer 1. The blocks then play in the order n+1, n, n+2. A candidate for a
+second patch.
 
 `firmware/tools/bench_audio.py` reports the change in the counter during the beat and shows `-1` when it
 is unavailable. Older JSON runs of the same timing workload still compare, with their recovery count
@@ -126,4 +197,6 @@ the Phase 1 steps.
 
 - Phase 3: a step clock in C that starts notes on their exact sample, like `MidiTrack`. That can improve relative
   step timing while the large buffer still contributes output latency.
-- Find the 30 to 60 ms loop passes and split them, so a smaller buffer becomes possible.
+- The long loop passes turned out not to matter: only garbage collection starves the refill. A smaller live
+  heap would shorten it (freezing the box's Python modules into the firmware is one way) and allow a smaller
+  buffer still.

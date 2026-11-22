@@ -124,7 +124,7 @@ class DevicePayloadTests(unittest.TestCase):
 
     def run_payload(self, root, out=None):
         hardware = FakeHardware()
-        hardware.out = out or Mock()
+        hardware.out = out or Mock(spec=["play", "stop"])   # like stock firmware: no counter at all
         hardware.synth.release_all = Mock()
         hardware.send_synth.release_all = Mock()
         display = FakeDisplay()
