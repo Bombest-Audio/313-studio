@@ -179,6 +179,27 @@ engine-scheduled run reached 17.9 ms. The frozen harness run reached 14.8 ms. Th
 16 ms was observed in the 539-collection frozen harness run. These samples leave rare slow
 collections and the timing of automatic collections on the frozen build open.
 
+### Why the frozen build collects with 145 KB free
+
+The answer is in the CircuitPython 10.3.2 source, not yet measured on the box. `py/circuitpy_mpconfig.h` turns on
+`MICROPY_GC_SPLIT_HEAP_AUTO`. The collector starts with a small heap (`CIRCUITPY_HEAP_START_SIZE`, 8 KB) and adds
+pieces from the rest of RAM as it needs them. In `gc_alloc` (`py/gc.c`), when the pieces it has are full, it
+collects first, and only adds a new piece if that collection did not free enough.
+
+`gc.mem_free()` (`py/modgc.c`) returns the free space in those pieces plus the largest block of RAM not handed to
+the collector yet (`info.free + info.max_new_split`). So it can say 145 KB free while the collector's own pieces are
+full. The engine's rule, collect in a gap once `mem_free()` falls under 48 KB, then never fires, and CircuitPython
+collects wherever an allocation finds the pieces full.
+
+The non-frozen build reached the 48 KB rule because loading the box's code from `/lib` grows the collector's pieces
+until little RAM is left outside them. Frozen code lives in flash, so the pieces stay smaller and fill up first.
+
+The engine now uses `gc.mem_alloc()` instead (`lib/box/gcplan.py`). A drop of 16 KB or more that the engine did not
+cause is CircuitPython collecting by itself, and the reading just before it is the ceiling. After that, the engine
+collects in a gap once three quarters of the room between the last floor and the ceiling is used. The first
+automatic collection still lands wherever it lands, because the engine has to see one. The 48 KB rule stays as a
+backstop. `tests/test_gc_in_gap.py` covers this with a pretend heap. On the box it still has to be measured.
+
 ## What this means
 
 | Firmware | Smallest block that passed the rule | Why |
@@ -200,8 +221,9 @@ change: `_setup_audio` now logs the error and runs without sound, and `test_audi
 
 ## Next
 
-- Identify what triggered the frozen build's first automatic collection. Measure automatic collections
-  separately from the loop passes around them before changing the engine's scheduling threshold.
+- On the box, check the split-heap explanation: log `gc.mem_alloc()` and `gc.mem_free()` around automatic
+  collections on both builds. Then run the frozen five-minute tests with the engine's new schedule and count
+  collections the engine started against ones CircuitPython started.
 - Repeat the outlier test at 200, 400 and 800 ms with the same beat and screen settings. Set the run length
   before each trial and report both elapsed time and number of collections.
 - Repeat the screen-disabled test at 400 ms for a direct comparison.
