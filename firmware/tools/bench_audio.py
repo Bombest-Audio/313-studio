@@ -12,9 +12,11 @@ What it measures (docs/research-c-engine.md, Phase 1):
   playing notes (the difference is what the chain takes from the core that runs Python),
 - one garbage collection, and the free memory,
 - the starter beat run by the real engine for 15 s: how late each step was played, how many loop passes took over
-  30 ms, how long the screen sends took, and how long the engine's own garbage collections took.
+  30 ms, how long the screen sends took, how long the engine's own garbage collections took, and how many times the
+  sound dropped out.
 
-It cannot hear. Whether the sound drops out is still a listening test (issue 23).
+Dropouts are counted only on the research firmware (firmware/cpfork), which adds `I2SOut.underruns`. On stock
+firmware that row shows -1 and dropouts are still a listening test (issue 23).
 
 Needs pyserial (pip install pyserial). Use a bench box: any beat or setting changed since the last save is lost.
 """
@@ -96,6 +98,7 @@ while clk() - start < __BEAT_MS__ + 2500:
     if not playing and t - start > 2500:
         e._cmd_beat({"action": "play"}); playing = True
         del sends[:]; del gcs[:]
+        u_start = getattr(e.hw.out, "underruns", None)
     e.tick(t)
     if playing:
         d = clk() - t; passes += 1; worst = max(worst, d)
@@ -115,6 +118,8 @@ say("screen_p95_ms", pct(sends, 0.95))
 say("screen_max_ms", sends[-1] if sends else -1)
 say("engine_gcs", len(gcs))
 say("engine_gc_max_ms", round(gcs[-1], 1) if gcs else -1)
+u_end = getattr(e.hw.out, "underruns", None)
+say("dropouts", u_end - u_start if u_start is not None and u_end is not None else -1)
 print("DONE 1")
 '''
 
@@ -137,6 +142,7 @@ ROWS = [
     ("screen_max_ms", "Screen send, worst, ms"),
     ("engine_gcs", "Engine garbage collections"),
     ("engine_gc_max_ms", "Engine garbage collection, worst, ms"),
+    ("dropouts", "Dropouts during the beat (-1: firmware cannot count)"),
 ]
 
 

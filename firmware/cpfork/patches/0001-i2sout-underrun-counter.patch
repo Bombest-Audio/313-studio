@@ -1,0 +1,100 @@
+diff --git a/ports/raspberrypi/audio_dma.c b/ports/raspberrypi/audio_dma.c
+index 8b2f782..cfc58a6 100644
+--- a/ports/raspberrypi/audio_dma.c
++++ b/ports/raspberrypi/audio_dma.c
+@@ -456,6 +456,7 @@ void audio_dma_init(audio_dma_t *dma) {
+ 
+     dma->playing_in_progress = false;
+     dma->paused = false;
++    dma->underruns = 0;
+ }
+ 
+ void audio_dma_deinit(audio_dma_t *dma) {
+@@ -536,6 +537,9 @@ static void dma_callback_fun(void *arg) {
+     // now. (Two get filled if the second buffer completes while the first is waiting in the
+     // background task queue.)
+     if (first_filled_channel != NUM_DMA_CHANNELS && (dma->channels_to_load_mask != 0 || filled_count == 2)) {
++        // Both buffers drained before this refill ran, so the output stalled (the I2S program repeats
++        // its last sample) until now. That is a dropout: count it.
++        dma->underruns++;
+         dma_channel_start(first_filled_channel);
+     }
+ }
+diff --git a/ports/raspberrypi/audio_dma.h b/ports/raspberrypi/audio_dma.h
+index 57e47c7..16ac54c 100644
+--- a/ports/raspberrypi/audio_dma.h
++++ b/ports/raspberrypi/audio_dma.h
+@@ -32,6 +32,9 @@ typedef struct {
+     uint8_t output_resolution; // in bits
+     uint8_t sample_resolution; // in bits
+     audio_dma_result dma_result;
++    // How many times both buffers ran dry and the DMA stopped before a refill came (313 Box research,
++    // docs/research-phase2.md). Counted since the output object was made.
++    uint32_t underruns;
+     bool loop;
+     bool single_buffer;
+     bool single_channel_output;
+diff --git a/ports/raspberrypi/common-hal/audiobusio/I2SOut.c b/ports/raspberrypi/common-hal/audiobusio/I2SOut.c
+index 2687af5..a74d30b 100644
+--- a/ports/raspberrypi/common-hal/audiobusio/I2SOut.c
++++ b/ports/raspberrypi/common-hal/audiobusio/I2SOut.c
+@@ -340,6 +340,10 @@ void common_hal_audiobusio_i2sout_deinit(audiobusio_i2sout_obj_t *self) {
+     audio_dma_deinit(&self->dma);
+ }
+ 
++uint32_t common_hal_audiobusio_i2sout_get_underruns(audiobusio_i2sout_obj_t *self) {
++    return self->dma.underruns;
++}
++
+ void common_hal_audiobusio_i2sout_play(audiobusio_i2sout_obj_t *self,
+     mp_obj_t sample, bool loop) {
+     if (common_hal_audiobusio_i2sout_get_playing(self)) {
+diff --git a/shared-bindings/audiobusio/I2SOut.c b/shared-bindings/audiobusio/I2SOut.c
+index a104b20..fdada21 100644
+--- a/shared-bindings/audiobusio/I2SOut.c
++++ b/shared-bindings/audiobusio/I2SOut.c
+@@ -258,6 +258,25 @@ MP_DEFINE_CONST_FUN_OBJ_1(audiobusio_i2sout_get_paused_obj, audiobusio_i2sout_ob
+ 
+ MP_PROPERTY_GETTER(audiobusio_i2sout_paused_obj,
+     (mp_obj_t)&audiobusio_i2sout_get_paused_obj);
++
++//|     underruns: int
++//|     """How many times the output ran out of audio before the next buffer was ready, since this
++//|     object was made. Each one is a dropout you may hear as a click. Always 0 on ports that do not
++//|     count. (read-only)"""
++//|
++MP_WEAK uint32_t common_hal_audiobusio_i2sout_get_underruns(audiobusio_i2sout_obj_t *self) {
++    return 0;
++}
++
++static mp_obj_t audiobusio_i2sout_obj_get_underruns(mp_obj_t self_in) {
++    audiobusio_i2sout_obj_t *self = MP_OBJ_TO_PTR(self_in);
++    check_for_deinit(self);
++    return mp_obj_new_int_from_uint(common_hal_audiobusio_i2sout_get_underruns(self));
++}
++MP_DEFINE_CONST_FUN_OBJ_1(audiobusio_i2sout_get_underruns_obj, audiobusio_i2sout_obj_get_underruns);
++
++MP_PROPERTY_GETTER(audiobusio_i2sout_underruns_obj,
++    (mp_obj_t)&audiobusio_i2sout_get_underruns_obj);
+ #endif // CIRCUITPY_AUDIOBUSIO_I2SOUT
+ 
+ static const mp_rom_map_elem_t audiobusio_i2sout_locals_dict_table[] = {
+@@ -275,6 +294,7 @@ static const mp_rom_map_elem_t audiobusio_i2sout_locals_dict_table[] = {
+     // Properties
+     { MP_ROM_QSTR(MP_QSTR_playing), MP_ROM_PTR(&audiobusio_i2sout_playing_obj) },
+     { MP_ROM_QSTR(MP_QSTR_paused), MP_ROM_PTR(&audiobusio_i2sout_paused_obj) },
++    { MP_ROM_QSTR(MP_QSTR_underruns), MP_ROM_PTR(&audiobusio_i2sout_underruns_obj) },
+     #endif // CIRCUITPY_AUDIOBUSIO_I2SOUT
+ };
+ static MP_DEFINE_CONST_DICT(audiobusio_i2sout_locals_dict, audiobusio_i2sout_locals_dict_table);
+diff --git a/shared-bindings/audiobusio/I2SOut.h b/shared-bindings/audiobusio/I2SOut.h
+index bc3c944..c1046db 100644
+--- a/shared-bindings/audiobusio/I2SOut.h
++++ b/shared-bindings/audiobusio/I2SOut.h
+@@ -26,5 +26,6 @@ bool common_hal_audiobusio_i2sout_get_playing(audiobusio_i2sout_obj_t *self);
+ void common_hal_audiobusio_i2sout_pause(audiobusio_i2sout_obj_t *self);
+ void common_hal_audiobusio_i2sout_resume(audiobusio_i2sout_obj_t *self);
+ bool common_hal_audiobusio_i2sout_get_paused(audiobusio_i2sout_obj_t *self);
++uint32_t common_hal_audiobusio_i2sout_get_underruns(audiobusio_i2sout_obj_t *self);
+ 
+ #endif // CIRCUITPY_AUDIOBUSIO_I2SOUT

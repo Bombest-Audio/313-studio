@@ -15,6 +15,7 @@ FULL = "\n".join([
     "BENCH late_p95_ms 11",
     "some log line from the engine",
     "BENCH engine_gc_max_ms 13.6",
+    "BENCH dropouts -1",
     "DONE 1",
 ])
 
@@ -26,6 +27,7 @@ class ParseTests(unittest.TestCase):
         self.assertEqual(got["cpu_mhz"], 150)
         self.assertEqual(got["audio_cost_pct"], 8.9)
         self.assertEqual(got["engine_gc_max_ms"], 13.6)
+        self.assertEqual(got["dropouts"], -1)
 
     def test_a_cut_off_run_raises(self):
         with self.assertRaises(ValueError):
