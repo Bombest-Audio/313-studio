@@ -107,7 +107,7 @@ needs a setting changed first, same rule as `make-it-yours.html`):
 The same list goes into the lessons (`make-it-yours.html` already has 20 asks; the builder either links the sparks
 there or adds them as a section) so they work offline and before the sprint.
 
-### 3. Mission 7 becomes "Brand and pitch", with a pitch ask for the AI helper
+### 3. Mission 7 becomes "Brand and pitch", with help from the team's AI chat
 
 Mission 6 "Your product": done when the team has picked a starting point (`brief.picked`, so staying on the beat
 machine counts once they click it; today's rule, "personality differs from the starter", would never let a drum box
