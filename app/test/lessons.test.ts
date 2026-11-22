@@ -8,8 +8,8 @@ const kit = read('lesson.js');
 const pages = [...kit.matchAll(/\['([a-z-]+\.html)', '([^']+)'\]/g)].map((m) => m[1]);
 
 describe('lessons', () => {
-  it('lists the eight pages', () => {
-    expect(pages).toEqual(['index.html', 'path.html', 'pops.html', 'memory.html', 'timing.html', 'four-ways.html',
+  it('lists the nine pages', () => {
+    expect(pages).toEqual(['index.html', 'path.html', 'pops.html', 'memory.html', 'shorter-cleanup.html', 'timing.html', 'four-ways.html',
       'detective.html', 'make-it-yours.html']);
   });
 

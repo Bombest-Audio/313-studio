@@ -6,6 +6,7 @@ var Lab = (function () {
     ['path.html', 'Python to speaker'],
     ['pops.html', 'Why it popped'],
     ['memory.html', 'Taking out the trash'],
+    ['shorter-cleanup.html', 'A shorter cleanup'],
     ['timing.html', 'On the beat'],
     ['four-ways.html', 'Four ways to make sound'],
     ['detective.html', 'How we found it'],
