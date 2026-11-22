@@ -54,3 +54,16 @@ class ScreenMirrorTests(BoxCase):
         self.watch()
         self.box.run(0.15)
         self.assertEqual(len(self.screens()), 2)
+
+    def test_a_reconnect_without_a_screen_change_sends_the_screen_again(self):
+        self.watch()
+        self.box.run(0.3)
+        self.watch()                             # the app reloaded: the box never saw it leave
+        self.box.run(0.3)
+        self.assertEqual(len(self.screens()), 2)
+
+    def test_a_dead_screen_sends_nothing(self):
+        self.box.display.ok = False
+        self.watch()
+        self.box.run(0.5)
+        self.assertEqual(len(self.screens()), 0)

@@ -852,9 +852,17 @@ class Engine:
 
     def _cmd_hello(self, msg):
         self.send_hello()
+        self._mirror_again()
 
     def _cmd_watch(self, msg):
         self.link.watching = bool(msg.get("on", True))
+        if self.link.watching:
+            self._mirror_again()
+
+    def _mirror_again(self):
+        """The app (re)started: it has no screen yet, so the next draw sends it, even if the screen did not change."""
+        self._mirrored = None
+        self._next_mirror = 0
 
     def _cmd_play(self, msg):
         sound = msg.get("sound")
@@ -1014,6 +1022,8 @@ class Engine:
         if not self.link.watching:
             self._mirrored = None          # when the app watches again it gets the screen at once
             return
+        if not getattr(self.display, "ok", True):
+            return                         # the screen is not working: the app has nothing real to copy
         if shown == self._mirrored or now < self._next_mirror or (self.beat.playing and not stepped):
             return
         self._mirrored = shown

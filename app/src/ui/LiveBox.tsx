@@ -23,7 +23,7 @@ export function LiveBox(props: {
     <>
       <div class="row" style={{ justifyContent: 'space-between' }}>
         <h1>Your box, live</h1>
-        <span class="hint">{liveBoxHint(props.connected, !!props.onHand)}</span>
+        <span class="hint" role="status" aria-live="polite">{liveBoxHint(props.connected, !!props.onHand)}</span>
       </div>
       <div class="row" style={{ alignItems: 'flex-start', gap: '28px' }}>
         <BoxModel project={project} live={live} onPad={props.onPad} onHand={props.onHand} />

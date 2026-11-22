@@ -147,7 +147,7 @@ export function App() {
     else if ('project' in m) onBoxProject(m.project);
     else if ('s' in m) onSensors(m.s);
     else if ('step' in m) setLive((live) => ({ ...live, step: m.step }));
-    else if ('screen' in m) setLive((live) => ({ ...live, screen: asView((m.screen as { view?: unknown } | null)?.view) }));
+    else if ('screen' in m) setLive((live) => ({ ...live, screen: asView((m.screen as { view?: unknown } | null)?.view) ?? live.screen }));
     else if ('err' in m) onBoxError(m.err.text);
     else if ('log' in m) setConsoleText((t) => t + m.log + '\n');
   }
