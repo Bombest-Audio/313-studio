@@ -20,9 +20,15 @@ from .padmap import pad_from_key
 from .rolloff import RollOff
 
 RATE = 22050
-# CircuitPython splits this total across two buffers. At 22050 Hz, 16-bit mono, each holds about 46 ms of audio.
-# On the first box with I2S, 4096 bytes played clean through 44 ms stalls. Smaller settings dropped out (issue #23).
-MIX_BUFFER_BYTES = 4096
+# CircuitPython splits this total across two blocks. At 22050 Hz, 16-bit mono, 2048 bytes is two blocks of 512
+# samples, 23 ms each. The sound card plays one block while the other is refilled, and the refill cannot run
+# during a garbage collection, so a block must last longer than one collection: 14 ms on the first box.
+# The block is also the timing grid: a note can only start at the beginning of a block, so bigger blocks make the
+# beat looser. Counted on the first box with I2S (issue #23), dropouts in 60 s of the starter beat: 51 at 1024
+# bytes (11.6 ms blocks), none at 1536, 2048 or 2560. 2048 leaves 9 ms of room for a bigger project, whose
+# collections take longer. 4096 bytes never dropped out either, but its 46 ms grid made a steady beat sound
+# clearly uneven in a blind listening test.
+MIX_BUFFER_BYTES = 2048
 LOW_MEMORY_MIX_BUFFER_BYTES = 1024
 FN_NAMES = tuple(P.FN_KEYS.keys()) + tuple(P.SHOULDER.keys())     # SOUND PATTERN TEMPO STEP MUTE PLAY SHIFT LIVE
 ADDON_NAMES = {"MPR121": "touch", "VL53L0X": "distance", "BME280": "weather", "PN532": "nfc",

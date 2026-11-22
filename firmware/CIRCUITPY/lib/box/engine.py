@@ -416,6 +416,8 @@ class Engine:
         """Play the sounds of the steps that are due at `now`. Returns how many fired. A pass of the loop may call
         this more than once (tick() catches up before each late input), and the calls share one limit, _steps_left:
         after a stall the box plays two late steps, never a burst."""
+        if not self.beat.pending(now):
+            return 0                       # nothing due: most passes end here, and make no garbage
         due = self.beat.tick(now, self._steps_left)
         self._steps_left -= len(due)
         for i, (step, sounds) in enumerate(due):

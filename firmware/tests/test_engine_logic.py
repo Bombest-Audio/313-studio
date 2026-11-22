@@ -416,3 +416,32 @@ class MappingTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class BeatPendingTests(unittest.TestCase):
+    """pending() lets the engine skip tick() on the many passes where no step is due (tick makes garbage)."""
+
+    def beat(self):
+        from box.sequencer import Beat
+        b = Beat()
+        b.load({"tempo": 120, "swing": 0, "current": 0, "chain": [], "patterns": [{"kick": "x..............."}]})
+        return b
+
+    def test_not_pending_while_stopped(self):
+        self.assertFalse(self.beat().pending(1000))
+
+    def test_pending_as_soon_as_it_starts_then_only_when_a_step_is_due(self):
+        b = self.beat()
+        b.play(1000)
+        self.assertTrue(b.pending(1000))             # the first step plays at once
+        self.assertEqual(len(b.tick(1000)), 1)
+        self.assertFalse(b.pending(1001))
+        self.assertFalse(b.pending(1124))
+        self.assertTrue(b.pending(1125))             # 16th notes at 120 BPM are 125 ms apart
+
+    def test_pending_agrees_with_tick_on_every_millisecond(self):
+        b = self.beat()
+        b.play(0)
+        for now in range(0, 1000):
+            pending = b.pending(now)
+            self.assertEqual(pending, bool(b.tick(now)), now)

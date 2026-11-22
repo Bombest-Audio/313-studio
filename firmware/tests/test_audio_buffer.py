@@ -37,19 +37,19 @@ class MixerBufferTests(unittest.TestCase):
             self.hardware._setup_audio()
         self.hardware.out.play.assert_called_once_with(mixer)
         self.mixer.assert_called_once_with(voice_count=3, sample_rate=22050, channel_count=1,
-                                           bits_per_sample=16, samples_signed=True, buffer_size=4096)
+                                           bits_per_sample=16, samples_signed=True, buffer_size=2048)
 
     def test_drops_the_optional_voice_before_reducing_the_buffer(self):
         mixer = self.mixer.return_value
         self.mixer.side_effect = [MemoryError, mixer]
         self.assertIs(self.hardware._setup_mixer(), mixer)
-        self.assertEqual(self.mixer_settings(), [(3, 4096), (2, 4096)])
+        self.assertEqual(self.mixer_settings(), [(3, 2048), (2, 2048)])
 
     def test_retries_with_the_original_buffer_when_memory_is_tight(self):
         mixer = self.mixer.return_value
         self.mixer.side_effect = [MemoryError, MemoryError, mixer]
         self.assertIs(self.hardware._setup_mixer(), mixer)
-        self.assertEqual(self.mixer_settings(), [(3, 4096), (2, 4096), (2, 1024)])
+        self.assertEqual(self.mixer_settings(), [(3, 2048), (2, 2048), (2, 1024)])
         self.hardware.log.assert_called_once()
 
 
