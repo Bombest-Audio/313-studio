@@ -9,7 +9,10 @@ var Lab = (function () {
     ['shorter-cleanup.html', 'A shorter cleanup'],
     ['timing.html', 'On the beat'],
     ['four-ways.html', 'Four ways to make sound'],
+    ['beat-grid.html', 'A beat is a grid'],
+    ['mapping.html', 'Make it move'],
     ['detective.html', 'How we found it'],
+    ['hooks.html', 'Run my code'],
     ['make-it-yours.html', 'Make it yours with AI']
   ];
   var C = {};
