@@ -29,6 +29,26 @@ describe('lessons', () => {
     expect(text).not.toMatch(/Bombest|Raspberry|Adafruit|Waveshare|Anthropic|Google|OpenAI|Gemini|Claude|ChatGPT/i);   // no company or product names
   });
 
+  const decks = ['kickoff.html', 'workshop-1.html', 'workshop-2.html', 'workshop-3.html', 'sprint.html', 'pitch.html', 'audio-loop.html'];
+
+  it.each(decks)('deck %s: every slide has a label and notes, uses the deck kit and follows the writing rules', (name) => {
+    const deck = read(`decks/${name}`);
+    expect(deck).toContain('<link rel="stylesheet" href="deck.css">');
+    expect(deck).toContain('<script src="deck-stage.js"></script>');
+    const slides = [...deck.matchAll(/<section data-label="[^"]+"[\s\S]*?<\/section>/g)].map((m) => m[0]);
+    expect(slides.length).toBeGreaterThanOrEqual(8);
+    for (const slide of slides) expect(slide).toMatch(/<aside class="notes">[^<]+<\/aside>/);
+    const text = deck.replace(/https?:\/\/[^\s"']+/g, '');
+    expect(text).not.toMatch(/[–—]/);
+    expect(text).not.toMatch(/Bombest|Raspberry|Adafruit|Waveshare|Anthropic|Google|OpenAI|Gemini|Claude|ChatGPT|Chrome[^b]/i);
+    for (const [, href] of deck.matchAll(/href="(\.\.\/[a-z-]+\.html)"/g)) expect(pages).toContain(href.slice(3));
+    for (const [, img] of deck.matchAll(/url\('\.\.\/img\/([a-z]+\.webp)'\)/g)) expect(() => read(`img/${img}`)).not.toThrow();
+  });
+
+  it('the lessons index links every deck', () => {
+    for (const name of decks) expect(read('index.html')).toContain(`href="decks/${name}"`);
+  });
+
   it.each(pages)('%s: the script loads and its model runs without a page', (name) => {
     // Each page keeps its model apart from its page code, which is skipped when there is no document.
     const scripts = [...read(name).matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]);

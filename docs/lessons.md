@@ -18,6 +18,26 @@ the AI helper.
 | `hooks.html` | Hooks: the main loop runs your code when something happens, and a crash pauses only that hook (mission 5) | A dot going round the loop, events dropping in, the hook and its lines lighting up |
 | `make-it-yours.html` | Working with an AI helper, and 20 project ideas (whole-product ideas are the twelve idea sparks on the Box page, `app/src/ideas/sparks.ts`) | The ask, read, run, break, keep loop; an ask builder |
 
+## The slides for the day (`app/public/lessons/decks/`)
+
+Slide decks Thomas teaches from on the day, planned in `docs/day-lessons-plan.md`. Each is one HTML page built on
+`deck-stage.js` (1920 x 1080 slides that scale to any screen; arrow keys or taps to move; N shows the teacher's notes;
+F for full screen; print gives one page per slide) and `deck.css` (the app's look). Images are in `img/`
+(`img/README.md`). An editable copy lives in the Claude Design project "313 Studio day lessons".
+
+| Deck | When | Missions | Opens |
+|---|---|---|---|
+| `kickoff.html` | Kickoff | | the community card |
+| `workshop-1.html` | 11:00 | 1, 2 | `path.html`, `four-ways.html` |
+| `workshop-2.html` | Workshop 2 | 3, 4 | `beat-grid.html`, `mapping.html` |
+| `workshop-3.html` | Workshop 3 | 5 | `hooks.html`, `make-it-yours.html` |
+| `sprint.html` | 2:00 | 6 | idea sparks, starting points |
+| `pitch.html` | Before 5:30 | 7 | the pitch prompt, the AI log |
+| `audio-loop.html` | Optional, one hour | | `pops.html`, `memory.html`, `timing.html`, `shorter-cleanup.html` |
+
+Every slide has a label and teacher notes; `app/test/lessons.test.ts` checks that, the writing rules, the links to
+animation pages and the images.
+
 ## Rules for these pages
 
 - Every number comes from a measurement on the box (`docs/research-phase1.md`, `docs/research-phase2.md`, issue 23)
