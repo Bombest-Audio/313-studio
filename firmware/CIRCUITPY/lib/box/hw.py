@@ -21,15 +21,22 @@ from .padmap import pad_from_key
 from .rolloff import RollOff
 
 RATE = audiobudget.RATE
-# The mixer buffer: two blocks of 1024 samples, 46 ms each. A block is the room a garbage collection has before the
-# sound drops out, and it is also the timing grid: a note can only start when a block starts, so a shorter block
-# would give a tighter beat. Counted on the first box (issue #23, docs/research-phase2.md), 2048 bytes (23 ms blocks)
-# never dropped out with the starter project, where a collection takes 14 ms. But one 200-item list in a team's code
-# made every collection take 27 ms, and 2048 bytes then dropped out 17 times in 20 s. 4096 bytes rides that out.
-# audiobudget.py has the sums; the engine times its collections and says so if one is too long even for this.
+# The mixer buffer is two blocks. A block is the room a garbage collection has before the sound drops out, and it is
+# also the timing grid: a note can only start when a block starts, so a shorter block gives a tighter beat.
+# On stock CircuitPython: 4096 bytes, 46 ms blocks. Counted on the first box (issue #23, docs/research-phase2.md),
+# one 200-item list in a team's code made every collection take 27 ms, and 2048 bytes then dropped out 17 times in
+# 20 s. 4096 bytes rides that out.
+# On the event firmware (firmware/cpfork, FREEZE=1): 2048 bytes, 23 ms blocks. Its collections stay short enough
+# (docs/research-phase3a.md). audiobudget.mix_bytes tells the two apart by what the firmware has, not by a version.
+# audiobudget.py has the sums; the engine times its collections and says so if one is too long for the block.
 # The size cannot be changed while the box runs: the sound card's own buffers have no room to grow then.
-MIX_BUFFER_BYTES = 4096
+MIX_BUFFER_BYTES = audiobudget.STOCK_MIX_BYTES
+EVENT_MIX_BUFFER_BYTES = audiobudget.EVENT_MIX_BYTES
 LOW_MEMORY_MIX_BUFFER_BYTES = 1024
+try:
+    MODULE_FILE = __file__         # "box/hw.py" when frozen into the firmware, "/lib/box/hw.py" from the drive
+except NameError:
+    MODULE_FILE = ""               # unknown: audiobudget then picks the stock size
 FN_NAMES = tuple(P.FN_KEYS.keys()) + tuple(P.SHOULDER.keys())     # SOUND PATTERN TEMPO STEP MUTE PLAY SHIFT LIVE
 ADDON_NAMES = {"MPR121": "touch", "VL53L0X": "distance", "BME280": "weather", "PN532": "nfc",
                "GAMEPAD": "gamepad", "MAX30102": "heart"}
@@ -75,7 +82,9 @@ class Hardware:
             self.vbus.direction = digitalio.Direction.INPUT
         except (AttributeError, ValueError, RuntimeError) as e:
             self.log("USB power sense unavailable (%s); assuming USB power" % e)
-        self.mixer = self._setup_mixer()
+        # The output first: what it has decides the mixer's size. It only takes memory for its buffers on play().
+        self.out = self._make_output()
+        self.mixer = self._setup_mixer(audiobudget.mix_bytes(self.out, MODULE_FILE))
         self.synth = synthio.Synthesizer(sample_rate=RATE)
         self.echo = None
         self.dirt = self._make_dirt()
@@ -90,7 +99,6 @@ class Hardware:
             self.log("echo effect unavailable (%s); playing dry" % e)
             self.mixer.voice[0].play(source)
         self._make_send()
-        self.out = self._make_output()
         if self.out:
             try:
                 self.out.play(self.mixer)
@@ -101,17 +109,18 @@ class Hardware:
                 self.out = None
         self.set_volume(0.6)
 
-    def _setup_mixer(self):
+    def _setup_mixer(self, preferred):
         # Mixer voices: 0 = synth through effects, 1 = recorded clips, 2 = the optional effect send.
-        self.mixer_bytes = MIX_BUFFER_BYTES
+        # preferred: the buffer size for this firmware (MIX_BUFFER_BYTES or EVENT_MIX_BUFFER_BYTES).
+        self.mixer_bytes = preferred
         try:
-            return self._make_mixer(3, MIX_BUFFER_BYTES)
+            return self._make_mixer(3, preferred)
         except MemoryError:
             pass
         # CircuitPython allocates mixer buffers without running garbage collection.
         gc.collect()
         try:
-            return self._make_mixer(2, MIX_BUFFER_BYTES)
+            return self._make_mixer(2, preferred)
         except MemoryError:
             pass
         gc.collect()

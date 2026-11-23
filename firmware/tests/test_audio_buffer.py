@@ -23,6 +23,7 @@ class MixerBufferTests(unittest.TestCase):
         module = importlib.util.module_from_spec(spec)
         with patch.dict(sys.modules, modules), patch.object(box, "pins", pins, create=True):
             spec.loader.exec_module(module)
+        self.module = module
         self.hardware = module.Hardware.__new__(module.Hardware)
         self.hardware.log = Mock()
         self.hardware.set_volume = Mock()
@@ -39,6 +40,27 @@ class MixerBufferTests(unittest.TestCase):
         self.mixer.assert_called_once_with(voice_count=3, sample_rate=22050, channel_count=1,
                                            bits_per_sample=16, samples_signed=True, buffer_size=4096)
 
+    def test_audio_startup_on_the_event_firmware_uses_23_ms_blocks(self):
+        mixer = Mock(voice=[Mock(), Mock(), Mock()])
+        self.mixer.return_value = mixer
+        out = SimpleNamespace(dma_refill_recoveries=0, play=Mock())    # patch 0001's counter, before play()
+        self.hardware._make_output = Mock(return_value=out)
+        with patch.dict(sys.modules, audiodelays=Mock(), audiofilters=Mock()), \
+                patch.object(self.module, "MODULE_FILE", "box/hw.py"):  # frozen into the firmware
+            self.hardware._setup_audio()
+        self.assertEqual(self.mixer_settings(), [(3, 2048)])
+        self.assertEqual(self.hardware.mixer_bytes, 2048)
+        out.play.assert_called_once_with(mixer)
+
+    def test_the_same_output_with_box_on_the_drive_keeps_46_ms_blocks(self):
+        self.mixer.return_value = Mock(voice=[Mock(), Mock(), Mock()])
+        out = SimpleNamespace(dma_refill_recoveries=0, play=Mock())
+        self.hardware._make_output = Mock(return_value=out)
+        with patch.dict(sys.modules, audiodelays=Mock(), audiofilters=Mock()), \
+                patch.object(self.module, "MODULE_FILE", "/lib/box/hw.py"):
+            self.hardware._setup_audio()
+        self.assertEqual(self.mixer_settings(), [(3, 4096)])
+
     def test_the_box_runs_silent_when_the_sound_card_cannot_start(self):
         self.mixer.return_value = Mock(voice=[Mock(), Mock(), Mock()])
         out = Mock()
@@ -53,15 +75,22 @@ class MixerBufferTests(unittest.TestCase):
     def test_drops_the_optional_voice_before_reducing_the_buffer(self):
         mixer = self.mixer.return_value
         self.mixer.side_effect = [MemoryError, mixer]
-        self.assertIs(self.hardware._setup_mixer(), mixer)
+        self.assertIs(self.hardware._setup_mixer(4096), mixer)
         self.assertEqual(self.mixer_settings(), [(3, 4096), (2, 4096)])
 
     def test_retries_with_the_original_buffer_when_memory_is_tight(self):
         mixer = self.mixer.return_value
         self.mixer.side_effect = [MemoryError, MemoryError, mixer]
-        self.assertIs(self.hardware._setup_mixer(), mixer)
+        self.assertIs(self.hardware._setup_mixer(4096), mixer)
         self.assertEqual(self.mixer_settings(), [(3, 4096), (2, 4096), (2, 1024)])
         self.hardware.log.assert_called_once()
+
+    def test_the_event_size_falls_back_the_same_way(self):
+        mixer = self.mixer.return_value
+        self.mixer.side_effect = [MemoryError, MemoryError, mixer]
+        self.assertIs(self.hardware._setup_mixer(2048), mixer)
+        self.assertEqual(self.mixer_settings(), [(3, 2048), (2, 2048), (2, 1024)])
+        self.assertEqual(self.hardware.mixer_bytes, 1024)
 
 
 if __name__ == "__main__":
