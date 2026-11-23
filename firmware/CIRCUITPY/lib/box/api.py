@@ -166,7 +166,8 @@ class Midi:
 
 
 class Addons:
-    """Plug-in sensors found on the STEMMA QT port, by name: box.addons["touch"], ["distance"], ["weather"], ["nfc"]."""
+    """Plug-in sensors found on the STEMMA QT port, by name: box.addons["touch"], ["distance"], ["weather"],
+    ["gamepad"], ["heart"], ["nfc"]. Each is a small driver from addonread.py, e.g. box.addons["touch"].touched()."""
 
     def __getitem__(self, name):
         found = _engine.hw.addons if _engine else {}

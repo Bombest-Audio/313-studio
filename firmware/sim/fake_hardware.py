@@ -1,5 +1,6 @@
 # The same interface as lib/box/hw.py Hardware, but nothing real is touched. Tests and the live bridge use the
 # press_* and turn_* methods the way a person would use the box; everything the engine does to the box is recorded.
+from box import addonread
 from box.rolloff import RollOff
 
 from .fake_synthio import Synthesizer
@@ -77,7 +78,8 @@ class FakeHardware:
         self._proximity = distance
 
     def plug_in(self, addon):
-        self.addons[addon] = 0x00
+        """The real driver, never given the bus: its reads say "no reading yet" (None, or an empty list)."""
+        self.addons[addon] = addonread.make(addon, 0x00, lambda message: None)
 
     # ----- what the engine asks for (same names as hw.py) -----
     def poll(self, now):

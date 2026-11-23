@@ -4,6 +4,12 @@ import { KNOWN } from './friendly';
 /** The box object each name on `box.` leads to. */
 const OBJECT_OF: Record<string, string> = {
   beat: 'Beat', screen: 'Screen', motion: 'Motion', hand: 'Hand', knobs: 'Knobs', pads: 'Pads', midi: 'Midi',
+  addons: 'Addons',
+};
+
+/** The driver each box.addons["name"] leads to (firmware/CIRCUITPY/lib/box/addonread.py). */
+const ADDON_OF: Record<string, string> = {
+  touch: 'Touch', distance: 'Distance', weather: 'Weather', gamepad: 'Gamepad', heart: 'Heart', nfc: 'Nfc',
 };
 
 export interface Suggestion {
@@ -15,6 +21,11 @@ export interface Suggestion {
 export function suggest(before: string): Suggestion | null {
   const sound = before.match(/box\.sounds\[[^\]]*\]\.(\w*)$/);
   if (sound) return pick(KNOWN.Sound, sound[1]);
+  const addon = before.match(/box\.addons\[["'](\w+)["']\]\.(\w*)$/);
+  if (addon) {
+    const kind = ADDON_OF[addon[1]];
+    return kind ? pick(KNOWN[kind], addon[2]) : null;
+  }
   const member = before.match(/box\.(\w+)\.(\w*)$/);
   if (member) {
     const kind = OBJECT_OF[member[1]];
