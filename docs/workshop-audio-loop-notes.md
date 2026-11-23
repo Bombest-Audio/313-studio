@@ -79,6 +79,12 @@ what we believed, what the box showed, and how we found out. Numbers are from th
   three of three (one in eight by luck). Round 3 changed the layout to X Y Y X so a habit of picking later trials could
   not score. Students can run the same test on each other.
 
+- A model is only as good as its last measurement. The screen planner said a big-text change costs 22 ms; the box
+  took 37. The engine trusted the model and started 40 ms sends 15 ms before a step: steps up to 45 ms late. Fix:
+  plan by the real cost, and let the screen learn how slow its sends really are. Max late fell from 45 to 26 ms.
+- Find the slow part by timing each part, then look at what came right before each late step. Guessing said "GC";
+  the evidence said "screen".
+
 ## Open questions (good for students to argue about)
 
 - What made the one-in-700 slow collection?
