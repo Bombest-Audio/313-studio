@@ -4,9 +4,9 @@ import { BoxConnection, serialSupported } from './serial/connection';
 import { simUrl } from './serial/simUrl';
 import { helloSensors, type BoxMessage, type Hand, type Sensor } from './serial/link';
 import { saveFiles, type BoxFile } from './serial/rawRepl';
-import { setPath, starter, STARTER_MY_BOX, STARTING_CODE, toolkitProject } from './project/starter';
+import { chooseStartingPoint, setPath, starter, STARTER_MY_BOX } from './project/starter';
 import type { Project, SoundRecipe } from './project/types';
-import { briefOf, type Brief } from './project/brief';
+import type { Brief } from './project/brief';
 import { VirtualBox } from './audio/virtualBox';
 import { explain, type FriendlyError } from './errors/friendly';
 import { Connect } from './ui/Connect';
@@ -25,6 +25,7 @@ import { demoDetails, earnedIds, sensorWasUsed, type MissionState } from './miss
 import { downloadText } from './download';
 import { useBootSplash } from './state/useBootSplash';
 import { useStored, useStoredBig } from './state/useStored';
+import { useClips } from './state/useClips';
 import { load, store } from './storage';
 
 const RUN_CHECK_MS = 3000;     // a run counts as "worked" if no error shows up this long after the restart
@@ -56,7 +57,7 @@ export function App() {
   const [aiDraft, setAiDraft] = useState<HelperDraft>(EMPTY_DRAFT);
   const [soundDraft, setSoundDraft] = useState<HelperDraft>(EMPTY_DRAFT);
   const [history, setHistory] = useStoredBig<Version[]>('history', []);
-  const [clips, setClips] = useState<Record<string, Uint8Array>>({});
+  const { clips, loaded: clipsLoaded, addClip, replaceClips, note: clipNote } = useClips(project.sounds);   // kept in IndexedDB
   const [seen, setSeen] = useState({ pads: [] as number[], knob: false, sensor: false, saved: false });
   const projectRef = useRef(project);
   projectRef.current = project;
@@ -222,18 +223,19 @@ export function App() {
     }
   }
 
-  /** The sixth starting point. It replaces the project and code here, so it asks first. The card and pitch stay. */
-  function startFromNothing() {
+  /** A starting point with its own project (and start from nothing): it replaces the project and code here, so it
+   *  asks first. The team's name, card and pitch stay. */
+  function startFrom(id: string) {
     if (writing.current) {
       alert('Wait for the box to finish saving before switching projects.');
       return;
     }
-    const ok = confirm('This replaces your project and code on this Chromebook. Export your project first to keep a copy. Continue?');
-    if (!ok) return;
+    const next = chooseStartingPoint(id, project, confirm);
+    if (!next) return;
     setReplacement(true);
-    setProject((p) => ({ ...toolkitProject(), brief: { ...briefOf(p), picked: true } }));
-    setCode(STARTING_CODE.toolkit);
-    setClips({});
+    setProject(next.project);
+    setCode(next.code);
+    replaceClips({});
   }
 
   function playSound(name: string, where: 'box' | 'here' = conn ? 'box' : 'here') {
@@ -297,9 +299,10 @@ export function App() {
     }
   }
 
-  function saveAll() {
+  function writeProject(label: string) {
+    if (!clipsLoaded) return;
     let saved: Project;
-    return writeToBox('Save to box', async (active) => {
+    return writeToBox(label, async (active) => {
       const before = projectRef.current;
       if (replacedProject.current) {
         saved = before;
@@ -317,18 +320,22 @@ export function App() {
       mark({ saved: true });
     });
   }
-  const runCode = () => writeToBox('Run', () => [{ path: '/my_box.py', data: code }]);
+  const saveAll = () => writeProject('Save to box');
+  const runCode = () => replacedProject.current
+    ? writeProject('Run')
+    : writeToBox('Run', () => [{ path: '/my_box.py', data: code }]);
 
   function addSound(name: string, recipe: SoundRecipe) {
     setProject((p) => ({ ...p, sounds: { ...p.sounds, [name]: recipe } }));
   }
 
-  /** Download the project file. Returns a note when a recorded sound's audio is not in this app, so not in the file. */
+  /** Download the project file and report any recorded audio missing from the export. */
   function exportFile(): string | null {
+    if (!clipsLoaded) return 'Wait for your recordings to load, then export again.';
     downloadText(fileNameFor(project), exportProject(project, code, aiLog, clips));
-    const missing = missingClips(project, clips);
-    if (!missing.length) return null;
-    return `Saved. The audio for ${missing.join(', ')} is only on the box, so it is not in this file. Record it again here to keep it.`;
+    return missingClips(project, clips).length
+      ? 'Saved. Some recordings are missing from this file. Record them here to include their audio.'
+      : null;
   }
 
   function importFile(text: string): string | null {
@@ -337,7 +344,7 @@ export function App() {
     if (!result.ok) return result.message;
     setReplacement(true);
     setProject(result.file.project);
-    setClips(result.clips);
+    replaceClips(result.clips);
     if (result.file.code) setCode(result.file.code);
     setAiLog(result.file.aiLog);
     return null;
@@ -394,7 +401,7 @@ export function App() {
         ) : (
           <button class="pill off" onClick={() => connect()}><span class="dot" />Virtual box · connect a real one</button>
         )}
-        <button class="btn primary" disabled={!conn || !!busy} onClick={saveAll}>{busy ?? 'Save to box'}</button>
+        <button class="btn primary" disabled={!conn || !!busy || !clipsLoaded} onClick={saveAll}>{busy ?? 'Save to box'}</button>
       </header>
       <div class="body">
         <nav class="nav" aria-label="Pages">
@@ -406,17 +413,18 @@ export function App() {
         </nav>
         <main>
           {writeError && <div class="errcard" role="alert">{writeError}</div>}
+          {clipNote && <p class="hint" role="alert">{clipNote}</p>}
           <PanelView
             panel={panel} project={project} live={live} code={code} connected={!!conn}
             pluggedAddons={hello?.addons ?? []} sensors={sensors} boxNote={boxNote} consoleText={consoleText} error={error}
             busy={busy} aiLog={aiLog} aiDraft={aiDraft} canGoBack={canGoBack}
-            earned={earnedNow} onStartFromNothing={startFromNothing}
+            earned={earnedNow} onStartFrom={startFrom}
             onChange={change} onBrief={changeBrief} onPlay={playSound} onCode={setCode} onRun={runCode} onGoBack={goBack}
             onClearError={() => setError(null)} onLog={addLog} onRecordOnBox={recordOnBox}
             onAiDraft={(change) => setAiDraft((d) => ({ ...d, ...change }))}
             soundDraft={soundDraft}
             onSoundDraft={(change) => setSoundDraft((d) => ({ ...d, ...change }))}
-            onAddSound={addSound} onClip={(name, wav) => setClips((c) => ({ ...c, [name]: wav }))}
+            onAddSound={addSound} onClip={addClip}
             onAskSound={logSoundIdea}
             onBeatTransport={(action) => conn?.send({ cmd: 'beat', action })}
             onHand={conn ? (conn.simulated ? (hand) => conn.send({ hand }) : undefined) : virtualHand}

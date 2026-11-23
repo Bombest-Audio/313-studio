@@ -8,7 +8,7 @@ import { lacksSensor, type Sensor } from '../serial/link';
 import { briefOf, pitchWho } from '../project/brief';
 
 const PAD_COUNT = 16;
-const STEPS_GOAL = 8;       // mission 3: a pattern with this many steps on
+export const STEPS_GOAL = 8;       // mission 3: a pattern with this many steps on
 const TILT_MOVED = 0.5;     // how far tilt or hand distance must move to count as "used"
 
 export interface MissionState {
@@ -44,11 +44,21 @@ const hasTeamSoundOnPad = (s: MissionState) =>
   s.project.pads.some((name) => name && !(name in s.starter.sounds));
 
 // The box ships with a beat, so only a pattern the team changed counts.
-const isTeamPattern = (s: MissionState, pattern: Record<string, string>) =>
-  !s.starter.beat.patterns.some((p) => JSON.stringify(p) === JSON.stringify(pattern));
+const bestPattern = (s: MissionState) => teamSteps(s.project, s.starter);
 
-const bestPattern = (s: MissionState) =>
-  Math.max(0, ...s.project.beat.patterns.filter((p) => isTeamPattern(s, p)).map(countSteps));
+/** Compare audible steps, so reordered rows and empty rows do not make a starter pattern count. */
+function patternKey(pattern: Record<string, string>): string {
+  return JSON.stringify(Object.keys(pattern).sort().flatMap((name) => {
+    const hits = [...pattern[name]].flatMap((step, index) => step === 'x' ? [index] : []);
+    return hits.length ? [[name, hits]] : [];
+  }));
+}
+
+/** Steps in the busiest pattern the team changed. */
+export function teamSteps(project: Project, starter: Project): number {
+  const shipped = new Set(starter.beat.patterns.map(patternKey));
+  return Math.max(0, ...project.beat.patterns.filter((pattern) => !shipped.has(patternKey(pattern))).map(countSteps));
+}
 
 // Tilt and hand distance change a sound; shake and swipes change the beat, so they are not enough here.
 // The card is filled when all three fields have text. The pitch is three lines, all needed for a 60 second pitch.

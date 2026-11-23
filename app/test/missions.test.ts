@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { demoDetails, doneIds, earnedIds, MISSIONS, nextMission } from '../src/missions/missions';
+import { demoDetails, doneIds, earnedIds, MISSIONS, nextMission, teamSteps } from '../src/missions/missions';
 import { emptyBrief, type Brief } from '../src/project/brief';
-import { setPath } from '../src/project/starter';
+import { setPath, starter } from '../src/project/starter';
 import { SECTIONS } from '../src/ui/Controls';
 import { PANELS } from '../src/ui/PanelView';
 import { helloSensors } from '../src/serial/link';
@@ -48,23 +48,24 @@ describe('missions', () => {
   });
 
   it('4: needs a knob turn, a sensor event, and a sensor that is mapped to something', () => {
-    const s = freshState({ knobMoved: true, sensorMoved: true });
+    const s = freshState({ knobTargets: { tone: "selected.pitch" }, sensorMoved: true });
     expect(byId(4).done(s)).toBe(false);
     expect(byId(4).hint(s)).toContain('tilt or your hand');
     const mapped = setPath(s.project, 'moves.tilt_x', { target: 'selected.pitch', min: -12, max: 12 });
     expect(byId(4).done({ ...s, project: mapped })).toBe(true);
-    expect(byId(4).done({ ...s, project: mapped, knobMoved: false })).toBe(false);
+    expect(byId(4).done({ ...s, project: mapped, knobTargets: {} })).toBe(false);
   });
 
   it('4: a box that names its sensors keeps the sensor rule', () => {
-    const s = freshState({ knobMoved: true, sensorMoved: true, sensors: ['motion', 'hand'] });
+    const s = freshState({ knobTargets: { tone: "selected.pitch" }, sensorMoved: true, sensors: ['motion', 'hand'] });
     expect(byId(4).done(s)).toBe(false);
     expect(byId(4).hint(s)).toBe('Pick what a tilt or your hand changes.');
     const mapped = setPath(s.project, 'moves.tilt_x', { target: 'selected.pitch', min: -12, max: 12 });
     expect(byId(4).done({ ...s, project: mapped })).toBe(true);
     expect(byId(4).done({ ...s, project: mapped, sensorMoved: false })).toBe(false);
-    expect(byId(4).hint({ ...s, project: mapped, knobMoved: false })).toBe('Turn a knob.');
+    expect(byId(4).hint({ ...s, project: mapped, knobTargets: {} })).toBe('Turn a knob.');
     expect(byId(4).hint({ ...s, project: mapped, sensorMoved: false })).toBe('Move the box or your hand.');
+    expect(byId(4).done({ ...s, sensors: ['hand'], project: mapped })).toBe(false);
     // one sensor is enough for the sensor rule, and a remapped knob alone does not pass it
     const knob = setPath(s.project, 'knobs.tone', { target: 'selected.pitch', min: 55, max: 880 });
     expect(byId(4).done({ ...s, sensors: ['hand'], project: knob, sensorMoved: false })).toBe(false);
@@ -72,21 +73,25 @@ describe('missions', () => {
 
   it('4: with no sensors, a turned knob and a knob set to a new sound setting pass', () => {
     const s = freshState({ sensors: [] });
-    expect(byId(4).done({ ...s, knobMoved: true })).toBe(false);
+    expect(byId(4).done({ ...s, knobTargets: { tone: "selected.pitch" } })).toBe(false);
     expect(byId(4).hint(s)).toBe('This box has no motion or hand sensor. Make a knob change a new sound setting in Controls, then Knobs.');
     const knob = setPath(s.project, 'knobs.tone', { target: 'selected.pitch', min: 55, max: 880 });
     expect(byId(4).done({ ...s, project: knob })).toBe(false);
     expect(byId(4).hint({ ...s, project: knob })).toBe('Turn that knob on the box.');
-    expect(byId(4).done({ ...s, project: knob, knobMoved: true })).toBe(true);
+    expect(byId(4).done({ ...s, project: knob, knobTargets: { decay: 'selected.pitch' } })).toBe(false);
+    expect(byId(4).done({ ...s, project: knob, knobTargets: { tone: 'selected.tone_hz' } })).toBe(false);
+    expect(byId(4).done({ ...s, project: knob, knobTargets: { tone: 'selected.pitch' } })).toBe(true);
   });
 
   it('4: with no sensors, the starter mapping, nothing, or a beat setting is not a new sound setting', () => {
-    const s = freshState({ sensors: [], knobMoved: true });
+    const s = freshState({ sensors: [], knobTargets: { tone: "selected.pitch" } });
     const range = setPath(s.project, 'knobs.tone', { ...s.project.knobs.tone, max: 4000 });   // same setting, new range
     expect(byId(4).done({ ...s, project: range })).toBe(false);
     expect(byId(4).done({ ...s, project: setPath(s.project, 'knobs.fx', { target: 'none', min: 0, max: 1 }) })).toBe(false);
     expect(byId(4).done({ ...s, project: setPath(s.project, 'knobs.fx', { target: 'beat.tempo', min: 60, max: 180 }) })).toBe(false);
-    expect(byId(4).done({ ...s, project: setPath(s.project, 'knobs.fx', { target: 'fx.drive', min: 0, max: 1 }) })).toBe(true);
+    expect(byId(4).done({ ...s, project: setPath(s.project, 'knobs.fx', { target: 'fx.drive', min: 0, max: 1 }) })).toBe(false);
+    expect(byId(4).done({ ...s, knobTargets: { fx: 'fx.drive' },
+      project: setPath(s.project, 'knobs.fx', { target: 'fx.drive', min: 0, max: 1 }) })).toBe(true);
     // a sensor event and mapping do not stand in for the knob change
     const tilt = setPath(s.project, 'moves.tilt_x', { target: 'selected.pitch', min: -12, max: 12 });
     expect(byId(4).done({ ...s, project: tilt, sensorMoved: true })).toBe(false);
@@ -94,7 +99,7 @@ describe('missions', () => {
 
   it('4: a hello without the sensors field keeps the sensor rule', () => {
     const knob = setPath(freshState().project, 'knobs.tone', { target: 'selected.pitch', min: 55, max: 880 });
-    const s = freshState({ knobMoved: true, project: knob });
+    const s = freshState({ knobTargets: { tone: "selected.pitch" }, project: knob });
     expect(byId(4).done(s)).toBe(false);
     expect(byId(4).hint(s)).toBe('Pick what a tilt or your hand changes.');
     expect(byId(4).done({ ...s, sensors: undefined })).toBe(false);
@@ -209,6 +214,7 @@ describe('built-in sensors from the hello', () => {
     expect(helloSensors({})).toBeNull();
     expect(helloSensors({ sensors: 'motion' })).toBeNull();
     expect(helloSensors({ sensors: ['hand', 'laser'] })).toEqual(['hand']);
+    expect(helloSensors({ sensors: ['laser'] })).toBeNull();
   });
 
   it('shows one line on Moves or Hand only when the box said that sensor is missing', () => {
@@ -216,5 +222,22 @@ describe('built-in sensors from the hello', () => {
     expect(sensorNote(['motion'], 'hand')).toBe('This box has no hand sensor, so the settings here will not do anything on it.');
     expect(sensorNote(['motion'], 'motion')).toBeNull();
     expect(sensorNote(null, 'hand')).toBeNull();
+  });
+});
+
+describe('the Beat page count for mission 3', () => {
+  it('counts only patterns the team changed, like the mission does', () => {
+    const s = starter();
+    expect(teamSteps(s, starter())).toBe(0);
+    const eight = setPath(s, 'beat.patterns', [{ kick: 'xxxxxxxx........' }]);
+    expect(teamSteps(eight, starter())).toBe(8);
+  });
+
+  it('does not count a starter beat with reordered or empty rows', () => {
+    const s = starter();
+    const pattern = Object.fromEntries(Object.entries(s.beat.patterns[0]).reverse());
+    const project = setPath(s, 'beat.patterns', [{ ...pattern, silent: '................' }]);
+    expect(teamSteps(project, s)).toBe(0);
+    expect(byId(3).done(freshState({ project }))).toBe(false);
   });
 });

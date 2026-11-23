@@ -195,7 +195,7 @@ What is left after that needs ears or parts this board does not have:
 Two findings live in `app/`, which another session owns:
 
 - Save to box writes the app's copy of the project and never asks the box for its beat first, so steps, recordings and chains made on the box are overwritten. The box sends a `beat` notice whenever its beat changes, and `docs/live-link.md` says the app's copy is stale after one until it sends `dump`.
-- Picking the "MIDI controller" starting point loads the code but does not switch MIDI on. The MIDI panel still lets a knob be set to controller 120 to 127. The box refuses those and says why.
+- Fixed: picking the "MIDI controller" starting point now loads its project, which has MIDI on. Still open: the MIDI panel lets a knob be set to controller 120 to 127. The box refuses those and says why.
 
 ## How each change is built
 
