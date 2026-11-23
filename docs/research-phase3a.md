@@ -235,6 +235,28 @@ reached 17.9 ms. That is how long a collection takes, not when it lands, and it 
 "Closest to a step" is measured inside the timed collection, a moment after the engine judged the gap, so 18 ms
 here is the engine's 19 ms less the time to get there.
 
+### 23 ms blocks in real use
+
+Five minutes each on the frozen build with this change. The engine ran its team code (`my_box.py`), streamed to the
+app (live link watching), played the beat, and took a pad hit every 0.2 to 0.4 s and a knob turn every 2 s. The
+presses were injected where `hw.poll` hands events to the engine, as `tools/box_check_steps.py` does.
+
+| Block | Team code keeps | Pad hits | Engine collections | Worst collection | Recoveries | Steps late p50 / p95 / max |
+|---|---|---|---|---|---|---|
+| 23 ms (2048 bytes) | Nothing extra | 983 | 1,172 | 11.3 ms | 0 | 1 / 10 / 45 ms |
+| 46 ms (4096 bytes) | Nothing extra | 980 | 1,176 | 14.7 ms | 0 | 2 / 11 / 41 ms |
+| 23 ms (2048 bytes) | One 1,000-item list | 976 | 1,585 | 16.1 ms | 0 | 2 / 16 / 42 ms |
+| 46 ms (4096 bytes) | One 1,000-item list | 964 | 1,633 | 18.9 ms | 0 | 3 / 15 / 41 ms |
+
+CircuitPython collected by itself in none of these runs (sampled every 50 ms). So on the frozen research build, 23 ms
+blocks ran clean through real use with up to a 1,000-item list: every collection landed in a gap and stayed under the
+23 ms rule. Notes start on block boundaries, so this halves the grid notes land on, from 46 ms to 23 ms. That part
+cannot be counted from Python; it is a listening test.
+
+Step lateness does not depend on the block size. It is how late Python handles a step. The worst steps were 41 to 45
+ms late, in loop passes that took up to 84 ms, which is longer than any collection. That is the next thing to find.
+Pad hits make garbage: about 4 collections a second here, against about 1.3 with the beat alone.
+
 ## What this means
 
 | Firmware | Smallest block that passed the rule | Why |
@@ -256,8 +278,8 @@ change: `_setup_audio` now logs the error and runs without sound, and `test_audi
 
 ## Next
 
-- Try 23 ms blocks on the frozen research build in real use: collections now land between steps and the worst was
-  12.2 ms with a 1,000-item list.
+- Listen to 23 ms against 46 ms blocks on the frozen research build (both UF2s are in the research notes).
+- Find the loop passes of up to 84 ms that make steps 41 to 45 ms late. They are not collections.
 - Repeat the outlier test at 200, 400 and 800 ms with the same beat and screen settings. Set the run length
   before each trial and report both elapsed time and number of collections.
 - Repeat the screen-disabled test at 400 ms for a direct comparison.
