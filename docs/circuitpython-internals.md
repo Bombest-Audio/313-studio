@@ -1,10 +1,13 @@
 # Sound and garbage collection on the RP2350
 
-A map of how CircuitPython 10.3.2 makes sound and collects garbage on the 313 Box, for the research track
-(`docs/research-c-engine.md`, `docs/research-phase3a.md`). It covers the source tree built by `firmware/cpfork/build.sh`
-with both research patches applied, for the board `waveshare_rp2350_plus`. The box plays through `I2SOut.play(mixer)`,
-with synthio as a mixer voice. Paths and line numbers refer to that tree. Anything marked "(inferred)" was reasoned
-from the code, not confirmed.
+A source map for the [C engine research track](research-c-engine.md) and [Phase 3a measurements](research-phase3a.md).
+Paths and line numbers refer to [CircuitPython 10.3.2 at the pinned revision](https://github.com/adafruit/circuitpython/tree/b443389ed800401ba01a96bfbe0eb623b28f5bfd)
+with the [research patches](../firmware/cpfork/README.md) applied for `waveshare_rp2350_plus`. Patched files may have
+different line numbers in the upstream tree. The ranked changes below are ideas to test.
+
+The sound trace follows the I2S path and starts with a direct synth-to-mixer connection. On the box, the synth
+usually reaches the mixer through drive, lo-fi, or echo stages. When those stages are unavailable, the engine
+uses the dry path. The box also supports PWM output. See the [box audio setup](../firmware/CIRCUITPY/lib/box/hw.py).
 
 ## Sound path and refill timing
 
@@ -13,8 +16,8 @@ from the code, not confirmed.
    I2S buffer at the press call. [`shared-bindings/synthio/Synthesizer.c:85-91`; `shared-module/synthio/Synthesizer.c:96-115`;
    `shared-module/synthio/Synthesizer.c:33-55`]
 
-2. A mixer voice holds the synth as its sample. When the mixer needs more voice data, it calls
-   `audiosample_get_buffer()` on that sample. The synth renders up to 256 frames into one of its own buffers, including
+2. On the dry path, a mixer voice holds the synth as its sample. When the mixer needs more voice data, it calls
+   `audiosample_get_buffer()` on that sample. An effect in between pulls from its own upstream source. The synth renders up to 256 frames into one of its own buffers, including
    active notes, filters, envelopes, and mixdown. [`shared-module/audiomixer/MixerVoice.c:66-83`;
    `shared-module/audiomixer/Mixer.c:205-230`; `shared-module/synthio/Synthesizer.c:33-55`;
    `shared-module/synthio/__init__.c:342-412`; `shared-module/synthio/__init__.h:9-11`]
@@ -26,8 +29,8 @@ from the code, not confirmed.
 
 4. `I2SOut.play()` sets the PIO rate and passes the mixer, the PIO transmit FIFO address, and the PIO DMA request to
    `audio_dma_setup_playback()`. Audio DMA owns two conversion buffers and two channels that chain to each other. Setup
-   fills the first two blocks before starting DMA. DMA then feeds the PIO FIFO, and the I2S PIO program shifts out the
-   bits. [`ports/raspberrypi/common-hal/audiobusio/I2SOut.c:348-396`; `ports/raspberrypi/audio_dma.c:125-151`;
+   fills the first two blocks before starting DMA. DMA then feeds the PIO transmit FIFO, and the I2S PIO program
+   shifts the bits out. [`ports/raspberrypi/common-hal/audiobusio/I2SOut.c:348-396`; `ports/raspberrypi/audio_dma.c:125-151`;
    `ports/raspberrypi/audio_dma.c:193-206`; `ports/raspberrypi/audio_dma.c:243-305`; `ports/raspberrypi/audio_dma.c:315-325`;
    `ports/raspberrypi/audio_dma.c:345-352`; `ports/raspberrypi/common-hal/audiobusio/I2SOut.c:21-55`]
 
@@ -39,16 +42,17 @@ from the code, not confirmed.
 
 If both DMA channels finish before a refill is ready, the callback restarts a channel after filling it. Patch 0001
 counts `dma_refill_recoveries` only when data is ready, both channels are idle, and the selected channel has a nonzero
-reload count. It counts recoveries, not every missing frame. While the PIO FIFO is empty, its `pull noblock`
-instruction reuses the word saved in X. That is the repeat-last-frame behavior heard as a click.
+reload count. Already queued FIFO data can bridge the gap, so a counted restart does not establish an audible drop.
+If the FIFO empties, the PIO's `pull noblock` reuses the word saved in X. Repeating the previous frame holds the output
+at its last value. The jump when fresh samples resume can sound like a click.
 [`ports/raspberrypi/audio_dma.c:537-550`; `ports/raspberrypi/common-hal/audiobusio/I2SOut.c:28-47`;
-`ports/raspberrypi/common-hal/audiobusio/I2SOut.c:343-345`]
+`shared-bindings/audiobusio/I2SOut.c:262-267`]
 
 ## Where background work runs
 
 `RUN_BACKGROUND_TASKS` calls `background_callback_run_all()`. The VM calls it at branch checks and at a bytecode
 return. Some native routines call it themselves; the VM hooks do not interrupt an arbitrary C function.
-[`py/circuitpy_mpconfig.h:465-470`; `py/vm.c:320-330`; `py/vm.c:1175-1179`; `py/vm.c:1375-1380`;
+[`py/circuitpy_mpconfig.h:465-470`; `py/vm.c:1175-1179`; `py/vm.c:1375-1380`;
 `ports/raspberrypi/audio_dma.c:368-370`]
 
 The callback queue detaches pending work, then runs each function outside its short interrupt-disabled section. It
@@ -56,17 +60,21 @@ prevents a nested run while that batch executes. An IRQ can add work, but it can
 it. [`supervisor/shared/background_callback.c:29-46`; `supervisor/shared/background_callback.c:61-89`;
 `ports/raspberrypi/audio_dma.c:553-577`]
 
-`gc.collect()` runs a whole collection in C. `gc.mem_alloc()` and `gc.mem_free()` each call `gc_info()`, which walks
-every allocation-table block: about 4.4 ms per call on the box. Neither path calls `RUN_BACKGROUND_TASKS`. The synth
-render and mixer fill also contain long loops without it. [`py/modgc.c:33-42`; `py/modgc.c:63-82`; `py/gc.c:845-915`;
-`shared-module/synthio/__init__.c:342-412`; `shared-module/audiomixer/Mixer.c:205-245`]
+`gc.collect()` enters the native collector. `gc.mem_alloc()` and `gc.mem_free()` each call `gc_info()`, which walks
+every allocation-table block. Each walk took about 4.4 ms on the frozen build in [Phase 3a](research-phase3a.md#collecting-before-circuitpython-does).
+These scans and the collector's mark and sweep loops have no built-in `RUN_BACKGROUND_TASKS` call on this target.
+A collection may invoke finalisers, so that describes the collector's normal scan loops. The synth render and mixer
+fill also contain long loops without a direct background-task call. [`py/modgc.c:33-42`; `py/modgc.c:63-82`;
+`py/mpconfig.h:802-803`; `py/gc.c:721-821`; `py/gc.c:845-915`; `shared-module/synthio/__init__.c:342-412`;
+`shared-module/audiomixer/Mixer.c:205-245`]
 
 ## Collection and allocation
 
 CircuitPython enables GC, finalisers, selective collection, and automatic split heaps here. The allocation threshold
-is off. `gc_alloc()` searches the area allocation tables for a run of free blocks. On failure it collects, retries,
-then may add a heap area. So any allocation can trigger an unplanned collection. [`py/circuitpy_mpconfig.h:77-93`;
-`py/gc.c:925-959`; `py/gc.c:961-1017`]
+is off. `gc_alloc()` searches the area allocation tables for a run of free blocks. If that fails and automatic
+collection is enabled for the request, it collects, retries, and may then add a heap area. A request on this path
+can trigger a collection inside the allocating call. [`py/circuitpy_mpconfig.h:77-93`; `py/gc.c:925-959`;
+`py/gc.c:961-1017`]
 
 `gc.collect()` traces VM and Python-stack roots, CPU registers and the C stack, mounted storage, port roots, and queued
 callback data. The mark phase follows reachable pointers through objects. The sweep runs eligible `__del__` methods and
@@ -80,7 +88,7 @@ scan less likely but does not bound a collection. [`py/gc.c:651-662`; `py/gc.c:7
 `ports/raspberrypi/mpconfigport.h:18-21`]
 
 After a collection, `gc_try_add_heap()` can request another area, aiming to grow by about the current total heap size,
-limited by the largest free system block and the failed request. More areas add tables for later collections and
+at least large enough for the failed request and capped by the largest free system block. More areas add tables for later collections and
 `gc_info()` scans to walk. `gc.mem_free()` reports `info.free + info.max_new_split`; `mem_alloc()` reports `info.used`.
 [`py/gc.c:383-454`; `py/gc.c:845-915`; `py/modgc.c:63-82`; `main.c:1203-1205`]
 

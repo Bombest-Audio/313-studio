@@ -3,6 +3,7 @@
 Part of the C engine research plan (`docs/research-c-engine.md`). Goal: get a garbage collection short enough that
 small audio blocks stop dropping out, with no change to how notes are played. Done on the first box on 2026-11-21,
 with the research firmware (CircuitPython 10.3.2 plus the patches in `firmware/cpfork/patches/`).
+See the [CircuitPython source map](circuitpython-internals.md) for the refill and collector call paths.
 
 ## Why this matters
 
