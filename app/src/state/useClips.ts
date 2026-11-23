@@ -15,18 +15,19 @@ export function useClips(sounds: Record<string, Partial<SoundRecipe>>) {
   const keeper = useRef<ClipKeeper | null>(null);
   keeper.current ??= new ClipKeeper();
   const replaced = useRef(false);
+  const changed = useRef(false);
   const saved = useRef<Clips | null>(null);
 
   useEffect(() => {
     keeper.current!.load().then(({ clips: stored, ok }) => {
-      if (!ok) setStatus('not-kept');
+      if (!ok && changed.current) setStatus('not-kept');
       setClips((now) => afterLoad(stored, now, replaced.current));
       setLoaded(true);
     });
   }, []);
 
   useEffect(() => {
-    if (!loaded) return;
+    if (!loaded || !changed.current) return;
     const kept = keepUsed(sounds, clips);
     if (kept !== clips) {
       setClips(kept);
@@ -39,10 +40,14 @@ export function useClips(sounds: Record<string, Partial<SoundRecipe>>) {
     });
   }, [loaded, clips, sounds]);
 
-  const addClip = (name: string, wav: Uint8Array) => setClips((c) => ({ ...c, [name]: wav }));
+  const addClip = (name: string, wav: Uint8Array) => {
+    changed.current = true;
+    setClips((c) => ({ ...c, [name]: wav }));
+  };
   const replaceClips = (next: Clips) => {
     replaced.current = true;
+    changed.current = true;
     setClips(next);
   };
-  return { clips, addClip, replaceClips, note: keepNote(status, Object.keys(clips).length) };
+  return { clips: keepUsed(sounds, clips), loaded, addClip, replaceClips, note: keepNote(status, Object.keys(clips).length) };
 }

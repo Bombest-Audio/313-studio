@@ -43,7 +43,6 @@ export function Sounds(props: {
   code: string;
   onRecordOnBox: (name: string) => void;
   boxNote: string;
-  clipNote: string;
 }) {
   const names = Object.keys(props.project.sounds);
   const [sel, setSel] = useState(names[0]);
@@ -142,12 +141,13 @@ export function Sounds(props: {
         <button class="btn" onClick={() => addSound(freshName(names), { ...s })}>New sound from this one</button>
       </div>
       <div class="grid2">
-        <Recorder boxNote={props.boxNote} keepNote={props.clipNote}
+        <Recorder boxNote={props.boxNote}
           onRecordOnBox={props.connected ? () => props.onRecordOnBox(freshName(names, 'box_recording')) : undefined}
           onClip={(wav) => {
           const name = freshName(names, 'my_recording');
-          props.onClip(name, wav);
-          addSound(name, { wave: 'clip', pitch: 220, decay_ms: 1000, volume: 0.8, clip: `${name}.wav` });
+          const clipId = `mic_${crypto.randomUUID().replaceAll('-', '')}`;
+          props.onClip(clipId, wav);
+          addSound(name, { wave: 'clip', pitch: 220, decay_ms: 1000, volume: 0.8, clip: `${clipId}.wav` });
         }} />
         <div class="card" style={{ display: 'grid', gap: '8px' }}>
           <h2>Describe a sound</h2>

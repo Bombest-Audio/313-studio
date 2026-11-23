@@ -1,7 +1,7 @@
 // Recordings made with the Chromebook mic, kept in IndexedDB so a reload does not lose them before Save to box or
 // Export. Pure logic with the storage passed in, so it is tested without a browser. The hook is useClips.ts.
 import { CLIP_NAME, type Clips } from '../project/projectFile';
-import { readBig, writeBig } from '../storage';
+import { readBig, updateBig } from '../storage';
 import type { SoundRecipe } from '../project/types';
 
 export const CLIPS_KEY = 'clips';
@@ -10,10 +10,15 @@ export const CLIP_LIMIT_BYTES = 4_000_000;
 
 export interface ClipBackend {
   read(key: string): Promise<{ ok: true; value: unknown } | { ok: false }>;
-  write(key: string, value: unknown): Promise<boolean>;
+  update(key: string, change: (current: unknown) => { value: unknown } | null): Promise<boolean>;
 }
 
-export const indexedDbBackend: ClipBackend = { read: readBig, write: writeBig };
+const indexedDbBackend: ClipBackend = { read: readBig, update: updateBig };
+
+const storedRevision = (value: unknown): string | null => {
+  if (!value || typeof value !== 'object' || !('revision' in value)) return null;
+  return typeof value.revision === 'string' ? value.revision : null;
+};
 
 /** kept: stored. not-kept: this Chromebook cannot store them. too-big: over CLIP_LIMIT_BYTES. waiting: not read yet. */
 export type KeepStatus = 'kept' | 'not-kept' | 'too-big' | 'waiting';
@@ -22,7 +27,7 @@ export const clipBytes = (clips: Clips) => Object.values(clips).reduce((sum, wav
 
 /** Clips in a stored value from any version: safe names and bytes only. */
 export function readStoredClips(value: unknown): Clips {
-  const out: Clips = {};
+  const out: Clips = Object.create(null);
   if (!value || typeof value !== 'object' || Array.isArray(value)) return out;
   for (const [name, wav] of Object.entries(value)) if (CLIP_NAME.test(name) && wav instanceof Uint8Array) out[name] = wav;
   return out;
@@ -39,7 +44,7 @@ export function keepUsed(sounds: Record<string, Partial<SoundRecipe>>, clips: Cl
   }
   const names = Object.keys(clips);
   if (names.every((name) => used.has(name))) return clips;
-  const kept: Clips = {};
+  const kept: Clips = Object.create(null);
   for (const name of names) if (used.has(name)) kept[name] = clips[name];
   return kept;
 }
@@ -55,32 +60,52 @@ export function afterLoad(stored: Clips, now: Clips, replaced: boolean): Clips {
 /** Reads once, then writes in order. Never writes before the stored clips have been read, so it never wipes them. */
 export class ClipKeeper {
   private state: 'unread' | 'read' | 'unavailable' = 'unread';
-  private queue: Promise<unknown> = Promise.resolve();
+  private queue: Promise<KeepStatus> = Promise.resolve('waiting');
+  private revision: string | null = null;
 
   constructor(private backend: ClipBackend = indexedDbBackend) {}
 
   /** ok is false when IndexedDB is missing or blocked. Then nothing is written this session. */
   async load(): Promise<{ clips: Clips; ok: boolean }> {
-    const read = await this.backend.read(CLIPS_KEY);
-    this.state = read.ok ? 'read' : 'unavailable';
-    return { clips: read.ok ? readStoredClips(read.value) : {}, ok: read.ok };
+    try {
+      const read = await this.backend.read(CLIPS_KEY);
+      if (read.ok) {
+        this.revision = storedRevision(read.value);
+        const value = this.revision ? (read.value as { clips?: unknown }).clips : read.value;
+        this.state = 'read';
+        return { clips: readStoredClips(value), ok: true };
+      }
+    } catch {
+      // The page can still record or export without storage.
+    }
+    this.state = 'unavailable';
+    return { clips: {}, ok: false };
   }
 
   save(clips: Clips): Promise<KeepStatus> {
     if (this.state === 'unread') return Promise.resolve('waiting');
     if (this.state === 'unavailable') return Promise.resolve('not-kept');
     if (clipBytes(clips) > CLIP_LIMIT_BYTES) return Promise.resolve('too-big');
-    const write = this.queue.then(() => this.backend.write(CLIPS_KEY, clips));
-    this.queue = write.catch(() => false);
-    return write.then((ok) => (ok ? 'kept' : 'not-kept'), () => 'not-kept');
+    this.queue = this.queue.then(async () => {
+      const revision = crypto.randomUUID();
+      const ok = await this.backend.update(CLIPS_KEY, (value) =>
+        storedRevision(value) === this.revision ? { value: { revision, clips } } : null,
+      );
+      if (!ok) return 'not-kept';
+      this.revision = revision;
+      return 'kept';
+    }).catch(() => 'not-kept');
+    return this.queue;
   }
 }
 
 /** The note under the recorder, or '' when there is nothing to warn about. */
 export function keepNote(status: KeepStatus, clipCount: number): string {
-  if (!clipCount) return '';
+  if (!clipCount && status !== 'not-kept') return '';
   if (status === 'not-kept') {
-    return 'This Chromebook cannot keep your recordings. A reload will lose them. Save to box or Export to keep them.';
+    return clipCount
+      ? 'This tab could not save your recording changes. Save to box or Export before you reload.'
+      : 'This tab could not save your recording changes. Check your project before you reload.';
   }
   if (status === 'too-big') {
     return 'You have too many recordings to keep here. New ones are lost on reload. Save to box or Export to keep them.';

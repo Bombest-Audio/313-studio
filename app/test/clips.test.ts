@@ -12,10 +12,12 @@ function memoryBackend(start: Record<string, unknown> = {}, fail: { read?: boole
   const writes: unknown[] = [];
   const backend: ClipBackend = {
     read: async (key) => (fail.read ? { ok: false } : { ok: true, value: structuredClone(data.get(key)) }),
-    write: async (key, value) => {
-      writes.push(value);
+    update: async (key, change) => {
+      const next = change(structuredClone(data.get(key)));
+      if (!next) return false;
+      writes.push(next.value);
       if (fail.write) return false;
-      data.set(key, structuredClone(value));
+      data.set(key, structuredClone(next.value));
       return true;
     },
   };
@@ -79,8 +81,8 @@ describe('recorded clips kept on this Chromebook', () => {
     expect(await keeper.save(clips)).toBe('not-kept');
     expect(writes).toEqual([]);
     expect(clips.my_recording.length).toBe(100);
-    expect(keepNote('not-kept', 1)).toMatch(/reload will lose them/);
-    expect(keepNote('not-kept', 0)).toBe('');
+    expect(keepNote('not-kept', 1)).toMatch(/before you reload/);
+    expect(keepNote('not-kept', 0)).toMatch(/could not save/);
   });
 
   it('says not kept when a write fails, like a full disk', async () => {
@@ -102,11 +104,15 @@ describe('recorded clips kept on this Chromebook', () => {
 
   it('writes in the order it was asked', async () => {
     const order: string[] = [];
+    let current: unknown;
     const backend: ClipBackend = {
       read: async () => ({ ok: true, value: undefined }),
-      write: async (_key, value) => {
-        const name = Object.keys(value as Clips)[0];
+      update: async (_key, change) => {
+        const next = change(current);
+        if (!next) return false;
+        const name = Object.keys((next.value as { clips: Clips }).clips)[0];
         await new Promise((r) => setTimeout(r, name === 'first' ? 20 : 0));
+        current = next.value;
         order.push(name);
         return true;
       },
@@ -115,6 +121,24 @@ describe('recorded clips kept on this Chromebook', () => {
     await keeper.load();
     await Promise.all([keeper.save({ first: wav(1) }), keeper.save({ second: wav(1) })]);
     expect(order).toEqual(['first', 'second']);
+  });
+
+  it('does not let a stale tab overwrite recordings kept by another tab', async () => {
+    const { backend } = memoryBackend();
+    const first = new ClipKeeper(backend);
+    const stale = new ClipKeeper(backend);
+    await Promise.all([first.load(), stale.load()]);
+    expect(await first.save({ new_clip: wav(50, 9) })).toBe('kept');
+    expect(await stale.save({})).toBe('not-kept');
+    expect((await new ClipKeeper(backend).load()).clips).toEqual({ new_clip: wav(50, 9) });
+  });
+
+  it('can load a snapshot from before revisions were added', async () => {
+    const { backend } = memoryBackend({ [CLIPS_KEY]: { old: wav(10) } });
+    const keeper = new ClipKeeper(backend);
+    expect((await keeper.load()).clips).toEqual({ old: wav(10) });
+    expect(await keeper.save({ next: wav(20) })).toBe('kept');
+    expect((await new ClipKeeper(backend).load()).clips).toEqual({ next: wav(20) });
   });
 
   it('reads only safe names and bytes from a stored value', () => {

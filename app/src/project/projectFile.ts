@@ -44,10 +44,10 @@ export function clipNameOf(sound: { wave?: unknown; clip?: unknown }): string | 
   return sound.clip.replace(/\.wav$/i, '');
 }
 
-/** Names of recorded sounds whose audio this app does not hold. Their audio lives only on the box. */
+/** Names of recorded clips whose audio this app does not hold. */
 export function missingClips(project: Project, clips: Clips): string[] {
   const names = Object.values(project.sounds).map(clipNameOf).filter((n): n is string => n !== null);
-  return [...new Set(names)].filter((n) => !(n in clips));
+  return [...new Set(names)].filter((n) => !Object.hasOwn(clips, n));
 }
 
 export function exportProject(project: Project, code: string, aiLog: AiLogEntry[], clips: Clips = {}): string {
@@ -82,7 +82,7 @@ function looksLikeProject(p: unknown): p is Project {
 
 /** Decode the clips in a file. Anything that is not a small WAV with a safe name is left out. */
 function readClips(packed: unknown): Clips {
-  const out: Clips = {};
+  const out: Clips = Object.create(null);
   if (!isObject(packed)) return out;
   for (const [name, text] of Object.entries(packed)) {
     if (!CLIP_NAME.test(name) || typeof text !== 'string') continue;

@@ -80,7 +80,7 @@ Run both test suites before calling any change done. `.claude/commands/check.md`
   token from a closed list or a strict pattern (`app/src/ai/packText.ts`).
   The server reads `docs/box-api.md` from `app/api/_cheatsheet.gen.ts`, which build, test and typecheck regenerate.
   The browser side is `app/src/ai/askAi.ts`; "Copy prompt" stays as the no-Wi-Fi fallback for any AI chat.
-- Storage is per Chromebook (localStorage today, IndexedDB planned) and the box; guard every storage call.
+- Store project settings in localStorage and keep recordings and run history in IndexedDB. Guard every storage call.
 - Accessibility: real `<button>`/`<input>`/`<label>`, visible focus, 4.5:1 text contrast, 44 px touch targets.
 - `app.tsx` holds the shell and the box messages. Stored state is `state/useStored.ts`, recorded clips are `state/useClips.ts` (logic in `state/clipStore.ts`), the boot animation is
   `state/useBootSplash.ts`, the picture of the box is `ui/live.ts` (plain data and pure functions). The OLED is three

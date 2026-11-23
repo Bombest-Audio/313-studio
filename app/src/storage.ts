@@ -47,7 +47,7 @@ function run<T>(mode: IDBTransactionMode, action: (table: IDBObjectStore) => IDB
           const tx = db.transaction(TABLE, mode);
           const request = action(tx.objectStore(TABLE));
           tx.oncomplete = () => done(() => resolve(request.result));
-          tx.onabort = tx.onerror = () => done(() => reject(tx.error ?? request.error));
+          tx.onabort = () => done(() => reject(tx.error ?? request.error));
         } catch (e) {
           done(() => reject(e));
         }
@@ -69,6 +69,31 @@ export async function writeBig(key: string, value: unknown): Promise<boolean> {
   try {
     await run('readwrite', (t) => t.put(value, key));
     return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Read and replace a value in one transaction. A rejected update leaves the current value in place. */
+export async function updateBig(key: string, update: (current: unknown) => { value: unknown } | null): Promise<boolean> {
+  try {
+    let changed = false;
+    await run('readwrite', (table) => {
+      const request = table.get(key);
+      request.onsuccess = () => {
+        try {
+          const next = update(request.result);
+          if (next) {
+            table.put(next.value, key);
+            changed = true;
+          }
+        } catch {
+          table.transaction.abort();
+        }
+      };
+      return request;
+    });
+    return changed;
   } catch {
     return false;
   }

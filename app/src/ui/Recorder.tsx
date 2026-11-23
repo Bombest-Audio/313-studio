@@ -8,7 +8,6 @@ export function Recorder(props: {
   onClip: (wav: Uint8Array) => void;
   onRecordOnBox?: () => void;      // set when a real box is connected
   boxNote?: string;
-  keepNote?: string;               // set when recordings will not survive a reload
 }) {
   const [stage, setStage] = useState<Stage>('ready');
   const [message, setMessage] = useState('');
@@ -59,7 +58,6 @@ export function Recorder(props: {
         <button class="btn" disabled={stage !== 'ready'} onClick={props.onRecordOnBox}>Record on the box mic</button>
       )}
       {(message || props.boxNote) && <span class="hint" role="status">{message || props.boxNote}</span>}
-      {props.keepNote && <span class="hint" role="alert">{props.keepNote}</span>}
     </div>
   );
 }
