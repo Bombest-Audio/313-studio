@@ -1,4 +1,4 @@
-// Turns a AI answer ("Describe a sound") into a sound recipe the box accepts.
+// Turns an answer pasted from the team's AI chat ("Describe a sound") into a sound recipe the box accepts.
 // The ranges match lib/box/project.py. Out-of-range numbers are pulled in; unknown waves are refused.
 import { extractBlock } from '../ai/replyBlocks';
 import type { Layer, SoundRecipe, Wave } from './types';
@@ -29,7 +29,7 @@ export function parseRecipe(reply: string): RecipeResult {
   try {
     raw = JSON.parse(text);
   } catch {
-    return { ok: false, message: 'Could not read a sound from that answer. Ask the helper to reply with one JSON block.' };
+    return { ok: false, message: "Could not read a sound from that answer. Ask your team's AI chat to reply with one JSON block." };
   }
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
     return { ok: false, message: 'The answer should be one JSON object that describes the sound.' };

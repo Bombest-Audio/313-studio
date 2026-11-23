@@ -8,7 +8,8 @@ import type { Hand as HandAction } from '../serial/link';
 import type { Sensor } from '../project/sensors';
 import { Beat } from './Beat';
 import { Box } from './Box';
-import type { HelperDraft } from '../ai/helperDraft';
+import type { ChatDraft, CodeChatDraft } from '../ai/chatDraft';
+import type { MarkUsed } from '../ai/aiLog';
 import { Code } from './Code';
 import { Controls } from './Controls';
 import type { Live } from './live';
@@ -34,8 +35,8 @@ export interface PanelViewProps {
   error: (FriendlyError & { traceback: string }) | null;
   busy: string | null;
   aiLog: AiLogEntry[];
-  aiDraft: HelperDraft;
-  soundDraft: HelperDraft;
+  aiDraft: CodeChatDraft;
+  soundDraft: ChatDraft;
   canGoBack: boolean;
   onChange: (path: string, value: unknown) => void;
   onBrief: (brief: Brief) => void;
@@ -45,12 +46,13 @@ export interface PanelViewProps {
   onGoBack: () => void;
   onClearError: () => void;
   onLog: (entry: AiLogEntry) => void;
-  onAiDraft: (change: Partial<HelperDraft>) => void;
-  onSoundDraft: (change: Partial<HelperDraft>) => void;
+  onAiDraft: (change: Partial<CodeChatDraft>) => void;
+  onSoundDraft: (change: Partial<ChatDraft>) => void;
+  /** An answer from the team's AI chat was accepted: mark its AI log entry used. */
+  onUsed: MarkUsed;
   onRecordOnBox: (name: string) => void;
   onAddSound: (name: string, recipe: SoundRecipe) => void;
   onClip: (name: string, wav: Uint8Array) => void;
-  onAskSound: (request: string, accepted: boolean) => void;
   onBeatTransport: (action: 'play' | 'stop') => void;
   onHand?: (hand: HandAction) => void;
   onExportProject: () => string | null;
@@ -74,7 +76,7 @@ export function PanelView(p: PanelViewProps) {
         <Sounds
           project={project} onChange={onChange} onPlay={p.onPlay} connected={p.connected} code={p.code}
           boxNote={p.boxNote} onRecordOnBox={p.onRecordOnBox} onAddSound={p.onAddSound}
-          onClip={p.onClip} onAsk={p.onAskSound} draft={p.soundDraft} onDraft={p.onSoundDraft}
+          onClip={p.onClip} onLog={p.onLog} onUsed={p.onUsed} draft={p.soundDraft} onDraft={p.onSoundDraft}
         />
       );
     case 'beat':
@@ -91,7 +93,7 @@ export function PanelView(p: PanelViewProps) {
         <Code
           project={project} code={p.code} onCode={p.onCode} onRun={p.onRun} busy={p.busy}
           connected={p.connected} consoleText={p.consoleText} error={p.error} onClearError={p.onClearError}
-          log={p.aiLog} onLog={p.onLog} canGoBack={p.canGoBack} onGoBack={p.onGoBack}
+          log={p.aiLog} onLog={p.onLog} onUsed={p.onUsed} canGoBack={p.canGoBack} onGoBack={p.onGoBack}
           draft={p.aiDraft} onDraft={p.onAiDraft}
         />
       );

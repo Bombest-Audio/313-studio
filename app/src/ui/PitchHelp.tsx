@@ -1,5 +1,5 @@
-// "Get help with our name and pitch": builds a prompt for the team's own AI chat and copies it. The built-in helper
-// is for code; this goes to the AI chat account each team has on the day. Nothing is sent from here.
+// "Get help with our name and pitch": builds a prompt for the team's own AI chat and copies it. The team writes what it
+// kept in the AI log by hand. Nothing is sent from here.
 import { useState } from 'preact/hooks';
 import type { Project } from '../project/types';
 import { briefOf } from '../project/brief';

@@ -1,6 +1,5 @@
-// The prompt pack: everything an AI needs to help with the box. "Copy prompt" puts it on the clipboard for any AI
-// chat. The AI helper builds the same pack on the server from the same AskInput (packText.ts), so the browser never
-// sends prompt text of its own. Either way the reply comes back as text and we show it as a diff.
+// The prompt pack: everything an AI needs to help with the box. "Copy prompt for your team's AI chat" puts it on the
+// clipboard. The team pastes the answer back, and the Code page shows the code block in it as a diff to accept.
 import cheatSheet from '../../../docs/box-api.md?raw';
 import { buildPackText, type AskInput } from './packText';
 
@@ -45,4 +44,5 @@ export interface AiLogEntry {
   added: number;
   removed: number;
   kept?: string;           // outside only: what the team kept or changed
+  id?: string;             // set when a prompt is copied, so accepting its answer marks that same entry used
 }
