@@ -44,7 +44,9 @@ designed in `docs/superpowers/specs/2026-11-22-day-plan-enhancements-design.md`.
 - **AI log**: an "Add an entry" form records what a team asked its own AI chat and what it kept.
 
 Starting points: beat machine (ships on the box), pocket synth, MIDI controller, rhythm game, add-on mods (sensor
-library opens 3:30), and start from nothing (a toolkit that shows each part on the screen; opens after mission 5). No Wi-Fi jam: the Waveshare RP2350-Plus has no Wi-Fi.
+library opens 3:30), and start from nothing (a toolkit that shows each part on the screen; opens after mission 5).
+Each one but the beat machine is a project file and a `my_box.py` in `firmware/examples/`. Picking its card asks,
+then loads both on this Chromebook and keeps the team's name and card. No Wi-Fi jam: the Waveshare RP2350-Plus has no Wi-Fi.
 
 ## Simple-mode panels
 
