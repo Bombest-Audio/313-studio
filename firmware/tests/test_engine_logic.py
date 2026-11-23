@@ -329,6 +329,15 @@ class ExampleTests(unittest.TestCase):
             with self.subTest(example=name):
                 self.run_example(name)
 
+    def test_every_example_has_its_own_project_file(self):
+        """The app loads both files together. test_starting_points.py runs each pair on the pretend box."""
+        for name in sorted(f[:-3] for f in os.listdir(EXAMPLES) if f.endswith(".py")):
+            with self.subTest(example=name):
+                with open(os.path.join(EXAMPLES, name + "_project.json")) as f:
+                    p, errors = P.load(f.read())
+                self.assertEqual(errors, [])
+                self.assertEqual(p["personality"], name)
+
     def test_examples_only_import_box(self):
         for f in os.listdir(EXAMPLES):
             with open(os.path.join(EXAMPLES, f)) as handle:
