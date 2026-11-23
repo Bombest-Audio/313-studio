@@ -11,6 +11,7 @@ import gc
 import keypad
 import supervisor
 import synthio
+from . import addonread
 from . import audiobudget
 from . import pins as P
 from . import power
@@ -313,11 +314,26 @@ class Hardware:
             self.gesture.enable_color = True
         except Exception as e:  # noqa: BLE001
             self.log("gesture sensor missing: %s" % e)
-        for name, addr in P.I2C_ADDONS.items():
+        for chip, addr in P.I2C_ADDONS.items():
             if addr in found:
-                self.addons[ADDON_NAMES.get(name, name.lower())] = addr   # a team's code opens the driver
+                name = ADDON_NAMES.get(chip, chip.lower())
+                self.addons[name] = addonread.make(name, addr, self.log)   # the box.addons[name] teams read
         if self.addons:
+            self._bus = _Bus(self.i2c)
             self.log("add-ons: " + ", ".join(self.addons))
+
+    def _tick_addons(self, now):
+        """Give each add-on a team has read one short step (addonread.py). If the screen has the bus right now,
+        skip this time rather than wait for it.
+        UNTESTED ON HARDWARE: no add-on has been plugged into a box yet."""
+        wanted = [a for a in self.addons.values() if a.wanted]
+        if not wanted or not self.i2c.try_lock():
+            return
+        try:
+            for addon in wanted:
+                addon.tick(now, self._bus)
+        finally:
+            self.i2c.unlock()
 
     def _scan(self):
         while not self.i2c.try_lock():
@@ -370,6 +386,7 @@ class Hardware:
                     self._colour = (r / total, gr / total, b / total)
             except OSError:
                 pass
+        self._tick_addons(now)
 
     # ---------- polling ----------
     def poll(self, now):
@@ -435,3 +452,25 @@ class Hardware:
         data = bytes([status | ((channel - 1) & 0x0F), a & 0x7F, b & 0x7F])
         if not wrote_all(self._midi_out.write(data), len(data)):       # write() returns a count, it does not raise
             raise OSError("the computer is not taking MIDI")
+
+
+class _Bus:
+    """The I2C transfers addonread.py's drivers use. The caller (_tick_addons) holds the bus lock. A chip that does
+    not answer raises OSError, which the driver catches."""
+
+    def __init__(self, i2c):
+        self.i2c = i2c
+
+    def write(self, addr, data):
+        self.i2c.writeto(addr, data)
+
+    def read(self, addr, n):
+        buf = bytearray(n)
+        self.i2c.readfrom_into(addr, buf)
+        return buf
+
+    def write_read(self, addr, data, n):
+        """Write a register number, then read n bytes from there (a repeated start, no stop in between)."""
+        buf = bytearray(n)
+        self.i2c.writeto_then_readfrom(addr, data, buf)
+        return buf
