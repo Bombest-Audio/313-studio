@@ -74,6 +74,39 @@ class CollectsBeforeCircuitPythonTests(BoxCase):
         self.box.run(10)                                     # slow readings stretch the pretend time a little
         self.assertLessEqual(self.engine._gc_reads, (self.box.now - start) * 20 + 2)
 
+    def test_collection_and_floor_read_have_to_fit_between_steps(self):
+        self.heap.READ_MS = 12
+        plan = self.engine._gc_plan
+        plan.due(240 * KB, None)
+        plan.due(LEFT, None)
+        self.heap.used = 225 * KB
+
+        def collect():
+            self.collect()
+            self.box.now += 0.014
+
+        enginemod._gc_collect = collect
+        self.engine.beat._next_at = self.box.now_ms() + 12 + 22
+        self.engine._collect_in_gap()
+        self.assertEqual(self.heap.ours, [])
+
+        self.box.now += 0.05
+        self.engine.beat._next_at = self.box.now_ms() + 12 + 40
+        self.engine._collect_in_gap()
+        self.assertEqual(len(self.heap.ours), 1)
+        self.assertLess(self.box.now_ms(), self.engine.beat.next_at)
+
+    def test_unusable_ceiling_keeps_the_free_memory_backstop(self):
+        plan = self.engine._gc_plan
+        plan.due(240 * KB, None)
+        plan.due(LEFT, None)
+        plan.collected(241 * KB)
+        enginemod._mem_alloc = lambda: 241 * KB
+        enginemod._mem_free = lambda: 40 * KB
+        self.engine.beat._next_at = self.box.now_ms() + 80
+        self.engine._collect_in_gap()
+        self.assertEqual(len(self.heap.ours), 1)
+
     def test_stopped_beat_leaves_it_to_circuitpython(self):
         self.engine.beat.stop()
         self.box.run(3)

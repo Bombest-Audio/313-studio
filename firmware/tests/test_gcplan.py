@@ -28,6 +28,7 @@ class GcPlanTest(unittest.TestCase):
     def test_low_free_memory_is_always_due(self):
         plan = GcPlan(free_below=48 * KB)
         self.assertTrue(plan.due(100 * KB, 40 * KB))
+        self.assertTrue(plan.due(None, 48 * KB))
         self.assertFalse(plan.due(100 * KB, 60 * KB))
 
     def test_nothing_learned_means_only_the_free_rule(self):
@@ -35,7 +36,7 @@ class GcPlanTest(unittest.TestCase):
         self.assertIsNone(climb(plan, 100 * KB, 400 * KB))
 
     def test_learns_the_ceiling_from_an_automatic_collection(self):
-        plan = GcPlan(free_below=48 * KB, use=0.75)
+        plan = GcPlan(free_below=48 * KB)
         for used in range(150 * KB, 250 * KB, 10 * KB):
             plan.due(used, 150 * KB)            # used climbs to 240 KB...
         plan.due(160 * KB, 150 * KB)             # ...then drops: CircuitPython collected by itself
@@ -45,7 +46,7 @@ class GcPlanTest(unittest.TestCase):
         self.assertEqual(climb(plan, 164 * KB, 260 * KB), 220 * KB)
 
     def test_its_own_collection_moves_the_floor_not_the_ceiling(self):
-        plan = GcPlan(free_below=48 * KB, use=0.75)
+        plan = GcPlan(free_below=48 * KB)
         for used in (200 * KB, 240 * KB, 160 * KB):
             plan.due(used, 150 * KB)
         plan.collected(150 * KB)                 # the engine collected in a gap

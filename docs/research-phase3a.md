@@ -204,18 +204,20 @@ smaller, and they fill up first.
 
 The engine now reads `gc.mem_alloc()` (`lib/box/gcplan.py`). A drop of 16 KB or more that the engine did not cause is
 CircuitPython collecting by itself, and the reading just before it is the ceiling. After that the engine collects in
-a gap once three quarters of the room between the last floor and the ceiling is used. The 48 KB rule stays.
+a gap once three quarters of the room between the last floor and the ceiling is used. The 48 KB rule covers periods without a usable ceiling.
 
 Two things the box taught on the way:
 
 - Each `gc.mem_alloc()` or `gc.mem_free()` call takes about 4.4 ms, because each one walks the whole heap table. The
   first version read both every 50 ms and judged the gap with a clock read from before them, so some collections
   started 7 to 9 ms before a step instead of the 19 it allows. The engine now reads the clock after, and reads only
-  `mem_alloc()` once it knows the ceiling. That is the same cost as the one `mem_free()` read on `main`.
+  `mem_alloc()` once it knows the ceiling. That costs about the same per poll as the one `mem_free()` read on the
+  prior engine. Each engine collection also reads the new allocation floor. The gap check reserves time for that
+  read using the cost of the last `mem_alloc()` call.
 - Looking every 100 ms instead of 50 was too slow: with a 1,000-item list CircuitPython got to its ceiling first 69
   times in five minutes, against 2 at 50 ms.
 
-Five minutes each, starter beat, 2048-byte buffer, engine from this change:
+Five minutes each, starter beat, 2048-byte buffer, before the gap check reserved time for reading the new floor:
 
 | Build | Team code keeps | Engine collections | CircuitPython collections | Worst collection | Closest to a step | Recoveries |
 |---|---|---|---|---|---|---|

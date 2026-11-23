@@ -33,7 +33,7 @@ SCREEN_GAP_MS = 3        # between steps, send only if the send (at most the scr
 # gcplan.py decides when: it learns where CircuitPython collects by itself from gc.mem_alloc(), because
 # gc.mem_free() also counts RAM the collector has not been given yet and can stay high right up to a collection.
 GC_MS = 16
-GC_FREE_BELOW = 48000    # bytes free: always collect in a gap below this
+GC_FREE_BELOW = 48000    # bytes free: collect in a gap at or below this while learning
 GC_CHECK_MS = 50         # each look reads gc.mem_alloc(), which walks the heap table: about 4.4 ms on the box.
                          # 100 ms was too slow: with a long list CircuitPython got there first 69 times in 5 min
 _mem_free = getattr(gc, "mem_free", None)   # CircuitPython only; CPython has no mem_free, so there is nothing to do
@@ -389,13 +389,15 @@ class Engine:
         self._next_gc_check = now + GC_CHECK_MS
         self._gc_reads += 1
         used = _mem_alloc() if _mem_alloc else None
-        # mem_free() walks the heap table too, and once the ceiling is known mem_alloc() is enough
-        free = _mem_free() if used is None or self._gc_plan.ceiling is None else None
+        # The same heap walk follows a collection to record the new floor. Reserve its time too.
+        floor_read_ms = self.clock() - now if used is not None else 0
+        # mem_free() walks the heap table too. Skip it while the learned threshold is usable.
+        free = _mem_free() if used is None or not self._gc_plan.has_ceiling else None
         if not self._gc_plan.due(used, free):
             return
         now = self.clock()                     # the readings took a few ms: judge the gap from now
         due = self.beat.next_at
-        if due is not None and due - now >= self._gc_ms + SCREEN_GAP_MS:
+        if due is not None and due - now >= self._gc_ms + floor_read_ms + SCREEN_GAP_MS:
             self._timed_collect()
 
     def _timed_collect(self):
