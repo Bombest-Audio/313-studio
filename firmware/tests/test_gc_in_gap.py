@@ -1,7 +1,7 @@
 """The engine collects garbage in a gap between steps, before CircuitPython would collect by itself
-(lib/box/gcplan.py), and looks at the heap as rarely as it safely can. A pretend heap stands in for gc.mem_free():
-free memory falls with pretend time, CircuitPython "collects" whenever it reaches FULL (whether anyone reads it or
-not), and the engine's own collection empties it. Each reading costs READ_MS, like on the box.
+(lib/box/gcplan.py), and looks at the heap as rarely as it safely can. A pretend heap stands in for gc.mem_alloc()
+and gc.mem_free(): memory in use grows with pretend time, CircuitPython "collects" whenever it reaches CEILING
+(whether anyone reads it or not), and the engine's own collection empties it. Each reading costs READ_MS.
 Run from the repo root: python3 -m unittest discover -s firmware/tests -v"""
 import os
 import sys
@@ -12,13 +12,13 @@ from boxcase import BoxCase  # noqa: E402
 from box import engine as enginemod  # noqa: E402
 
 KB = 1024
-EMPTY = 236 * KB         # free right after a collection (frozen build, measured)
-FULL = 145 * KB          # free when CircuitPython collects by itself (measured)
+LEFT = 154 * KB          # in use right after a collection (frozen build, measured)
+CEILING = 244 * KB       # in use when CircuitPython collects by itself (measured)
 RATE = 100 * KB          # bytes of garbage a second (a 1,000-item list with pads, roughly)
 
 
 class PretendHeap:
-    READ_MS = 4.4        # gc.mem_free() walks the whole heap table (measured on the frozen build)
+    READ_MS = 4.4        # each reading walks the whole heap table (measured on the frozen build)
 
     def __init__(self, box):
         self.box = box
@@ -29,22 +29,28 @@ class PretendHeap:
 
     def settle(self):
         """Count the collections CircuitPython made since the last look: it does not wait to be read."""
-        while EMPTY - RATE * (self.box.now - self.emptied_at) <= FULL:
-            self.emptied_at += (EMPTY - FULL) / RATE
+        while LEFT + RATE * (self.box.now - self.emptied_at) >= CEILING:
+            self.emptied_at += (CEILING - LEFT) / RATE
             self.auto += 1
+
+    def mem_alloc(self):
+        self.box.now += self.READ_MS / 1000.0
+        self.reads += 1
+        self.settle()
+        return int(LEFT + RATE * (self.box.now - self.emptied_at))
 
     def mem_free(self):
         self.box.now += self.READ_MS / 1000.0
         self.reads += 1
-        self.settle()
-        return int(EMPTY - RATE * (self.box.now - self.emptied_at))
+        return 150 * KB                       # what gc.mem_free() says on the frozen build: always plenty
 
 
 class CollectsBeforeCircuitPythonTests(BoxCase):
     def setUp(self):
         super().setUp()
         self.heap = PretendHeap(self.box)
-        for name, fake in (("_mem_free", self.heap.mem_free), ("_gc_collect", self.collect)):
+        for name, fake in (("_mem_alloc", self.heap.mem_alloc), ("_mem_free", self.heap.mem_free),
+                           ("_gc_collect", self.collect)):
             self.addCleanup(setattr, enginemod, name, getattr(enginemod, name))
             setattr(enginemod, name, fake)
         self.engine.beat.play(self.box.now_ms())
@@ -72,7 +78,7 @@ class CollectsBeforeCircuitPythonTests(BoxCase):
 
     def test_once_due_it_waits_for_a_gap_without_reading_again(self):
         plan = self.engine._gc_plan
-        plan.due(10 * KB, self.box.now_ms())                 # due now: under the free rule
+        plan.due(100 * KB, 10 * KB, self.box.now_ms())       # due now: under the free rule
         self.engine._gc_due = True
         self.engine.beat._next_at = self.box.now_ms() + 5     # no gap yet
         reads = self.heap.reads

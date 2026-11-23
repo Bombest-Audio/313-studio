@@ -30,14 +30,15 @@ SCREEN_LATE_MS = 200     # while the beat plays, the screen waits for a step to 
 SCREEN_GAP_MS = 3        # between steps, send only if the send (at most the screen's budget) ends this long before the next
 # Garbage collection: CircuitPython collects when its heap runs out, wherever the loop is: about 15 ms on the box
 # (measured with tools/bench_screen.py). While the beat plays, collect a little early, in a gap between steps.
-# gcplan.py decides when: it learns from gc.mem_free() where CircuitPython collects by itself (free memory jumps up),
-# because gc.mem_free() also counts RAM the collector has not been given yet, so a fixed "free below" can stay unmet
-# right up to a collection. Each reading walks the heap table (about 4.4 ms), so gcplan.py also says when to look.
+# gcplan.py decides when: it learns from gc.mem_alloc() where CircuitPython collects by itself, because gc.mem_free()
+# also counts RAM the collector has not been given yet and can stay high right up to a collection. Each reading walks
+# the heap table (about 4.4 ms on the box), so gcplan.py also says when a look is worth it.
 GC_MS = 16
 GC_FREE_BELOW = 48000    # bytes free: always collect in a gap at or below this
 GC_CHECK_MS = 50         # the shortest wait between looks at the heap (gcplan.py decides when a look is worth it)
                          # 100 ms was too slow: with a long list CircuitPython got there first 69 times in 5 min
 _mem_free = getattr(gc, "mem_free", None)   # CircuitPython only; CPython has no mem_free, so there is nothing to do
+_mem_alloc = getattr(gc, "mem_alloc", None)
 _gc_collect = gc.collect
 SCREEN_MIRROR_MS = 200   # the app's copy of the screen: at most 5 sends a second (docs/live-link.md)
 SPLASH_PATH = "/splash.bin"  # the boot animation, made by tools/make_splash.py
@@ -390,7 +391,10 @@ class Engine:
             if now < self._gc_plan.next_read:
                 return
             self._gc_reads += 1
-            self._gc_due = self._gc_plan.due(_mem_free(), now)
+            used = _mem_alloc() if _mem_alloc else None
+            # mem_free() walks the heap table too: only needed until the plan has a ceiling
+            free = _mem_free() if used is None or not self._gc_plan.has_ceiling else None
+            self._gc_due = self._gc_plan.due(used, free, now)
             if not self._gc_due:
                 return
         now = self.clock()                     # a reading takes a few ms: judge the gap from now

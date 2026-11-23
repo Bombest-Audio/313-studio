@@ -1,7 +1,5 @@
 """When to collect garbage in a gap between steps, and when to look at the heap at all (lib/box/gcplan.py).
-On the box each gc.mem_free() reading walks the whole heap table (about 4.4 ms), so the plan reads as rarely as it
-safely can. It learns where CircuitPython collects by itself (free memory jumps up without the engine collecting)
-and how fast free memory falls, and reads again only when the next collection could be near.
+On the box each heap reading walks the whole heap table (about 4.4 ms), so the plan reads as rarely as it safely can.
 Run from the repo root: python3 -m unittest discover -s firmware/tests -v"""
 import os
 import sys
@@ -15,85 +13,76 @@ from box.gcplan import GcPlan, LEARN_MS, SETTLED_MS  # noqa: E402
 KB = 1024
 
 
-def fall(plan, start_free, now=0, step_ms=50, per_step=5 * KB, stop=0):
-    """Feed falling readings every step_ms; return (now, free) at the first one that is due, or None."""
-    free = start_free
-    while free > stop:
-        if plan.due(free, now):
-            return now, free
-        free -= per_step
-        now += step_ms
-    return None
+def learned():
+    """A plan that has seen CircuitPython collect at 240 KB in use (left 160 KB), filling 4 KB every 50 ms."""
+    plan = GcPlan(free_below=48 * KB)
+    now = 0
+    for used in range(160 * KB, 244 * KB, 4 * KB):
+        plan.due(used, 150 * KB, now)
+        now += 50
+    plan.due(160 * KB, 150 * KB, now)                      # memory in use drops: CircuitPython collected
+    return plan, now
 
 
 class GcPlanTest(unittest.TestCase):
     def test_low_free_memory_is_always_due(self):
-        plan = GcPlan(free_below=48 * KB)
-        self.assertTrue(plan.due(40 * KB, 0))
-        self.assertFalse(GcPlan(free_below=48 * KB).due(60 * KB, 0))
+        self.assertTrue(GcPlan(free_below=48 * KB).due(100 * KB, 40 * KB, 0))
+        self.assertFalse(GcPlan(free_below=48 * KB).due(100 * KB, 60 * KB, 0))
 
-    def test_nothing_learned_means_only_the_free_rule(self):
-        plan = GcPlan(free_below=48 * KB)
-        self.assertEqual(fall(plan, 300 * KB)[1], 45 * KB)       # the first reading at or under 48 KB
+    def test_learns_the_ceiling_from_an_automatic_collection(self):
+        plan, now = learned()
+        self.assertEqual(plan.ceiling, 240 * KB)
+        self.assertEqual(plan.floor, 160 * KB)
+        self.assertEqual(plan.threshold(), 220 * KB)          # three quarters of the room: 160 + 0.75 * 80
+        self.assertFalse(plan.due(216 * KB, None, now + 50))
+        self.assertTrue(plan.due(220 * KB, None, now + 100))
 
-    def test_learns_where_circuitpython_collects(self):
+    def test_free_memory_rising_while_the_heap_grows_is_not_a_collection(self):
+        """Seen on the box: CircuitPython added a heap piece and gc.mem_free() rose 22 KB with nothing collected."""
         plan = GcPlan(free_below=48 * KB)
-        fall(plan, 236 * KB, stop=146 * KB)                       # free falls to 151 KB...
-        plan.due(236 * KB, 2000)                                  # ...then jumps: CircuitPython collected by itself
-        self.assertEqual(plan.full, 151 * KB)
-        self.assertEqual(plan.empty, 236 * KB)
-        # next time: collect once three quarters of the room is used, 151 + (236 - 151) / 4 = 172.25 KB
-        at = fall(plan, 231 * KB, now=2050)
-        self.assertLessEqual(at[1], 173 * KB)
-        self.assertGreater(at[1], 165 * KB)
+        for i, (used, free) in enumerate(((180 * KB, 174 * KB), (184 * KB, 196 * KB), (188 * KB, 192 * KB))):
+            plan.due(used, free, i * 50)
+        self.assertIsNone(plan.ceiling)
 
-    def test_its_own_collection_is_not_circuitpython_collecting(self):
-        plan = GcPlan(free_below=48 * KB)
-        fall(plan, 236 * KB, stop=146 * KB)
-        plan.due(236 * KB, 2000)
-        plan.collected(2100)                                       # the engine collected in a gap
-        plan.due(240 * KB, 2150)                                   # free jumps, but that was ours
-        self.assertEqual(plan.full, 151 * KB)
-        self.assertEqual(plan.empty, 245 * KB)                     # 240 KB plus the 5 KB of garbage made in 50 ms
+    def test_its_own_collection_moves_the_floor_not_the_ceiling(self):
+        plan, now = learned()
+        plan.collected(now + 100)
+        plan.due(152 * KB, None, now + 150)                   # the drop is ours; 4 KB of garbage since then
+        self.assertEqual(plan.ceiling, 240 * KB)
+        self.assertEqual(plan.floor, 148 * KB)
 
-    def test_does_not_read_right_after_its_own_collection(self):
+    def test_small_drops_are_not_collections(self):
         plan = GcPlan(free_below=48 * KB)
-        fall(plan, 236 * KB, stop=146 * KB)
-        plan.due(236 * KB, 2000)
-        plan.collected(2700)
-        self.assertGreaterEqual(plan.next_read - 2700, 200)        # it knows roughly what a collection leaves
-
-    def test_small_rises_are_not_collections(self):
-        plan = GcPlan(free_below=48 * KB)
-        for i, free in enumerate((200 * KB, 199 * KB, 201 * KB, 210 * KB)):   # an object let go is not a collection
-            plan.due(free, i * 50)
-        self.assertIsNone(plan.full)
+        for i, used in enumerate((200 * KB, 199 * KB, 201 * KB, 190 * KB)):
+            plan.due(used, 150 * KB, i * 50)
+        self.assertIsNone(plan.ceiling)
 
     def test_reads_rarely_when_the_next_collection_is_far(self):
-        plan = GcPlan(free_below=48 * KB)
-        fall(plan, 236 * KB, stop=146 * KB)                        # learns the rate: 5 KB per 50 ms
-        plan.due(236 * KB, 2000)
-        plan.due(231 * KB, 2050)
-        self.assertGreaterEqual(plan.next_read - 2050, 400)        # about 590 ms to go: wait three quarters of it
-        self.assertLessEqual(plan.next_read - 2050, SETTLED_MS)
+        plan, now = learned()
+        plan.due(164 * KB, None, now + 50)                    # 56 KB to go at 4 KB per 50 ms: 700 ms
+        self.assertGreaterEqual(plan.next_read - (now + 50), 450)
+        self.assertLessEqual(plan.next_read - (now + 50), SETTLED_MS)
 
     def test_reads_often_when_the_next_collection_is_near(self):
-        plan = GcPlan(free_below=48 * KB, check_ms=50)
-        fall(plan, 236 * KB, stop=146 * KB)
-        plan.due(236 * KB, 2000)
-        plan.due(177 * KB, 2500)
-        self.assertEqual(plan.next_read, 2550)
+        plan, now = learned()
+        plan.due(218 * KB, None, now + 50)
+        self.assertEqual(plan.next_read, now + 100)
 
-    def test_while_learning_it_never_waits_long(self):
+    def test_does_not_read_right_after_its_own_collection(self):
+        plan, now = learned()
+        plan.collected(now + 500)
+        self.assertGreaterEqual(plan.next_read - (now + 500), 400)
+
+    def test_until_it_has_a_ceiling_it_never_waits_long(self):
         plan = GcPlan(free_below=48 * KB)
-        plan.due(400 * KB, 0)
-        plan.due(399 * KB, 1000)                                   # very slow fall: the free rule is far away
+        plan.due(100 * KB, 400 * KB, 0)
+        plan.due(101 * KB, 399 * KB, 1000)                    # very slow: the free rule is far away
         self.assertLessEqual(plan.next_read - 1000, LEARN_MS)
 
     def test_unknown_readings_change_nothing(self):
         plan = GcPlan(free_below=48 * KB)
-        self.assertFalse(plan.due(None, 0))
-        self.assertIsNone(plan.full)
+        self.assertFalse(plan.due(None, None, 0))
+        self.assertIsNone(plan.ceiling)
 
 
 if __name__ == "__main__":
