@@ -26,7 +26,7 @@ PROJECT_PATH = "/project.json"
 SENSOR_STREAM_MS = 50       # 20 Hz while the app watches
 MAP_MS = 20                 # 50 Hz knob/tilt mappings
 SCREEN_MS = 100
-SCREEN_GAP_MS = 3        # between steps, send only if the send (at most the screen's budget) ends this long before the next
+SCREEN_GAP_MS = 3        # leave this much time before the next step after a screen send
 # Garbage collection: CircuitPython collects when its heap runs out, wherever the loop is: about 15 ms on the box
 # (measured with tools/bench_screen.py). While the beat plays, collect a little early, in a gap between steps.
 # gcplan.py decides when: it learns where CircuitPython collects by itself from gc.mem_alloc(), because
@@ -423,18 +423,20 @@ class Engine:
         return sorted(events, key=lambda ev: ev[3] if len(ev) > 3 else now)
 
     def _screen(self, now, stepped):
-        """Draw at most every SCREEN_MS (and on every step, so the playhead is never behind), then send it.
-        Sending stops the loop, so while the beat plays it happens right after a step fires (the sounds have just
-        started and the next step is as far away as it gets), or between steps when the send, at what it will really
-        cost, ends before the next one. A big send (a takeover changing its text: about 40 ms on the box) so waits
-        for a step. Each send is cut to the screen's budget (view.REFRESH_BUDGET_MS) unless one area is bigger."""
+        """Draw periodically and on each step. While playing, send only in a gap that fits the estimated cost."""
         if stepped or now >= self._next_screen:
             self._next_screen = now + SCREEN_MS
             self._draw(now, stepped)
         if not self.display.dirty:
             return
-        if stepped or not self.beat.playing or self._room_before_step(now, self.display.send_ms()):
-            self.display.refresh(now)
+        if self.beat.playing:
+            if not self._room_before_step(self.clock(), 0):
+                return
+            send_ms = self.display.send_ms()
+            now = self.clock()      # Drawing and planning can run background work before the send.
+            if not self._room_before_step(now, send_ms):
+                return
+        self.display.refresh(now)
 
     def _room_before_step(self, now, send_ms):
         """True if a send of send_ms started now ends SCREEN_GAP_MS before the next step is due."""

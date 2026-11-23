@@ -1,6 +1,4 @@
-"""When the engine sends the screen. Sending stops the main loop, so while the beat plays it should happen right after a
-step fires, or between steps when the send, at what it will really cost (display.send_ms()), ends before the next
-step is due. A big send, like a takeover changing its text (about 40 ms on the box), waits for a step."""
+"""Screen sends during playback must fit between the current time and the next scheduled step."""
 import os
 import sys
 import unittest
@@ -120,9 +118,39 @@ class ScreenTimingTests(unittest.TestCase):
         display.refresh = watching
         for _ in range(12):                              # knob turns at odd moments
             engine.screen_text("TONE %d" % _, 1)
+            engine._next_screen = 0
             self.box.run(0.073)
+        self.assertTrue(gaps)
         for gap in gaps:
             self.assertGreaterEqual(gap, 40 + enginemod.SCREEN_GAP_MS, "a 40 ms send started %d ms before a step" % gap)
+
+    def test_gap_is_checked_after_planning_the_send(self):
+        engine, display = self.box.engine, self.box.display
+        engine.beat.play(self.box.now_ms() + 45)
+        display.dirty = True
+
+        def plan():
+            self.box.now += 0.01
+            return 40
+
+        display.send_ms = plan
+        engine._screen(self.box.now_ms(), stepped=False)
+        self.assertEqual(display.refreshes, [])
+        self.assertTrue(display.dirty)
+
+    def test_step_does_not_bypass_the_gap_check(self):
+        engine, display = self.box.engine, self.box.display
+        engine.beat.play(self.box.now_ms() + 20)
+        display.send_cost = 40
+        display.dirty = True
+
+        engine._screen(self.box.now_ms(), stepped=True)
+        self.assertEqual(display.refreshes, [])
+        self.assertTrue(display.dirty)
+
+        engine.beat.stop()
+        engine._screen(self.box.now_ms(), stepped=False)
+        self.assertEqual(len(display.refreshes), 1)
 
 
 class GarbageTests(unittest.TestCase):

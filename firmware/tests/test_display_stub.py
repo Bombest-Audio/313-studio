@@ -432,10 +432,6 @@ class DisplayStubTests(unittest.TestCase):
         self.assertTrue(d.dirty)
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class SendCostTests(unittest.TestCase):
     """display.send_ms(): what the next refresh() will really cost, so the engine starts a send only where it fits.
     On the box a takeover changing its text took about 40 ms while the model said 22 to 30."""
@@ -488,10 +484,29 @@ class SendCostTests(unittest.TestCase):
         self.d.show(V.build(state(playing=True, head=2, knob=("TONE", "900HZ", ""))))
         self.assertGreaterEqual(self.d.send_ms(), 1.8 * self.planned())
 
+    def test_learns_from_a_slow_fade_only_send(self):
+        self.d.show(V.build(state(playing=True, head=0, fired=(0,))))
+        while self.d.dirty and self.d._sent_for is not self.d._target:
+            self.d.refresh(0)
+        self.assertTrue(self.d.fading)
+        baseline = self.d.send_ms()
+        refresh = self.d.dev.refresh
+
+        def slow(**kwargs):
+            self.clock[0] += int(baseline * 2 * 1e6)
+            refresh(**kwargs)
+
+        self.d.dev.refresh = slow
+        self.d.refresh(40)
+        self.assertGreaterEqual(self.d.send_ms(), 1.8 * baseline)
+
 
 class TakeoverCostTests(unittest.TestCase):
     def test_a_takeover_changing_its_text_costs_what_the_box_measured(self):
         a = V.build(state(knob=("DECAY", "350MS", "<")))["take"]
-        b = V.build(state(toast=("DROP!", 2)))["take"]
-        if a.get("style") == b.get("style") and (a.get("bar") is None) == (b.get("bar") is None):
-            self.assertGreaterEqual(V._take_change_ms(a, b), 35)    # measured 37 ms on the box (2026-11-22)
+        b = V.build(state(knob=("DECAY", "50MS", "<")))["take"]
+        self.assertGreaterEqual(V._take_change_ms(a, b), 35)    # measured 37 ms on the box (2026-11-22)
+
+
+if __name__ == "__main__":
+    unittest.main()

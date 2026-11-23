@@ -9,9 +9,8 @@
 #     refresh (about 8 ms on the 400 kHz bus; a two-page band took 12 to 15 ms, over the budget).
 #   - Text uses TextGrid (one tile per character), not Label: a changed digit costs ~2 ms instead of ~12 ms.
 #   - The pad grid and the step row are 16 TileGrids each, so one changed pad sends one 12 x 12 area.
-#   - auto_refresh is off. The engine calls refresh() right after a step fires, the moment furthest from the next step.
-#   - show() only records the View the engine wants. refresh() sends what view.plan() says fits in the budget
-#     (12 ms) and leaves the rest for the next refresh, so no send while the beat plays gets long. Hit fades go last.
+#   - auto_refresh is off. While playing, the engine calls refresh() when the next send fits before the next step.
+#   - show() records the View. A refresh uses the 12 ms plan budget, with room for at least one area. Hit fades go last.
 import time
 
 import displayio
@@ -128,7 +127,7 @@ class Display:
         self._rehit = []                   # pads hit again while their tile was still solid: the fade starts over
         self._redraw = False               # a boot layer changed: send even if the View did not
         self._sent_for = None              # the target the last plan was made for, when nothing of it was left
-        self._planned = None               # (old, target, (send, later)): a plan made by send_ms(), reused by _send
+        self._planned = None               # (old, target, (send, later, cost)): shared by send_ms() and _send
         self._slow = 1.0                   # how much longer than planned recent sends really took (learned)
         self._take_set = {}                # what the takeover's pieces hold now, so a change touches only what moved
         try:
@@ -348,12 +347,13 @@ class Display:
         self._rehit.extend(pads)
         self.dirty = True
 
-    def _plan(self, old, target, budget):
-        """V.plan, made once per (shown, target) pair: send_ms() and the send that follows share it."""
+    def _plan(self, old, target):
+        """Reuse the budgeted plan and its cost until either View changes."""
         p = self._planned
         if p is not None and p[0] is old and p[1] is target:
             return p[2]
-        result = V.plan(old, target, budget)
+        send, later = V.plan(old, target, V.REFRESH_BUDGET_MS - V.SEND_PYTHON_MS)
+        result = (send, later, sum(area[2] for area in send))
         self._planned = (old, target, result)
         return result
 
@@ -371,8 +371,8 @@ class Display:
         if target is self._sent_for and old is not None:
             ms = V.REFRESH_BUDGET_MS                  # only fades are left: they stop at the budget
         else:
-            send, _ = self._plan(old, target, V.REFRESH_BUDGET_MS - V.SEND_PYTHON_MS)
-            ms = sum(a[2] for a in send) + V.SEND_PYTHON_MS
+            _, _, cost = self._plan(old, target)
+            ms = cost + V.SEND_PYTHON_MS
             if self.fading:
                 ms = max(ms, V.REFRESH_BUDGET_MS)     # what is left of the budget goes to fades
         return ms * self._slow
@@ -415,6 +415,7 @@ class Display:
             self.dirty = False
             return
         old = self._shown
+        started = _now_ns()
         if target is self._sent_for and old is not None:
             # Nothing new to plan: only hit fades (and a boot layer that changed) are left. Planning costs ~4 ms on the box.
             try:
@@ -422,22 +423,23 @@ class Display:
                 if faded or self._redraw:
                     self._redraw = False
                     self.dev.refresh(target_frames_per_second=None)
+                    if faded and budget is not None:
+                        self._learn(budget, started)
                 self.dirty = self.fading and old.get("take") is None   # under a takeover the fades wait
             except Exception as e:  # noqa: BLE001 (hardware)
                 self.ok = False
                 self._log("screen stopped: %s" % e)
             return
-        started = _now_ns()
         try:
             if budget is None:
                 send, later = V.areas(old, target, True), []
+                spent = 0
             else:
-                budget = budget - V.SEND_PYTHON_MS          # the model counts the wire; this leaves room for Python
-                send, later = self._plan(old, target, budget)
+                budget -= V.SEND_PYTHON_MS                  # the plan models the wire cost
+                send, later, spent = self._plan(old, target)
             for _, key, _ in send:
                 self._apply(key, target, now)
             shown = self._shown = V.merge(old, target, send)       # what the TileGrids hold now
-            spent = sum(a[2] for a in send)
             faded = self._age_fades(shown, now, None if budget is None else budget - spent)
             pending = bool(later) or "bands" in shown                       # "bands": a wipe is half done
             self._sent_for = None if pending else target
