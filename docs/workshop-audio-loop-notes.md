@@ -85,6 +85,11 @@ what we believed, what the box showed, and how we found out. Numbers are from th
 - Find the slow part by timing each part, then look at what came right before each late step. Guessing said "GC";
   the evidence said "screen".
 
+- The stopwatch can be the bug, again. `time.monotonic_ns()` returns a big integer, which costs memory every call. An
+  empty timing loop made its own garbage and timed its own collections (3 to 10 ms, growing with the heap). With
+  `supervisor.ticks_ms()` and collection switched off, the truth: one audio refill costs 1 to 2 ms in silence (most of
+  it the effect-send echo, which runs even when nothing plays) and 3 to 4 ms with notes. Not the 10 to 15 ms suspected.
+
 ## Open questions (good for students to argue about)
 
 - What made the one-in-700 slow collection?
