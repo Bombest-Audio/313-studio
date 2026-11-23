@@ -36,6 +36,9 @@ pads -> keys -> knobs -> screen -> motion -> gesture -> live link with the app.
 
 ## Flash a box
 
+Event boxes get the event firmware release instead: follow [docs/flashing.md](../docs/flashing.md). The steps below
+put stock CircuitPython on a bench box.
+
 1. Hold BOOTSEL on the Waveshare RP2350-Plus, plug in USB-C, copy the CircuitPython UF2 for
    `waveshare_rp2350_plus` (10.x) onto the RPI-RP2 drive.
 2. **Hold MUTE** while the box reboots so the CIRCUITPY drive shows (boot.py isn't there yet the first time anyway).
