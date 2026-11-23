@@ -322,22 +322,35 @@ class Hardware:
         except Exception as e:  # noqa: BLE001
             self.log("gesture sensor missing: %s" % e)
         for chip, addr in P.I2C_ADDONS.items():
-            if addr in found:
-                name = ADDON_NAMES.get(chip, chip.lower())
-                self.addons[name] = addonread.make(name, addr, self.log)   # the box.addons[name] teams read
+            if addr not in found:
+                continue
+            name = ADDON_NAMES.get(chip, chip.lower())
+            if name == "distance" and not self._start_distance(addr):
+                continue
+            self.addons[name] = addonread.make(name, addr, self.log)
         if self.addons:
             self._bus = _Bus(self.i2c)
             self.log("add-ons: " + ", ".join(self.addons))
+
+    def _start_distance(self, addr):
+        # Calibrate during boot. Once the engine starts, poll the ready bit without waiting.
+        try:
+            from adafruit_vl53l0x import VL53L0X
+            sensor = VL53L0X(self.i2c, address=addr, io_timeout_s=0.1)
+            sensor.start_continuous()
+        except (ImportError, OSError, RuntimeError, ValueError) as e:
+            self.log("distance add-on could not start (%s); check the library and press Run" % e)
+            return False
+        return True
 
     def _tick_addons(self, now):
         """Give each add-on a team has read one short step (addonread.py). If the screen has the bus right now,
         skip this time rather than wait for it.
         UNTESTED ON HARDWARE: no add-on has been plugged into a box yet."""
-        wanted = [a for a in self.addons.values() if a.wanted]
-        if not wanted or not self.i2c.try_lock():
+        if not self.addons or not self.i2c.try_lock():
             return
         try:
-            for addon in wanted:
+            for addon in self.addons.values():
                 addon.tick(now, self._bus)
         finally:
             self.i2c.unlock()

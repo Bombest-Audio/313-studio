@@ -40,9 +40,9 @@ class FakeBus:
 
 def run_setup(addon, bus, now=0):
     """Ask for a reading, then tick through the setup writes. Returns the time after them."""
-    for _ in addon.SETUP:
+    for index, _ in enumerate(addon.SETUP):
         addon.tick(now, bus)
-        now += 20
+        now += max(20, addon.RESET_MS) if index == 0 else 20
     return now
 
 
@@ -82,10 +82,9 @@ class DistanceTests(unittest.TestCase):
         self.assertIsNone(A.mm_from(bytes((0x00, 0x00))))
 
     def test_reads_then_clears_the_interrupt(self):
-        dist, bus = A.Distance(0x29, Quiet()), FakeBus({0x1E: bytes((0x00, 0x96))})
+        dist, bus = A.Distance(0x29, Quiet()), FakeBus({0x13: b"\x04", 0x1E: bytes((0x00, 0x96))})
         dist.mm()
         now = run_setup(dist, bus)
-        self.assertEqual(bus.writes[-1], b"\x00\x02")                    # continuous ranging
         dist.tick(now, bus)
         self.assertEqual(dist.mm(), 150)
         self.assertEqual(bus.writes[-1], b"\x0B\x01")
@@ -94,6 +93,18 @@ class DistanceTests(unittest.TestCase):
         self.assertEqual(dist.mm(), 150)
         dist.tick(now + 40, bus)
         self.assertEqual(dist.mm(), 200)
+
+    def test_clears_the_last_value_when_measurements_stop(self):
+        dist = A.Distance(0x29, Quiet())
+        bus = FakeBus({0x13: b"\x04", 0x1E: b"\x00\x96"})
+        dist.mm()
+        dist.tick(0, bus)
+        bus.regs[0x13] = b"\x00"
+        dist.tick(40, bus)
+        self.assertEqual(dist.mm(), 150)
+        self.assertEqual(bus.writes, [b"\x0B\x01"])
+        dist.tick(1000, bus)
+        self.assertIsNone(dist.mm())
 
 
 def bme280_bytes(t1, t2, t3, h1, h2, h3, h4, h5, h6):
@@ -179,6 +190,15 @@ class GamepadTests(unittest.TestCase):
         self.assertEqual(A.stick_from((0).to_bytes(2, "big")), 1.0)
         self.assertEqual(A.stick_from((1023).to_bytes(2, "big")), -1.0)
 
+    def test_waits_for_reset_before_configuring_pins(self):
+        pad, bus = A.Gamepad(0x50, Quiet()), FakeBus()
+        pad.buttons()
+        for now in (0, 20, 480):
+            pad.tick(now, bus)
+        self.assertEqual(bus.writes, [b"\x00\x7F\xFF"])
+        pad.tick(500, bus)
+        self.assertEqual(len(bus.writes), 2)
+
     def test_each_tick_reads_the_last_answer_and_asks_the_next(self):
         held = (0xFFFFFFFF & ~(1 << 1)).to_bytes(4, "big")
         pad = A.Gamepad(0x50, Quiet())
@@ -263,13 +283,23 @@ class NfcTests(unittest.TestCase):
         nfc.tag()
         for now in range(0, 1200, 20):
             nfc.tick(now, bus)
+        self.assertEqual(len(bus.writes), 1)
+        nfc.tick(2000, bus)
         self.assertEqual(len(bus.writes), 2)
+
+    def test_setup_rejects_an_unrelated_response(self):
+        nfc = A.Nfc(0x24, Quiet())
+        bus = FakeBus(reads=[ACK, pn532_reply_frame(b"\xD5\x33")])
+        nfc.tag()
+        for now in (0, 20, 40, 1040):
+            nfc.tick(now, bus)
+        self.assertEqual(bus.writes, [A.pn532_frame(A.PN532_SETUP[0])] * 2)
 
 
 class FaultTests(unittest.TestCase):
     def test_a_sensor_that_stops_answering(self):
         log = Quiet()
-        dist, bus = A.Distance(0x29, log), FakeBus({0x1E: bytes((0x00, 0x96))})
+        dist, bus = A.Distance(0x29, log), FakeBus({0x13: b"\x04", 0x1E: bytes((0x00, 0x96))})
         dist.mm()
         now = run_setup(dist, bus)
         dist.tick(now, bus)
@@ -282,7 +312,7 @@ class FaultTests(unittest.TestCase):
         bus.broken = None
         bus.writes = []
         dist.tick(now + 3100, bus)
-        self.assertEqual(bus.writes, [b"\x88\x00"])            # set up again: it may have been plugged back in
+        self.assertEqual(bus.writes, [b"\x0B\x01"])           # new measurement after a transient fault
 
     def test_a_driver_bug_never_reaches_the_engine(self):
         touch, bus = A.Touch(0x5A, Quiet()), FakeBus({0x00: b""})     # too few bytes: IndexError inside

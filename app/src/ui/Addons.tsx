@@ -16,7 +16,7 @@ export function Addons(props: { plugged: string[]; connected: boolean }) {
   return (
     <>
       <h1>Add-ons</h1>
-      <p class="hint">Plug a sensor into the box. It shows up here by itself.</p>
+      <p class="hint">Plug a sensor into the box, then press Run to detect it.</p>
       {!props.connected && <p class="hint" role="status">Connect a box to see which add-ons are plugged in.</p>}
       <div class="grid2">
         {ADDONS.map(([id, title, text, read]) => {
@@ -34,7 +34,7 @@ export function Addons(props: { plugged: string[]; connected: boolean }) {
           );
         })}
       </div>
-      <ShowCode lines={['box.addons["touch"].touched()   # only there if it is plugged in', '# None (or []) until the sensor has measured once']} />
+      <ShowCode lines={['box.addons["touch"].touched()   # only there if detected at startup', '# None (or []) until the sensor has measured once']} />
     </>
   );
 }

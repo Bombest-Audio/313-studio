@@ -3,11 +3,11 @@
 # itself is hw.py's (Hardware._tick_addons hands each driver a small bus object), so this file runs on CPython.
 #
 # How a read works: a team's call (touched(), mm(), ...) never touches the bus. It returns the last value and marks
-# the add-on as wanted. hw.py then gives each wanted add-on one tick per sensor tick (20 ms), and a tick does one
-# or two short I2C transfers at most, so nothing waits in the main loop. A chip that needs setting up gets one
+# the add-on as wanted. hw.py then gives each wanted add-on one tick per sensor tick (20 ms), and a tick does at most three
+# short I2C transfers, with no software wait loops. A chip that needs setting up gets one
 # setup write per tick first. Until the first reading arrives, a read gives None (or an empty list).
 # If the chip stops answering, the value goes back to None, one line is logged, and setup starts again a second
-# later (it may have been unplugged and plugged back in).
+# later. Reconnecting the distance sensor requires pressing Run to repeat calibration.
 #
 # UNTESTED ON HARDWARE: none of these parts has been on the bench yet. The register maths is checked against the
 # datasheets with made-up bytes in firmware/tests/test_addonread.py. Simplifications are named on each class.
@@ -29,6 +29,7 @@ class Addon:
     NAME = "add-on"
     INTERVAL = 20             # ms between reads once it is set up
     SETUP = ()                # register writes (bytes), one per tick, before the first read
+    RESET_MS = 0              # wait after the first setup write when it resets the sensor
 
     def __init__(self, addr, log):
         self.addr = addr
@@ -46,9 +47,12 @@ class Addon:
             if self._setup < len(self.SETUP):
                 bus.write(self.addr, self.SETUP[self._setup])
                 self._setup += 1
+                if self._setup == 1:
+                    self._next = now + self.RESET_MS
                 return
             self._next = now + self.INTERVAL
             self.read(bus, now)
+            self._told = False
         except Exception as e:  # noqa: BLE001 (a sensor that stops answering raises OSError; anything else is a bug)
             self.forget()
             self._setup = 0
@@ -100,30 +104,36 @@ def touched_from(status):
 
 
 class Distance(Addon):
-    """VL53L0X time-of-flight distance. mm() -> millimetres, or None when nothing is in range.
-    SIMPLIFIED: a minimal start (continuous ranging), without ST's SPAD calibration and tuning settings. It gives
-    numbers, but they may be off by a few centimetres and the range is shorter. The full init sequence (Pololu's or
-    Adafruit's VL53L0X driver) is about 100 register writes and is what to add if teams need accurate distances."""
+    """VL53L0X continuous readings. Hardware initializes and calibrates it before polling begins."""
     NAME = "distance"
-    INTERVAL = 40             # back-to-back ranging takes about 30 ms per reading
-    SETUP = (bytes((0x88, 0x00)),     # I2C standard mode
-             bytes((0x00, 0x02)))     # SYSRANGE_START: back-to-back continuous ranging
+    INTERVAL = 40
+    DATA_TIMEOUT_MS = 1000
 
     def __init__(self, addr, log):
         Addon.__init__(self, addr, log)
         self._mm = None
+        self._last_ready = None
 
     def mm(self):
-        """Distance to the nearest thing in millimetres, or None (nothing in range, or no reading yet)."""
+        """Distance in millimetres, or None when no recent reading is available."""
         self.wanted = True
         return self._mm
 
     def read(self, bus, now):
-        self._mm = mm_from(bus.write_read(self.addr, b"\x1E", 2))     # RESULT_RANGE_STATUS + 10
-        bus.write(self.addr, b"\x0B\x01")                              # clear the interrupt for the next one
+        if self._last_ready is None:
+            self._last_ready = now
+        if not bus.write_read(self.addr, b"\x13", 1)[0] & 0x07:
+            if now - self._last_ready >= self.DATA_TIMEOUT_MS:
+                raise OSError("no fresh range; press Run to initialize the sensor again")
+            return
+        mm = mm_from(bus.write_read(self.addr, b"\x1E", 2))
+        bus.write(self.addr, b"\x0B\x01")
+        self._mm = mm
+        self._last_ready = now
 
     def forget(self):
         self._mm = None
+        self._last_ready = None
 
 
 def mm_from(raw):
@@ -219,6 +229,7 @@ class Gamepad(Addon):
     and sends the next one: buttons every 40 ms, each stick axis every 80 ms. Which way the stick counts as
     positive is from Adafruit's example and has not been checked on a real board."""
     NAME = "gamepad"
+    RESET_MS = 500
     SETUP = (bytes((0x00, 0x7F, 0xFF)),                # software reset
              b"\x01\x03" + _MASK_BYTES,                # the button pins are inputs
              b"\x01\x0B" + _MASK_BYTES,                # with pull resistors on
@@ -227,8 +238,6 @@ class Gamepad(Addon):
 
     def __init__(self, addr, log):
         Addon.__init__(self, addr, log)
-        self._ask = 0
-        self._waiting = None
         self.forget()
 
     def buttons(self):
@@ -257,6 +266,7 @@ class Gamepad(Addon):
     def forget(self):
         self._buttons = []
         self._stick = (0.0, 0.0)
+        self._ask = 0
         self._waiting = None
 
 
@@ -348,13 +358,17 @@ class Nfc(Addon):
             return
         got = bus.read(self.addr, 7 if self._phase == "ack" else 32)
         if got[0] != 0x01:                           # first byte: 1 = ready. Not yet: look again next tick
-            if now - self._sent > self.WAIT_MS:
-                self._phase = "send"
+            if now - self._sent >= self.WAIT_MS:
+                raise OSError("timed out waiting for a PN532 response")
             return
         reply = pn532_reply(got[1:])
         if self._phase == "ack":
-            self._phase = "reply" if reply == b"" else "send"
+            if reply != b"":
+                raise OSError("invalid PN532 acknowledgement")
+            self._phase, self._sent = "reply", now
             return
+        if not reply or reply[0] != cmd[0] + 1:
+            raise OSError("unexpected PN532 response")
         if self._cmd >= len(PN532_SETUP):
             self._tag = tag_from(reply)
         else:
@@ -404,7 +418,7 @@ def tag_from(reply):
         return None
     n = reply[6]
     uid = reply[7:7 + n]
-    if len(uid) != n or n == 0:
+    if len(uid) != n or n not in (4, 7, 10):
         return None
     return "".join("%02X" % b for b in uid)
 
