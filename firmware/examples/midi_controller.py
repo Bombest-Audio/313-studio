@@ -1,17 +1,16 @@
 # MIDI controller: plug the box into a computer and play any synth.
-# Switch MIDI on in the MIDI panel of 313 Studio. From then on the box itself sends a note for every pad and a
-# controller message for every knob, so this file does not send those. It adds one thing: tilting the box left and
-# right sends the "mod wheel", which most synths turn into a wobble.
+# This starting point turns MIDI on (see the MIDI page). The box sends a note for every pad and a controller
+# message for every knob, so this file does not send those. The pads also play quietly on the box itself.
+# This file adds one thing: tilt the box either way to send the "mod wheel", which most synths turn into a wobble.
 import box
 
 MOD_WHEEL = 1                                # controller number 1
-last = -1
+last = [-1]                                  # the last value we sent
 
 
 @box.every(0.05)
 def tilt_to_wobble():
-    global last
-    amount = int((box.motion.tilt_x() + 1) * 63)     # tilt is -1 to 1; a controller value is 0 to 127
-    if amount != last:                               # only send when it changes
-        last = amount
+    amount = min(127, int(abs(box.motion.tilt_x()) * 127))   # flat is 0, a full tilt either way is 127
+    if amount != last[0]:                                    # only send when it changes
+        last[0] = amount
         box.midi.cc(MOD_WHEEL, amount)
