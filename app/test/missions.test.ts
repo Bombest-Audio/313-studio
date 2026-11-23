@@ -155,3 +155,14 @@ describe('missions', () => {
   });
 });
 
+
+describe('the Beat page count for mission 3', () => {
+  it('counts only patterns the team changed, like the mission does', async () => {
+    const { teamSteps } = await import('../src/missions/missions');
+    const { starter: fresh, setPath: set } = await import('../src/project/starter');
+    const s = fresh();
+    expect(teamSteps(s, fresh())).toBe(0);                          // the starter beat has 14 steps, but it is not yours
+    const eight = set(s, 'beat.patterns', [{ kick: 'xxxxxxxx........' }]);
+    expect(teamSteps(eight, fresh())).toBe(8);
+  });
+});

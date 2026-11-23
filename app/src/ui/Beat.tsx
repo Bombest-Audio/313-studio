@@ -1,5 +1,7 @@
 import { STEPS, type Project } from '../project/types';
 import { countSteps, toggleStep } from '../project/pattern';
+import { starter } from '../project/starter';
+import { teamSteps } from '../missions/missions';
 
 export { countSteps, toggleStep };
 
@@ -12,7 +14,7 @@ export function Beat(props: {
   const { beat } = props.project;
   const pattern = beat.patterns[beat.current] ?? {};
   const rows = props.project.pads.filter((s, i, all): s is string => !!s && all.indexOf(s) === i).slice(0, 8);
-  const count = countSteps(pattern);
+  const count = teamSteps(props.project, starter());   // the shipped beat does not count, as in the mission
 
   return (
     <>
@@ -20,7 +22,7 @@ export function Beat(props: {
         <h1>Beat</h1>
         <span class="spacer" />
         <span class={count >= 8 ? 'pill' : 'pill todo'}>
-          {count >= 8 ? 'Mission 3 done: press PLAY on the box' : `Mission 3 · ${count} of 8 steps`}
+          {count >= 8 ? 'Mission 3 done: press PLAY on the box' : `Mission 3 · ${count} of 8 steps in a pattern you changed`}
         </span>
       </div>
       <div class="row">

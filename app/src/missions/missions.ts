@@ -42,11 +42,13 @@ const hasTeamSoundOnPad = (s: MissionState) =>
   s.project.pads.some((name) => name && !(name in s.starter.sounds));
 
 // The box ships with a beat, so only a pattern the team changed counts.
-const isTeamPattern = (s: MissionState, pattern: Record<string, string>) =>
-  !s.starter.beat.patterns.some((p) => JSON.stringify(p) === JSON.stringify(pattern));
+const bestPattern = (s: MissionState) => teamSteps(s.project, s.starter);
 
-const bestPattern = (s: MissionState) =>
-  Math.max(0, ...s.project.beat.patterns.filter((p) => isTeamPattern(s, p)).map(countSteps));
+/** Steps in the busiest pattern the team changed: the shipped beat does not count. Mission 3 and the Beat page agree. */
+export function teamSteps(project: Project, starter: Project): number {
+  const shipped = starter.beat.patterns.map((p) => JSON.stringify(p));
+  return Math.max(0, ...project.beat.patterns.filter((p) => !shipped.includes(JSON.stringify(p))).map(countSteps));
+}
 
 // Tilt and hand distance change a sound; shake and swipes change the beat, so they are not enough here.
 // The card is filled when all three fields have text. The pitch is three lines, all needed for a 60 second pitch.
