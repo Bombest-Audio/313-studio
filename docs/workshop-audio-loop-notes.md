@@ -94,6 +94,12 @@ what we believed, what the box showed, and how we found out. Numbers are from th
   screen sends 27%, checking the heap 15% (each `gc.mem_alloc()` walks the whole heap table, about 4.4 ms, 20 times a
   second), knobs 10%, collections themselves only 3%. Looking at the heap costs five times more than cleaning it.
 
+- Pick the signal that cannot lie. Free memory looked like the cheaper thing to watch, but it also rises when the
+  heap grows a piece, and the plan mistook that for a collection (collecting every 120 ms). Memory in use only drops
+  when something is collected. Same idea, different number, very different behaviour.
+- Look less, not less carefully: learn the fill rate and read again at three quarters of the predicted time. Heap
+  checks fell from 32% to 20% of the loop on the event-box build, from 15% to 9% on the frozen one.
+
 ## Open questions (good for students to argue about)
 
 - What made the one-in-700 slow collection?
