@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Workshop 2: Your beat, make it move</title>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Oswald:wght@400..700&amp;family=Public+Sans:wght@400..700&amp;family=JetBrains+Mono:wght@400;600&amp;display=swap">
+  <link rel="stylesheet" href="deck.css">
+  <script src="deck-stage.js"></script>
+</head>
+<body>
+<deck-stage width="1920" height="1080">
+
+  <section data-label="Title" class="title">
+    <div class="words">
+      <p class="kicker">Workshop 2 · Missions 3 and 4</p>
+      <h1>Your beat.<br><span class="amber">Make it move.</span></h1>
+      <p class="sub">Build a beat, then let your hands change the sound.</p>
+    </div>
+    <div class="pic" style="background-image:url('../img/grid.webp')"></div>
+    <aside class="notes">Two wins this time. First, a beat your team changed. Then a sound that moves with a knob and a tilt or a wave.</aside>
+  </section>
+
+  <section data-label="A beat is a grid" class="statement">
+    <p class="kicker">What is a beat?</p>
+    <h2>A beat is a grid.</h2>
+    <p class="sub">16 steps across. One row for each sound. A lit cell plays.</p>
+    <aside class="notes">Clap the starter beat while you point at the grid: kick on 1, snare on 5, hats on every other step. The playhead walks left to right, then starts again.</aside>
+  </section>
+
+  <section data-label="Beat grid" class="open">
+    <p class="kicker">Open the animation</p>
+    <h2>Play with a beat grid</h2>
+    <p class="sub">Click cells to turn them on. Drag tempo and swing and watch the timing change.</p>
+    <a class="go" href="../beat-grid.html" target="_blank" rel="noopener">Open: the beat grid</a>
+    <p class="path">lessons/beat-grid.html</p>
+    <aside class="notes">Build a simple beat with the room calling out steps. Then drag the tempo and point at the step length in ms as it changes.</aside>
+  </section>
+
+  <section data-label="Edit the beat" class="steps" style="--n:3">
+    <p class="kicker">On the Beat page</p>
+    <h2>Change the beat in the app</h2>
+    <ol>
+      <li><b>Open</b>Open the Beat page. Each row is a sound.</li>
+      <li><b>Click</b>Click a cell to turn a step on or off.</li>
+      <li><b>Play</b>Press Play on box. Change cells while it plays.</li>
+    </ol>
+    <aside class="notes">The starter beat already has 14 steps, so the pill on the Beat page may say done early. The missions list only counts a pattern you changed.</aside>
+  </section>
+
+  <section data-label="Tempo and swing" class="list">
+    <p class="kicker">Speed and feel</p>
+    <h2>Tempo and swing</h2>
+    <ul>
+      <li><b>Tempo:</b> beats per minute, from 60 to 180.</li>
+      <li>At 120 BPM, one step lasts 125 ms.</li>
+      <li><b>Swing:</b> every second step comes a little late, from 0 to 60%.</li>
+    </ul>
+    <aside class="notes">Play the beat at 0% swing, then at 30%. Ask which one makes you nod your head. On the box, TEMPO mode lets you tap a pad in time, and the TONE knob sets the BPM.</aside>
+  </section>
+
+  <section data-label="STEP mode" class="split pic-left">
+    <div class="words">
+      <p class="kicker">On the box</p>
+      <h2>STEP mode</h2>
+      <div class="list"><ul>
+        <li>Tap SOUND, then a pad, to pick a sound.</li>
+        <li>Tap STEP. Each pad is now a step.</li>
+        <li>Pad 1 is step 1. Pad 16 is step 16.</li>
+        <li>Tap STEP again to go back.</li>
+      </ul></div>
+    </div>
+    <div class="pic" style="background-image:url('../img/box.webp')"></div>
+    <aside class="notes">Demo with the beat playing: press PLAY, pick the snare, tap STEP, then add snare hits with the pads. The box screen shows the grid for the sound you picked.</aside>
+  </section>
+
+  <section data-label="Mission 3" class="mission">
+    <p class="kicker">Mission 3</p>
+    <div class="badge"><span class="num">3</span><h2>Your beat</h2></div>
+    <p class="done">Done when you change a pattern so it has 8 or more steps.</p>
+    <aside class="notes">Steps from every row add up. Changing the starter beat is enough, as long as the changed pattern still has 8 or more steps on.</aside>
+  </section>
+
+  <section data-label="Patterns" class="list">
+    <p class="kicker">More than one beat</p>
+    <h2>Patterns and chains</h2>
+    <ul>
+      <li>A box holds up to 16 patterns.</li>
+      <li>In PATTERN mode, pad 1 is pattern 1, pad 2 is pattern 2.</li>
+      <li>The next pad after your last pattern makes a new one.</li>
+      <li>Hold PATTERN and hit 2 or more pads to chain them.</li>
+    </ul>
+    <aside class="notes">A chain plays each pattern for one bar, in the order you hit the pads, round and round. Try a verse pattern and a drop pattern.</aside>
+  </section>
+
+  <section data-label="A mapping" class="statement amber-bg">
+    <p class="kicker">Make it move</p>
+    <h2>This moves that, from here to there.</h2>
+    <p class="sub">A mapping links one input to one setting, between a lowest and a highest number.</p>
+    <aside class="notes">Example: the TONE knob moves the brightness of a sound, from 400 Hz to 9000 Hz. Input, setting, lowest, highest. That is all a mapping is.</aside>
+  </section>
+
+  <section data-label="Mapping" class="open">
+    <p class="kicker">Open the animation</p>
+    <h2>Turn a knob, move a setting</h2>
+    <p class="sub">Drag the lowest and highest handles. Then turn the knob and listen.</p>
+    <a class="go" href="../mapping.html" target="_blank" rel="noopener">Open: mappings</a>
+    <p class="path">lessons/mapping.html</p>
+    <aside class="notes">Set the lowest above the highest and turn the knob. It runs backwards. Ask when that might be useful.</aside>
+  </section>
+
+  <section data-label="Knobs" class="list">
+    <p class="kicker">Controls, then Knobs</p>
+    <h2>Three knobs</h2>
+    <ul>
+      <li><b>TONE:</b> how bright the picked sound is.</li>
+      <li><b>DECAY:</b> how long the picked sound rings.</li>
+      <li><b>FX:</b> how much echo you hear.</li>
+    </ul>
+    <p class="small">That is how a new box starts. Pick anything else on the Knobs page.</p>
+    <aside class="notes">Turn TONE all the way up on a hi-hat while the beat plays. Then open Controls, Knobs and point FX at Drive instead of Echo amount.</aside>
+  </section>
+
+  <section data-label="Map a sensor" class="steps" style="--n:4">
+    <p class="kicker">Tilt or hand</p>
+    <h2>Map a sensor</h2>
+    <ol>
+      <li><b>Open</b>Controls, then Moves or Hand.</li>
+      <li><b>Pick</b>Under Changes, pick a setting.</li>
+      <li><b>Range</b>Set Lowest and Highest.</li>
+      <li><b>Move</b>Tilt the box, or bring your hand close.</li>
+    </ol>
+    <p class="small">On Moves, pick Always, so tilt works without holding LIVE.</p>
+    <aside class="notes">A new box maps no sensor, so this step is needed for mission 4. Demo: set Tilt left and right to Pitch of the selected sound. Pick the bass with SOUND, then tilt while you play it.</aside>
+  </section>
+
+  <section data-label="Mission 4" class="mission">
+    <p class="kicker">Mission 4</p>
+    <div class="badge"><span class="num">4</span><h2>Make it move</h2></div>
+    <p class="done">Done when you use a knob and a sensor to change a sound.</p>
+    <aside class="notes">The hint under Missions says what is missing. It asks you to map a sensor, turn a knob, or move the box or your hand. Shake and swipes do not count here.</aside>
+  </section>
+
+  <section data-label="Check" class="list">
+    <p class="kicker">Check</p>
+    <h2>Four ticks now</h2>
+    <ul>
+      <li>1 · Plug in and play</li>
+      <li>2 · Your sound</li>
+      <li>3 · Your beat: 8 or more steps in a pattern you changed.</li>
+      <li>4 · Make it move: a knob and a sensor change a sound.</li>
+    </ul>
+    <p class="small">Press Save to box so your beat and mappings stay on the box.</p>
+    <aside class="notes">Fingers up again. Teams with four ticks can try a chain of two patterns while mentors help the rest.</aside>
+  </section>
+
+</deck-stage>
+</body>
+</html>

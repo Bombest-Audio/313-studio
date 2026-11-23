@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Workshop 1: Plug in, make a sound</title>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Oswald:wght@400..700&amp;family=Public+Sans:wght@400..700&amp;family=JetBrains+Mono:wght@400;600&amp;display=swap">
+  <link rel="stylesheet" href="deck.css">
+  <script src="deck-stage.js"></script>
+</head>
+<body>
+<deck-stage width="1920" height="1080">
+
+  <section data-label="Title" class="title">
+    <div class="words">
+      <p class="kicker">Workshop 1 · Missions 1 and 2</p>
+      <h1>Plug in.<br><span class="amber">Make a sound.</span></h1>
+      <p class="sub">By the end, your box plays a sound your team made.</p>
+    </div>
+    <div class="pic" style="background-image:url('../img/wave.webp')"></div>
+    <aside class="notes">This workshop has two wins: every pad works, and one pad plays a sound you made. Keep one box per team on the table where everyone can reach it.</aside>
+  </section>
+
+  <section data-label="Plug in" class="steps" style="--n:3">
+    <p class="kicker">Plug in</p>
+    <h2>Three steps to connect</h2>
+    <ol>
+      <li><b>Cable</b>Plug the USB-C cable into the box and your Chromebook.</li>
+      <li><b>Power</b>Slide the power switch on. The screen says 313 READY.</li>
+      <li><b>Connect</b>Press Connect my box. Pick 313&nbsp;Box in the list, then Connect.</li>
+    </ol>
+    <aside class="notes">Do it live on the projector. The list only asks once per Chromebook. No box yet? The app has a virtual box, but mission 1 needs the real pads.</aside>
+  </section>
+
+  <section data-label="Pad numbers" class="split pic-left">
+    <div class="words">
+      <p class="kicker">Count the pads</p>
+      <h2>Pad 1 is bottom left</h2>
+      <div class="list"><ul>
+        <li>Count left to right.</li>
+        <li>Then go up a row.</li>
+        <li>Pad 16 is top right.</li>
+      </ul></div>
+    </div>
+    <div class="pic" style="background-image:url('../img/box.webp')"></div>
+    <aside class="notes">Hold a box up and count out loud with the room. Pads 1 to 4 are the bottom row, and 5 starts the next row up. The kick, snare and hats sit on the bottom row.</aside>
+  </section>
+
+  <section data-label="Mission 1" class="mission">
+    <p class="kicker">Mission 1</p>
+    <div class="badge"><span class="num">1</span><h2>Plug in<br>and play</h2></div>
+    <p class="done">Done when you press all 16 pads on the box.</p>
+    <aside class="notes">Give them two minutes. The missions list in the app counts pads as you go, for example "9 of 16 pads seen". Pads on the virtual box do not count.</aside>
+  </section>
+
+  <section data-label="A sound is a recipe" class="statement amber-bg">
+    <p class="kicker">What is a sound?</p>
+    <h2>A sound is a recipe.</h2>
+    <p class="sub">The box cooks it fresh every time you hit a pad. Change a number, change the sound.</p>
+    <aside class="notes">Ask: what makes a kick sound different from a hi-hat? Take two or three answers, then show the four parts on the next slide.</aside>
+  </section>
+
+  <section data-label="The recipe" class="list">
+    <p class="kicker">The recipe</p>
+    <h2>Four parts</h2>
+    <ul>
+      <li><b>Wave:</b> the shape. Sine, triangle, square, saw or noise.</li>
+      <li><b>Pitch:</b> how high it is, in Hz.</li>
+      <li><b>Pitch drop:</b> a slide down at the start. Kicks have one.</li>
+      <li><b>Decay:</b> how long it rings, in ms.</li>
+    </ul>
+    <aside class="notes">The starter kick is a sine wave at 55 Hz that drops 2 octaves and rings for 350 ms. Noise with a short decay sounds like a hi-hat.</aside>
+  </section>
+
+  <section data-label="Pad to speaker" class="open">
+    <p class="kicker">Open the animation</p>
+    <h2>Follow one hit to the speaker</h2>
+    <p class="sub">Seven stops between your finger and your ears. Then change the kick recipe and listen.</p>
+    <a class="go" href="../path.html" target="_blank" rel="noopener">Open: from pad to speaker</a>
+    <p class="path">lessons/path.html</p>
+    <aside class="notes">Press Send a hit and walk through the stops. Then scroll to the kick recipe, set Pitch drop to 0 and play it. Ask what changed at the start.</aside>
+  </section>
+
+  <section data-label="Make a sound" class="steps" style="--n:4">
+    <p class="kicker">On the Sounds page</p>
+    <h2>Make your own sound</h2>
+    <ol>
+      <li><b>Pick</b>Open Sounds. Pick a sound to start from.</li>
+      <li><b>Copy</b>Press New sound from this one.</li>
+      <li><b>Change</b>Move the sliders. Press Play here.</li>
+      <li><b>Hear it</b>Press Play on box.</li>
+    </ol>
+    <aside class="notes">Demo: copy the kick, raise Pitch to about 110 Hz and cut Pitch drop to half an octave. It turns into a tom. Remind them a copy is needed: the starter sounds do not count for mission 2.</aside>
+  </section>
+
+  <section data-label="Same sound in code" class="code">
+    <p class="kicker">The same sound, in code</p>
+    <h2>Sliders are numbers</h2>
+    <pre><span class="c"># this is what the Decay slider changes</span>
+box.sounds[<span class="k">"kick"</span>].decay = 0.35   <span class="c"># seconds</span>
+box.sounds[<span class="k">"kick"</span>].pitch = 55     <span class="c"># Hz</span></pre>
+    <aside class="notes">Tick Show the code on the Sounds page and move a slider: the numbers change as you drag. You will write lines like these in Workshop 3.</aside>
+  </section>
+
+  <section data-label="Put it on a pad" class="steps" style="--n:3">
+    <p class="kicker">On the Controls page</p>
+    <h2>Put it on a pad</h2>
+    <ol>
+      <li><b>Pads</b>Open Controls, then Pads.</li>
+      <li><b>Pick</b>Pick a pad. Then pick your new sound.</li>
+      <li><b>Save</b>Press Save to box. Now hit that pad.</li>
+    </ol>
+    <aside class="notes">Save to box is the button at the top of the app. Until you press it, your change lives only on the Chromebook. Hit the pad to prove it.</aside>
+  </section>
+
+  <section data-label="Mission 2" class="mission">
+    <p class="kicker">Mission 2</p>
+    <div class="badge"><span class="num">2</span><h2>Your sound</h2></div>
+    <p class="done">Done when a sound you made is on a pad and saved to the box.</p>
+    <aside class="notes">If the tick does not come, read the hint under Missions. It says either "Make a new sound and give it a pad" or "Press Save to box".</aside>
+  </section>
+
+  <section data-label="Record a sound" class="list">
+    <p class="kicker">Another way</p>
+    <h2>Record a sound</h2>
+    <ul>
+      <li>On Sounds, press Record 2 seconds.</li>
+      <li>Clap, speak or tap the desk, close to the mic.</li>
+      <li>Your recording becomes a new sound. Put it on a pad.</li>
+    </ul>
+    <aside class="notes">It records from the Chromebook mic. The first time, allow the mic in the address bar. A recording counts for mission 2 too, once it is on a pad and saved.</aside>
+  </section>
+
+  <section data-label="Four ways" class="open">
+    <p class="kicker">Open the animation</p>
+    <h2>Four ways to make sound</h2>
+    <p class="sub">The same wave, made four ways. Hear why your box uses way 4.</p>
+    <a class="go" href="../four-ways.html" target="_blank" rel="noopener">Open: four ways</a>
+    <p class="path">lessons/four-ways.html</p>
+    <aside class="notes">Play way 1 twice and ask if it sounds the same both times. Then play way 4 and drag the levels down until it hisses.</aside>
+  </section>
+
+  <section data-label="Check" class="list">
+    <p class="kicker">Check</p>
+    <h2>Two ticks now</h2>
+    <ul>
+      <li>1 · Plug in and play: all 16 pads pressed.</li>
+      <li>2 · Your sound: your sound on a pad, saved to the box.</li>
+    </ul>
+    <p class="small">No tick yet? Read the hint under Missions in the app, or raise a hand.</p>
+    <aside class="notes">Ask each team to hold up fingers for how many ticks they have. Send mentors to any team with fewer than two before Workshop 2.</aside>
+  </section>
+
+</deck-stage>
+</body>
+</html>
