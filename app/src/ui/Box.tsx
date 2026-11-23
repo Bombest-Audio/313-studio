@@ -14,11 +14,42 @@ import type { AiLogEntry } from '../ai/promptPack';
 
 export const STARTING_POINTS = [
   ['beat_machine', 'Beat machine', 'Ships on the box. Pads, beat, knobs.'],
-  ['pocket_synth', 'Pocket synth', 'Play notes with the pads and bend them with tilt.'],
+  ['pocket_synth', 'Pocket synth', 'Play a scale with the pads and bend notes with tilt.'],
   ['midi_controller', 'MIDI controller', 'Play other instruments from the box.'],
-  ['rhythm_game', 'Rhythm game', 'Hit the pads on time.'],
-  ['addon_mod', 'Add-on mods', 'Plug in sensors. The library opens at 3:30.'],
+  ['rhythm_game', 'Rhythm game', 'Hit the pad the screen shows before the bar ends.'],
+  ['addon_mod', 'Add-on mods', 'The screen says which sensor is plugged in. The library opens at 3:30.'],
 ] as const;
+
+/** The current beat machine counts as picked without replacing the work already there. */
+export function StartingPoints(props: {
+  project: Project;
+  onBrief: (brief: Brief) => void;
+  onStartFrom: (id: string) => void;
+}) {
+  const brief = briefOf(props.project);
+  function pick(id: string) {
+    if (id !== 'beat_machine' || props.project.personality !== id) {
+      props.onStartFrom(id);
+      return;
+    }
+    if (!brief.picked) props.onBrief({ ...brief, picked: true });   // mission 6, even when it stays the beat machine
+  }
+  return (
+    <div class="grid2" role="radiogroup" aria-label="Starting point">
+      {STARTING_POINTS.map(([id, title, text]) => (
+        <button
+          key={id}
+          class="card choice"
+          role="radio"
+          aria-checked={props.project.personality === id}
+          onClick={() => pick(id)}
+        >
+          <b>{title}</b><span class="hint">{text}</span>
+        </button>
+      ))}
+    </div>
+  );
+}
 
 /** Missions a team finishes before it may wipe the starter the workshops teach with. */
 const UNLOCK_AFTER = [1, 2, 3, 4, 5];
@@ -52,7 +83,7 @@ export function Box(props: {
   onLog: (entry: AiLogEntry) => void;
   onLoadCode: (code: string) => void;
   earned: number[];
-  onStartFromNothing: () => void;
+  onStartFrom: (id: string) => void;
 }) {
   const { project } = props;
   const brief = briefOf(project);
@@ -129,25 +160,10 @@ export function Box(props: {
       <PitchHelp project={project} onAddToLog={startLogEntry} />
 
       <h2>Starting point</h2>
-      <div class="grid2" role="radiogroup" aria-label="Starting point">
-        {STARTING_POINTS.map(([id, title, text]) => (
-          <button
-            key={id}
-            class="card choice"
-            role="radio"
-            aria-checked={project.personality === id}
-            onClick={() => {
-              props.onChange('personality', id);
-              if (!brief.picked) props.onBrief({ ...brief, picked: true });   // mission 6, even when it stays the beat machine
-              if (id === 'midi_controller') props.onChange('midi.enabled', true);   // its code relies on the engine sending MIDI
-            }}
-          >
-            <b>{title}</b><span class="hint">{text}</span>
-          </button>
-        ))}
-      </div>
+      <p class="hint">Switching to a new starting point replaces sounds, pads and code after you confirm.</p>
+      <StartingPoints project={project} onBrief={props.onBrief} onStartFrom={props.onStartFrom} />
       <div class="grid2">
-        <StartFromNothing earned={props.earned} onStart={props.onStartFromNothing} />
+        <StartFromNothing earned={props.earned} onStart={() => props.onStartFrom('toolkit')} />
       </div>
       <div class="row">
         <button class="btn" onClick={() => props.onLoadCode(STARTING_CODE[project.personality] ?? STARTING_CODE.beat_machine)}>
