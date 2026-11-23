@@ -319,6 +319,16 @@ class Hardware:
         if self.addons:
             self.log("add-ons: " + ", ".join(self.addons))
 
+    def built_in_sensors(self):
+        """The built-in sensors that answered at start, for the app's hello: "motion" (tilt, shake, tap) and "hand"
+        (swipes, hand distance, colour). Empty on a box with neither fitted."""
+        found = []
+        if self.motion is not None:
+            found.append("motion")
+        if self.gesture is not None:
+            found.append("hand")
+        return found
+
     def _scan(self):
         while not self.i2c.try_lock():
             pass

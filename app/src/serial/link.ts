@@ -1,9 +1,11 @@
 // Live-link framing, app side. Mirror of firmware/CIRCUITPY/lib/box/link.py; spec in docs/live-link.md.
 // The box prints "@313 {json}" lines among ordinary console output. We split the two.
+import type { Sensor } from '../project/sensors';
+
 export const TAG = '@313 ';
 
 export type BoxMessage =
-  | { hello: { engine: string; format: number; project: string; sounds: string[]; hooks: string[]; usb_power: boolean; addons: string[] } }
+  | { hello: { engine: string; format: number; project: string; sounds: string[]; hooks: string[]; usb_power: boolean; addons: string[]; sensors?: unknown } }
   | { ev: 'pad'; n: number; on: boolean }
   | { ev: 'key'; name: string; on: boolean }
   | { ev: 'knob'; k: 'tone' | 'decay' | 'fx'; v: number }
@@ -20,6 +22,14 @@ export type BoxMessage =
   | { project: unknown }
   | { saved: boolean }
   | { recorded: string | null; ok: boolean; error: string | null };
+
+/** The built-in sensors a hello names, or null when it does not say (a box from before the field): null is "not known".
+ *  Spec: docs/live-link.md, "Built-in sensors". */
+export function helloSensors(hello: { sensors?: unknown }): Sensor[] | null {
+  if (!Array.isArray(hello.sensors)) return null;
+  const known = hello.sensors.filter((s): s is Sensor => s === 'motion' || s === 'hand');
+  return known.length || !hello.sensors.length ? known : null;
+}
 
 /** What a hand does to the pretend box: press or release a pad or key, or turn a knob. Only the pretend box takes these. */
 export type Hand =

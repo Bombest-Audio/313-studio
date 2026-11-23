@@ -2,7 +2,8 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { BoxConnection, serialSupported } from './serial/connection';
 import { simUrl } from './serial/simUrl';
-import type { BoxMessage, Hand } from './serial/link';
+import { helloSensors, type BoxMessage, type Hand } from './serial/link';
+import type { Sensor } from './project/sensors';
 import { saveFiles, type BoxFile } from './serial/rawRepl';
 import { chooseStartingPoint, setPath, starter, STARTER_MY_BOX } from './project/starter';
 import type { Project, SoundRecipe } from './project/types';
@@ -35,7 +36,7 @@ const virtualBox = new VirtualBox();
 export function App() {
   const [conn, setConn] = useState<BoxConnection | null>(null);
   const [virtual, setVirtual] = useState(false);
-  const [hello, setHello] = useState<{ engine: string; project: string; addons: string[] } | null>(null);
+  const [hello, setHello] = useState<{ engine: string; project: string; addons: string[]; sensors: Sensor[] | null } | null>(null);
   const [project, setProject] = useStored<Project>('project', starter, upgradeProject);
   const [code, setCode] = useStored<string>('my_box', () => STARTER_MY_BOX);
   const [panel, setPanel] = useState<Panel>('play');
@@ -58,7 +59,7 @@ export function App() {
   const [soundDraft, setSoundDraft] = useState<HelperDraft>(EMPTY_DRAFT);
   const [history, setHistory] = useStoredBig<Version[]>('history', []);
   const { clips, loaded: clipsLoaded, addClip, replaceClips, note: clipNote } = useClips(project.sounds);   // kept in IndexedDB
-  const [seen, setSeen] = useState({ pads: [] as number[], knob: false, sensor: false, saved: false });
+  const [seen, setSeen] = useState({ pads: [] as number[], knobTargets: {} as MissionState['knobTargets'], sensor: false, saved: false });
   const projectRef = useRef(project);
   projectRef.current = project;
   const errorCount = useRef(0);
@@ -86,6 +87,15 @@ export function App() {
     if (message.on) setSeen((seen) => (seen.pads.includes(message.n) ? seen : { ...seen, pads: [...seen.pads, message.n] }));
     const sound = projectRef.current.pads[message.n];
     setLive((live) => withPad(live, message.n, message.on, sound));
+  }
+
+  function onKnob(knob: keyof Project['knobs']) {
+    const mapping = projectRef.current.knobs[knob];
+    const path = `knobs.${knob}`;
+    if (!mapping || replacedProject.current || sentSets.current[path] > 0 || refusedPaths.current.includes(path)) return;
+    setSeen((seen) => seen.knobTargets[knob] === mapping.target ? seen : ({
+      ...seen, knobTargets: { ...seen.knobTargets, [knob]: mapping.target },
+    }));
   }
 
   function onKey(message: { name: string; on: boolean }) {
@@ -147,12 +157,12 @@ export function App() {
 
   function onMessage(m: BoxMessage) {
     if ('hello' in m) {
-      setHello({ engine: m.hello.engine, project: m.hello.project, addons: m.hello.addons });
+      setHello({ engine: m.hello.engine, project: m.hello.project, addons: m.hello.addons, sensors: helloSensors(m.hello) });
       playBoot();
     }
     else if ('ev' in m && m.ev === 'pad') onPad(m);
     else if ('ev' in m && m.ev === 'key') onKey(m);
-    else if ('ev' in m && m.ev === 'knob') mark({ knob: true });
+    else if ('ev' in m && m.ev === 'knob') onKnob(m.k);
     else if ('ev' in m && (m.ev === 'swipe' || m.ev === 'shake' || m.ev === 'tap')) onGesture(m);
     else if ('recorded' in m) onRecorded(m);
     else if ('ack' in m) onAck(m);
@@ -184,6 +194,7 @@ export function App() {
         setLive((live) => ({ ...live, screen: null, step: -1 }));   // the box is gone: drop its last screen
       };
       connRef.current = c;
+      mark({ knobTargets: {}, sensor: false });
       setConn(c);
       setVirtual(false);
       await c.send({ cmd: 'hello' });
@@ -355,14 +366,17 @@ export function App() {
     if (version) setCode(version.code);
   };
 
+  // The virtual box has no sensors. A real box says which it has; one from before that field, or no hello yet, is not known.
+  const sensors: Sensor[] | null = conn ? (hello?.sensors ?? null) : virtual ? [] : null;
   const missionState: MissionState = {
     project,
     starter: starter(),
     code,
     starterCode: STARTER_MY_BOX,
     padsSeen: seen.pads,
-    knobMoved: seen.knob,
+    knobTargets: seen.knobTargets,
     sensorMoved: seen.sensor,
+    sensors,
     savedToBox: seen.saved,
     hookRan: code === verifiedCode,
     demoSaved: lastSavedDemo === demoDetails(project),
@@ -413,7 +427,7 @@ export function App() {
           {clipNote && <p class="hint" role="alert">{clipNote}</p>}
           <PanelView
             panel={panel} project={project} live={live} code={code} connected={!!conn}
-            pluggedAddons={hello?.addons ?? []} boxNote={boxNote} consoleText={consoleText} error={error}
+            pluggedAddons={hello?.addons ?? []} sensors={sensors} boxNote={boxNote} consoleText={consoleText} error={error}
             busy={busy} aiLog={aiLog} aiDraft={aiDraft} canGoBack={canGoBack}
             earned={earnedNow} onStartFrom={startFrom}
             onChange={change} onBrief={changeBrief} onPlay={playSound} onCode={setCode} onRun={runCode} onGoBack={goBack}

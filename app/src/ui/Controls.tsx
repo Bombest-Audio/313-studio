@@ -1,6 +1,7 @@
 // The Controls page: what each part of the box does. One page with a switcher, so the left menu stays short.
 // Each section is the panel it always was; this file only picks which one shows.
 import type { Project } from '../project/types';
+import type { Sensor } from '../project/sensors';
 import { useStored } from '../state/useStored';
 import { Addons } from './Addons';
 import { Effects } from './Effects';
@@ -30,9 +31,10 @@ interface Props {
   onPlay: (name: string) => void;
   pluggedAddons: string[];
   connected: boolean;
+  sensors?: Sensor[] | null;     // built-in sensors the box reported; null when not known
 }
 
-export function Controls({ project, onChange, onPlay, pluggedAddons, connected }: Props) {
+export function Controls({ project, onChange, onPlay, pluggedAddons, connected, sensors }: Props) {
   const [section, setSection] = useStored<Section>('controls_section', () => 'pads', fixSection);
   return (
     <>
@@ -41,7 +43,7 @@ export function Controls({ project, onChange, onPlay, pluggedAddons, connected }
           <button key={id} aria-pressed={section === id} onClick={() => setSection(id)}>{label}</button>
         ))}
       </nav>
-      {show(section, { project, onChange, onPlay, pluggedAddons, connected })}
+      {show(section, { project, onChange, onPlay, pluggedAddons, connected, sensors })}
     </>
   );
 }
@@ -51,8 +53,8 @@ function show(section: Section, p: Props) {
     case 'pads': return <Pads project={p.project} onChange={p.onChange} onPlay={p.onPlay} />;
     case 'knobs': return <Knobs project={p.project} onChange={p.onChange} />;
     case 'keys': return <Keys />;
-    case 'moves': return <Moves project={p.project} onChange={p.onChange} />;
-    case 'hand': return <Hand project={p.project} onChange={p.onChange} />;
+    case 'moves': return <Moves project={p.project} onChange={p.onChange} sensors={p.sensors} />;
+    case 'hand': return <Hand project={p.project} onChange={p.onChange} sensors={p.sensors} />;
     case 'effects': return <Effects project={p.project} onChange={p.onChange} />;
     case 'screen': return <Screen project={p.project} onChange={p.onChange} />;
     case 'midi': return <Midi project={p.project} onChange={p.onChange} />;

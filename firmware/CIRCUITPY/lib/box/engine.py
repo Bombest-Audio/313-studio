@@ -201,7 +201,7 @@ class Engine:
         self.link.send({"hello": {"engine": box.VERSION, "format": projectmod.FORMAT,
                                   "project": self.project["name"], "sounds": list(self.project["sounds"]),
                                   "hooks": hooks.summary(), "usb_power": self.hw.on_usb_power(),
-                                  "addons": list(self.hw.addons)}})
+                                  "addons": list(self.hw.addons), "sensors": self.hw.built_in_sensors()}})
 
     # ---------- called by the box API (api.py) ----------
     def set_sound(self, name, key, value):

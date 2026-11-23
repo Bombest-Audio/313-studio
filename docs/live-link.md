@@ -12,7 +12,7 @@ Code: `firmware/CIRCUITPY/lib/box/link.py` (box) and `app/src/serial/link.ts` (a
 
 | Message | When |
 | --- | --- |
-| `{"hello": {"engine", "format", "project", "sounds", "hooks", "usb_power", "addons"}}` | Engine start, and on `{"cmd":"hello"}` |
+| `{"hello": {"engine", "format", "project", "sounds", "hooks", "usb_power", "addons", "sensors"}}` | Engine start, and on `{"cmd":"hello"}`. See "Built-in sensors" below |
 | `{"ev":"pad","n":0-15,"on":bool}` | Pad down / up |
 | `{"ev":"key","name":"PLAY","on":bool}` | Face or shoulder key |
 | `{"ev":"knob","k":"tone"|"decay"|"fx","v":0-1}` | A knob moved enough to matter |
@@ -27,6 +27,13 @@ Code: `firmware/CIRCUITPY/lib/box/link.py` (box) and `app/src/serial/link.ts` (a
 | `{"project":{...}}` | Reply to `dump`: the live project including beat edits made on the box |
 | `{"saved":bool}` | Reply to `save` |
 | `{"recorded":name,"ok":bool,"error":str|null}` | Reply to `record`: 2 s from the box mic is in `/sounds/<name>.wav` |
+
+### Built-in sensors
+
+`sensors` lists the built-in sensors that answered when the engine started: `"motion"` (tilt, shake, tap) and
+`"hand"` (swipes, hand distance, colour). It is `[]` on a box with neither fitted, and on the pretend box. An older
+box sends no `sensors` field: the app treats that as "not known" and acts as if both are there. With the field, the
+app checks mission 4 without a sensor on a box that has none, and the Moves and Hand sections say the box lacks it.
 
 ## App -> box
 
