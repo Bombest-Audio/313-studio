@@ -23,7 +23,7 @@ export type ImportResult =
   | { ok: false; message: string };
 
 const MAX_CLIP_BYTES = 200_000;          // the app records at most 2 s of 16 kHz mono 16-bit, about 64 KB
-const CLIP_NAME = /^[A-Za-z0-9_-]{1,40}$/;
+export const CLIP_NAME = /^[A-Za-z0-9_-]{1,40}$/;
 
 export function toBase64(bytes: Uint8Array): string {
   let text = '';

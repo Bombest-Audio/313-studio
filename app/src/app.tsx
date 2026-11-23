@@ -25,6 +25,7 @@ import { demoDetails, earnedIds, sensorWasUsed, type MissionState } from './miss
 import { downloadText } from './download';
 import { useBootSplash } from './state/useBootSplash';
 import { useStored, useStoredBig } from './state/useStored';
+import { useClips } from './state/useClips';
 import { load, store } from './storage';
 
 const RUN_CHECK_MS = 3000;     // a run counts as "worked" if no error shows up this long after the restart
@@ -56,7 +57,7 @@ export function App() {
   const [aiDraft, setAiDraft] = useState<HelperDraft>(EMPTY_DRAFT);
   const [soundDraft, setSoundDraft] = useState<HelperDraft>(EMPTY_DRAFT);
   const [history, setHistory] = useStoredBig<Version[]>('history', []);
-  const [clips, setClips] = useState<Record<string, Uint8Array>>({});
+  const { clips, addClip, replaceClips, note: clipNote } = useClips(project.sounds);   // kept in IndexedDB
   const [seen, setSeen] = useState({ pads: [] as number[], knob: false, sensor: false, saved: false });
   const projectRef = useRef(project);
   projectRef.current = project;
@@ -233,7 +234,7 @@ export function App() {
     setReplacement(true);
     setProject((p) => ({ ...toolkitProject(), brief: { ...briefOf(p), picked: true } }));
     setCode(STARTING_CODE.toolkit);
-    setClips({});
+    replaceClips({});
   }
 
   function playSound(name: string, where: 'box' | 'here' = conn ? 'box' : 'here') {
@@ -337,7 +338,7 @@ export function App() {
     if (!result.ok) return result.message;
     setReplacement(true);
     setProject(result.file.project);
-    setClips(result.clips);
+    replaceClips(result.clips);
     if (result.file.code) setCode(result.file.code);
     setAiLog(result.file.aiLog);
     return null;
@@ -405,7 +406,7 @@ export function App() {
           {writeError && <div class="errcard" role="alert">{writeError}</div>}
           <PanelView
             panel={panel} project={project} live={live} code={code} connected={!!conn}
-            pluggedAddons={hello?.addons ?? []} boxNote={boxNote} consoleText={consoleText} error={error}
+            pluggedAddons={hello?.addons ?? []} boxNote={boxNote} clipNote={clipNote} consoleText={consoleText} error={error}
             busy={busy} aiLog={aiLog} aiDraft={aiDraft} canGoBack={canGoBack}
             earned={earnedNow} onStartFromNothing={startFromNothing}
             onChange={change} onBrief={changeBrief} onPlay={playSound} onCode={setCode} onRun={runCode} onGoBack={goBack}
@@ -413,7 +414,7 @@ export function App() {
             onAiDraft={(change) => setAiDraft((d) => ({ ...d, ...change }))}
             soundDraft={soundDraft}
             onSoundDraft={(change) => setSoundDraft((d) => ({ ...d, ...change }))}
-            onAddSound={addSound} onClip={(name, wav) => setClips((c) => ({ ...c, [name]: wav }))}
+            onAddSound={addSound} onClip={addClip}
             onAskSound={logSoundIdea}
             onBeatTransport={(action) => conn?.send({ cmd: 'beat', action })}
             onHand={conn ? (conn.simulated ? (hand) => conn.send({ hand }) : undefined) : virtualHand}

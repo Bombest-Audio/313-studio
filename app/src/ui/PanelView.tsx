@@ -28,6 +28,7 @@ export interface PanelViewProps {
   connected: boolean;
   pluggedAddons: string[];
   boxNote: string;
+  clipNote: string;          // warns when recordings will not survive a reload
   consoleText: string;
   error: (FriendlyError & { traceback: string }) | null;
   busy: string | null;
@@ -70,7 +71,7 @@ export function PanelView(p: PanelViewProps) {
       return (
         <Sounds
           project={project} onChange={onChange} onPlay={p.onPlay} connected={p.connected} code={p.code}
-          boxNote={p.boxNote} onRecordOnBox={p.onRecordOnBox} onAddSound={p.onAddSound}
+          boxNote={p.boxNote} clipNote={p.clipNote} onRecordOnBox={p.onRecordOnBox} onAddSound={p.onAddSound}
           onClip={p.onClip} onAsk={p.onAskSound} draft={p.soundDraft} onDraft={p.onSoundDraft}
         />
       );

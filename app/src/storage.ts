@@ -1,5 +1,5 @@
 // Per-Chromebook autosave. localStorage can be missing or full (private window, policy), so every call is guarded.
-// Small settings live in localStorage. Bigger things (the run history) live in IndexedDB below.
+// Small settings live in localStorage. Bigger things (the run history, recorded clips) live in IndexedDB below.
 const PREFIX = '313studio:';
 
 export function load<T>(key: string, fallback: T): T {
@@ -33,30 +33,52 @@ function openDb(): Promise<IDBDatabase> {
   });
 }
 
+// Settles when the transaction does, not the request: a full disk (QuotaExceededError) can abort a put after its
+// request said yes.
 function run<T>(mode: IDBTransactionMode, action: (table: IDBObjectStore) => IDBRequest<T>): Promise<T> {
   return openDb().then(
     (db) =>
       new Promise<T>((resolve, reject) => {
-        const request = action(db.transaction(TABLE, mode).objectStore(TABLE));
-        request.onsuccess = () => resolve(request.result);
-        request.onerror = () => reject(request.error);
+        const done = (settle: () => void) => {
+          db.close();
+          settle();
+        };
+        try {
+          const tx = db.transaction(TABLE, mode);
+          const request = action(tx.objectStore(TABLE));
+          tx.oncomplete = () => done(() => resolve(request.result));
+          tx.onabort = tx.onerror = () => done(() => reject(tx.error ?? request.error));
+        } catch (e) {
+          done(() => reject(e));
+        }
       }),
   );
 }
 
-export async function loadBig<T>(key: string, fallback: T): Promise<T> {
+/** Like loadBig, but says whether IndexedDB answered. Code that must not overwrite unread data needs to know. */
+export async function readBig(key: string): Promise<{ ok: true; value: unknown } | { ok: false }> {
   try {
-    const value = await run('readonly', (t) => t.get(key));
-    return value === undefined ? fallback : (value as T);
+    return { ok: true, value: await run('readonly', (t) => t.get(key)) };
   } catch {
-    return fallback;
+    return { ok: false };
   }
 }
 
-export async function storeBig(key: string, value: unknown): Promise<void> {
+/** Like storeBig, but says whether the value was kept. */
+export async function writeBig(key: string, value: unknown): Promise<boolean> {
   try {
     await run('readwrite', (t) => t.put(value, key));
+    return true;
   } catch {
-    /* not remembered: nothing else depends on it */
+    return false;
   }
+}
+
+export async function loadBig<T>(key: string, fallback: T): Promise<T> {
+  const read = await readBig(key);
+  return read.ok && read.value !== undefined ? (read.value as T) : fallback;
+}
+
+export async function storeBig(key: string, value: unknown): Promise<void> {
+  await writeBig(key, value);   /* not remembered: nothing else depends on it */
 }

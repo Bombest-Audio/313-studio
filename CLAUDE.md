@@ -82,7 +82,7 @@ Run both test suites before calling any change done. `.claude/commands/check.md`
   The browser side is `app/src/ai/askAi.ts`; "Copy prompt" stays as the no-Wi-Fi fallback for any AI chat.
 - Storage is per Chromebook (localStorage today, IndexedDB planned) and the box; guard every storage call.
 - Accessibility: real `<button>`/`<input>`/`<label>`, visible focus, 4.5:1 text contrast, 44 px touch targets.
-- `app.tsx` holds the shell and the box messages. Stored state is `state/useStored.ts`, the boot animation is
+- `app.tsx` holds the shell and the box messages. Stored state is `state/useStored.ts`, recorded clips are `state/useClips.ts` (logic in `state/clipStore.ts`), the boot animation is
   `state/useBootSplash.ts`, the picture of the box is `ui/live.ts` (plain data and pure functions). The OLED is three
   files: `ui/oledView.ts` (the data), `ui/oledRender.ts` (pixels), `ui/Oled.tsx` (the component).
 - Six pages in the menu (`ui/PanelView.tsx`): Play, Sounds, Beat, Controls, Code, Box. Controls (`ui/Controls.tsx`)
