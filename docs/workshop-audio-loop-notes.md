@@ -75,6 +75,9 @@ what we believed, what the box showed, and how we found out. Numbers are from th
 - Two kinds of late. Block size sets the grid a note can start on (23 or 46 ms). Step lateness is Python being late
   (worst 45 ms here) and does not care about block size. Students can hear the first and graph the second.
 
+- Blind beats biased. A/B with the order hidden (X Y X Y, X random) and only then reveal. First pick: 23 ms, "def"
+  tighter. One pick is a coin flip; repeat it. Students can run the same test on each other.
+
 ## Open questions (good for students to argue about)
 
 - What made the one-in-700 slow collection?
