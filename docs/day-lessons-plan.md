@@ -28,9 +28,9 @@ landmark.
 | # | Deck | When | Slides (about) | Animations it opens |
 |---|---|---|---|---|
 | 0 | Kickoff: Music Impact Community | Kickoff | 12 | `index.html` |
-| 1 | Hardware: Connect and sound | After idea to code | 14 | Connect, change a sound, test a pad |
+| 1 | Hardware: Connect and sound | After idea to code | 15 | Connect, change a sound, test a pad |
 | 2 | Hardware: Beat and moves | After connect and sound | 14 | `beat-grid.html` (new), `mapping.html` (new) |
-| 3 | Hardware: Code | After beat and moves | 14 | `hooks.html` (new), `make-it-yours.html` |
+| 3 | Hardware: Code | After beat and moves | 16 | `hooks.html` (new), `make-it-yours.html` |
 | 4 | Sprint: your product | 2:00 | 10 | Box page sparks, toolkit |
 | 5 | Brand and pitch | before 5:30 | 10 | |
 | 6 | Advanced: audio lab (25 minutes, optional) | Proposed after the 3:30 check | 16 | `pops.html`, `memory.html`, `timing.html`, `shorter-cleanup.html` |
@@ -54,7 +54,7 @@ landmark.
 Plug in (Connect, pick "313 Box"), press all 16 pads (mission 1, pad numbering from bottom-left), what a sound is
 (a recipe with wave, pitch, drop, and decay), make a sound on the Sounds page, put it on a pad, and save to the box.
 Other ways to make one: record it, or describe it ("Copy sound prompt for your team's AI chat", "Paste the sound
-recipe here", "Add this sound").
+recipe here", "Add this sound"). Use this as an optional example if the team has tested a saved sound and time remains.
 A partner checks the pad after the save. Use the [student lesson](../app/public/lessons/team-sound.html) for the 25-minute sequence.
 
 ### 2. Hardware workshop, beat and moves (missions 3 and 4)
@@ -68,6 +68,11 @@ Your code is `my_box.py`. Hooks: "when this happens, run my code" (`hooks.html`)
 the code block, "Show the changes", "Accept changes", run, keep or go back. What to paste back and how to check it,
 errors say the line and the fix ("Fix my error"), the AI log, mission 5 (your hook runs and you accepted an AI answer),
 menu of ideas (`make-it-yours.html`).
+
+Use the [20-minute student lesson](../app/public/lessons/team-code.html) to pace the workshop. Spend 4 minutes
+reading the pad hook, 6 minutes copying the prompt and reviewing its answer, 6 minutes running and fixing the
+change, and 4 minutes for a teammate to repeat the test. Use the remaining slides as reference if the team gets
+stuck. Demo on pad 16 so teams can repeat it on boxes without motion sensors.
 
 ### 4. Sprint (mission 6)
 Read your card again, idea sparks (twelve products), starting points (beat machine, pocket synth, MIDI controller,
