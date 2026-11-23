@@ -78,7 +78,7 @@ export function Editor(props: {
     return () => view.current?.destroy();
   }, []);
 
-  // Outside changes (accepting the helper's code, a one-click fix) replace the document.
+  // Outside changes (accepting changes from the team's AI chat, a one-click fix) replace the document.
   useEffect(() => {
     const v = view.current;
     if (v && v.state.doc.toString() !== props.value) {

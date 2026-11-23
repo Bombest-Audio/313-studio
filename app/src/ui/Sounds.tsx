@@ -1,10 +1,10 @@
 import { useState } from 'preact/hooks';
 import type { Project, SoundRecipe, Wave } from '../project/types';
-import { buildPack, findBlock, proseOf } from '../ai/promptPack';
-import { projectFacts, type AskInput } from '../ai/packText';
-import { runHelper, SENDS_NOTICE, type HelperDraft } from '../ai/helperDraft';
-import { getTeamCode } from '../ai/teamCode';
+import { buildPack, proseOf, type AiLogEntry } from '../ai/promptPack';
+import { LIMITS, projectFacts, type AskInput } from '../ai/packText';
+import { copyChatPrompt, type ChatDraft, type PatchDraft } from '../ai/chatDraft';
 import { freshName, parseRecipe } from '../project/soundRecipe';
+import { PromptCopy } from './PromptCopy';
 import { Recorder } from './Recorder';
 
 const WAVES: Wave[] = ['sine', 'triangle', 'square', 'saw', 'noise'];
@@ -37,9 +37,11 @@ export function Sounds(props: {
   onPlay: (name: string, where?: 'box' | 'here') => void;
   onAddSound: (name: string, recipe: SoundRecipe) => void;
   onClip: (name: string, wav: Uint8Array) => void;
-  onAsk: (request: string, accepted: boolean) => void;
-  draft: HelperDraft;                                  // lives in app.tsx, so it survives opening another panel
-  onDraft: (change: Partial<HelperDraft>) => void;
+  onLog: (entry: AiLogEntry) => void;
+  /** A pasted recipe became a sound: mark the entry made when its prompt was copied as used. */
+  onUsed: (id: string | null, used: { kind: 'sound'; request: string; added: number; removed: number }) => void;
+  draft: ChatDraft;                                    // lives in app.tsx, so it survives opening another panel
+  onDraft: PatchDraft<ChatDraft>;
   code: string;
   onRecordOnBox: (name: string) => void;
   boxNote: string;
@@ -47,16 +49,12 @@ export function Sounds(props: {
   const names = Object.keys(props.project.sounds);
   const [sel, setSel] = useState(names[0]);
   const [showCode, setShowCode] = useState(true);
-  const { request: idea, pasted, note, asking } = props.draft;
-  const helperAnswer = props.draft.source === 'helper';
-  const reply = helperAnswer ? props.draft.reply : pasted;   // the answer being shown: whichever was set last
+  const { request: idea, pasted } = props.draft;
   const setIdea = (request: string) => props.onDraft({ request });
-  const clearAnswer = () => props.onDraft(helperAnswer ? { reply: '' } : { pasted: '' });
-  const setNote = (note: string) => props.onDraft({ note });
   const s = props.project.sounds[sel];
   if (!s) return null;
   const set = (key: string, v: unknown) => props.onChange(`sounds.${sel}.${key}`, v);
-  const parsed = reply.trim() ? parseRecipe(reply) : null;
+  const parsed = pasted.trim() ? parseRecipe(pasted) : null;
 
   function addSound(name: string, recipe: SoundRecipe) {
     props.onAddSound(name, recipe);
@@ -67,25 +65,16 @@ export function Sounds(props: {
     return { kind: 'sound', request: idea, code: props.code, facts: projectFacts(props.project) };
   }
 
-  async function askHelper() {
-    const asked = idea;
-    const ok = await runHelper(props.onDraft, {
-      team: getTeamCode(),
-      build: inputFor,
-      onReply: (answer) => ({ reply: answer, source: 'helper' }),
-    });
-    if (ok) props.onAsk(asked, false);
-  }
+  const prompt = idea.trim() ? buildPack(inputFor()) : '';
+  const copied = props.draft.copy && props.draft.copy.prompt === prompt ? props.draft.copy : null;
 
-  // The fallback for when the helper is out of reach: copy the pack, use any AI chat, paste the answer below.
-  async function copyPack() {
-    try {
-      await navigator.clipboard.writeText(buildPack(inputFor()));
-      setNote('Copied. Paste it into any AI chat (Ctrl+V), then paste the answer below.');
-    } catch {
-      setNote('Could not copy automatically.');
-    }
-    props.onAsk(idea, false);
+  const copyPrompt = () => copyChatPrompt(prompt, props.draft, props.onDraft, props.onLog, 'sound', idea);
+
+  function addPasted() {
+    if (!parsed?.ok) return;
+    addSound(freshName(names), parsed.recipe);
+    props.onUsed(copied ? props.draft.entryId : null, { kind: 'sound', request: idea, added: 0, removed: 0 });
+    props.onDraft({ pasted: '', copy: null, entryId: null });
   }
 
   return (
@@ -151,46 +140,22 @@ export function Sounds(props: {
         }} />
         <div class="card" style={{ display: 'grid', gap: '8px' }}>
           <h2>Describe a sound</h2>
-          <textarea
-            rows={2}
-            value={idea}
-            onInput={(e) => setIdea((e.target as HTMLTextAreaElement).value)}
-            placeholder="A deep bass drum that sounds like a heartbeat"
-          />
-          <button class="btn" disabled={!idea.trim() || asking} onClick={askHelper}>
-            {asking ? 'Asking...' : 'Ask the helper'}
-          </button>
-          <span class="hint">{SENDS_NOTICE}</span>
-          {note && <span class="hint" role="status">{note}</span>}
-          <details>
-            <summary>No Wi-Fi or no answer? Use any AI chat</summary>
-            <div style={{ display: 'grid', gap: '8px', marginTop: '8px' }}>
-              <button class="btn" disabled={!idea.trim()} onClick={copyPack}>Copy prompt</button>
-              <textarea
-                rows={3}
-                value={pasted}
-                onInput={(e) => props.onDraft({ pasted: (e.target as HTMLTextAreaElement).value, source: 'paste' })}
-                placeholder="Paste the AI's answer here"
-                aria-label="The AI's answer"
-              />
-            </div>
-          </details>
-          {parsed && !parsed.ok && !helperAnswer && <span class="hint" role="alert">{parsed.message}</span>}
-          {parsed && !parsed.ok && helperAnswer && (
-            <div class="card" role="alert" style={{ whiteSpace: 'pre-wrap' }}>
-              {findBlock(reply, 'json').cutOff
-                ? 'That answer was cut off before the sound ended, so it cannot be used. Ask again.'
-                : `${parsed.message}\n\nHere is what it said:\n\n${proseOf(reply) || reply}`}
-            </div>
-          )}
-          {parsed?.ok && proseOf(reply) && <span class="hint" style={{ whiteSpace: 'pre-wrap' }}>{proseOf(reply)}</span>}
-          {parsed?.ok && (
-            <button class="btn good" onClick={() => {
-              addSound(freshName(names), parsed.recipe);
-              props.onAsk(idea, true);
-              clearAnswer();
-            }}>Add this sound</button>
-          )}
+          <label class="slider">
+            <span>What sound do you want?</span>
+            <textarea rows={2} maxLength={LIMITS.request} value={idea}
+              onInput={(e) => setIdea((e.target as HTMLTextAreaElement).value)}
+              placeholder="A deep bass drum that sounds like a heartbeat" />
+          </label>
+          <button class="btn" disabled={!prompt || copied?.copied === null} onClick={copyPrompt}>Copy sound prompt for your team's AI chat</button>
+          <PromptCopy copy={copied} />
+          <label class="slider">
+            <span>Paste the sound recipe here</span>
+            <textarea rows={3} value={pasted}
+              onInput={(e) => props.onDraft({ pasted: (e.target as HTMLTextAreaElement).value })} />
+          </label>
+          {parsed && !parsed.ok && <span class="hint" role="alert">{parsed.message}</span>}
+          {parsed?.ok && proseOf(pasted) && <span class="hint" style={{ whiteSpace: 'pre-wrap' }}>{proseOf(pasted)}</span>}
+          <button class="btn good" disabled={!parsed?.ok} onClick={addPasted}>Add this sound</button>
         </div>
       </div>
     </>

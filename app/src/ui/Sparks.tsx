@@ -8,7 +8,7 @@ export function Sparks() {
   async function copy(i: number) {
     try {
       await navigator.clipboard.writeText(SPARKS[i].ask);
-      setNote({ at: i, text: 'Copied. Paste it into the helper on the Code page, or into your team\'s AI chat.' });
+      setNote({ at: i, text: 'Copied. Paste it into "What do you want?" on the Code page.' });
     } catch {
       setNote({ at: i, text: 'Copy did not work here. Select the ask and press Ctrl+C.' });
     }

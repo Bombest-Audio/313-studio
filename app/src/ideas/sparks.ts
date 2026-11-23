@@ -12,7 +12,7 @@ export interface Spark {
   name: string;
   who: string;
   parts: Part[];
-  /** A first ask the team can send to the helper as it is, or change. */
+  /** A first ask the team can paste into "What do you want?" on the Code page as it is, or change. */
   ask: string;
   /** What to change first on a new box, if anything. */
   first?: string;

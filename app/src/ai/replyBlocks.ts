@@ -1,5 +1,5 @@
-// Reading the fenced blocks of a reply. Pure text code with no Vite imports, so the browser (src/ai/promptPack.ts) and
-// the AI helper server (api/_ask.ts, which checks a reply before sending it on) read replies the same way.
+// Reading the fenced blocks of an answer a team pasted back from its AI chat. Pure text code with no Vite imports, so
+// the tests read answers exactly the way the Code and Sounds pages do.
 
 interface FencedBlock {
   lang: string;
@@ -60,10 +60,4 @@ export function extractBlock(reply: string, lang: 'python' | 'json' = 'python'):
 /** The words of a reply with its code blocks taken out: the bullets after the code, or an answer that had no code. */
 export function proseOf(reply: string): string {
   return fencedBlocks(reply).prose;
-}
-
-/** True when the reply has a closed block of exactly this language tag with something in it. The server's gate: no bare
- *  fences, no whole-reply fallback, no block that was cut off. */
-export function hasClosedFence(reply: string, lang: 'python' | 'json'): boolean {
-  return fencedBlocks(reply).blocks.some((b) => b.closed && b.lang === lang && b.body.trim() !== '');
 }

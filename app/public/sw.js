@@ -1,5 +1,5 @@
 // Offline cache so 313 Studio opens with no Wi-Fi at the venue. Cache-first for our own files, network-only for
-// everything else (the AI helper's POST, fonts are optional). The build fills in the cache name and the file list in the
+// everything else (fonts are optional). The build fills in the cache name and the file list in the
 // two constants below (scripts/stampSw.ts): a new build gets a new cache holding every one of its files, installed before
 // the old cache goes, so a Chromebook that updated online still opens the new app offline.
 const VERSION = '313-studio-__BUILD_ID__';

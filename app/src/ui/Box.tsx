@@ -3,7 +3,6 @@ import type { Project } from '../project/types';
 import { STARTING_CODE } from '../project/starter';
 import { ShowCode } from './ShowCode';
 import { checkedOf, textOf } from './fromEvent';
-import { getTeamCode, setTeamCode } from '../ai/teamCode';
 import { briefOf, type Brief } from '../project/brief';
 import { BriefFields } from './BriefFields';
 import { Sparks } from './Sparks';
@@ -90,7 +89,6 @@ export function Box(props: {
   const picker = useRef<HTMLInputElement>(null);
   const [importError, setImportError] = useState<string | null>(null);
   const [exportNote, setExportNote] = useState<string | null>(null);
-  const [teamCode, setCode] = useState(getTeamCode);
   const [logRequest, setLogRequest] = useState('');
   const [logKept, setLogKept] = useState('');
   const [logNote, setLogNote] = useState<string | null>(null);
@@ -139,21 +137,6 @@ export function Box(props: {
           onInput={(e) => props.onChange('volume', Number(textOf(e)))}
         />
       </label>
-      <label class="slider" style={{ maxWidth: '320px' }}>
-        <span>AI helper team code</span>
-        <input
-          type="text"
-          maxLength={12}
-          autocomplete="off"
-          value={teamCode}
-          onInput={(e) => {
-            const code = textOf(e).toUpperCase();
-            setCode(code);
-            setTeamCode(code);
-          }}
-        />
-      </label>
-      <p class="hint">The code is on the card a mentor gave your team. It is saved on this Chromebook and sent with each ask, so the helper counts asks per team.</p>
       <p class="hint">On batteries the box plays at half of this volume at most.</p>
 
       <BriefFields brief={brief} onBrief={props.onBrief} />

@@ -144,9 +144,9 @@ describe('lessons', () => {
     expect(pages).toContain('index.html');
   });
 
-  it('every idea on the menu starts from an ask the helper can take', () => {
+  it('every idea on the menu starts from an ask that fits the "What do you want?" box', () => {
     const asks = [...read('make-it-yours.html').matchAll(/\['[A-Za-z ]+', [123], '[^']+', '(?:[^'\\]|\\.)+', '((?:[^'\\]|\\.)+)'\]/g)].map((m) => m[1]);
     expect(asks.length).toBe(20);
-    for (const ask of asks) expect(ask.length).toBeLessThanOrEqual(1000);   // the helper refuses longer asks (LIMITS.request)
+    for (const ask of asks) expect(ask.length).toBeLessThanOrEqual(1000);   // the Code page box stops at LIMITS.request
   });
 });

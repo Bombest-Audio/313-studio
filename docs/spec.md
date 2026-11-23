@@ -14,9 +14,11 @@ theme M.I.C.: Music Impact Community) build a music product for a community they
 
 - **Simple mode**: panels with pads, sliders and menus for every part of the box. Each panel has "Show the code".
 - **Advanced mode**: a Python editor for `my_box.py` (hooks into the engine). Full-control level edits `code.py`.
-- **AI helper**: built in, no student accounts. The app sends a prompt pack to `/api/ask` (Claude, key held on the
-  server, team code from a mentor card) and diffs the answer. "Copy prompt" is the fallback for any AI chat.
-  An AI log records what was asked, accepted and changed (judging gives 15% to use of AI).
+- **AI by copy and paste**: the organizers give each team its own AI chat account on the day. The Code page builds a
+  prompt (the box API page, the rules and the team's code and project facts), the team pastes it into its AI chat,
+  pastes the answer back, and the app shows the changes to accept. The Sounds page does the same for a sound recipe.
+  The app itself makes no AI call and holds no key. An AI log records what was asked, accepted and changed (judging
+  gives 15% to use of AI).
 - **Virtual box**: the same sounds through the Chromebook speaker, so teammates work without the hardware.
 
 ## Missions (the app walks teams through these)
@@ -40,7 +42,7 @@ designed in `docs/superpowers/specs/2026-11-22-day-plan-enhancements-design.md`.
   they need, on paper (`docs/community-card.md`) and on the Box page. Kept in `project.json` as `brief`.
 - **Idea sparks**: twelve music product ideas on the Box page, each with a first ask. Inspiration only.
 - **Pitch help**: the Box page copies a name and pitch prompt for the team's own AI chat (the organizers give each
-  team an account). Nothing new goes to `/api/ask`, and the one person field is never in the prompt.
+  team an account). The one person field is never in the prompt.
 - **AI log**: an "Add an entry" form records what a team asked its own AI chat and what it kept.
 
 Starting points: beat machine (ships on the box), pocket synth, MIDI controller, rhythm game, add-on mods (sensor
@@ -61,4 +63,4 @@ Screen (boot text + 32x32 logo, play view), MIDI, Add-ons (auto-detected), Box (
 | --- | --- | --- |
 | Engine pure logic | project load/validate (fx, screen, logo, midi, demo lock), sequencer, controls, hooks, mapping, link framing, 4 starting-point `my_box.py` examples in `firmware/examples/`, tests | |
 | Engine hardware | written, untested on P5. Barebones (Nov 13): every pad, key and knob has a job with only the Pico and the OLED plugged in; knob readings are smoothed; SHIFT + key and TEMPO/SHIFT knob layers; hold-or-tap mode keys, catch pickup for knobs, undo, queued pattern switches and the demo lock (Nov 15, `docs/box-ux.md`; logic tested on CPython, not yet on the board); the screen shows knob values and mode state (muted pads, patterns); LIVE lands on the nearest step; boots with no DAC, VBUS sense or sensors; optional PWM audio (`AUDIO_OUT` in pins.py). Logo draw, drive and lo-fi stage and box-mic recording added (falls back to clean audio if `audiofilters.Distortion` is missing or refuses) | Bring-up on the first board (`.claude/commands/bringup.md`); box mic (`record` command, `mic.py`, `Hardware.record_samples`) |
-| App | connect, live mirror, every simple-mode panel (Sounds with record and describe, Pads, Beat, Knobs, Keys, Moves, Hand, Effects, Screen with pixel logo, MIDI, Add-ons, Box), Code with `box.` autocomplete, error-line marker, AI helper (with copy-prompt fallback), run history in IndexedDB, AI log export, project export/import, missions rail, friendly errors, raw-REPL save, virtual box, PWA | Real-box Web Serial test on a fleet Chromebook |
+| App | connect, live mirror, every simple-mode panel (Sounds with record and describe, Pads, Beat, Knobs, Keys, Moves, Hand, Effects, Screen with pixel logo, MIDI, Add-ons, Box), Code with `box.` autocomplete, error-line marker, help from the team's AI chat (copy the prompt, paste the answer, accept the diff), run history in IndexedDB, AI log export, project export/import, missions rail, friendly errors, raw-REPL save, virtual box, PWA | Real-box Web Serial test on a fleet Chromebook |
