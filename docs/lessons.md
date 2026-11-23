@@ -31,15 +31,15 @@ These are proposed lesson lengths within the agreed day blocks. The two technica
 | 11:00-11:25 | [Turn an idea into a test](../app/public/lessons/team-idea.html), 25 min | Jeff uses his own idea-to-code example. Teams carry one rule and two tests into Thomas's workshop. His handout remains the source for the code example. |
 | 11:25-11:30 | Change over, 5 min | Open Studio and hand one box and a data cable to each team. Put the roles and test where everyone can see them. |
 | 11:30-11:55 | [Connect and make a sound](../app/public/lessons/team-sound.html), 25 min | The tech lead connects. Everyone plays pads. The sound lead makes a sound and another teammate plays it after saving. Missions 1 and 2. |
-| 11:55-12:15 | [Make a beat and a move](../app/public/lessons/team-beat.html), 20 min | The sound lead edits the pattern. A partner tests the knob and tilt and explains what each changes. Missions 3 and 4. |
-| 12:15-12:35 | [Try one change in code](../app/public/lessons/team-code.html), 20 min | The tech lead and a partner change a screen message. The rest of the team predicts the result and one person verifies it on the box. Mission 5. |
+| 11:55-12:15 | [Make a beat and a move](../app/public/lessons/team-beat.html), 20 min | The sound lead edits the pattern. A partner tests a mapped knob or an available sensor and explains what it changes. Missions 3 and 4. |
+| 12:15-12:35 | [Try one change in code](../app/public/lessons/team-code.html), 20 min | The tech lead and a partner change a screen message with the team's AI chat: copy the prompt, paste back the code, read the changes, accept. The rest of the team predicts the result and one person verifies it on the box. Mission 5. |
 | 12:35-1:00 | Help and schedule buffer, up to 25 min | Use this time for any incomplete hardware or AI checks. Stop at lunch. |
 | 2:00-2:10 | [Start the sprint](../app/public/lessons/team-demo.html), 10 min | The product lead reads back the audience and first feature. The team picks a starting point and names an owner and tester. Mission 6. |
 | 3:30 | Check a working feature | Give the box to someone who did not build the feature. Have them try it once. The team fixes one issue or keeps the working version. |
 | 5:15-5:30 | Rehearse and freeze, 15 min | The story lead runs a 60-second rehearsal. Test the demo after saving with Demo lock, then export the project and any AI log. Mission 7. |
 | 6:00 | Submit and pitch | Follow the event team's instructions. Put the exported files and the working box within reach. |
 
-Before students arrive, put the lesson link where teams can open it before connecting. Check access to Studio, the event team's shared AI accounts, and a data cable per box. Have teams use the virtual box while a mentor works on the cable or sensor. Run the hook by hand if AI is unavailable. Resume the live and AI-dependent mission checks when service returns. If workshop time is short, keep one working sound, one edited pattern, and one hook test as the handoff into the sprint.
+Before students arrive, put the lesson link where teams can open it before connecting. Check access to Studio, each team's AI chat account (set up by the organizers), and a data cable per box. The app has no AI of its own: teams copy its prompt into their AI chat, paste back only the code block, read the changes, and accept or go back. Have teams use the virtual box while a mentor works on the cable or sensor. Run the hook by hand if AI is unavailable. Resume the live and AI-dependent mission checks when service returns. If workshop time is short, keep one working sound, one edited pattern, and one hook test as the handoff into the sprint.
 
 ## Run the optional advanced audio lab
 

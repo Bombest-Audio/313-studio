@@ -21,7 +21,7 @@
         <h2>Read, run, check</h2>
         <ol>
           <li><b>4 min.</b> Open Code. Read the example and predict what the screen will show when you hit a pad. Add it or change the message in your own pad hook.</li>
-          <li><b>6 min.</b> Ask Build with AI to change the pad hook's message. Read what changed. Accept only a change you can explain.</li>
+          <li><b>6 min.</b> In "What do you want?", ask to change the pad hook's message. Copy the prompt to your team's AI chat. Paste back only its code block. Press "Show the changes". Accept only if you can explain all the changes.</li>
           <li><b>6 min.</b> Press Run on box. After it restarts, hit the pad and check the screen. If it fails, use the error message or Back to last working.</li>
           <li><b>4 min.</b> Have a teammate repeat the test. Tell the team what changed and what you kept from the AI answer.</li>
         </ol>
@@ -34,7 +34,7 @@
 @box.on_pad
 def show_pad(n):
     box.screen.text("HELLO")</code></pre>
-        <p class="note">If you use the team's AI chat, use Copy prompt to give it the box details. In Box, use Add an entry to record what you asked and kept.</p>
+        <p class="note">The prompt you copy holds your code and the box details, so the chat knows the box. The AI log records each copied prompt and each accepted answer. Never put real names in the chat.</p>
         <p class="note">If AI access fails, type the example and test it anyway. Record what you did. The AI mission will need an answer you used.</p>
       </div>
     </section>

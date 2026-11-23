@@ -13,11 +13,11 @@
   <header>
     <div class="eyebrow">Lesson 8 · your turn</div>
     <h1>Make it yours with AI</h1>
-    <p class="lede">Your team's box starts out the same as every other box. It should not end that way. The AI panel on the Code page of 313 Studio can write code for your box, and you decide what it should do. Here is how to work with it, and a menu of things to build.</p>
+    <p class="lede">Your team's box starts out the same as every other box. It should not end that way. Your team's AI chat can write code for your box, and you decide what it should do. The Code page of 313 Studio makes the prompt for it. Here is how to work with it, and a menu of things to build.</p>
   </header>
 
-  <section class="stage" aria-label="The loop for working with an AI helper">
-    <canvas id="cv" role="img" aria-label="A loop of five steps: ask, read the changes, run it on the box, try to break it, keep it or go back."></canvas>
+  <section class="stage" aria-label="The loop for working with your team's AI chat">
+    <canvas id="cv" role="img" aria-label="A loop of six steps: ask, copy the prompt, paste the code back, read the changes, run it on the box, keep it or go back."></canvas>
     <p id="tip" class="note" style="padding:10px 4px 2px;min-height:3.2em"></p>
   </section>
 
@@ -26,11 +26,12 @@
       <h2>Rules of the road</h2>
       <ol>
         <li><b>Ask for one thing.</b> Say when it should happen and what should happen.</li>
-        <li><b>Read the changes before you accept.</b> Green lines are new. Red lines are going away. If you cannot say what a line does, select it and press "Explain the selected lines".</li>
+        <li><b>Paste back only the code.</b> Use the copy button on the whole code block. Leave the chat text out.</li>
+        <li><b>Read the changes before you accept.</b> Green lines are new. Red lines are going away. If you cannot say what a line does, select it, pick "Explain the selected lines" and copy that prompt.</li>
         <li><b>The box is the judge.</b> An AI can be wrong and still sound sure. Run it. Try to break it.</li>
         <li><b>You can always go back.</b> "Back to last working" undoes a bad change.</li>
         <li><b>Keep private things private.</b> No names, addresses or passwords in anything you ask an AI.</li>
-        <li><b>Own it.</b> The AI log shows what you asked. Be ready to explain every line your box runs.</li>
+        <li><b>Own it.</b> The AI log shows every prompt you copied and every answer you accepted. Be ready to explain every line your box runs.</li>
       </ol>
     </div>
     <div>
@@ -41,13 +42,13 @@
         <tr><td>Fix it.</td><td>My code should show the tempo, but the screen stays blank. Find out why.</td></tr>
         <tr><td>Add effects and a light show and a game.</td><td>One of those. Then the next, after the first one works.</td></tr>
       </table></div>
-      <p class="note" style="margin-top:10px">The AI is told the box's commands, but it can still make things up. If your box says a command does not exist, believe the box.</p>
+      <p class="note" style="margin-top:10px">The prompt tells the AI chat the box's commands, but it can still make things up. If your box says a command does not exist, believe the box.</p>
     </div>
   </section>
 
   <section>
     <h2>Build an ask</h2>
-    <p class="lede">Every good ask has a "when" and a "then". Pick one of each, copy the sentence, and paste it into the AI panel on the Code page. Then change the words to make it yours.</p>
+    <p class="lede">Every good ask has a "when" and a "then". Pick one of each, copy the sentence, and paste it into "What do you want?" on the Code page. Change the words to make it yours. Then press "Copy prompt for your team's AI chat".</p>
   </section>
   <section class="controls" aria-label="Ask builder">
     <div class="group">
@@ -81,11 +82,10 @@
 
   <div class="try">
     <h3>Three ways to test the AI itself</h3>
-    <p class="note">Your team may only get a set number of asks a day, so spend these on purpose.</p>
     <ol>
       <li><b>Ask twice.</b> Ask for the same thing in different words. Compare the two answers. Which one is easier to read?</li>
       <li><b>Ask for the impossible.</b> Ask it to play a song from the internet. The box cannot do that. What does the AI do? Does its code work?</li>
-      <li><b>Break it, then ask.</b> Spell a command wrong on purpose and run it. Read the error. Then use the fix button on the error card. Did it find your mistake?</li>
+      <li><b>Break it, then ask.</b> Spell a command wrong on purpose and run it. Read the error. Then press "Fix my error" and copy that prompt. Did it find your mistake?</li>
     </ol>
   </div>
   <nav class="pager" id="pager" aria-label="Previous and next lesson"></nav>
@@ -93,11 +93,12 @@
 <script src="lesson.js"></script>
 <script>
 var LOOP = [
-  ['ASK', 'Say one thing you want: when it happens, and what happens.'],
-  ['READ THE CHANGES', 'Green lines are added, red lines are removed. Do not accept what you have not read.'],
-  ['RUN IT ON THE BOX', 'Press Run. The box is the only judge that counts.'],
-  ['TRY TO BREAK IT', 'Press it twice. Press it fast. Try it while the beat plays. Bugs hide in the things you did not plan for.'],
-  ['KEEP IT OR GO BACK', 'It works: keep it and ask for the next thing. It does not: press "Back to last working" and ask in a different way.']
+  ['ASK', 'Type one thing in "What do you want?": when it happens, and what happens.'],
+  ['COPY PROMPT', 'Press "Copy prompt for your team\'s AI chat". Paste it into the chat. No real names.'],
+  ['PASTE CODE', 'Copy only the code block from the answer. Put it in "Paste the answer here".'],
+  ['READ THE CHANGES', 'Press "Show the changes". Green lines are added, red lines are removed. Do not accept what you have not read.'],
+  ['RUN ON BOX', 'Press "Accept changes", then Run on box. Press it twice, press it fast. The box is the only judge that counts.'],
+  ['KEEP OR GO BACK', 'It works: keep it and ask for the next thing. It does not: press "Back to last working" and ask in a different way.']
 ];
 var WHENS = [
   'When I hit pad 16 (the top right pad)', 'When I hit pad 13', 'When I let go of a pad', 'When the box starts',
@@ -134,11 +135,11 @@ var IDEAS = [
 
 if (typeof document !== 'undefined') (function () {
   var el = Lab.el, around = 0, area = 'All';
-  // the loop diagram: five stops in a ring and a marker that travels round
+  // the loop diagram: six stops in a ring and a marker that travels round
   var st = Lab.stage(el('cv'), {
-    height: function (W) { return W < 900 ? 300 : 230; },
+    height: function (W) { return W < 900 ? 370 : 230; },
     draw: function (ctx, W, H, C, dt) {
-      around = (around + dt * 0.22) % 5;
+      around = (around + dt * 0.22) % LOOP.length;
       var F = Lab.F, narrow = W < 900, n = LOOP.length, at = Math.floor(around), pts = [];
       for (var i = 0; i < n; i++) {
         if (narrow) pts.push({ x: W / 2, y: 30 + i * 58 });

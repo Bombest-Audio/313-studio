@@ -9,7 +9,8 @@ before the 5:30 freeze.
 
 - Readers are 14 to 18, many new to code. Plain words, sentences under 25 words, one idea per slide.
 - No company or product names anywhere students see (no AI product, chip maker or app brand). The team's AI account
-  is "your team's AI chat". The built-in one is "the helper".
+  is "your team's AI chat". The app has no AI of its own: it makes the prompt, the team copies it into its AI chat,
+  pastes the answer back, sees the changes, and accepts them or not.
 - No em or en dashes. Original designs only.
 - Every number on a slide comes from the box or the repo (`docs/research-*.md`, `docs/box-api.md`, `docs/box-ux.md`).
 - Slide text at least 24 px at 1920 x 1080. One message per slide; the teacher talks, the slide shows.
@@ -27,9 +28,9 @@ landmark.
 | # | Deck | When | Slides (about) | Animations it opens |
 |---|---|---|---|---|
 | 0 | Kickoff: Music Impact Community | Kickoff | 12 | `index.html` |
-| 1 | Hardware: Connect and sound | After idea to code | 14 | Connect, change a sound, test a pad |
+| 1 | Hardware: Connect and sound | After idea to code | 15 | Connect, change a sound, test a pad |
 | 2 | Hardware: Beat and moves | After connect and sound | 14 | `beat-grid.html` (new), `mapping.html` (new) |
-| 3 | Hardware: Code | After beat and moves | 14 | `hooks.html` (new), `make-it-yours.html` |
+| 3 | Hardware: Code | After beat and moves | 16 | `hooks.html` (new), `make-it-yours.html` |
 | 4 | Sprint: your product | 2:00 | 10 | Box page sparks, toolkit |
 | 5 | Brand and pitch | before 5:30 | 10 | |
 | 6 | Advanced: audio lab (25 minutes, optional) | Proposed after the 3:30 check | 16 | `pops.html`, `memory.html`, `timing.html`, `shorter-cleanup.html` |
@@ -43,14 +44,17 @@ landmark.
 6. Seven missions, ticked off by the app itself. (list)
 7. Teams: 3 or 4, every role touches the box.
 8. The community card: who it's for, one person (described, no real names), what they need. 10 minutes. Now.
-9. AI today: the helper in the app, and your team's AI chat. You stay in charge: ask, read, run, keep or change.
-10. The AI log counts: judges give 15% to how you used AI. Log what you kept.
-11. Rules of the room: no real names in prompts, be kind to the hardware, ask a mentor.
+9. AI today: each team has its own AI chat account. The app makes the prompt, you paste the answer back. You stay
+   in charge: ask, copy and paste, read and run, keep or change.
+10. The AI log counts: judges give 15% to how you used AI. Copied prompts and accepted answers log themselves.
+11. Rules of the room: no real names in prompts or the AI chat, be kind to the hardware, ask a mentor.
 12. Go: open the app, plug in, press a pad.
 
 ### 1. Hardware workshop, connect and sound (missions 1 and 2)
 Plug in (Connect, pick "313 Box"), press all 16 pads (mission 1, pad numbering from bottom-left), what a sound is
 (a recipe with wave, pitch, drop, and decay), make a sound on the Sounds page, put it on a pad, and save to the box.
+Other ways to make one: record it, or describe it ("Copy sound prompt for your team's AI chat", "Paste the sound
+recipe here", "Add this sound"). Use this as an optional example if the team has tested a saved sound and time remains.
 A partner checks the pad after the save. Use the [student lesson](../app/public/lessons/team-sound.html) for the 25-minute sequence.
 
 ### 2. Hardware workshop, beat and moves (missions 3 and 4)
@@ -60,8 +64,15 @@ chains, mission 3 (8 or more steps in a pattern you changed), knobs and sensors 
 
 ### 3. Hardware workshop, code (mission 5)
 Your code is `my_box.py`. Hooks: "when this happens, run my code" (`hooks.html`), the box API in one slide
-(`docs/box-api.md`), the helper: ask, read the diff, run, keep or go back, errors say the line and the fix, the AI log,
-mission 5 (your hook runs and you used an AI answer), menu of ideas (`make-it-yours.html`).
+(`docs/box-api.md`), get help from your team's AI chat: ask in "What do you want?", copy the prompt, paste back only
+the code block, "Show the changes", "Accept changes", run, keep or go back. What to paste back and how to check it,
+errors say the line and the fix ("Fix my error"), the AI log, mission 5 (your hook runs and you accepted an AI answer),
+menu of ideas (`make-it-yours.html`).
+
+Use the [20-minute student lesson](../app/public/lessons/team-code.html) to pace the workshop. Spend 4 minutes
+reading the pad hook, 6 minutes copying the prompt and reviewing its answer, 6 minutes running and fixing the
+change, and 4 minutes for a teammate to repeat the test. Use the remaining slides as reference if the team gets
+stuck. Demo on pad 16 so teams can repeat it on boxes without motion sensors.
 
 ### 4. Sprint (mission 6)
 Read your card again, idea sparks (twelve products), starting points (beat machine, pocket synth, MIDI controller,
