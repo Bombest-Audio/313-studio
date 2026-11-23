@@ -13,12 +13,12 @@ import { explain, type FriendlyError } from './errors/friendly';
 import { Connect } from './ui/Connect';
 import { IDLE_LIVE, withKey, withKnob, withPad, type Live } from './ui/live';
 import { PanelView, PANELS, type Panel } from './ui/PanelView';
-import { EMPTY_DRAFT, type HelperDraft } from './ai/helperDraft';
+import { EMPTY_CHAT, EMPTY_CODE_CHAT, type ChatDraft, type CodeChatDraft } from './ai/chatDraft';
 import { MissionsRail } from './ui/MissionsRail';
 import { asView } from './ui/oledView';
 import type { AiLogEntry } from './ai/promptPack';
 import { adoptFromBox, withBoxBeat } from './project/adopt';
-import { acceptedCount, exportAiLog, readAiLog } from './ai/aiLog';
+import { acceptedCount, exportAiLog, markUsed, readAiLog, type UsedAnswer } from './ai/aiLog';
 import { upgradeProject } from './project/upgrade';
 import { exportProject, fileNameFor, importProject, missingClips } from './project/projectFile';
 import { lastWorking, remember, type Version } from './project/history';
@@ -53,10 +53,10 @@ export function App() {
   const [live, setLive] = useState<Live>(IDLE_LIVE);
   const [aiLog, setAiLog] = useStored<AiLogEntry[]>('ailog', () => [], readAiLog);
   const [earned, setEarned] = useStored<number[]>('missions_earned', () => [], fixEarned);
-  // The helper's text and answers live here, not in the Code and Sounds panels, so opening another panel loses nothing
-  // and an ask that finishes while its panel is closed still lands.
-  const [aiDraft, setAiDraft] = useState<HelperDraft>(EMPTY_DRAFT);
-  const [soundDraft, setSoundDraft] = useState<HelperDraft>(EMPTY_DRAFT);
+  // What a team typed and pasted for its AI chat lives here, not in the Code and Sounds panels, so opening another panel
+  // (say, to look something up) loses nothing.
+  const [aiDraft, setAiDraft] = useState<CodeChatDraft>(EMPTY_CODE_CHAT);
+  const [soundDraft, setSoundDraft] = useState<ChatDraft>(EMPTY_CHAT);
   const [history, setHistory] = useStoredBig<Version[]>('history', []);
   const { clips, loaded: clipsLoaded, addClip, replaceClips, note: clipNote } = useClips(project.sounds);   // kept in IndexedDB
   const [seen, setSeen] = useState({ pads: [] as number[], knobTargets: {} as MissionState['knobTargets'], sensor: false, saved: false });
@@ -79,9 +79,7 @@ export function App() {
     conn?.send({ cmd: 'record', name });
   }
 
-  function logSoundIdea(request: string, accepted: boolean) {
-    addLog({ at: new Date().toISOString(), kind: 'sound', request, accepted, added: 0, removed: 0 });
-  }
+  const markAnswerUsed = (id: string | null, used: UsedAnswer) => setAiLog((log) => markUsed(log, id, used));
 
   function onPad(message: { n: number; on: boolean }) {
     if (message.on) setSeen((seen) => (seen.pads.includes(message.n) ? seen : { ...seen, pads: [...seen.pads, message.n] }));
@@ -432,11 +430,11 @@ export function App() {
             earned={earnedNow} onStartFrom={startFrom}
             onChange={change} onBrief={changeBrief} onPlay={playSound} onCode={setCode} onRun={runCode} onGoBack={goBack}
             onClearError={() => setError(null)} onLog={addLog} onRecordOnBox={recordOnBox}
-            onAiDraft={(change) => setAiDraft((d) => ({ ...d, ...change }))}
+            onAiDraft={(change) => setAiDraft((d) => ({ ...d, ...(typeof change === 'function' ? change(d) : change) }))}
             soundDraft={soundDraft}
-            onSoundDraft={(change) => setSoundDraft((d) => ({ ...d, ...change }))}
+            onSoundDraft={(change) => setSoundDraft((d) => ({ ...d, ...(typeof change === 'function' ? change(d) : change) }))}
             onAddSound={addSound} onClip={addClip}
-            onAskSound={logSoundIdea}
+            onUsed={markAnswerUsed}
             onBeatTransport={(action) => conn?.send({ cmd: 'beat', action })}
             onHand={conn ? (conn.simulated ? (hand) => conn.send({ hand }) : undefined) : virtualHand}
             onExportProject={exportFile}

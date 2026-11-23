@@ -1,5 +1,5 @@
-// "Add an entry" on the Box page: the AI log only sees the built-in helper, so a team writes in what it asked its
-// own AI chat. Judges give 15% for use of AI, so this keeps that work in the exported log.
+// "Add an entry" on the Box page: the AI log only sees prompts copied from the Code and Sounds pages, so a team writes
+// in anything else it asked its own AI chat. Judges give 15% for use of AI, so this keeps that work in the exported log.
 import { textOf } from './fromEvent';
 
 export const KEPT_FIELD_ID = 'ai-log-kept';

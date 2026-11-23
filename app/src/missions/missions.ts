@@ -139,7 +139,7 @@ export const MISSIONS: Mission[] = [
     goal: 'Run your own hook, and use an AI answer.',
     done: (s) => s.hookRan && s.code !== s.starterCode && s.aiAnswersUsed >= 1,
     hint: (s) =>
-      s.aiAnswersUsed < 1 ? 'Ask the helper and accept an answer.' : s.code === s.starterCode ? 'Change my_box.py.' : 'Press Run on box.',
+      s.aiAnswersUsed < 1 ? "On the Code page, paste an answer from your team's AI chat and accept the changes." : s.code === s.starterCode ? 'Change my_box.py.' : 'Press Run on box.',
   },
   {
     id: 6,

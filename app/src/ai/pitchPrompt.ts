@@ -1,5 +1,5 @@
 // The name and pitch prompt a team copies into its own AI chat (Box page, "Get help with our name and pitch").
-// Nothing here goes to /api/ask. The "one person" field is never put in: it describes a real person.
+// The team writes what it kept in the AI log by hand. The "one person" field is never put in: it describes a real person.
 import cheatSheet from '../../../docs/box-api.md?raw';
 import { apiSection, fence } from './packText';
 import { pitchWho, type Brief } from '../project/brief';

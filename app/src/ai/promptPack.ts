@@ -1,6 +1,5 @@
-// The prompt pack: everything an AI needs to help with the box. "Copy prompt" puts it on the clipboard for any AI
-// chat. The AI helper builds the same pack on the server from the same AskInput (packText.ts), so the browser never
-// sends prompt text of its own. Either way the reply comes back as text and we show it as a diff.
+// The prompt pack: everything an AI needs to help with the box. "Copy prompt for your team's AI chat" puts it on the
+// clipboard. The team pastes the answer back, and the Code page shows the code block in it as a diff to accept.
 import cheatSheet from '../../../docs/box-api.md?raw';
 import { buildPackText, type AskInput } from './packText';
 
@@ -12,12 +11,24 @@ export { extractBlock, findBlock, proseOf, type FoundBlock } from './replyBlocks
 
 export type DiffLine = { type: 'same' | 'add' | 'del'; text: string };
 
-/** Line diff via longest common subsequence. Fine for files of a few hundred lines. */
+/** Line diff via longest common subsequence. Bound the work for pasted files and preserve equal edges. */
 export function lineDiff(before: string, after: string): DiffLine[] {
   const a = before.replace(/\s+$/, '').split('\n');
   const b = after.replace(/\s+$/, '').split('\n');
   const n = a.length;
   const m = b.length;
+  if ((n + 1) * (m + 1) > 1_000_000) {
+    let first = 0;
+    while (first < n && first < m && a[first] === b[first]) first++;
+    let tail = 0;
+    while (tail < n - first && tail < m - first && a[n - tail - 1] === b[m - tail - 1]) tail++;
+    return [
+      ...a.slice(0, first).map((text): DiffLine => ({ type: 'same', text })),
+      ...a.slice(first, n - tail).map((text): DiffLine => ({ type: 'del', text })),
+      ...b.slice(first, m - tail).map((text): DiffLine => ({ type: 'add', text })),
+      ...b.slice(m - tail).map((text): DiffLine => ({ type: 'same', text })),
+    ];
+  }
   const lcs = Array.from({ length: n + 1 }, () => new Array<number>(m + 1).fill(0));
   for (let i = n - 1; i >= 0; i--)
     for (let j = m - 1; j >= 0; j--) lcs[i][j] = a[i] === b[j] ? lcs[i + 1][j + 1] + 1 : Math.max(lcs[i + 1][j], lcs[i][j + 1]);
@@ -45,4 +56,5 @@ export interface AiLogEntry {
   added: number;
   removed: number;
   kept?: string;           // outside only: what the team kept or changed
+  id?: string;             // set when a prompt is copied, so accepting its answer marks that same entry used
 }
