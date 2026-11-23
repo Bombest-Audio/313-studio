@@ -181,24 +181,56 @@ collections and the timing of automatic collections on the frozen build open.
 
 ### Why the frozen build collects with 145 KB free
 
-The answer is in the CircuitPython 10.3.2 source, not yet measured on the box. `py/circuitpy_mpconfig.h` turns on
-`MICROPY_GC_SPLIT_HEAP_AUTO`. The collector starts with a small heap (`CIRCUITPY_HEAP_START_SIZE`, 8 KB) and adds
-pieces from the rest of RAM as it needs them. In `gc_alloc` (`py/gc.c`), when the pieces it has are full, it
-collects first, and only adds a new piece if that collection did not free enough.
+`py/circuitpy_mpconfig.h` in CircuitPython 10.3.2 turns on `MICROPY_GC_SPLIT_HEAP_AUTO`. The collector starts with a
+small heap (`CIRCUITPY_HEAP_START_SIZE`, 8 KB) and adds pieces from the rest of RAM as it needs them. In `gc_alloc`
+(`py/gc.c`), when the pieces it has are full, it collects first, and only adds a new piece if that collection did not
+free enough. `gc.mem_free()` (`py/modgc.c`) returns the free space in those pieces plus the largest block of RAM not
+handed to the collector yet (`info.free + info.max_new_split`). So it can say 145 KB free while the pieces are full.
 
-`gc.mem_free()` (`py/modgc.c`) returns the free space in those pieces plus the largest block of RAM not handed to
-the collector yet (`info.free + info.max_new_split`). So it can say 145 KB free while the collector's own pieces are
-full. The engine's rule, collect in a gap once `mem_free()` falls under 48 KB, then never fires, and CircuitPython
-collects wherever an allocation finds the pieces full.
+The box shows it. Each row logs `gc.mem_alloc()` and `gc.mem_free()` around every collection in 20 s of the starter
+beat, with the engine on `main` (the 48 KB rule):
 
-The non-frozen build reached the 48 KB rule because loading the box's code from `/lib` grows the collector's pieces
-until little RAM is left outside them. Frozen code lives in flash, so the pieces stay smaller and fill up first.
+| Build | Collections | Started by | In use before | `mem_free()` before |
+|---|---|---|---|---|
+| Frozen | 15 | CircuitPython, all 15 | 240 to 245 KB | 144 to 149 KB |
+| Not frozen (engine from this change) | 11 | the engine, all 11 | 336 to 341 KB | 46 to 51 KB |
 
-The engine now uses `gc.mem_alloc()` instead (`lib/box/gcplan.py`). A drop of 16 KB or more that the engine did not
-cause is CircuitPython collecting by itself, and the reading just before it is the ceiling. After that, the engine
-collects in a gap once three quarters of the room between the last floor and the ceiling is used. The first
-automatic collection still lands wherever it lands, because the engine has to see one. The 48 KB rule stays as a
-backstop. `tests/test_gc_in_gap.py` covers this with a pretend heap. On the box it still has to be measured.
+Loading the box's code from `/lib` grows the collector's pieces until little RAM is left outside them, so on the
+not-frozen build `mem_free()` does fall to 48 KB and the old rule works. Frozen code lives in flash, the pieces stay
+smaller, and they fill up first.
+
+### Collecting before CircuitPython does
+
+The engine now reads `gc.mem_alloc()` (`lib/box/gcplan.py`). A drop of 16 KB or more that the engine did not cause is
+CircuitPython collecting by itself, and the reading just before it is the ceiling. After that the engine collects in
+a gap once three quarters of the room between the last floor and the ceiling is used. The 48 KB rule stays.
+
+Two things the box taught on the way:
+
+- Each `gc.mem_alloc()` or `gc.mem_free()` call takes about 4.4 ms, because each one walks the whole heap table. The
+  first version read both every 50 ms and judged the gap with a clock read from before them, so some collections
+  started 7 to 9 ms before a step instead of the 19 it allows. The engine now reads the clock after, and reads only
+  `mem_alloc()` once it knows the ceiling. That is the same cost as the one `mem_free()` read on `main`.
+- Looking every 100 ms instead of 50 was too slow: with a 1,000-item list CircuitPython got to its ceiling first 69
+  times in five minutes, against 2 at 50 ms.
+
+Five minutes each, starter beat, 2048-byte buffer, engine from this change:
+
+| Build | Team code keeps | Engine collections | CircuitPython collections | Worst collection | Closest to a step | Recoveries |
+|---|---|---|---|---|---|---|
+| Frozen | Nothing extra | 399 | 1 (at 0.8 s) | 9.0 ms | 20 ms | 0 |
+| Frozen | One 200-item list | 430 | 1 (at 0.6 s) | 9.6 ms | 18 ms | 0 |
+| Frozen | One 1,000-item list | 598 | 2 (at 0.1 and 0.7 s) | 12.2 ms | 38 ms | 0 |
+| Not frozen | Nothing extra | 240 | 0 | 14.1 ms | 20 ms | 0 |
+| Not frozen | One 200-item list | 255 | 0 | 16.8 ms | 21 ms | 0 |
+| Not frozen | One 1,000-item list | 391 | 0 | 20.0 ms | 24 ms | 0 |
+
+On the frozen build CircuitPython now collects by itself only in the first second, before the engine has seen where
+it does. On the not-frozen build the 48 KB rule does the work and the plan never needs a ceiling. The not-frozen
+1,000-item worst, 20.0 ms, misses the 23 ms rule (`gc_ms + 3 < 23`) by a fraction; the earlier run of that case
+reached 17.9 ms. That is how long a collection takes, not when it lands, and it is why the frozen build matters.
+"Closest to a step" is measured inside the timed collection, a moment after the engine judged the gap, so 18 ms
+here is the engine's 19 ms less the time to get there.
 
 ## What this means
 
@@ -221,9 +253,8 @@ change: `_setup_audio` now logs the error and runs without sound, and `test_audi
 
 ## Next
 
-- On the box, check the split-heap explanation: log `gc.mem_alloc()` and `gc.mem_free()` around automatic
-  collections on both builds. Then run the frozen five-minute tests with the engine's new schedule and count
-  collections the engine started against ones CircuitPython started.
+- Try 23 ms blocks on the frozen research build in real use: collections now land between steps and the worst was
+  12.2 ms with a 1,000-item list.
 - Repeat the outlier test at 200, 400 and 800 ms with the same beat and screen settings. Set the run length
   before each trial and report both elapsed time and number of collections.
 - Repeat the screen-disabled test at 400 ms for a direct comparison.
