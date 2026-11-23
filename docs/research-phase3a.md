@@ -246,12 +246,13 @@ after each collection.
 
 `gcplan.py` now learns how fast memory fills and reads again after three quarters of the predicted time to the next
 collection. It skips the read after its own collection (the next reading, corrected for the garbage made since, sets
-the floor), and it does not read while a due collection waits for a gap. It still learns from `gc.mem_alloc()`: a
+the floor), and it does not read while a due collection waits for a gap. Stopping clears the pending decision and
+the comparison sample, so a restart checks the heap again. It still learns from `gc.mem_alloc()`: a
 try with `gc.mem_free()` alone failed on the box, because free memory also rose 8 to 22 KB with nothing collected when
 CircuitPython added a heap piece, and the plan took that for a collection and collected every 120 ms.
 
 Real use (team code, live link, beat, a pad hit every 0.2 to 0.4 s, a knob turn every 2 s), heap checks as a share of
-the loop:
+the loop. These runs predate the review fixes for playback restarts and flat fill rates.
 
 | Build | Block | Team code keeps | Before | After | Heap reads a second | Automatic collections | Recoveries |
 |---|---|---|---|---|---|---|---|

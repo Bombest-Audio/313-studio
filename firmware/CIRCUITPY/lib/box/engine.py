@@ -34,7 +34,7 @@ SCREEN_GAP_MS = 3        # between steps, send only if the send (at most the scr
 # also counts RAM the collector has not been given yet and can stay high right up to a collection. Each reading walks
 # the heap table (about 4.4 ms on the box), so gcplan.py also says when a look is worth it.
 GC_MS = 16
-GC_FREE_BELOW = 48000    # bytes free: always collect in a gap at or below this
+GC_FREE_BELOW = 48000    # free-memory fallback while there is no usable ceiling
 GC_CHECK_MS = 50         # the shortest wait between looks at the heap (gcplan.py decides when a look is worth it)
                          # 100 ms was too slow: with a long list CircuitPython got there first 69 times in 5 min
 _mem_free = getattr(gc, "mem_free", None)   # CircuitPython only; CPython has no mem_free, so there is nothing to do
@@ -105,7 +105,6 @@ class Engine:
         self._next_stream = 0
         self._next_screen = 0
         self._screen_due = 0               # when a waiting screen change must be sent, or 0 if none waits
-        self._next_gc_check = 0
         self._gc_ms = GC_MS                # how long a collection takes here: measured as the box runs
         self._gc_warned = False
         self._gc_plan = GcPlan(GC_FREE_BELOW, GC_CHECK_MS)
@@ -392,7 +391,7 @@ class Engine:
                 return
             self._gc_reads += 1
             used = _mem_alloc() if _mem_alloc else None
-            # mem_free() walks the heap table too: only needed until the plan has a ceiling
+            # mem_free() walks the heap table too. Use it until there is a usable ceiling.
             free = _mem_free() if used is None or not self._gc_plan.has_ceiling else None
             self._gc_due = self._gc_plan.due(used, free, now)
             if not self._gc_due:
@@ -839,6 +838,8 @@ class Engine:
         if field == "playing" and not self.beat.playing:
             self.roll.clear()
             self._skip_once = {}
+            self._gc_due = False
+            self._gc_plan.pause()
         if self.link.watching:
             self.link.send({"beat": field})
 

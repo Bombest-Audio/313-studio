@@ -79,6 +79,22 @@ class GcPlanTest(unittest.TestCase):
         plan.due(101 * KB, 399 * KB, 1000)                    # very slow: the free rule is far away
         self.assertLessEqual(plan.next_read - 1000, LEARN_MS)
 
+    def test_stopping_does_not_treat_a_drop_during_idle_as_a_ceiling(self):
+        plan, now = learned()
+        plan.due(225 * KB, None, now + 50)
+        plan.pause()
+        self.assertEqual(plan.next_read, 0)
+        plan.due(150 * KB, None, now + 700)
+        self.assertEqual(plan.ceiling, 240 * KB)
+
+    def test_a_past_fill_rate_decays_even_when_usage_is_flat(self):
+        plan, now = learned()
+        plan.due(200 * KB, None, now + 500)
+        plan.due(200 * KB, None, now + 550)
+        first_wait = plan.next_read - (now + 550)
+        plan.due(200 * KB, None, now + 600)
+        self.assertGreater(plan.next_read - (now + 600), first_wait)
+
     def test_unknown_readings_change_nothing(self):
         plan = GcPlan(free_below=48 * KB)
         self.assertFalse(plan.due(None, None, 0))

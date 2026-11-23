@@ -4,11 +4,10 @@ Pure logic, tested on CPython.
 CircuitPython 10 grows its heap in pieces (MICROPY_GC_SPLIT_HEAP_AUTO) and collects by itself when the pieces it has
 are full, wherever the loop is (docs/research-phase3a.md). The plan watches gc.mem_alloc(): a drop of MIN_DROP or
 more that the engine did not cause is CircuitPython collecting. The reading before it is the ceiling, the one after
-it the floor. Next time the engine collects in a gap once three quarters of the room between them is used, before
-CircuitPython would. Memory in use never rises when the heap grows a piece, so the drops are real. (Free memory does
-rise then, so gc.mem_free() would mistake growth for a collection.) A reading taken late can only make the ceiling
-too low, which makes the engine collect a little early: the safe side. Until there is a ceiling, gc.mem_free() at or
-under free_below is due too.
+it the floor. The plan asks to collect once three quarters of the estimated room is used. Adding a heap piece can
+raise free memory without lowering memory in use, so the plan only looks for drops in used memory. The readings are
+samples, and can miss collections between polls. When there is no usable ceiling, gc.mem_free() at or below
+free_below is due.
 
 Each reading walks the whole heap table: about 4.4 ms on the box, more than the collections it plans cost in a
 second. So the plan learns how fast memory fills (the fastest seen lately) and reads again after WAIT_SHARE of the
@@ -29,7 +28,7 @@ class GcPlan:
         self.free_below = free_below
         self.check_ms = check_ms
         self.ceiling = None      # bytes in use when CircuitPython last collected by itself
-        self.floor = None        # bytes in use right after the last collection
+        self.floor = None        # estimated bytes in use after the last collection
         self.next_read = 0       # when (ms) the next reading is worth its cost
         self._used_rate = 0.0    # how fast memory in use grows, bytes per ms
         self._free_rate = 0.0    # how fast free memory falls, bytes per ms (used until there is a ceiling)
@@ -52,16 +51,15 @@ class GcPlan:
             self.next_read = now + self.check_ms
             return due
         last = self._last
-        if last is not None:
+        if self._ours is not None:
+            self.floor = max(0, int(used - self._used_rate * (now - self._ours)))
+        elif last is not None:
             dt = now - last[2]
-            if self._ours is not None:            # what the engine's collection left, before the garbage since
-                self.floor = max(0, int(used - self._used_rate * (now - self._ours)))
-            elif last[0] - used >= MIN_DROP:
+            if last[0] - used >= MIN_DROP:
                 self.ceiling, self.floor = last[0], used
             elif dt > 0:
-                if used > last[0]:
-                    self._used_rate = max((used - last[0]) / dt, self._used_rate * RATE_DECAY)
-                if free is not None and last[1] is not None and free < last[1]:
+                self._used_rate = max((used - last[0]) / dt, self._used_rate * RATE_DECAY)
+                if free is not None and last[1] is not None:
                     self._free_rate = max((last[1] - free) / dt, self._free_rate * RATE_DECAY)
         self._ours = None
         self._last = (used, free, now)
@@ -94,3 +92,9 @@ class GcPlan:
             self.next_read = now + self._wait(self.threshold() - self.floor, self._used_rate, SETTLED_MS)
         else:
             self.next_read = now + self.check_ms
+
+    def pause(self):
+        """Read immediately when playback resumes, without comparing across the idle period."""
+        self.next_read = 0
+        self._last = None
+        self._ours = None

@@ -83,7 +83,6 @@ class CollectsBeforeCircuitPythonTests(BoxCase):
         self.engine.beat._next_at = self.box.now_ms() + 5     # no gap yet
         reads = self.heap.reads
         for _ in range(5):
-            self.engine._next_gc_check = 0
             self.engine._collect_in_gap()
         self.assertEqual(self.heap.reads, reads)
         self.assertEqual(self.heap.ours, [])
@@ -96,6 +95,23 @@ class CollectsBeforeCircuitPythonTests(BoxCase):
         self.engine.beat._next_at = self.box.now_ms() + enginemod.GC_MS + enginemod.SCREEN_GAP_MS + 5
         self.engine._collect_in_gap()
         self.assertEqual(len(self.heap.ours), 1)
+
+    def test_a_stop_discards_the_due_decision_even_if_play_restarts_immediately(self):
+        self.engine._gc_due = True
+        self.engine.beat.stop()
+        self.engine.beat.play(self.box.now_ms() + 50)
+        reads = self.heap.reads
+        self.engine._collect_in_gap()
+        self.assertGreater(self.heap.reads, reads)
+        self.assertEqual(self.heap.ours, [])
+
+    def test_gap_is_checked_after_reading_the_heap(self):
+        enginemod._mem_free = lambda: 10 * KB
+        self.heap.READ_MS = 12
+        self.engine.beat._next_at = self.box.now_ms() + enginemod.GC_MS + enginemod.SCREEN_GAP_MS + 5
+        self.engine._collect_in_gap()
+        self.assertEqual(self.heap.ours, [])
+        self.assertTrue(self.engine._gc_due)
 
     def test_stopped_beat_leaves_it_to_circuitpython(self):
         self.engine.beat.stop()
