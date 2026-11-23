@@ -25,6 +25,7 @@ import { demoDetails, earnedIds, sensorWasUsed, type MissionState } from './miss
 import { downloadText } from './download';
 import { useBootSplash } from './state/useBootSplash';
 import { useStored, useStoredBig } from './state/useStored';
+import { useClips } from './state/useClips';
 import { load, store } from './storage';
 
 const RUN_CHECK_MS = 3000;     // a run counts as "worked" if no error shows up this long after the restart
@@ -56,7 +57,7 @@ export function App() {
   const [aiDraft, setAiDraft] = useState<HelperDraft>(EMPTY_DRAFT);
   const [soundDraft, setSoundDraft] = useState<HelperDraft>(EMPTY_DRAFT);
   const [history, setHistory] = useStoredBig<Version[]>('history', []);
-  const [clips, setClips] = useState<Record<string, Uint8Array>>({});
+  const { clips, loaded: clipsLoaded, addClip, replaceClips, note: clipNote } = useClips(project.sounds);   // kept in IndexedDB
   const [seen, setSeen] = useState({ pads: [] as number[], knob: false, sensor: false, saved: false });
   const projectRef = useRef(project);
   projectRef.current = project;
@@ -234,7 +235,7 @@ export function App() {
     setReplacement(true);
     setProject(next.project);
     setCode(next.code);
-    setClips({});
+    replaceClips({});
   }
 
   function playSound(name: string, where: 'box' | 'here' = conn ? 'box' : 'here') {
@@ -299,6 +300,7 @@ export function App() {
   }
 
   function saveAll() {
+    if (!clipsLoaded) return;
     let saved: Project;
     return writeToBox('Save to box', async (active) => {
       const before = projectRef.current;
@@ -324,12 +326,13 @@ export function App() {
     setProject((p) => ({ ...p, sounds: { ...p.sounds, [name]: recipe } }));
   }
 
-  /** Download the project file. Returns a note when a recorded sound's audio is not in this app, so not in the file. */
+  /** Download the project file and report any recorded audio missing from the export. */
   function exportFile(): string | null {
+    if (!clipsLoaded) return 'Wait for your recordings to load, then export again.';
     downloadText(fileNameFor(project), exportProject(project, code, aiLog, clips));
-    const missing = missingClips(project, clips);
-    if (!missing.length) return null;
-    return `Saved. The audio for ${missing.join(', ')} is only on the box, so it is not in this file. Record it again here to keep it.`;
+    return missingClips(project, clips).length
+      ? 'Saved. Some recordings are missing from this file. Record them here to include their audio.'
+      : null;
   }
 
   function importFile(text: string): string | null {
@@ -338,7 +341,7 @@ export function App() {
     if (!result.ok) return result.message;
     setReplacement(true);
     setProject(result.file.project);
-    setClips(result.clips);
+    replaceClips(result.clips);
     if (result.file.code) setCode(result.file.code);
     setAiLog(result.file.aiLog);
     return null;
@@ -392,7 +395,7 @@ export function App() {
         ) : (
           <button class="pill off" onClick={() => connect()}><span class="dot" />Virtual box · connect a real one</button>
         )}
-        <button class="btn primary" disabled={!conn || !!busy} onClick={saveAll}>{busy ?? 'Save to box'}</button>
+        <button class="btn primary" disabled={!conn || !!busy || !clipsLoaded} onClick={saveAll}>{busy ?? 'Save to box'}</button>
       </header>
       <div class="body">
         <nav class="nav" aria-label="Pages">
@@ -404,6 +407,7 @@ export function App() {
         </nav>
         <main>
           {writeError && <div class="errcard" role="alert">{writeError}</div>}
+          {clipNote && <p class="hint" role="alert">{clipNote}</p>}
           <PanelView
             panel={panel} project={project} live={live} code={code} connected={!!conn}
             pluggedAddons={hello?.addons ?? []} boxNote={boxNote} consoleText={consoleText} error={error}
@@ -414,7 +418,7 @@ export function App() {
             onAiDraft={(change) => setAiDraft((d) => ({ ...d, ...change }))}
             soundDraft={soundDraft}
             onSoundDraft={(change) => setSoundDraft((d) => ({ ...d, ...change }))}
-            onAddSound={addSound} onClip={(name, wav) => setClips((c) => ({ ...c, [name]: wav }))}
+            onAddSound={addSound} onClip={addClip}
             onAskSound={logSoundIdea}
             onBeatTransport={(action) => conn?.send({ cmd: 'beat', action })}
             onHand={conn ? (conn.simulated ? (hand) => conn.send({ hand }) : undefined) : virtualHand}

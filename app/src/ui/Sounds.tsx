@@ -145,8 +145,9 @@ export function Sounds(props: {
           onRecordOnBox={props.connected ? () => props.onRecordOnBox(freshName(names, 'box_recording')) : undefined}
           onClip={(wav) => {
           const name = freshName(names, 'my_recording');
-          props.onClip(name, wav);
-          addSound(name, { wave: 'clip', pitch: 220, decay_ms: 1000, volume: 0.8, clip: `${name}.wav` });
+          const clipId = `mic_${crypto.randomUUID().replaceAll('-', '')}`;
+          props.onClip(clipId, wav);
+          addSound(name, { wave: 'clip', pitch: 220, decay_ms: 1000, volume: 0.8, clip: `${clipId}.wav` });
         }} />
         <div class="card" style={{ display: 'grid', gap: '8px' }}>
           <h2>Describe a sound</h2>
