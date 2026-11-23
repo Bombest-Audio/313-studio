@@ -70,6 +70,11 @@ what we believed, what the box showed, and how we found out. Numbers are from th
 - After the fix: on the frozen build CircuitPython collected by itself only in the first second; the engine started
   every other collection, in a gap, worst 12.2 ms with a 1,000-item list, zero recoveries.
 
+- Real use, not a lab beat: 23 ms blocks with pads, knobs, team code and the app watching ran five minutes with zero
+  recoveries on the frozen build. Pads make garbage: 4 collections a second instead of 1.3.
+- Two kinds of late. Block size sets the grid a note can start on (23 or 46 ms). Step lateness is Python being late
+  (worst 45 ms here) and does not care about block size. Students can hear the first and graph the second.
+
 ## Open questions (good for students to argue about)
 
 - What made the one-in-700 slow collection?
