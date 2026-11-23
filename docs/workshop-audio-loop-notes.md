@@ -62,12 +62,20 @@ what we believed, what the box showed, and how we found out. Numbers are from th
 - When the system will not tell you its limit, learn it: see where it collected by itself once, then get ahead of it
   next time (`gcplan.py`).
 
+- Looking costs something. Each `gc.mem_alloc()` or `gc.mem_free()` walks the whole heap table: 4.4 ms on the box,
+  long enough to matter. Reading two of them and then deciding with an old clock made collections start 7 ms before
+  a step. Read the clock after you look, and look only at what you need.
+- How often you check is a design choice with numbers. Checking every 100 ms instead of 50 let CircuitPython win 69
+  times in five minutes instead of 2.
+- After the fix: on the frozen build CircuitPython collected by itself only in the first second; the engine started
+  every other collection, in a gap, worst 12.2 ms with a 1,000-item list, zero recoveries.
+
 ## Open questions (good for students to argue about)
 
 - What made the one-in-700 slow collection?
 - Is 23 ms safe in real use? One box, five minutes per case, says yes up to a 1,000-item list. Is that enough?
-- Why does CircuitPython collect with 145 KB still free on the frozen build? (Answer from the source: split heap and
-  what `mem_free` counts. Still to confirm on the box.)
+- Why does CircuitPython collect with 145 KB still free on the frozen build? (Answered: split heap, and `mem_free`
+  counts RAM the collector does not have yet. Confirmed on the box.)
 - Would a step clock in C (Phase 3b) make block size stop mattering for timing?
 
 ## Workshop shape (draft idea)
