@@ -5,6 +5,7 @@ import type { AiLogEntry } from '../ai/promptPack';
 import type { Project, SoundRecipe } from '../project/types';
 import type { Brief } from '../project/brief';
 import type { Hand as HandAction } from '../serial/link';
+import type { Sensor } from '../project/sensors';
 import { Beat } from './Beat';
 import { Box } from './Box';
 import type { HelperDraft } from '../ai/helperDraft';
@@ -27,6 +28,7 @@ export interface PanelViewProps {
   code: string;
   connected: boolean;
   pluggedAddons: string[];
+  sensors?: Sensor[] | null;       // built-in sensors the box reported; null when not known
   boxNote: string;
   consoleText: string;
   error: (FriendlyError & { traceback: string }) | null;
@@ -55,7 +57,8 @@ export interface PanelViewProps {
   onImportProject: (text: string) => string | null;
   onExportAiLog: () => void;
   earned: number[];
-  onStartFromNothing: () => void;
+  /** Load a starting point's project and code, after the team says yes. */
+  onStartFrom: (id: string) => void;
 }
 
 export function PanelView(p: PanelViewProps) {
@@ -80,6 +83,7 @@ export function PanelView(p: PanelViewProps) {
       return (
         <Controls
           project={project} onChange={onChange} onPlay={p.onPlay} pluggedAddons={p.pluggedAddons} connected={p.connected}
+          sensors={p.sensors}
         />
       );
     case 'code':
@@ -96,7 +100,7 @@ export function PanelView(p: PanelViewProps) {
         <Box
           project={project} aiCount={p.aiLog.length} onChange={onChange} onBrief={p.onBrief} onExport={p.onExportProject}
           onImport={p.onImportProject} onLoadCode={p.onCode} onExportAiLog={p.onExportAiLog} onLog={p.onLog}
-          earned={p.earned} onStartFromNothing={p.onStartFromNothing}
+          earned={p.earned} onStartFrom={p.onStartFrom}
         />
       );
   }

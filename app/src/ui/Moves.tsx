@@ -1,6 +1,8 @@
 import type { Action, Project } from '../project/types';
 import { ACTIONS, actionCode } from '../project/options';
 import { MappingEditor } from './MappingEditor';
+import type { Sensor } from '../project/sensors';
+import { sensorNote } from './sensorNote';
 import { ShowCode } from './ShowCode';
 
 export function ActionPicker(props: { label: string; value: Action; onChange: (a: Action) => void }) {
@@ -14,12 +16,14 @@ export function ActionPicker(props: { label: string; value: Action; onChange: (a
   );
 }
 
-export function Moves(props: { project: Project; onChange: (path: string, value: unknown) => void }) {
+export function Moves(props: { project: Project; onChange: (path: string, value: unknown) => void; sensors?: Sensor[] | null }) {
   const { moves } = props.project;
+  const note = sensorNote(props.sensors ?? null, 'motion');
   return (
     <>
       <h1>Moves</h1>
       <p class="hint">Tilt, shake and tap the box.</p>
+      {note && <p class="hint" role="status">{note}</p>}
       <div class="seg" role="group" aria-label="When do moves work">
         <button aria-pressed={moves.when === 'live'} onClick={() => props.onChange('moves.when', 'live')}>
           While holding LIVE

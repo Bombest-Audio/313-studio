@@ -1,0 +1,144 @@
+/* The day-of decks. Same look as the app (app/src/styles.css): ink, cream, one amber accent. 1920 x 1080 slides.
+   Every size is a variable, so one number resizes the whole deck. Layouts: .title, .statement, .split, .list,
+   .steps, .mission, .code, .open (an animation to open), .image (full-bleed picture with a caption). */
+:root {
+  --ink: #14171c;
+  --ink-2: #1c2027;
+  --line: #3a4250;
+  --cream: #f2f0ea;
+  --cream-2: #dcd8ce;
+  --muted: #b8c0ca;
+  --amber: #f2a93b;
+  --amber-deep: #2a2418;
+  --display: "Oswald", "Arial Narrow", Arial, sans-serif;
+  --body: "Public Sans", Arial, sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, Menlo, monospace;
+
+  --type-hero: 150px;
+  --type-title: 92px;
+  --type-subtitle: 54px;
+  --type-body: 42px;
+  --type-small: 32px;
+  --type-mono: 36px;
+  --pad-top: 110px;
+  --pad-bottom: 100px;
+  --pad-x: 120px;
+  --gap-title: 56px;
+  --gap-item: 30px;
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: #0b0d10; color: var(--cream); }
+body { font-family: var(--body); overflow: hidden; }
+a { color: var(--amber); }
+a:hover { color: var(--cream); }
+
+deck-stage {
+  position: fixed; left: 50%; top: calc(50% - 28px);
+  width: var(--deck-w); height: var(--deck-h);
+  transform: translate(-50%, -50%) scale(var(--deck-scale, 0.5));
+  transform-origin: center center;
+}
+
+.deck-slide {
+  position: absolute; inset: 0; overflow: hidden;
+  background: var(--ink); color: var(--cream);
+  padding: var(--pad-top) var(--pad-x) var(--pad-bottom);
+  display: flex; flex-direction: column; justify-content: center; gap: var(--gap-title);
+}
+.deck-slide[hidden] { display: none; }
+.deck-slide aside.notes { display: none; }
+
+/* type */
+.kicker { font-family: var(--mono); font-size: var(--type-small); color: var(--amber); letter-spacing: 0.08em; text-transform: uppercase; margin: 0; }
+h1, h2 { font-family: var(--display); text-transform: uppercase; letter-spacing: 0.01em; line-height: 0.98; margin: 0; font-weight: 600; text-wrap: balance; }
+h1 { font-size: var(--type-hero); }
+h2 { font-size: var(--type-title); }
+.sub { font-size: var(--type-subtitle); line-height: 1.2; color: var(--cream-2); margin: 0; max-width: 28ch; text-wrap: pretty; }
+p, li { font-size: var(--type-body); line-height: 1.3; margin: 0; text-wrap: pretty; }
+.small { font-size: var(--type-small); color: var(--muted); }
+.amber { color: var(--amber); }
+code, .mono { font-family: var(--mono); }
+p code, li code { font-size: 0.9em; color: var(--amber); }
+
+/* title: words left, picture right, full height */
+.title { flex-direction: row; align-items: stretch; padding: 0; gap: 0; }
+.title .words { flex: 1 1 52%; padding: var(--pad-top) var(--pad-x) var(--pad-bottom); display: flex; flex-direction: column; justify-content: center; gap: var(--gap-title); }
+.title .pic { flex: 1 1 48%; background: var(--cream) center / cover no-repeat; }
+
+/* one big statement */
+.statement h2 { font-size: var(--type-hero); max-width: 14ch; }
+.statement.amber-bg { background: var(--amber); color: var(--ink); }
+.statement.amber-bg .kicker { color: var(--ink); }
+.statement.amber-bg .sub { color: var(--ink); }
+
+/* words and a picture side by side */
+.split { flex-direction: row; align-items: center; gap: 90px; }
+.split .words { flex: 1 1 50%; display: flex; flex-direction: column; gap: var(--gap-title); }
+.split .pic { flex: 1 1 50%; align-self: stretch; margin: calc(var(--pad-top) * -1) calc(var(--pad-x) * -1) calc(var(--pad-bottom) * -1) 0; background: var(--cream) center / cover no-repeat; }
+.split.pic-left { flex-direction: row-reverse; }
+.split.pic-left .pic { margin: calc(var(--pad-top) * -1) 0 calc(var(--pad-bottom) * -1) calc(var(--pad-x) * -1); }
+
+/* lists */
+.list ul, .list ol { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--gap-item); }
+.list li { position: relative; padding-left: 1.3em; }
+.list li::before { content: ""; position: absolute; left: 0; top: 0.42em; width: 0.5em; height: 0.5em; background: var(--amber); }
+.list.two ul { grid-template-columns: 1fr 1fr; column-gap: 80px; }
+
+/* numbered steps across */
+.steps ol { margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(var(--n, 4), minmax(0, 1fr)); gap: 48px; counter-reset: step; }
+.steps li { counter-increment: step; display: flex; flex-direction: column; gap: 22px; border-top: 6px solid var(--amber); padding-top: 28px; font-size: var(--type-small); line-height: 1.3; }
+.steps li::before { content: counter(step); font-family: var(--display); font-size: var(--type-title); line-height: 1; color: var(--amber); }
+.steps li b { font-size: var(--type-body); font-weight: 600; color: var(--cream); }
+
+/* a mission */
+.mission { background: var(--ink-2); }
+.mission .badge { display: flex; align-items: center; gap: 40px; }
+.mission .num { font-family: var(--display); font-size: 220px; line-height: 0.8; color: var(--amber); }
+.mission .done { font-size: var(--type-subtitle); line-height: 1.25; border-left: 8px solid var(--amber); padding-left: 40px; max-width: 30ch; }
+
+/* code */
+.code pre { margin: 0; background: #0e1013; border: 2px solid var(--line); padding: 44px 52px; font-family: var(--mono); font-size: var(--type-mono); line-height: 1.45; color: var(--cream); white-space: pre; }
+.code pre .c { color: var(--muted); }
+.code pre .k { color: var(--amber); }
+
+/* open an animation */
+.open .go { align-self: flex-start; display: inline-flex; align-items: center; gap: 28px; background: var(--amber); color: var(--ink); text-decoration: none; font-family: var(--display); text-transform: uppercase; font-size: var(--type-subtitle); padding: 30px 52px; min-height: 44px; }
+.open .go:hover, .open .go:focus-visible { background: var(--cream); color: var(--ink); outline: 6px solid var(--amber); outline-offset: 6px; }
+.open .path { font-family: var(--mono); font-size: var(--type-small); color: var(--muted); }
+
+/* full-bleed picture with a caption band */
+.image { padding: 0; justify-content: flex-end; background: var(--cream) center / cover no-repeat; }
+.image .band { background: var(--ink); padding: 48px var(--pad-x) 60px; display: flex; flex-direction: column; gap: 18px; }
+
+/* a timeline across the slide */
+.timeline ol { margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(var(--n, 6), minmax(0, 1fr)); gap: 0; }
+.timeline li { border-top: 6px solid var(--line); padding: 34px 24px 0 0; display: flex; flex-direction: column; gap: 14px; }
+.timeline li.now { border-top-color: var(--amber); }
+.timeline .t { font-family: var(--mono); font-size: var(--type-small); color: var(--amber); }
+.timeline .what { font-family: var(--display); text-transform: uppercase; font-size: var(--type-subtitle); line-height: 1.05; }
+.timeline .small { font-size: 28px; }
+
+/* entrance: content is visible by default, and only slides in when motion is welcome */
+@media (prefers-reduced-motion: no-preference) {
+  .deck-slide.is-current > * { animation: rise 420ms cubic-bezier(.2, .7, .2, 1) both; }
+  .deck-slide.is-current > *:nth-child(2) { animation-delay: 80ms; }
+  .deck-slide.is-current > *:nth-child(3) { animation-delay: 160ms; }
+  .deck-slide.is-current > *:nth-child(4) { animation-delay: 240ms; }
+  @keyframes rise { from { opacity: 0; transform: translateY(24px); } }
+}
+
+/* controls outside the scaled stage */
+.deck-nav { position: fixed; left: 0; right: 0; bottom: 0; height: 56px; display: flex; align-items: center; justify-content: center; gap: 12px; background: #0b0d10; font-family: var(--mono); font-size: 16px; color: var(--muted); }
+.deck-nav button { min-width: 44px; min-height: 44px; background: transparent; color: var(--cream); border: 1px solid var(--line); font: inherit; cursor: pointer; padding: 0 14px; }
+.deck-nav button:hover, .deck-nav button:focus-visible { border-color: var(--amber); outline: 2px solid var(--amber); outline-offset: 2px; }
+.deck-nav button[aria-pressed="true"] { background: var(--amber); color: var(--ink); }
+.deck-notes { position: fixed; left: 16px; right: 16px; bottom: 64px; max-height: 32vh; overflow: auto; background: #0e1013; border: 1px solid var(--amber); color: var(--cream); font-size: 18px; line-height: 1.45; padding: 16px 20px; white-space: pre-wrap; }
+
+@media print {
+  @page { size: 1920px 1080px; margin: 0; }
+  html, body { background: var(--ink); overflow: visible; height: auto; }
+  deck-stage { position: static; transform: none; width: auto; height: auto; }
+  .deck-slide, .deck-slide[hidden] { position: relative; display: flex; width: 1920px; height: 1080px; break-after: page; }
+  .deck-nav, .deck-notes { display: none; }
+}

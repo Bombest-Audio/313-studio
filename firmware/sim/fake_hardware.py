@@ -13,6 +13,7 @@ class FakeHardware:
     def __init__(self):
         self.i2c = None                       # no screen: the engine skips the display
         self.addons = {}
+        self.sensors = []                     # built-in sensors hello reports: none, as the app cannot tilt this box
         self.synth = Synthesizer()
         self.usb_power = True
         self.volume = None
@@ -83,6 +84,9 @@ class FakeHardware:
     def poll(self, now):
         events, self._events = self._events, []
         return events
+
+    def built_in_sensors(self):
+        return list(self.sensors)
 
     def on_usb_power(self):
         return self.usb_power

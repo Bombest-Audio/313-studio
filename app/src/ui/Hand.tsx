@@ -2,6 +2,8 @@ import type { Project } from '../project/types';
 import { ActionPicker } from './Moves';
 import { MappingEditor } from './MappingEditor';
 import { actionCode } from '../project/options';
+import type { Sensor } from '../project/sensors';
+import { sensorNote } from './sensorNote';
 import { ShowCode } from './ShowCode';
 import { checkedOf } from './fromEvent';
 
@@ -12,12 +14,14 @@ const SWIPES = [
   ['swipe_right', 'Swipe right'],
 ] as const;
 
-export function Hand(props: { project: Project; onChange: (path: string, value: unknown) => void }) {
+export function Hand(props: { project: Project; onChange: (path: string, value: unknown) => void; sensors?: Sensor[] | null }) {
   const { hand } = props.project;
+  const note = sensorNote(props.sensors ?? null, 'hand');
   return (
     <>
       <h1>Hand</h1>
       <p class="hint">Wave a hand over the window on the box.</p>
+      {note && <p class="hint" role="status">{note}</p>}
       <div class="grid2">
         {SWIPES.map(([key, label]) => (
           <ActionPicker key={key} label={label} value={hand[key]} onChange={(a) => props.onChange(`hand.${key}`, a)} />

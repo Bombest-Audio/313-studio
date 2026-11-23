@@ -1,0 +1,302 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>When this happens, run my code</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;600&family=Public+Sans:wght@400;600&family=JetBrains+Mono:wght@400;600&display=swap">
+<link rel="stylesheet" href="lesson.css">
+<style>
+  .split { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 14px; align-items: start; }
+  @media (max-width: 759px) { .split { grid-template-columns: minmax(0, 1fr); } }
+  code, pre { font-variant-ligatures: none; }
+  #code { padding: 8px 0; }
+  #code span { display: block; padding: 0 12px 0 0; border-left: 3px solid transparent; white-space: pre; }
+  #code span i { display: inline-block; width: 3.2ch; text-align: right; margin-right: 1.4ch; color: var(--muted); font-style: normal; }
+  #code span.run { background: color-mix(in srgb, var(--amber) 22%, transparent); border-left-color: var(--amber); }
+  #code span.bad { background: color-mix(in srgb, var(--red) 24%, transparent); border-left-color: var(--red); }
+  #code span.off { color: var(--muted); }
+  .err { border: 1px solid var(--red); border-left-width: 3px; border-radius: 4px; padding: 10px 12px; font-size: 15px; }
+  .err[hidden] { display: none; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <nav class="topnav" id="topnav" aria-label="Lessons"></nav>
+  <header>
+    <div class="eyebrow">Workshop 3 · mission 5</div>
+    <h1>When this happens, run my code</h1>
+    <p class="lede">The box runs one loop, round and round. Each time round it reads the pads, plays the beat, runs timers and draws the screen. A hook is your code, waiting for its moment in that loop.</p>
+  </header>
+
+  <section class="stage" aria-label="The main loop and your code">
+    <div class="split">
+      <div>
+        <canvas id="cv" role="img" aria-label="The box's main loop as a circle of six stops. A dot goes round them. Events wait at the inputs stop until the dot picks them up."></canvas>
+      </div>
+      <div>
+        <pre id="code" aria-label="my_box.py"></pre>
+      </div>
+    </div>
+    <p id="status" class="note" style="padding:10px 4px 2px;min-height:3em" aria-live="polite"></p>
+    <p id="err" class="err" hidden></p>
+  </section>
+
+  <section class="controls" aria-label="Controls">
+    <div class="group">
+      <span>Make something happen</span>
+      <div class="row">
+        <button id="pad" class="primary" type="button">Press pad 5</button>
+        <button id="shake" type="button">Shake</button>
+        <button id="timer" type="button" aria-pressed="false">Add every 0.5 s</button>
+      </div>
+    </div>
+    <div class="group">
+      <span>The loop</span>
+      <div class="row">
+        <button id="play" type="button">Pause</button>
+        <button id="once" type="button">Next stop</button>
+      </div>
+    </div>
+    <div class="group">
+      <span>Break it on purpose</span>
+      <label class="check"><input autocomplete="off" id="broken" type="checkbox"> Break my code (line 6)</label>
+      <div class="row"><button id="rerun" type="button">Run on box again</button></div>
+    </div>
+  </section>
+
+  <section class="cols">
+    <div>
+      <h2>What you are seeing</h2>
+      <ol>
+        <li>Your press waits at INPUTS until the loop comes round. Then the pad plays its sound.</li>
+        <li>At YOUR HOOKS, the box runs the hook that matches: <code>@box.on_pad</code> for a pad, <code>@box.on_shake</code> for a shake.</li>
+        <li>At TIMERS, an <code>@box.every</code> hook runs if its time has come. Here that is every fourth trip.</li>
+        <li>Pads count from 0 in code. Pad 5 is <code>n == 4</code>.</li>
+        <li>This is slow motion. Each trip here stands for 125 ms of box time, so the beat moves one step a trip. The real loop goes round many times faster.</li>
+      </ol>
+    </div>
+    <div>
+      <h2>When a hook crashes</h2>
+      <ol>
+        <li>The box catches the error. Only that hook pauses. The beat and your other hooks keep going.</li>
+        <li>The screen shows ERR and the line number, like ERR L6. It also shows a ! while a hook is paused.</li>
+        <li>The Code page says what went wrong, on which line, and the likely fix.</li>
+        <li>Fix the line, then press Run on box. That starts every hook again.</li>
+      </ol>
+    </div>
+  </section>
+
+  <div class="try">
+    <h3>Try this</h3>
+    <ol>
+      <li>Press pad 5 three times fast. How many trips round the loop does it take for all three?</li>
+      <li>Tick "Break my code" and press pad 5. Now shake. Does the shake hook still run? Does the beat stop?</li>
+      <li>Mission 5: change <code>my_box.py</code>, run it on the box, and use an answer from the helper. Ask it for a hook that does one small thing.</li>
+      <li>On a new box a shake also makes a random beat. You can change that in the Moves section of the Controls page.</li>
+    </ol>
+  </div>
+  <nav class="pager" id="pager" aria-label="Previous and next lesson"></nav>
+</div>
+<script src="lesson.js"></script>
+<script>
+// ---------- the model: one pass of the main loop (engine.py tick) and hooks.safe_call ----------
+var PASS_MS = 125;                       // box time for one trip round the loop, in this slow-motion model
+var STOPS = [['INPUTS', 'pads, keys, motion'], ['YOUR HOOKS', 'on_pad, on_shake'], ['BEAT', 'due steps'],
+  ['TIMERS', 'every hooks'], ['KNOBS', 'knobs, tilt'], ['SCREEN', 'draw it']];
+var HOOK_LINES = { hit: [3, 7], shaken: [9, 12], blink: [14, 16] };
+var BAD_LINE = 6;
+var TOAST = { error: [3, 2500], team: [2, 1500] };           // priority and how long it shows (toast.py)
+function myBox(broken, timer) {                              // the team's my_box.py
+  var lines = ['import box', '',
+    '@box.on_pad', 'def hit(n):', '    if n == 4:',
+    broken ? '        box.sounds["kick"].pitch = "high"' : '        box.sounds["kick"].pitch = 80',
+    '        box.screen.text("PAD 5!")', '',
+    '@box.on_shake', 'def shaken():', '    box.beat.tempo += 5', '    box.screen.number(box.beat.tempo, "BPM")'];
+  if (timer) lines.push('', '@box.every(0.5)', 'def blink():', '    box.screen.number(box.beat.step + 1, "STEP")');
+  return lines;
+}
+function newBox() {
+  return { now: 0, tempo: 120, step: -1, nextStep: PASS_MS, kick: 55, inbox: [], taken: [], disabled: {}, errors: [],
+           screen: null, queued: null, timerNext: null };
+}
+function post(box, text, kind, ms) {                         // one message slot: same or higher priority replaces it
+  var m = { text: String(text).slice(0, 10), prio: TOAST[kind][0], until: box.now + (ms || TOAST[kind][1]) }, cur = box.screen;
+  if (!cur || m.prio >= cur.prio || box.now >= cur.until) box.screen = m;
+  else if (kind === 'team') box.queued = m;                  // team text waits, one deep
+}
+function expire(box) {
+  if (box.screen && box.now >= box.screen.until) {
+    box.screen = box.queued; box.queued = null;
+    if (box.screen) box.screen.until = box.now + TOAST.team[1];
+  }
+}
+function crash(line, text) { var e = new Error(text); e.line = line; return e; }
+function runHook(box, name, arg, broken) {                   // what the Python in myBox() does
+  if (name === 'hit') {
+    if (arg !== 4) return;
+    if (broken) throw crash(BAD_LINE, "TypeError: pitch needs a number, like 220. It got 'high'.");
+    box.kick = 80; post(box, 'PAD 5!', 'team');
+  } else if (name === 'shaken') {
+    box.tempo = Math.min(180, box.tempo + 5); post(box, 'BPM ' + box.tempo, 'team');
+  } else if (name === 'blink') {
+    post(box, 'STEP ' + (box.step + 1), 'team');
+  }
+}
+function safeCall(box, name, arg, broken) {                  // hooks.safe_call: a crash pauses that one hook
+  if (box.disabled[name]) return 'paused';
+  try { runHook(box, name, arg, broken); return 'ran'; }
+  catch (e) { box.disabled[name] = true; box.errors.push({ hook: name, line: e.line, text: e.message }); return 'crashed'; }
+}
+function runAgain(box) { box.disabled = {}; box.errors = []; box.timerNext = null; }   // like pressing Run on box
+// The six stops, in the order the engine does them. Each returns what happened there.
+function atInputs(box) { box.now += PASS_MS; expire(box); box.taken = box.inbox; box.inbox = []; return box.taken; }
+function atHooks(box, broken) {
+  var out = box.taken.map(function (ev) {
+    var name = ev.kind === 'pad' ? 'hit' : 'shaken';
+    return { hook: name, result: safeCall(box, name, ev.n, broken) };
+  });
+  box.taken = [];
+  return out;
+}
+function atBeat(box) {                                        // at most 2 late steps, like the sequencer
+  var played = [];
+  while (box.now >= box.nextStep && played.length < 2) { box.step = (box.step + 1) % 16; played.push(box.step); box.nextStep += 15000 / box.tempo; }
+  if (box.now >= box.nextStep) box.nextStep = box.now + 15000 / box.tempo;
+  return played;
+}
+function atTimers(box, broken, timer) {                       // hooks.run_timers for one @box.every(0.5)
+  if (!timer) return null;
+  if (box.timerNext === null) box.timerNext = box.now;
+  if (box.now < box.timerNext) return null;
+  var r = safeCall(box, 'blink', null, broken);
+  box.timerNext += 500;
+  if (box.timerNext < box.now) box.timerNext = box.now + 500;
+  return r;
+}
+function atScreen(box) {                                      // the engine reports errors, then draws
+  box.errors.forEach(function (e) { post(box, 'ERR L' + e.line, 'error'); });
+  var errs = box.errors; box.errors = [];
+  return { text: box.screen ? box.screen.text : '', error: !!(box.screen && box.screen.prio === 3), paused: Object.keys(box.disabled).length > 0, reported: errs };
+}
+function pass(box, events, broken, timer) {                   // one whole trip
+  box.inbox = box.inbox.concat(events || []);
+  return { inputs: atInputs(box), hooks: atHooks(box, broken), beat: atBeat(box), knobs: null,
+           timers: atTimers(box, broken, timer), screen: atScreen(box) };
+}
+
+if (typeof document !== 'undefined') (function () {
+  var el = Lab.el, box = newBox(), p = 0, at = -1, lit = {}, glow = 0, crashed = null, broken = false, timer = false;
+  var SPEED = 2.6;                                  // stops per second
+  function hookOf(line) { for (var k in HOOK_LINES) if (line >= HOOK_LINES[k][0] && line <= HOOK_LINES[k][1]) return k; return null; }
+  function showCode() {
+    var lines = myBox(broken, timer);
+    el('code').innerHTML = '';
+    lines.forEach(function (s, i) {
+      var n = i + 1, span = document.createElement('span'), h = hookOf(n), num = document.createElement('i');
+      num.textContent = n; span.appendChild(num); span.appendChild(document.createTextNode(s));
+      if (crashed && n === crashed.line) span.className = 'bad';
+      else if (h && lit[h] && glow > 0) span.className = 'run';
+      else if (h && box.disabled[h]) span.className = 'off';
+      el('code').appendChild(span);
+    });
+  }
+  function say(t) { el('status').textContent = t; }
+  // run what happens at stop i, as the dot reaches it
+  function arrive(i) {
+    if (i === 0) {
+      var got = atInputs(box);
+      if (got.length) say(got.map(function (e) { return e.kind === 'pad' ? 'Pad 5 plays its sound.' : 'The box feels a shake.'; }).join(' ') + ' Your hook runs next.');
+    } else if (i === 1) {
+      atHooks(box, broken).forEach(function (r) {
+        var nice = r.hook === 'hit' ? '@box.on_pad (hit)' : '@box.on_shake (shaken)';
+        if (r.result === 'ran') { lit = {}; lit[r.hook] = true; glow = 1.4; say(nice + ' ran.'); }
+        else if (r.result === 'crashed') { crashed = { hook: r.hook, line: BAD_LINE }; say(nice + ' crashed on line ' + BAD_LINE + '. It is paused now. The beat keeps going.'); }
+        else say(nice + ' is paused, so it did not run. The beat and the other hooks keep going.');
+      });
+    } else if (i === 2) {
+      atBeat(box);
+    } else if (i === 3) {
+      var r = atTimers(box, broken, timer);
+      if (r === 'ran') { lit = { blink: true }; glow = 1.4; }
+    } else if (i === 5) {
+      var s = atScreen(box);
+      s.reported.forEach(function (e) {
+        el('err').hidden = false;
+        el('err').textContent = 'Line ' + e.line + ': ' + e.text.replace(/^TypeError: /, '') + ' Your beat kept playing. This hook is paused until you press Run on box again.';
+      });
+    }
+    showCode();
+  }
+  function advance(dist) {
+    var before = Math.floor(p); p += dist;
+    for (var k = before + 1; k <= Math.floor(p); k++) { at = k % 6; arrive(at); }
+    if (p >= 6) p -= 6;
+  }
+  var st = Lab.stage(el('cv'), {
+    ownButton: true,
+    height: function (W) { return Math.min(W, 420); },
+    draw: function (ctx, W, H, C, dt) {
+      var F = Lab.F, cx = W / 2, cy = H / 2, R = Math.min(W, H) / 2 - 46, bw = Math.min(118, R * 0.95), bh = 44;
+      advance(dt * SPEED);
+      if (glow > 0) { glow -= dt; if (glow <= 0) showCode(); }
+      var ang = function (k) { return -Math.PI / 2 + k * Math.PI / 3; };
+      ctx.strokeStyle = C.line; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(cx, cy, R, 0, 6.3); ctx.stroke();
+      STOPS.forEach(function (s, k) {
+        var x = cx + R * Math.cos(ang(k)), y = cy + R * Math.sin(ang(k)), on = k === at;
+        var hooky = k === 1 || k === 3, col = hooky ? C.amber : C.teal;
+        Lab.box(ctx, x - bw / 2, y - bh / 2, bw, bh, null, null, on, col);
+        ctx.fillStyle = col; ctx.fillRect(x - bw / 2 + 1, y - bh / 2 + 1, bw - 2, 3);
+        Lab.text(ctx, s[0], x, y - 6, on ? C.fg : C.muted, F.head, 'center');
+        ctx.font = F.small;
+        if (ctx.measureText(s[1]).width < bw - 6) Lab.text(ctx, s[1], x, y + 11, C.muted, F.small, 'center');
+      });
+      // events waiting at INPUTS
+      var ix = cx + R * Math.cos(ang(0)), iy = cy + R * Math.sin(ang(0));
+      box.inbox.forEach(function (e, k) {
+        var tx = ix + bw / 2 + 8 + k * 58; if (tx > W - 56) return;
+        Lab.rr(ctx, tx, iy - 11, 52, 22, 4); ctx.fillStyle = C.amber; ctx.fill();
+        Lab.text(ctx, e.kind === 'pad' ? 'pad 5' : 'shake', tx + 26, iy, C['on-amber'], F.tiny, 'center');
+      });
+      // the dot going round
+      var a = -Math.PI / 2 + p * Math.PI / 3;
+      ctx.fillStyle = C.fg; ctx.beginPath(); ctx.arc(cx + R * Math.cos(a), cy + R * Math.sin(a), 7, 0, 6.3); ctx.fill();
+      // the middle: the box screen, the beat, and each hook
+      var sw = Math.min(150, R * 1.1), sh = 46, sx = cx - sw / 2, sy = cy - 58;
+      var scr = box.screen, err = scr && scr.prio === 3;
+      Lab.rr(ctx, sx, sy, sw, sh, 4); ctx.fillStyle = err ? '#F2F0EA' : '#000000'; ctx.fill();
+      if (scr) Lab.text(ctx, scr.text, cx, sy + sh / 2 - 5, err ? '#000000' : '#F2F0EA', F.head, 'center');
+      for (var q = 0; q < 16; q++) {                // the step row stays under any message
+        ctx.fillStyle = q === box.step ? (err ? '#000000' : '#F2F0EA') : '#5A606A';
+        ctx.fillRect(sx + 9 + q * (sw - 18) / 16, sy + sh - 9, (sw - 18) / 16 - 2, 4);
+      }
+      if (Object.keys(box.disabled).length) Lab.text(ctx, '!', sx + sw - 10, sy + 10, err ? '#000000' : '#F2F0EA', F.tiny, 'center');
+      Lab.text(ctx, (box.step < 0 ? 'beat starting' : 'beat step ' + (box.step + 1)) + ' · ' + box.tempo + ' BPM', cx, sy + sh + 14, C.muted, F.small, 'center');
+      var names = [['hit', 'on_pad'], ['shaken', 'on_shake'], ['blink', 'every']];
+      names.forEach(function (h, k) {
+        var hx = cx - 1.5 * 56 + k * 56 + 28 - 26, hy = sy + sh + 28, off = box.disabled[h[0]], absent = h[0] === 'blink' && !timer, on = lit[h[0]] && glow > 0;
+        Lab.rr(ctx, hx, hy, 52, 22, 4); ctx.fillStyle = on ? C.amber : C.bg; ctx.fill();
+        ctx.strokeStyle = off ? C.red : on ? C.amber : C.line; ctx.lineWidth = off ? 2 : 1; ctx.stroke();
+        Lab.text(ctx, off ? 'paused' : h[1], hx + 26, hy + 11, off ? C.red : on ? C['on-amber'] : absent ? C.dim : C.muted, F.tiny, 'center');
+      });
+    }
+  });
+  Lab.playButton(el('play'), st, 'Play');
+  el('once').addEventListener('click', function () { advance(Math.floor(p) + 1 - p); });
+  el('pad').addEventListener('click', function () { box.inbox.push({ kind: 'pad', n: 4 }); say('Pad 5 was pressed. It waits at INPUTS until the loop comes round.'); });
+  el('shake').addEventListener('click', function () { box.inbox.push({ kind: 'shake' }); say('The box was shaken. That waits at INPUTS until the loop comes round.'); });
+  el('timer').addEventListener('click', function () {
+    timer = !timer; box.timerNext = null;
+    this.setAttribute('aria-pressed', timer ? 'true' : 'false'); this.textContent = timer ? 'Remove every 0.5 s' : 'Add every 0.5 s';
+    say(timer ? '@box.every(0.5) is in my_box.py now. It runs at TIMERS every 0.5 s of box time.' : 'The timer hook is gone.'); showCode();
+  });
+  el('broken').addEventListener('change', function () { broken = this.checked; showCode(); say(broken ? 'Line 6 now sets a pitch to a word. Press pad 5 to run it.' : 'Line 6 is fixed. Press Run on box again to start the paused hook.'); });
+  el('rerun').addEventListener('click', function () {
+    runAgain(box); crashed = null; el('err').hidden = true; lit = {}; showCode();
+    say('my_box.py runs again from the top. Every hook is ready.');
+  });
+  showCode(); say('The dot is the loop going round. Press pad 5 and watch what happens.');
+})();
+</script>
+</body>
+</html>

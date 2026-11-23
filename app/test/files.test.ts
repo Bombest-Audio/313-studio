@@ -301,6 +301,12 @@ describe('big storage', () => {
     expect(await loadBig('history', ['none'])).toEqual(['none']);
     await expect(storeBig('history', [])).resolves.toBeUndefined();
   });
+
+  it('says so when IndexedDB is not there, so clips are not written over unread data', async () => {
+    const { readBig, writeBig } = await import('../src/storage');
+    expect(await readBig('clips')).toEqual({ ok: false });
+    expect(await writeBig('clips', {})).toBe(false);
+  });
 });
 
 describe('starting points', () => {

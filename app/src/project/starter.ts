@@ -35,7 +35,12 @@ import rhythmGame from '../../../firmware/examples/rhythm_game.py?raw';
 import addonMod from '../../../firmware/examples/addon_mod.py?raw';
 import toolkitCode from '../../../firmware/examples/toolkit.py?raw';
 import toolkitJson from '../../../firmware/examples/toolkit_project.json';
+import pocketSynthJson from '../../../firmware/examples/pocket_synth_project.json';
+import midiControllerJson from '../../../firmware/examples/midi_controller_project.json';
+import rhythmGameJson from '../../../firmware/examples/rhythm_game_project.json';
+import addonModJson from '../../../firmware/examples/addon_mod_project.json';
 import { upgradeProject } from './upgrade';
+import { briefOf } from './brief';
 
 /** The my_box.py that goes with each starting point. The beat machine's is the one that ships on the box. */
 export const STARTING_CODE: Record<string, string> = {
@@ -47,7 +52,42 @@ export const STARTING_CODE: Record<string, string> = {
   toolkit: toolkitCode,
 };
 
+/** The project.json paired with each starting point. */
+const STARTING_JSON: Record<string, unknown> = {
+  beat_machine: starterProject,
+  pocket_synth: pocketSynthJson,
+  midi_controller: midiControllerJson,
+  rhythm_game: rhythmGameJson,
+  addon_mod: addonModJson,
+  toolkit: toolkitJson,
+};
+
+/** A fresh copy of a starting point's project, or null for an unknown id. */
+export function startingProject(id: string): Project | null {
+  if (!Object.hasOwn(STARTING_JSON, id)) return null;
+  return upgradeProject(structuredClone(STARTING_JSON[id]) as Project);
+}
+
 /** "Start from nothing": a plain scale on the pads, no beat, nothing mapped. A fresh copy each time. */
 export function toolkitProject(): Project {
-  return upgradeProject(structuredClone(toolkitJson) as unknown as Project);
+  return startingProject('toolkit')!;
+}
+
+export const REPLACE_QUESTION =
+  'This replaces your project and code on this Chromebook. Export your project first to keep a copy. Continue?';
+
+/** Switch to a starting point that has its own project: the new project and code, or null if there is none or the
+ *  team says no. The team's name and brief stay, and the brief counts the card as picked (mission 6). */
+export function chooseStartingPoint(
+  id: string,
+  current: Project,
+  ask: (question: string) => boolean,
+): { project: Project; code: string } | null {
+  if (id === 'beat_machine' && current.personality === id) return null;
+  const fresh = startingProject(id);
+  if (!fresh || !ask(REPLACE_QUESTION)) return null;
+  return {
+    project: { ...fresh, name: current.name, brief: { ...briefOf(current), picked: true } },
+    code: STARTING_CODE[id],
+  };
 }
