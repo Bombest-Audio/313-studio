@@ -341,11 +341,6 @@ class Display:
         """True while a hit on the home grid still has fade frames to show."""
         return any(t is not None and f < FADE_TILES for t, f in zip(self._hit_at, self._fade))
 
-    @property
-    def fades_only(self):
-        """True when the only thing left to send is hit fades: cheap, so the loop may send them between steps."""
-        return self.fading and self._target is not None and self._target is self._sent_for
-
     def hit(self, pads):
         """These pads were just hit. A tile that is already solid (a hit on the step before) starts its fade again."""
         if not self.ok or self._boot is not None or len(self._rehit) > 32:
