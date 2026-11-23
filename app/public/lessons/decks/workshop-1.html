@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Workshop 1: Plug in, make a sound</title>
+  <title>Hardware workshop: Plug in, make a sound</title>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Oswald:wght@400..700&amp;family=Public+Sans:wght@400..700&amp;family=JetBrains+Mono:wght@400;600&amp;display=swap">
   <link rel="stylesheet" href="deck.css">
   <script src="deck-stage.js"></script>
@@ -13,7 +13,7 @@
 
   <section data-label="Title" class="title">
     <div class="words">
-      <p class="kicker">Workshop 1 · Missions 1 and 2</p>
+      <p class="kicker">Hardware workshop · Missions 1 and 2</p>
       <h1>Plug in.<br><span class="amber">Make a sound.</span></h1>
       <p class="sub">By the end, your box plays a sound your team made.</p>
     </div>
@@ -72,13 +72,11 @@
     <aside class="notes">The starter kick is a sine wave at 55 Hz that drops 2 octaves and rings for 350 ms. Noise with a short decay sounds like a hi-hat.</aside>
   </section>
 
-  <section data-label="Pad to speaker" class="open">
-    <p class="kicker">Open the animation</p>
-    <h2>Follow one hit to the speaker</h2>
-    <p class="sub">Seven stops between your finger and your ears. Then change the kick recipe and listen.</p>
-    <a class="go" href="../path.html" target="_blank" rel="noopener">Open: from pad to speaker</a>
-    <p class="path">lessons/path.html</p>
-    <aside class="notes">Press Send a hit and walk through the stops. Then scroll to the kick recipe, set Pitch drop to 0 and play it. Ask what changed at the start.</aside>
+  <section data-label="Listen and compare" class="statement">
+    <p class="kicker">Try it with a partner</p>
+    <h2>Change one setting</h2>
+    <p class="sub">Play your sound. Change its pitch or decay. Ask a teammate what they heard.</p>
+    <aside class="notes">One teammate changes the setting. The other checks the sound. Keep the full audio path and kick comparison for the optional lab.</aside>
   </section>
 
   <section data-label="Make a sound" class="steps" style="--n:4">
@@ -99,7 +97,7 @@
     <pre><span class="c"># this is what the Decay slider changes</span>
 box.sounds[<span class="k">"kick"</span>].decay = 0.35   <span class="c"># seconds</span>
 box.sounds[<span class="k">"kick"</span>].pitch = 55     <span class="c"># Hz</span></pre>
-    <aside class="notes">Tick Show the code on the Sounds page and move a slider: the numbers change as you drag. You will write lines like these in Workshop 3.</aside>
+    <aside class="notes">Tick Show the code on the Sounds page and move a slider: the numbers change as you drag. You will write lines like these in the code lesson.</aside>
   </section>
 
   <section data-label="Put it on a pad" class="steps" style="--n:3">
@@ -131,13 +129,11 @@ box.sounds[<span class="k">"kick"</span>].pitch = 55     <span class="c"># Hz</s
     <aside class="notes">It records from the Chromebook mic. The first time, allow the mic in the address bar. A recording counts for mission 2 too, once it is on a pad and saved.</aside>
   </section>
 
-  <section data-label="Four ways" class="open">
-    <p class="kicker">Open the animation</p>
-    <h2>Four ways to make sound</h2>
-    <p class="sub">The same wave, made four ways. Hear why your box uses way 4.</p>
-    <a class="go" href="../four-ways.html" target="_blank" rel="noopener">Open: four ways</a>
-    <p class="path">lessons/four-ways.html</p>
-    <aside class="notes">Play way 1 twice and ask if it sounds the same both times. Then play way 4 and drag the levels down until it hisses.</aside>
+  <section data-label="Test a pad" class="statement">
+    <p class="kicker">Hand it over</p>
+    <h2>Can your teammate play it?</h2>
+    <p class="sub">Tell them which pad you changed. Give them the box and let them check.</p>
+    <aside class="notes">A teammate who did not build the sound should check the pad after the restart. Keep the sound and move on when the test passes.</aside>
   </section>
 
   <section data-label="Check" class="list">
@@ -148,7 +144,7 @@ box.sounds[<span class="k">"kick"</span>].pitch = 55     <span class="c"># Hz</s
       <li>2 · Your sound: your sound on a pad, saved to the box.</li>
     </ul>
     <p class="small">No tick yet? Read the hint under Missions in the app, or raise a hand.</p>
-    <aside class="notes">Ask each team to hold up fingers for how many ticks they have. Send mentors to any team with fewer than two before Workshop 2.</aside>
+    <aside class="notes">Ask each team to hold up fingers for how many ticks they have. Send mentors to any team with fewer than two before the beat lesson.</aside>
   </section>
 
 </deck-stage>

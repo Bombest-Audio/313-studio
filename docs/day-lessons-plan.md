@@ -1,6 +1,6 @@
 # Day-of lessons: plan
 
-What Thomas teaches at D-Hack 2026 (Sat Dec 5, theme M.I.C.: Music Impact Community), as slides plus animations.
+These slides and animations support the [facilitator schedule](lessons.md) for D-Hack 2026 on December 5.
 The day follows `docs/spec.md` and `docs/superpowers/specs/2026-11-22-day-plan-enhancements-design.md`: seven
 missions, the community card at kickoff, idea sparks and "Start from nothing" at the 2:00 sprint, brand and pitch
 before the 5:30 freeze.
@@ -27,19 +27,19 @@ landmark.
 | # | Deck | When | Slides (about) | Animations it opens |
 |---|---|---|---|---|
 | 0 | Kickoff: Music Impact Community | Kickoff | 12 | `index.html` |
-| 1 | Workshop 1: Plug in, make a sound | 11:00 | 14 | `path.html`, `four-ways.html` |
-| 2 | Workshop 2: Your beat, make it move | after W1 | 14 | `beat-grid.html` (new), `mapping.html` (new) |
-| 3 | Workshop 3: Build with AI | after W2 | 14 | `hooks.html` (new), `make-it-yours.html` |
+| 1 | Hardware: Connect and sound | After idea to code | 14 | Connect, change a sound, test a pad |
+| 2 | Hardware: Beat and moves | After connect and sound | 14 | `beat-grid.html` (new), `mapping.html` (new) |
+| 3 | Hardware: Code | After beat and moves | 14 | `hooks.html` (new), `make-it-yours.html` |
 | 4 | Sprint: your product | 2:00 | 10 | Box page sparks, toolkit |
 | 5 | Brand and pitch | before 5:30 | 10 | |
-| 6 | Advanced: the audio loop and buffers (1 hour, optional) | open slot | 16 | `pops.html`, `memory.html`, `timing.html`, `shorter-cleanup.html` |
+| 6 | Advanced: audio lab (25 minutes, optional) | Proposed after the 3:30 check | 16 | `pops.html`, `memory.html`, `timing.html`, `shorter-cleanup.html` |
 
 ### 0. Kickoff
 1. Title: 313 Studio. Your box, your sound, your community.
 2. The theme: Music Impact Community. You build a music product for people you care about.
 3. Meet the box: 16 pads, 6 keys, 3 knobs, a screen, a speaker, a USB-C cable. (image: the box, risograph)
 4. Meet the app: Chrome on your Chromebook talks to the box over the cable.
-5. The day: kickoff, three workshops, 2:00 sprint, 3:30 add-ons, 5:30 freeze, demos. (timeline)
+5. The day: kickoff, idea to code, code to hardware, 2:00 sprint, 3:30 add-ons, 5:30 freeze, demos. (timeline)
 6. Seven missions, ticked off by the app itself. (list)
 7. Teams: 3 or 4, every role touches the box.
 8. The community card: who it's for, one person (described, no real names), what they need. 10 minutes. Now.
@@ -48,18 +48,17 @@ landmark.
 11. Rules of the room: no real names in prompts, be kind to the hardware, ask a mentor.
 12. Go: open the app, plug in, press a pad.
 
-### 1. Workshop 1 (missions 1 and 2)
+### 1. Hardware workshop, connect and sound (missions 1 and 2)
 Plug in (Connect, pick "313 Box"), press all 16 pads (mission 1, pad numbering from bottom-left), what a sound is
-(a recipe: wave, pitch, drop, decay), the path from pad to speaker (`path.html`), make a sound on the Sounds page,
-put it on a pad, Save to box (mission 2), record a sound with the Chromebook mic, four ways to make sound
-(`four-ways.html`), check: mission 1 and 2 ticked.
+(a recipe with wave, pitch, drop, and decay), make a sound on the Sounds page, put it on a pad, and save to the box.
+A partner checks the pad after the save. Use the [student lesson](../app/public/lessons/team-sound.html) for the 25-minute sequence.
 
-### 2. Workshop 2 (missions 3 and 4)
+### 2. Hardware workshop, beat and moves (missions 3 and 4)
 A beat is a grid: 16 steps, one row per sound (`beat-grid.html`), tempo and swing, STEP mode on the box, patterns and
 chains, mission 3 (8 or more steps in a pattern you changed), knobs and sensors change sounds: a mapping is
 "this input moves that setting between these two values" (`mapping.html`), tilt and hand, mission 4.
 
-### 3. Workshop 3 (mission 5)
+### 3. Hardware workshop, code (mission 5)
 Your code is `my_box.py`. Hooks: "when this happens, run my code" (`hooks.html`), the box API in one slide
 (`docs/box-api.md`), the helper: ask, read the diff, run, keep or go back, errors say the line and the fix, the AI log,
 mission 5 (your hook runs and you used an AI answer), menu of ideas (`make-it-yours.html`).
@@ -73,8 +72,8 @@ A name on the boot screen, a 32 x 32 pixel logo, demo lock, the three pitch line
 your team's AI chat (the copied prompt), a 60 second pitch, demo tips, mission 7, judging.
 
 ### 6. Advanced: the audio loop and buffers
-From `docs/workshop-audio-loop-notes.md`: hear it, the model (two blocks, one refill, one long job), measure it, the
-traps (the stopwatch that makes garbage), decide (pick a block size and defend it). Uses the four animation pages.
+Use the [guided lab](../app/public/lessons/advanced.html) for the 25-minute sequence. The rest of the deck is optional
+reference material. The workshop schedule does not assign a time to the lab yet.
 
 ## New animation pages (`app/public/lessons/`, same rules as `docs/lessons.md`)
 

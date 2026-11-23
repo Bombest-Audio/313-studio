@@ -13,7 +13,7 @@
 
   <section data-label="Title" class="title">
     <div class="words">
-      <p class="kicker">Advanced · optional · 1 hour</p>
+      <p class="kicker">Advanced · optional · 25 minutes</p>
       <h1>The audio loop<br>and <span class="amber">buffers</span></h1>
       <p class="sub">Why a beat clicks, and how to prove a fix with numbers.</p>
     </div>
@@ -21,30 +21,39 @@
     <aside class="notes">This is the real bug from the first box, and how it was found. Every number here was measured on that box. You do not need to code to follow it.</aside>
   </section>
 
-  <section data-label="The hour" class="timeline" style="--n:4">
-    <p class="kicker">The hour</p>
-    <h2>Four parts</h2>
+  <section data-label="Guided route" class="timeline" style="--n:5">
+    <p class="kicker">The 25 minute lab</p>
+    <h2>Follow one sound</h2>
     <ol>
-      <li class="now"><span class="t">10 min</span><span class="what">Hear it</span><span class="small">Count the clicks</span></li>
-      <li><span class="t">15 min</span><span class="what">The model</span><span class="small">Two blocks, one long job</span></li>
-      <li><span class="t">20 min</span><span class="what">Measure it</span><span class="small">And fall into the traps</span></li>
-      <li><span class="t">15 min</span><span class="what">Decide</span><span class="small">Pick a block size</span></li>
+      <li class="now"><span class="t">3 min</span><span class="what">See it</span><span class="small">Find the flat spot</span></li>
+      <li><span class="t">6 min</span><span class="what">Trace it</span><span class="small">Change the kick</span></li>
+      <li><span class="t">7 min</span><span class="what">Test pops</span><span class="small">Compare block sizes</span></li>
+      <li><span class="t">6 min</span><span class="what">Hear timing</span><span class="small">Compare the beat</span></li>
+      <li><span class="t">3 min</span><span class="what">Share</span><span class="small">Bring one finding back</span></li>
     </ol>
-    <aside class="notes">Keep to the clock. The decide part is the point of the hour: students leave with a choice they can defend.</aside>
+    <aside class="notes">Use the guided lab for all five timed activities. The remaining slides are optional references. No hardware changes are needed.</aside>
+  </section>
+
+  <section data-label="Open the lab" class="open">
+    <p class="kicker">Start here</p>
+    <h2>From pad to speaker</h2>
+    <p class="sub">Sound leads, tech leads and any curious teammate can join.</p>
+    <a class="go" href="../advanced.html">Open the guided lab</a>
+    <aside class="notes">Ask attendees to bring one finding back to their team. The rest of the team can keep working on the build.</aside>
   </section>
 
   <section data-label="Hear it" class="statement">
     <p class="kicker">Part 1 · Hear it</p>
     <h2>Count the clicks.</h2>
     <p class="sub">Small blocks and a long list, then big blocks. Which one clicks? Which one feels loose?</p>
-    <aside class="notes">Use a bench box. Play the beat with 11.6 ms blocks (1024 bytes) and a long list in team code, then with 46 ms blocks (4096 bytes). Students count clicks out loud, then say which beat felt even.</aside>
+    <aside class="notes">Use the pops animation to hear the difference. Have students say which beat felt steadier. This slide is an extension to the guided lab.</aside>
   </section>
 
   <section data-label="A note is not a sound" class="statement">
     <p class="kicker">Part 2 · The model</p>
     <h2>A note is not a sound yet.</h2>
     <p class="sub">Pressing a pad adds the note to a list. A background job makes the sound later, one block at a time.</p>
-    <aside class="notes">The press is instant. The sound gets made when the next block is filled. That gap is where everything in this hour happens.</aside>
+    <aside class="notes">The press is instant. The sound gets made when the next block is filled. That gap is where the timing changes.</aside>
   </section>
 
   <section data-label="Two blocks" class="split pic-left">
@@ -103,7 +112,7 @@
     <p class="sub">Notes start on block edges: a 46 ms grid with 4096 bytes.</p>
     <a class="go" href="../timing.html">Open the animation</a>
     <p class="path">lessons/timing.html</p>
-    <aside class="notes">In a blind test, 11.6 ms blocks sounded a little off and 46 ms blocks sounded very off. The event boxes use 46 ms blocks, because a long list can make a cleanup take 27 ms on stock firmware.</aside>
+    <aside class="notes">In a blind test, 11.6 ms blocks sounded a little off and 46 ms blocks sounded very off. The stock build used 46 ms blocks. In one stock test, a long list made cleanup take 27 ms.</aside>
   </section>
 
   <section data-label="Measure it" class="steps" style="--n:4">
@@ -115,7 +124,7 @@
       <li><b>Write it</b>Worst cleanup, and late refills.</li>
       <li><b>Swap</b>Same test, other size.</li>
     </ol>
-    <aside class="notes">Use firmware/tools/bench_audio.py on a research box, which has a counter for late refills. Groups fill one row each on the board. Same engine files, same script, both sizes, or the numbers do not compare.</aside>
+    <aside class="notes">For an extension, show recorded results from a research box with a late-refill counter. Groups fill one row each on the board. Same engine files, same script, both sizes, or the numbers do not compare.</aside>
   </section>
 
   <section data-label="Trap 1" class="code">
@@ -151,7 +160,7 @@ t = <span class="k">supervisor.ticks_ms()</span>   <span class="c"># a small num
     <p class="kicker">First box · smallest block that passed the rule</p>
     <h2>The evidence, by build</h2>
     <ul>
-      <li><b>Stock (event boxes):</b> 46 ms</li>
+      <li><b>Stock research baseline:</b> 46 ms</li>
       <li><b>Research, bigger to-do list:</b> 23 ms, worst 17.9 ms</li>
       <li><b>Research, frozen code:</b> 23 ms, worst 14.8 ms</li>
     </ul>

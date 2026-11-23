@@ -8,112 +8,45 @@
 <link rel="stylesheet" href="lesson.css">
 </head>
 <body>
-<div class="wrap">
-  <nav class="topnav" id="topnav" aria-label="Lessons"></nav>
+<main class="wrap">
+  <nav class="topnav" id="topnav" aria-label="Lessons"><a class="home" href="index.html">313 Box Lab</a></nav>
   <header>
-    <div class="eyebrow">Hardware · firmware · AI</div>
+    <div class="eyebrow">D-Hack · December 5</div>
     <h1>313 Box Lab</h1>
-    <p class="lede">The first 313 Box clicked and popped when it played a beat. These lessons follow the hunt for that bug, from the pad under your finger to the speaker. Each animation is a simple working model of the real box, and the numbers in the lessons come from measurements on it. At the end it is your turn to change the box.</p>
+    <p class="lede">Build a music product for a community you care about. Start with the lessons for your whole team.</p>
   </header>
 
-  <section class="stage" aria-label="A wave with a pop in it, then fixed">
-    <canvas id="cv" role="img" aria-label="A sound wave scrolls past. With the fix off, it sticks and jumps now and then. With the fix on, it runs smooth."></canvas>
-    <div class="row" style="padding:8px 4px 2px">
-      <button id="fix" class="primary" type="button">Turn the fix on</button>
-      <span class="note" id="state">The fix is off: watch for the flat spots, then the jump. That jump is the pop.</span>
-    </div>
-  </section>
-
-  <section>
-    <h2>The lessons</h2>
+  <section aria-labelledby="everyone">
+    <h2 id="everyone">Everyone</h2>
     <div class="cards">
-      <a class="card" href="path.html"><span class="k">1 · the whole trip</span><h3>From Python to the speaker</h3><p>Follow one pad hit through seven stops. Then change the kick drum's recipe and hear it.</p></a>
-      <a class="card" href="pops.html"><span class="k">2 · a real bug</span><h3>Why the beat popped</h3><p>Two blocks of sound, one busy processor. Watch the sound run dry in slow motion.</p></a>
-      <a class="card" href="memory.html"><span class="k">3 · memory</span><h3>Taking out the trash</h3><p>Why Python stops everything to clean up, and what decides how long and how often.</p></a>
-      <a class="card" href="shorter-cleanup.html"><span class="k">4 · firmware</span><h3>A shorter cleanup</h3><p>Two ways to make the cleanup shorter, measured on the real box. Then see why a short test is not proof.</p></a>
-      <a class="card" href="timing.html"><span class="k">5 · a trade-off</span><h3>On the beat</h3><p>The fix for the pops made the beat loose. See why, hear it, and find the balance.</p></a>
-      <a class="card" href="four-ways.html"><span class="k">6 · hardware</span><h3>Four ways to make sound</h3><p>From one pin switching on and off to a real sound chip. Listen to each.</p></a>
-      <a class="card" href="detective.html"><span class="k">7 · how to debug</span><h3>How we found it</h3><p>Six steps, two wrong guesses, and the habits that found the answer.</p></a>
-      <a class="card" href="make-it-yours.html"><span class="k">8 · your turn</span><h3>Make it yours with AI</h3><p>How to work with an AI helper, and twenty things to build with it.</p></a>
+      <a class="card" href="team-kickoff.html"><span class="k">Kickoff · 10 minutes</span><h3>Pick your roles</h3><p>Everyone needs to know who the box is for, what the team will build, and who owns each part.</p></a>
+      <a class="card" href="team-idea.html"><span class="k">Workshop block · 25 minutes</span><h3>Turn an idea into a test</h3><p>A good first idea says what someone does, what the box does back, and how you will know it worked.</p></a>
+      <a class="card" href="team-sound.html"><span class="k">Hardware workshop · 25 minutes · Missions 1 and 2</span><h3>Connect and make a sound</h3><p>Make one sound that belongs to your team. Give it a pad, play it, and save it.</p></a>
+      <a class="card" href="team-beat.html"><span class="k">Hardware workshop · 20 minutes · Missions 3 and 4</span><h3>Make a beat and a move</h3><p>Build a pattern that repeats. Then make one control change a sound your audience can hear.</p></a>
+      <a class="card" href="team-code.html"><span class="k">Hardware workshop · 20 minutes · Mission 5</span><h3>Try one change in code</h3><p>A hook runs when something happens on the box. Try a small change that a teammate can test right away.</p></a>
+      <a class="card" href="team-demo.html"><span class="k">Build sprint · 2:00 p.m. · Missions 6 and 7</span><h3>Build, rehearse, and pitch</h3><p>Make one feature your audience can try. Then show it in a short demo that everyone on the team can explain.</p></a>
     </div>
   </section>
-
-  <section>
-    <h2>For the missions</h2>
+  <section aria-labelledby="slides">
+    <h2 id="slides">Instructor slides</h2>
     <div class="cards">
-      <a class="card" href="beat-grid.html"><span class="k">mission 3 · your beat</span><h3>A beat is a grid</h3><p>Sixteen steps, a playhead, tempo and swing. Change the beat and hear it.</p></a>
-      <a class="card" href="mapping.html"><span class="k">mission 4 · make it move</span><h3>Make it move</h3><p>Turn a knob or tilt the box, and watch a mapping move a sound setting.</p></a>
-      <a class="card" href="hooks.html"><span class="k">mission 5 · your code</span><h3>Run my code</h3><p>The loop the box runs, where your hooks fit in, and what happens when one crashes.</p></a>
+      <a class="card" href="decks/kickoff.html">Kickoff and team roles</a>
+      <a class="card" href="decks/workshop-1.html">Hardware workshop · Connect and sound</a>
+      <a class="card" href="decks/workshop-2.html">Hardware workshop · Beat and moves</a>
+      <a class="card" href="decks/workshop-3.html">Hardware workshop · Code</a>
+      <a class="card" href="decks/sprint.html">Sprint</a>
+      <a class="card" href="decks/pitch.html">Brand and pitch</a>
     </div>
   </section>
-
-  <section>
-    <h2>The slides for the day</h2>
-    <div class="cards">
-      <a class="card" href="decks/kickoff.html"><span class="k">kickoff</span><h3>Music Impact Community</h3><p>The box, the app, the day, and your community card.</p></a>
-      <a class="card" href="decks/workshop-1.html"><span class="k">missions 1 and 2</span><h3>Plug in, make a sound</h3><p>Connect, press every pad, make a sound and save it to the box.</p></a>
-      <a class="card" href="decks/workshop-2.html"><span class="k">missions 3 and 4</span><h3>Your beat, make it move</h3><p>Steps, tempo and swing, then knobs and sensors that change a sound.</p></a>
-      <a class="card" href="decks/workshop-3.html"><span class="k">mission 5</span><h3>Build with AI</h3><p>Hooks in my_box.py, the helper, and errors that tell you the fix.</p></a>
-      <a class="card" href="decks/sprint.html"><span class="k">mission 6</span><h3>Your product</h3><p>Your card again, idea sparks, and a starting point.</p></a>
-      <a class="card" href="decks/pitch.html"><span class="k">mission 7</span><h3>Brand and pitch</h3><p>A name, a pixel logo, demo lock and a 60 second pitch.</p></a>
-      <a class="card" href="decks/audio-loop.html"><span class="k">optional, one hour</span><h3>The audio loop</h3><p>Why the beat popped, how we measured it, and how to pick a block size.</p></a>
-    </div>
+  <section aria-labelledby="advanced">
+    <h2 id="advanced">Optional advanced audio</h2>
+    <a class="card" href="advanced.html">
+      <h3>From pad to speaker</h3>
+      <p>25 minutes for sound leads, tech leads, and anyone interested. Follow a note, make a beat pop, and hear a timing trade-off.</p>
+    </a>
   </section>
-
-  <section class="cols">
-    <div>
-      <h2>Three layers, one box</h2>
-      <div class="scroll"><table>
-        <tr><th>Layer</th><th>What it is</th><th>Can you change it?</th></tr>
-        <tr><td>Hardware</td><td>The chips, pads, knobs, screen and speaker.</td><td>Add-ons plug in. The board itself is fixed.</td></tr>
-        <tr><td>Firmware</td><td>The program built into the box: the Python engine, and the fast parts written in C.</td><td>The Python part, yes. The C part needs special tools.</td></tr>
-        <tr><td>Your code</td><td><code>my_box.py</code>: what makes your team's box different.</td><td>Yes. That is the point.</td></tr>
-      </table></div>
-    </div>
-    <div>
-      <h2>How to use these</h2>
-      <ol>
-        <li>Each lesson has something that moves. Press the buttons before you read.</li>
-        <li>Each one ends with "Try this". Do those with a teammate and argue about the answers.</li>
-        <li>Stuck on a piece of code? Select it on the Code page and press "Explain the selected lines". Then check the answer against the lesson.</li>
-      </ol>
-    </div>
-  </section>
-  <nav class="pager" id="pager" aria-label="Previous and next lesson"></nav>
-</div>
+  <nav class="pager" id="pager" aria-label="Previous and next lesson"><a href="team-kickoff.html">Start with the team roles</a><a href="/">Open 313 Studio</a></nav>
+</main>
 <script src="lesson.js"></script>
-<script>
-if (typeof document !== 'undefined') (function () {
-  var el = Lab.el, fixed = false, t = 0, stall = null, nextStall = 600, hist = [];
-  // a wave that sticks now and then when the fix is off: sample(t) remembers flat spots so the scroll stays true
-  function value(x) { return 0.55 * Math.sin(x / 26) + 0.3 * Math.sin(x / 9.5); }
-  Lab.stage(el('cv'), {
-    prewarm: 220,
-    height: function () { return 150; },
-    draw: function (ctx, W, H, C, dt) {
-      var step = dt * 1000;
-      t += step;
-      if (!fixed && !stall && t > nextStall) stall = { until: t + 90 + Math.random() * 60, v: value(t) };
-      var v = stall ? stall.v : value(t), pop = false;
-      if (stall && t > stall.until) { stall = null; nextStall = t + 500 + Math.random() * 900; pop = true; }
-      if (step) hist.push({ v: v, flat: !!stall, pop: pop });
-      while (hist.length > W / 2) hist.shift();
-      var mid = H / 2, amp = H * 0.4;
-      ctx.strokeStyle = C.line; ctx.beginPath(); ctx.moveTo(0, mid); ctx.lineTo(W, mid); ctx.stroke();
-      for (var i = 1; i < hist.length; i++) {
-        var x0 = W - (hist.length - i + 1) * 2, x1 = x0 + 2;
-        ctx.strokeStyle = hist[i].flat ? C.red : C.teal; ctx.lineWidth = 2;
-        ctx.beginPath(); ctx.moveTo(x0, mid - amp * hist[i - 1].v); ctx.lineTo(x1, mid - amp * hist[i].v); ctx.stroke();
-        if (hist[i].pop) Lab.text(ctx, 'pop', x1 + 4, 14, C.red, Lab.F.label);
-      }
-    }
-  });
-  el('fix').addEventListener('click', function () {
-    fixed = !fixed; stall = null;
-    this.textContent = fixed ? 'Turn the fix off' : 'Turn the fix on';
-    el('state').textContent = fixed ? 'The fix is on: the sound never runs dry.' : 'The fix is off: watch for the flat spots, then the jump. That jump is the pop.';
-  });
-})();
-</script>
 </body>
 </html>

@@ -8,9 +8,11 @@ const kit = read('lesson.js');
 const pages = [...kit.matchAll(/\['([a-z-]+\.html)', '([^']+)'\]/g)].map((m) => m[1]);
 
 describe('lessons', () => {
-  it('lists the twelve pages', () => {
-    expect(pages).toEqual(['index.html', 'path.html', 'pops.html', 'memory.html', 'shorter-cleanup.html', 'timing.html', 'four-ways.html',
-      'beat-grid.html', 'mapping.html', 'detective.html', 'hooks.html', 'make-it-yours.html']);
+  it('lists both tracks and their demos', () => {
+    expect(pages).toEqual(['index.html', 'team-kickoff.html', 'team-idea.html', 'team-sound.html', 'team-beat.html',
+      'team-code.html', 'team-demo.html', 'beat-grid.html', 'mapping.html', 'hooks.html', 'make-it-yours.html',
+      'advanced.html', 'path.html', 'pops.html', 'memory.html', 'shorter-cleanup.html', 'timing.html', 'four-ways.html',
+      'detective.html']);
   });
 
   it.each(pages)('%s exists, has a title, the shared look and the nav', (name) => {
@@ -46,14 +48,25 @@ describe('lessons', () => {
   });
 
   it('the lessons index links every deck', () => {
-    for (const name of decks) expect(read('index.html')).toContain(`href="decks/${name}"`);
+    for (const name of decks.slice(0, -1)) expect(read('index.html')).toContain(`href="decks/${name}"`);
+    expect(read('index.html')).not.toContain('href="decks/audio-loop.html"');
+    expect(read('advanced.html')).toContain('href="decks/audio-loop.html"');
+    expect(read('decks/workshop-1.html')).not.toMatch(/href="\.\.\/(path|four-ways)\.html"/);
   });
 
-  it.each(pages)('%s: the script loads and its model runs without a page', (name) => {
+  it.each(pages.filter((name) => name !== 'index.html' && !name.startsWith('team-')))('%s: the script loads and its model runs without a page', (name) => {
     // Each page keeps its model apart from its page code, which is skipped when there is no document.
     const scripts = [...read(name).matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
     expect(scripts.length).toBe(1);
     expect(() => new Function(scripts[0])()).not.toThrow();
+  });
+
+  it('fits the guided audio lab in 25 minutes', () => {
+    const guided = [...read('advanced.html').matchAll(/<li><b>(\d+) min\.<\/b>/g)].map((entry) => Number(entry[1]));
+    const slides = [...read('decks/audio-loop.html').matchAll(/class="t">(\d+) min</g)].map((entry) => Number(entry[1]));
+    expect(guided).toEqual([3, 6, 7, 6, 3]);
+    expect(slides).toEqual(guided);
+    expect(guided.reduce((sum, min) => sum + min, 0)).toBe(25);
   });
 
   it('applies the firmware cleanup margin to whole milliseconds', () => {

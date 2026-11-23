@@ -20,6 +20,7 @@
       this.w = Number(this.getAttribute('width')) || 1920;
       this.h = Number(this.getAttribute('height')) || 1080;
       this.slides = Array.from(this.children).filter((el) => el.tagName === 'SECTION');
+      if (!this.slides.length) return;
       this.style.setProperty('--deck-w', this.w + 'px');
       this.style.setProperty('--deck-h', this.h + 'px');
       this.slides.forEach((s, i) => {
@@ -93,7 +94,8 @@
     }
 
     key(e) {
-      if (e.target && /INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return;
+      if (e.target instanceof Element && (e.target.closest('input, textarea, select, [contenteditable]') ||
+          (e.key === ' ' && e.target.closest('button, a, summary')))) return;
       if (['ArrowRight', 'PageDown', ' '].includes(e.key)) { e.preventDefault(); this.go(1); }
       else if (['ArrowLeft', 'PageUp'].includes(e.key)) { e.preventDefault(); this.go(-1); }
       else if (e.key === 'Home') this.show(0);

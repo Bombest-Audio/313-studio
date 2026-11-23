@@ -15,6 +15,7 @@ export function Connect(props: { supported: boolean; onConnect: () => void; onVi
       )}
       {props.onSimulator && <button class="btn" onClick={props.onSimulator}>Connect to the pretend box (developer)</button>}
       <button class="btn" onClick={props.onVirtual}>No box right now? Use the virtual box</button>
+      <p><a href="/lessons/index.html" target="_blank" rel="noopener">Lessons (opens a new tab)</a></p>
       <p class="hint">Chrome asks once for permission. Nothing to install, no account.</p>
     </div>
   );
