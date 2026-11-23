@@ -19,13 +19,22 @@ export const KNOWN: Record<string, string[]> = {
   Knobs: ['tone', 'decay', 'fx'],
   Pads: ['sound', 'assign', 'pressed'],
   Midi: ['note_on', 'note_off', 'cc'],
+  Addons: ['names'],
+  Touch: ['touched'],
+  Distance: ['mm'],
+  Weather: ['temp_c', 'humidity'],
+  Gamepad: ['buttons', 'stick'],
+  Heart: ['ir'],
+  Nfc: ['tag'],
   module: ['beat', 'sounds', 'pads', 'knobs', 'motion', 'hand', 'screen', 'midi', 'addons', 'on_pad', 'on_release',
     'on_key', 'on_swipe', 'on_shake', 'on_tap', 'on_start', 'every'],
 };
 
 const FRIENDLY_OBJECT: Record<string, string> = {
   Beat: 'the beat', Sound: 'a sound', Screen: 'the screen', Motion: 'the motion sensor', Hand: 'the hand sensor',
-  Knobs: 'the knobs', Pads: 'the pads', Midi: 'MIDI', module: 'box',
+  Knobs: 'the knobs', Pads: 'the pads', Midi: 'MIDI', module: 'box', Addons: 'box.addons',
+  Touch: 'the touch add-on', Distance: 'the distance add-on', Weather: 'the weather add-on',
+  Gamepad: 'the gamepad add-on', Heart: 'the pulse add-on', Nfc: 'the NFC add-on',
 };
 
 export function editDistance(a: string, b: string): number {
