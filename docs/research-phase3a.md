@@ -236,6 +236,34 @@ reached 17.9 ms. That is how long a collection takes, not when it lands, and it 
 "Closest to a step" is measured inside the timed collection, a moment after the engine judged the gap, so 18 ms
 here is the engine's 19 ms less the time to get there.
 
+### Reading the heap less
+
+Timing each part of the loop with `supervisor.ticks_ms` (an earlier stopwatch, `time.monotonic_ns()`, makes garbage
+and timed its own collections) showed where the loop's time goes in real use: screen sends about 27%, checking the
+heap 15% on the frozen build and 32% on the not-frozen one, the collections themselves only about 3%. Each
+`gc.mem_alloc()` or `gc.mem_free()` reading walks the whole heap table, and the engine read every 50 ms, plus once more
+after each collection.
+
+`gcplan.py` now learns how fast memory fills and reads again after three quarters of the predicted time to the next
+collection. It skips the read after its own collection (the next reading, corrected for the garbage made since, sets
+the floor), and it does not read while a due collection waits for a gap. Stopping clears the pending decision and
+the comparison sample, so a restart checks the heap again. It still learns from `gc.mem_alloc()`: a
+try with `gc.mem_free()` alone failed on the box, because free memory also rose 8 to 22 KB with nothing collected when
+CircuitPython added a heap piece, and the plan took that for a collection and collected every 120 ms.
+
+Real use (team code, live link, beat, a pad hit every 0.2 to 0.4 s, a knob turn every 2 s), heap checks as a share of
+the loop. These runs predate the review fixes for playback restarts and flat fill rates.
+
+| Build | Block | Team code keeps | Before | After | Heap reads a second | Automatic collections | Recoveries |
+|---|---|---|---|---|---|---|---|
+| Frozen | 23 ms | Nothing extra | 17.8 s of 120 s | 11.0 s | 20 → 7.7 | 0 | 0 |
+| Frozen | 23 ms | One 1,000-item list | not measured | 17.8 s of 120 s (7.8 s of it collecting) | 10.5 | 1 | 0 |
+| Not frozen | 46 ms | Nothing extra | 28.8 s of 90 s | 17.8 s | 18.2 → 9.6 | 0 | 3 → 3 |
+
+On the not-frozen build each check costs more (both readings, and a bigger heap), and the plan never gets a ceiling
+there, so it still reads both. Reading only `gc.mem_free()` until a ceiling exists, and `gc.mem_alloc()` only to confirm a
+rise, would cut that further.
+
 ## What this means
 
 | Firmware | Smallest block that passed the rule | Why |
