@@ -12,13 +12,17 @@ the AI helper.
 | `memory.html` | Garbage collection: how often, how long, and why one long list doubles it | Memory filling with trash and being cleaned, once or twice over |
 | `timing.html` | Why big blocks make the beat uneven | Notes waiting for the next block; you can hear the result |
 | `four-ways.html` | Four ways to turn numbers into sound | The same wave made four ways, each playable |
+| `beat-grid.html` | A beat is a grid of 16 steps; tempo, step length and swing as the box times them (mission 3) | A playhead over a grid you can change, with drums you hear, and one bar on a time line |
+| `mapping.html` | A mapping: this input moves that setting between two values (mission 4) | A knob and a tilt moving brightness or pitch along a line, with a short sound |
 | `detective.html` | How the bug was found: two wrong guesses and a fix that did not survive | The measurement at each step, as bars |
+| `hooks.html` | Hooks: the main loop runs your code when something happens, and a crash pauses only that hook (mission 5) | A dot going round the loop, events dropping in, the hook and its lines lighting up |
 | `make-it-yours.html` | Working with an AI helper, and 20 project ideas (whole-product ideas are the twelve idea sparks on the Box page, `app/src/ideas/sparks.ts`) | The ask, read, run, break, keep loop; an ask builder |
 
 ## Rules for these pages
 
-- Every number comes from a measurement on the box (`docs/research-phase1.md`, `docs/research-phase2.md`, issue 23).
-  When the box changes, change the page.
+- Every number comes from a measurement on the box (`docs/research-phase1.md`, `docs/research-phase2.md`, issue 23)
+  or from the firmware (`beat-grid.html` follows `sequencer.py`, `mapping.html` follows `mapping.py`, `hooks.html`
+  follows `hooks.py` and the order of `Engine.tick`). When the box changes, change the page.
 - Each animation is a small model in plain JavaScript at the top of the page's script, with no page code in it, so it
   can be run and checked on its own.
 - No build step and no libraries: one shared `lesson.css` and `lesson.js`. To add a page, add it to `LESSONS` in

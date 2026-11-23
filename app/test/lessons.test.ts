@@ -8,9 +8,9 @@ const kit = read('lesson.js');
 const pages = [...kit.matchAll(/\['([a-z-]+\.html)', '([^']+)'\]/g)].map((m) => m[1]);
 
 describe('lessons', () => {
-  it('lists the nine pages', () => {
+  it('lists the twelve pages', () => {
     expect(pages).toEqual(['index.html', 'path.html', 'pops.html', 'memory.html', 'shorter-cleanup.html', 'timing.html', 'four-ways.html',
-      'detective.html', 'make-it-yours.html']);
+      'beat-grid.html', 'mapping.html', 'detective.html', 'hooks.html', 'make-it-yours.html']);
   });
 
   it.each(pages)('%s exists, has a title, the shared look and the nav', (name) => {
@@ -44,6 +44,56 @@ describe('lessons', () => {
     expect(fits(24.1, 23.2)).toBe(false);
     expect(verdictFor(null, 23.2)).toContain('did not try');
     expect(verdictFor(23.2, 23.2)).toContain('at least as long');
+  });
+
+  const model = (name: string, names: string) =>
+    new Function(read(name).match(/<script>([\s\S]*?)<\/script>/)![1] + `\nreturn { ${names} };`)();
+
+  it('times the beat grid like the sequencer: whole ms, swing rounded the way Python rounds', () => {
+    const { stepMs, lateBy, stepTimes, countSteps, missionDone, STARTER } = model('beat-grid.html',
+      'stepMs, lateBy, stepTimes, countSteps, missionDone, STARTER');
+    expect(stepMs(120)).toBe(125);
+    expect(lateBy(120, 0.25)).toBe(31);
+    expect(lateBy(120, 0.5)).toBe(62);                       // round(62.5) is 62 in Python
+    expect(stepTimes(120, 0, 4)).toEqual([0, 125, 250, 375]);
+    expect(stepTimes(120, 0.25, 4)).toEqual([0, 156, 250, 406]);   // step 2 late, step 3 back on time
+    const bar = stepTimes(130, 0.3, 17);
+    expect(bar[16]).toBe(Math.round(16 * 15000 / 130));     // the carried ms add up: a bar does not drift
+    expect(countSteps(STARTER)).toBe(14);
+    expect(missionDone(STARTER)).toBe(false);                // the starter beat does not count
+    expect(missionDone({ ...STARTER, kick: 'x...............' })).toBe(true);
+    expect(missionDone({ kick: 'x.x.x.x.........', snare: '................', hat_closed: '................' })).toBe(false);
+  });
+
+  it('maps a knob and a tilt like lib/box/mapping.py', () => {
+    const { scale, knobSetting, tiltValue, screenText } = model('mapping.html', 'scale, knobSetting, tiltValue, screenText');
+    expect(scale(0.25, 200, 600)).toBe(300);
+    expect(scale(0.25, 600, 200)).toBe(500);                 // lowest above highest: backwards
+    expect(knobSetting(0.5, { min: 400, max: 9000 }, true)).toBe(4700);
+    expect(knobSetting(1, { min: 400, max: 9000 }, true)).toBe(0);   // the top of a TONE knob: filter off
+    expect(knobSetting(1, { min: 110, max: 440 }, false)).toBe(440);
+    expect(tiltValue(0, { min: 400, max: 9000 })).toBe(4700);         // flat is the middle
+    expect(tiltValue(1, { min: -12, max: 12 }, 220)).toBeCloseTo(440);  // 12 semitones up doubles the pitch
+    expect(screenText('tone', 0)).toBe('TONE OFF');
+    expect(screenText('tone', 2550)).toBe('TONE 2550HZ');
+  });
+
+  it('pauses only the hook that crashed, and the beat and other hooks keep going', () => {
+    const { newBox, pass, runAgain } = model('hooks.html', 'newBox, pass, runAgain');
+    const box = newBox();
+    const first = pass(box, [{ kind: 'pad', n: 4 }], true, true);
+    expect(first.hooks).toEqual([{ hook: 'hit', result: 'crashed' }]);
+    expect(first.screen.text).toBe('ERR L6');
+    expect(first.screen.paused).toBe(true);
+    const next = pass(box, [{ kind: 'pad', n: 4 }, { kind: 'shake' }], true, true);
+    expect(next.hooks).toEqual([{ hook: 'hit', result: 'paused' }, { hook: 'shaken', result: 'ran' }]);
+    expect(box.step).toBe(1);                                // the beat played a step on both trips
+    expect(box.tempo).toBe(125);
+    pass(box, [], true, true); pass(box, [], true, true);
+    expect(pass(box, [], true, true).timers).toBe('ran');    // every 0.5 s: the fourth trip after the first run
+    runAgain(box);
+    expect(pass(box, [{ kind: 'pad', n: 4 }], false, false).hooks).toEqual([{ hook: 'hit', result: 'ran' }]);
+    expect(box.kick).toBe(80);
   });
 
   it('only links to lessons that exist', () => {
