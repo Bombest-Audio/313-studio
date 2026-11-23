@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Advanced: the audio loop and buffers</title>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Oswald:wght@400..700&amp;family=Public+Sans:wght@400..700&amp;family=JetBrains+Mono:wght@400;600&amp;display=swap">
+  <link rel="stylesheet" href="deck.css">
+  <script src="deck-stage.js"></script>
+</head>
+<body>
+<deck-stage width="1920" height="1080">
+
+  <section data-label="Title" class="title">
+    <div class="words">
+      <p class="kicker">Advanced · optional · 1 hour</p>
+      <h1>The audio loop<br>and <span class="amber">buffers</span></h1>
+      <p class="sub">Why a beat clicks, and how to prove a fix with numbers.</p>
+    </div>
+    <div class="pic" style="background-image:url('../img/buckets.webp')"></div>
+    <aside class="notes">This is the real bug from the first box, and how it was found. Every number here was measured on that box. You do not need to code to follow it.</aside>
+  </section>
+
+  <section data-label="The hour" class="timeline" style="--n:4">
+    <p class="kicker">The hour</p>
+    <h2>Four parts</h2>
+    <ol>
+      <li class="now"><span class="t">10 min</span><span class="what">Hear it</span><span class="small">Count the clicks</span></li>
+      <li><span class="t">15 min</span><span class="what">The model</span><span class="small">Two blocks, one long job</span></li>
+      <li><span class="t">20 min</span><span class="what">Measure it</span><span class="small">And fall into the traps</span></li>
+      <li><span class="t">15 min</span><span class="what">Decide</span><span class="small">Pick a block size</span></li>
+    </ol>
+    <aside class="notes">Keep to the clock. The decide part is the point of the hour: students leave with a choice they can defend.</aside>
+  </section>
+
+  <section data-label="Hear it" class="statement">
+    <p class="kicker">Part 1 · Hear it</p>
+    <h2>Count the clicks.</h2>
+    <p class="sub">Small blocks and a long list, then big blocks. Which one clicks? Which one feels loose?</p>
+    <aside class="notes">Use a bench box. Play the beat with 11.6 ms blocks (1024 bytes) and a long list in team code, then with 46 ms blocks (4096 bytes). Students count clicks out loud, then say which beat felt even.</aside>
+  </section>
+
+  <section data-label="A note is not a sound" class="statement">
+    <p class="kicker">Part 2 · The model</p>
+    <h2>A note is not a sound yet.</h2>
+    <p class="sub">Pressing a pad adds the note to a list. A background job makes the sound later, one block at a time.</p>
+    <aside class="notes">The press is instant. The sound gets made when the next block is filled. That gap is where everything in this hour happens.</aside>
+  </section>
+
+  <section data-label="Two blocks" class="split pic-left">
+    <div class="words">
+      <p class="kicker">The model</p>
+      <h2>Two blocks take turns</h2>
+      <div class="list"><ul>
+        <li>The chip plays one block.</li>
+        <li>Meanwhile, the other block refills.</li>
+        <li>2048 bytes is two blocks of 23.2 ms.</li>
+      </ul></div>
+    </div>
+    <div class="pic" style="background-image:url('../img/buckets.webp')"></div>
+    <aside class="notes">Like two buckets passing water. The refill has one block of time, not the whole buffer. Sound is 16-bit mono at 22,050 samples a second, so 1024 bytes is 11.6 ms and 4096 bytes is 46.4 ms.</aside>
+  </section>
+
+  <section data-label="The click" class="statement">
+    <p class="kicker">The model</p>
+    <h2>A late refill is a click.</h2>
+    <p class="sub">The output repeats its last sample, then jumps back. One long job is enough to make it late.</p>
+    <aside class="notes">The refill only runs when the code lets background jobs run, at loop steps and function returns. One long call that does not let go holds it off.</aside>
+  </section>
+
+  <section data-label="Open pops" class="open">
+    <p class="kicker">Watch it in slow motion</p>
+    <h2>Why it popped</h2>
+    <p class="sub">Two blocks of sound, one processor, one long job.</p>
+    <a class="go" href="../pops.html">Open the animation</a>
+    <p class="path">lessons/pops.html</p>
+    <aside class="notes">Run it once with the long job on, once with it off. Ask: which block ran dry, and why?</aside>
+  </section>
+
+  <section data-label="Which job" class="list">
+    <p class="kicker">First box · research build · 1024 bytes · 30 s</p>
+    <h2>Which job was too long?</h2>
+    <ul>
+      <li><b>Screen send:</b> up to 63 ms. Late refills right after: 0.</li>
+      <li><b>Memory cleanup:</b> up to 17 ms. Late refills right after: 36.</li>
+    </ul>
+    <p class="small">The screen lets the refill run while it waits. The cleanup does not.</p>
+    <aside class="notes">Most people guess the slower job. The evidence said otherwise. The cleanup is a garbage collection: one call of about 14 ms, longer than an 11.6 ms block.</aside>
+  </section>
+
+  <section data-label="Open memory" class="open">
+    <p class="kicker">The long job</p>
+    <h2>Taking out the trash</h2>
+    <p class="sub">A cleanup's length depends on what you keep, not on the trash.</p>
+    <a class="go" href="../memory.html">Open the animation</a>
+    <p class="path">lessons/memory.html</p>
+    <aside class="notes">One 200-item list in team code overflowed the collector's to-do list of 128 entries. It went over everything twice: about 14 ms became 27 ms. Stock firmware, first box.</aside>
+  </section>
+
+  <section data-label="Open timing" class="open">
+    <p class="kicker">The trade-off</p>
+    <h2>Big blocks stop clicks. They loosen the beat.</h2>
+    <p class="sub">Notes start on block edges: a 46 ms grid with 4096 bytes.</p>
+    <a class="go" href="../timing.html">Open the animation</a>
+    <p class="path">lessons/timing.html</p>
+    <aside class="notes">In a blind test, 11.6 ms blocks sounded a little off and 46 ms blocks sounded very off. The event boxes use 46 ms blocks, because a long list can make a cleanup take 27 ms on stock firmware.</aside>
+  </section>
+
+  <section data-label="Measure it" class="steps" style="--n:4">
+    <p class="kicker">Part 3 · Measure it</p>
+    <h2>Count, do not listen</h2>
+    <ol>
+      <li><b>Pick a size</b>23 ms or 46 ms blocks.</li>
+      <li><b>Run it</b>The same script, five minutes.</li>
+      <li><b>Write it</b>Worst cleanup, and late refills.</li>
+      <li><b>Swap</b>Same test, other size.</li>
+    </ol>
+    <aside class="notes">Use firmware/tools/bench_audio.py on a research box, which has a counter for late refills. Groups fill one row each on the board. Same engine files, same script, both sizes, or the numbers do not compare.</aside>
+  </section>
+
+  <section data-label="Trap 1" class="code">
+    <p class="kicker">Trap 1 · first box</p>
+    <h2>The stopwatch made garbage</h2>
+<pre>t = time.monotonic_ns()     <span class="c"># a big number: new memory each call</span>
+t = <span class="k">supervisor.ticks_ms()</span>   <span class="c"># a small number: no garbage</span></pre>
+    <p class="small">The first stopwatch timed its own cleanups: 3 to 10 ms. The real refill: 1 to 2 ms in silence, 3 to 4 ms with notes.</p>
+    <aside class="notes">The tool can be the bug. An empty timing loop made garbage and then measured the cleanup it caused. A second version of this trap: keeping every timing in a growing list made each cleanup about 2 ms longer. Store counts in fixed bins.</aside>
+  </section>
+
+  <section data-label="Trap 2" class="list">
+    <p class="kicker">Frozen build · 1,000-item list · 23 ms blocks · 5 min</p>
+    <h2>Trap 2: a test harsher than real use</h2>
+    <ul>
+      <li><b>Forced cleanup every 400 ms:</b> worst 24.1 ms. Fails.</li>
+      <li><b>The engine's own rhythm:</b> worst 14.8 ms. Passes.</li>
+    </ul>
+    <p class="small">A harsh test can make you reject a design that works. A gentle one can make you ship one that does not.</p>
+    <aside class="notes">Know which test you ran. The 24.1 ms cleanup was past the 23 ms block, yet the late-refill counter stayed at 0: zero counted is not the same as safe. The same test without frozen code: 17.9 ms in the engine's rhythm.</aside>
+  </section>
+
+  <section data-label="Open shorter cleanup" class="open">
+    <p class="kicker">The box's rule</p>
+    <h2>Cleanup + 3 ms &lt; one block</h2>
+    <p class="sub">With 23 ms blocks, every cleanup must stay under 20 ms.</p>
+    <a class="go" href="../shorter-cleanup.html">Open the animation</a>
+    <p class="path">lessons/shorter-cleanup.html</p>
+    <aside class="notes">The 3 ms is room to make the next block. Twenty seconds is not proof: a 1,000-item list looked safe at 12.2 ms in 20 s and hit 24.1 ms in five minutes. That is why every run here is five minutes.</aside>
+  </section>
+
+  <section data-label="The evidence" class="list">
+    <p class="kicker">First box · smallest block that passed the rule</p>
+    <h2>The evidence, by build</h2>
+    <ul>
+      <li><b>Stock (event boxes):</b> 46 ms</li>
+      <li><b>Research, bigger to-do list:</b> 23 ms, worst 17.9 ms</li>
+      <li><b>Research, frozen code:</b> 23 ms, worst 14.8 ms</li>
+    </ul>
+    <p class="small">Worst cleanups are with a 1,000-item list, five minutes, in the engine's own rhythm.</p>
+    <aside class="notes">Freezing puts the box's own code in flash, so the collector checks less: 14.6 ms became 9.5 ms, with about 100 KB more free. In real use with pads, knobs, team code and the app, 23 ms blocks ran five minutes with zero late refills on the frozen build.</aside>
+  </section>
+
+  <section data-label="Decide" class="statement amber-bg">
+    <p class="kicker">Part 4 · Decide</p>
+    <h2>Pick a block size. Defend it.</h2>
+    <p class="sub">Name the build, the test, how long it ran and the worst cleanup.</p>
+    <aside class="notes">Split the room: one side argues 23 ms, the other 46 ms. Each claim needs a number from the board or these slides, and which build it came from.</aside>
+  </section>
+
+  <section data-label="Next" class="title">
+    <div class="words">
+      <p class="kicker">Next step</p>
+      <h1>23 or<br><span class="amber">46 ms?</span></h1>
+      <p class="sub">Write your pick, your build and your worst number on the board.</p>
+    </div>
+    <div class="pic" style="background-image:url('../img/buckets.webp')"></div>
+    <aside class="notes">Open questions to leave them with: what made the one-in-700 slow cleanup? Is five minutes on one box enough proof? Would a step clock in C make block size stop mattering for timing?</aside>
+  </section>
+
+</deck-stage>
+</body>
+</html>
