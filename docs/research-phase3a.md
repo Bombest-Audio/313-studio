@@ -291,5 +291,6 @@ change: `_setup_audio` now logs the error and runs without sound, and `test_audi
   before each trial and report both elapsed time and number of collections.
 - Repeat the screen-disabled test at 400 ms for a direct comparison.
 - Revisit 23 ms blocks for the research box after measuring automatic collections on the frozen build
-  and repeating the 1,000-item tests. Event boxes use stock firmware.
+  and repeating the 1,000-item tests. Done in real use: no dropouts, and 23 ms sounded tighter in 3 of 3 blind
+  rounds, so event boxes now run the frozen research build with 23 ms blocks ([flashing](flashing.md)).
 - Phase 3b (a step clock in C) is still the way to exact timing whatever the block size.

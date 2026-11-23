@@ -20,3 +20,6 @@ dhack-313-archive.zip
 
 # generated from docs/box-api.md by app/scripts/cheatsheet.mjs
 app/api/_cheatsheet.gen.ts
+
+# event firmware releases (firmware/cpfork/release.sh)
+firmware/cpfork/releases/

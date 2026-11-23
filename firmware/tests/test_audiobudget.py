@@ -26,6 +26,53 @@ class BudgetTests(unittest.TestCase):
         self.assertFalse(audiobudget.fits(14, 1024))
 
 
+class StockOutput:
+    """audiobusio.I2SOut on stock CircuitPython: no refill counter."""
+
+
+class EventOutput:
+    """audiobusio.I2SOut with patch 0001: a read-only count, 0 before anything plays."""
+
+    def __init__(self, count=0):
+        self.dma_refill_recoveries = count
+
+
+class UnsupportedCounterOutput:
+    """A patched build on a port that cannot count: the property reads None."""
+    dma_refill_recoveries = None
+
+
+class DeinitOutput:
+    @property
+    def dma_refill_recoveries(self):
+        raise ValueError("Object has been deinitialized and can no longer be used. Create a new object.")
+
+
+FROZEN = "box/hw.py"                 # __file__ of a module frozen into the firmware
+ON_DRIVE = "/lib/box/hw.py"          # __file__ of the same module loaded from the CIRCUITPY drive
+
+
+class FirmwareChoiceTests(unittest.TestCase):
+    def test_the_event_firmware_gets_23_ms_blocks(self):
+        self.assertTrue(audiobudget.event_firmware(EventOutput(), FROZEN))
+        self.assertEqual(audiobudget.mix_bytes(EventOutput(), FROZEN), 2048)
+        self.assertEqual(audiobudget.block_ms(audiobudget.mix_bytes(EventOutput(7), FROZEN)), 23)
+
+    def test_stock_circuitpython_keeps_46_ms_blocks(self):
+        self.assertEqual(audiobudget.mix_bytes(StockOutput(), ON_DRIVE), 4096)
+        self.assertEqual(audiobudget.mix_bytes(StockOutput(), FROZEN), 4096)   # frozen code alone is not enough
+
+    def test_the_research_build_without_frozen_code_keeps_46_ms_blocks(self):
+        self.assertEqual(audiobudget.mix_bytes(EventOutput(), ON_DRIVE), 4096)
+
+    def test_anything_unsure_picks_the_stock_size(self):
+        for out, where in ((None, FROZEN), (UnsupportedCounterOutput(), FROZEN), (DeinitOutput(), FROZEN),
+                           (EventOutput(True), FROZEN), (EventOutput("0"), FROZEN),
+                           (EventOutput(), ""), (EventOutput(), None), (EventOutput(), "lib/box/hw.py")):
+            self.assertFalse(audiobudget.event_firmware(out, where), (out, where))
+            self.assertEqual(audiobudget.mix_bytes(out, where), 4096)
+
+
 class EngineTimesItsCollectionsTests(BoxCase):
     """The engine times each collection it starts. The pretend box's clock only moves when a test moves it, so a
     collection here takes as long as the test says."""
