@@ -1,14 +1,15 @@
 // Working with the team's AI chat: the app makes the prompt, the team pastes it into its AI chat, pastes the answer
 // back, and the app shows the changes to accept. Nothing here goes over the network.
 // The drafts live in app.tsx, not in the Code and Sounds panels, so opening another panel loses nothing.
-import { findBlock, lineDiff, proseOf, type DiffLine } from './promptPack';
+import { askedEntry } from './aiLog';
+import { findBlock, lineDiff, proseOf, type AiLogEntry, type DiffLine } from './promptPack';
 
 export type CodeMode = 'code' | 'explain' | 'fix';
 
 /** The last prompt copied, and whether the clipboard took it. When it did not, the page shows it to copy by hand. */
 export interface Copied {
   prompt: string;
-  copied: boolean;
+  copied: boolean | null;
 }
 
 export interface ChatDraft {
@@ -20,11 +21,11 @@ export interface ChatDraft {
 
 export interface CodeChatDraft extends ChatDraft {
   mode: CodeMode;
-  shown: boolean;           // "Show the changes" was pressed for the answer in the paste box
+  shownAgainst: string | null;    // the exact source the team reviewed against
 }
 
 export const EMPTY_CHAT: ChatDraft = { request: '', pasted: '', copy: null, entryId: null };
-export const EMPTY_CODE_CHAT: CodeChatDraft = { ...EMPTY_CHAT, mode: 'code', shown: false };
+export const EMPTY_CODE_CHAT: CodeChatDraft = { ...EMPTY_CHAT, mode: 'code', shownAgainst: null };
 
 export const COPIED_NOTE = "Copied. Paste it into your team's AI chat with Ctrl+V. Then paste its answer in the box below.";
 export const SELECT_LABEL = 'Select the text and press Ctrl+C';
@@ -38,6 +39,22 @@ export async function copyText(text: string, clipboard: Pick<Clipboard, 'writeTe
   } catch {
     return false;
   }
+}
+
+export type PatchDraft<T> = (patch: Partial<T> | ((current: T) => Partial<T>)) => void;
+
+export async function copyChatPrompt<T extends ChatDraft>(
+  prompt: string, draft: T, patch: PatchDraft<T>, onLog: (entry: AiLogEntry) => void,
+  kind: Exclude<AiLogEntry['kind'], 'outside'>, request: string,
+): Promise<void> {
+  if (!prompt || (draft.copy?.prompt === prompt && draft.copy.copied === null)) return;
+  const previous = draft.copy?.prompt === prompt ? draft.entryId : null;
+  const entryId = previous ?? newEntryId();
+  patch((current) => ({ ...current, copy: { prompt, copied: null }, entryId }));
+  if (!previous) onLog(askedEntry(kind, request, entryId));
+  const copied = await copyText(prompt);
+  patch((current) => current.entryId === entryId && current.copy?.prompt === prompt
+    ? { ...current, copy: { prompt, copied } } : current);
 }
 
 export type AnswerView =
@@ -72,7 +89,7 @@ export function answerView(mode: CodeMode, pasted: string, current: string): Ans
 }
 
 /** A new id for an AI log entry. */
-export function newEntryId(): string {
+function newEntryId(): string {
   return typeof crypto !== 'undefined' && 'randomUUID' in crypto
     ? crypto.randomUUID()
     : `${Date.now().toString(36)}${Math.random().toString(36).slice(2)}`;

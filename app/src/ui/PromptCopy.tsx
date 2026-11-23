@@ -4,7 +4,7 @@ import { COPIED_NOTE, SELECT_LABEL, type Copied } from '../ai/chatDraft';
 
 export function PromptCopy(props: { copy: Copied | null }) {
   const { copy } = props;
-  if (!copy) return null;
+  if (!copy || copy.copied === null) return null;
   if (copy.copied) return <span class="hint" role="status">{COPIED_NOTE}</span>;
   return (
     <label class="slider">

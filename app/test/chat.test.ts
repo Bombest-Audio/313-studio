@@ -1,6 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { answerView, copyText } from '../src/ai/chatDraft';
+import { answerView, copyChatPrompt, copyText, EMPTY_CHAT, type ChatDraft, type PatchDraft } from '../src/ai/chatDraft';
+import { lineDiff } from '../src/ai/promptPack';
 import { acceptedCount, askedEntry, exportAiLog, markUsed, readAiLog } from '../src/ai/aiLog';
 
 const CODE = 'import box\n';
@@ -32,6 +33,16 @@ describe('a pasted answer', () => {
     expect(answerView('code', '```python\nimport box\n```', CODE).kind).toBe('none');
   });
 
+  it('keeps the common lines when a long draft would require an expensive diff', () => {
+    const lines = Array.from({ length: 1400 }, (_, i) => `# line ${i}`);
+    const edited = [...lines];
+    edited[700] = '# one changed line';
+    const diff = lineDiff(lines.join('\n'), edited.join('\n'));
+    expect(diff.filter((row) => row.type !== 'same')).toEqual([
+      { type: 'del', text: lines[700] }, { type: 'add', text: edited[700] },
+    ]);
+  });
+
   it('is shown as text for an explanation, never as a diff', () => {
     expect(answerView('explain', ANSWER, CODE)).toEqual({ kind: 'text', words: 'Here you go.\n- stops the beat' });
     expect(answerView('explain', 'It stops the beat.', CODE)).toEqual({ kind: 'text', words: 'It stops the beat.' });
@@ -46,6 +57,30 @@ describe('copying a prompt', () => {
     expect(await copyText('hi', { writeText: async () => { throw new Error('blocked'); } })).toBe(false);
     expect(await copyText('hi', undefined)).toBe(false);
   });
+  it('logs one pending copy and ignores an older clipboard completion', async () => {
+    const resolve: Array<() => void> = [];
+    vi.stubGlobal('navigator', { clipboard: { writeText: () => new Promise<void>((done) => resolve.push(done)) } });
+    try {
+      let draft: ChatDraft = EMPTY_CHAT;
+      const patch: PatchDraft<ChatDraft> = (change) => {
+        draft = { ...draft, ...(typeof change === 'function' ? change(draft) : change) };
+      };
+      const onLog = vi.fn();
+      const earlier = copyChatPrompt('first', draft, patch, onLog, 'code', 'first');
+      await copyChatPrompt('first', draft, patch, onLog, 'code', 'first');
+      const later = copyChatPrompt('second', draft, patch, onLog, 'code', 'second');
+      resolve[1]();
+      await later;
+      resolve[0]();
+      await earlier;
+      expect(onLog).toHaveBeenCalledTimes(2);
+      expect(draft.copy).toEqual({ prompt: 'second', copied: true });
+      expect(draft.entryId).toBe(onLog.mock.calls[1][0].id);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
 });
 
 describe('the AI log for the team AI chat', () => {

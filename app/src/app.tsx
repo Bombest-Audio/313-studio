@@ -430,9 +430,9 @@ export function App() {
             earned={earnedNow} onStartFrom={startFrom}
             onChange={change} onBrief={changeBrief} onPlay={playSound} onCode={setCode} onRun={runCode} onGoBack={goBack}
             onClearError={() => setError(null)} onLog={addLog} onRecordOnBox={recordOnBox}
-            onAiDraft={(change) => setAiDraft((d) => ({ ...d, ...change }))}
+            onAiDraft={(change) => setAiDraft((d) => ({ ...d, ...(typeof change === 'function' ? change(d) : change) }))}
             soundDraft={soundDraft}
-            onSoundDraft={(change) => setSoundDraft((d) => ({ ...d, ...change }))}
+            onSoundDraft={(change) => setSoundDraft((d) => ({ ...d, ...(typeof change === 'function' ? change(d) : change) }))}
             onAddSound={addSound} onClip={addClip}
             onUsed={markAnswerUsed}
             onBeatTransport={(action) => conn?.send({ cmd: 'beat', action })}

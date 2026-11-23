@@ -3,8 +3,7 @@ import type { Project } from '../project/types';
 import type { FriendlyError } from '../errors/friendly';
 import { buildPack, type AiLogEntry } from '../ai/promptPack';
 import { LIMITS, projectFacts, type AskInput } from '../ai/packText';
-import { askedEntry } from '../ai/aiLog';
-import { answerView, copyText, newEntryId, type CodeChatDraft, type CodeMode } from '../ai/chatDraft';
+import { answerView, copyChatPrompt, type CodeChatDraft, type PatchDraft, type CodeMode } from '../ai/chatDraft';
 import { Editor } from './Editor';
 import { PromptCopy } from './PromptCopy';
 
@@ -28,7 +27,7 @@ export function Code(props: {
   canGoBack: boolean;
   onGoBack: () => void;
   draft: CodeChatDraft;                                // lives in app.tsx, so it survives opening another panel
-  onDraft: (change: Partial<CodeChatDraft>) => void;
+  onDraft: PatchDraft<CodeChatDraft>;
 }) {
   const [selection, setSelection] = useState('');
   const { log, onDraft, draft } = props;
@@ -53,7 +52,7 @@ export function Code(props: {
   const why = mode === 'code' ? 'Type what you want first.' : mode === 'explain' ? 'Select some lines in the editor first.' : '';
   const prompt = ready ? buildPack(inputFor(mode)) : '';
   const copied = draft.copy && draft.copy.prompt === prompt ? draft.copy : null;
-  const view = answerView(mode, pasted, props.code);
+  const view = mode === 'explain' || draft.shownAgainst === props.code ? answerView(mode, pasted, props.code) : null;
 
   /** What the AI log says was asked. */
   function asked(): string {
@@ -62,25 +61,17 @@ export function Code(props: {
     return request;
   }
 
-  async function copyPrompt() {
-    if (!ready) return;
-    const ok = await copyText(prompt);
-    // Copying the same prompt again is the same question: one AI log entry, not two.
-    const again = draft.copy?.prompt === prompt && draft.entryId;
-    const entryId = again ? draft.entryId : newEntryId();
-    if (!again && entryId) props.onLog(askedEntry(mode, asked(), entryId));
-    onDraft({ copy: { prompt, copied: ok }, entryId });
-  }
+  const copyPrompt = () => copyChatPrompt(prompt, draft, onDraft, props.onLog, mode, asked());
 
   function pickMode(next: CodeMode) {
-    onDraft({ mode: next, shown: false });
+    onDraft({ mode: next, shownAgainst: null });
   }
 
   function accept() {
-    if (view.kind !== 'diff') return;
+    if (view?.kind !== 'diff') return;
     props.onCode(view.code);
-    props.onUsed(draft.entryId, { kind: mode, request: asked(), added: view.added, removed: view.removed });
-    onDraft({ pasted: '', shown: false, copy: null, entryId: null });
+    props.onUsed(copied ? draft.entryId : null, { kind: mode, request: asked(), added: view.added, removed: view.removed });
+    onDraft({ pasted: '', shownAgainst: null, copy: null, entryId: null });
   }
 
   function fixWithChat() {
@@ -144,30 +135,30 @@ export function Code(props: {
               onInput={(e) => onDraft({ request: (e.target as HTMLTextAreaElement).value })}
               placeholder={mode === 'code' ? 'When I shake the box, stop the beat and show STOP on the screen.' : 'Optional: say more about what you need.'} />
           </label>
-          <button id={COPY_ID} class="btn primary" disabled={!ready} onClick={copyPrompt}>Copy prompt for your team's AI chat</button>
+          <button id={COPY_ID} class="btn primary" disabled={!ready || copied?.copied === null} onClick={copyPrompt}>Copy prompt for your team's AI chat</button>
           {!ready && why && <span class="hint">{why}</span>}
           <PromptCopy copy={copied} />
           <label class="slider">
             <span>Paste the answer here</span>
             <textarea rows={4} value={pasted}
-              onInput={(e) => onDraft({ pasted: (e.target as HTMLTextAreaElement).value, shown: false })} />
+              onInput={(e) => onDraft({ pasted: (e.target as HTMLTextAreaElement).value, shownAgainst: null })} />
           </label>
-          {view.kind === 'text' && (
+          {view?.kind === 'text' && (
             <div class="card" role="status" style={{ whiteSpace: 'pre-wrap' }}>{view.words}</div>
           )}
           {mode !== 'explain' && (
             <div class="row">
-              <button class="btn" disabled={view.kind === 'empty'} onClick={() => onDraft({ shown: true })}>Show the changes</button>
-              <button class="btn good" disabled={!draft.shown || view.kind !== 'diff'} onClick={accept}>Accept changes</button>
+              <button class="btn" disabled={!pasted.trim()} onClick={() => onDraft({ shownAgainst: props.code })}>Show the changes</button>
+              <button class="btn good" disabled={view?.kind !== 'diff'} onClick={accept}>Accept changes</button>
             </div>
           )}
-          {draft.shown && view.kind === 'none' && (
+          {view?.kind === 'none' && (
             <div class="card" role="status" style={{ whiteSpace: 'pre-wrap' }}>
               {view.message}
               {view.words && `\n\nHere is what it said:\n\n${view.words}`}
             </div>
           )}
-          {draft.shown && view.kind === 'diff' && (
+          {view?.kind === 'diff' && (
             <>
               <span class="hint">{view.added} lines added, {view.removed} removed. Read them before you accept.</span>
               <div class="diff">

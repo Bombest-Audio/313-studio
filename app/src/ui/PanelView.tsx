@@ -8,7 +8,7 @@ import type { Hand as HandAction } from '../serial/link';
 import type { Sensor } from '../project/sensors';
 import { Beat } from './Beat';
 import { Box } from './Box';
-import type { ChatDraft, CodeChatDraft } from '../ai/chatDraft';
+import type { ChatDraft, CodeChatDraft, PatchDraft } from '../ai/chatDraft';
 import type { MarkUsed } from '../ai/aiLog';
 import { Code } from './Code';
 import { Controls } from './Controls';
@@ -46,8 +46,8 @@ export interface PanelViewProps {
   onGoBack: () => void;
   onClearError: () => void;
   onLog: (entry: AiLogEntry) => void;
-  onAiDraft: (change: Partial<CodeChatDraft>) => void;
-  onSoundDraft: (change: Partial<ChatDraft>) => void;
+  onAiDraft: PatchDraft<CodeChatDraft>;
+  onSoundDraft: PatchDraft<ChatDraft>;
   /** An answer from the team's AI chat was accepted: mark its AI log entry used. */
   onUsed: MarkUsed;
   onRecordOnBox: (name: string) => void;

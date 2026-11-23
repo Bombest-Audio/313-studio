@@ -11,12 +11,24 @@ export { extractBlock, findBlock, proseOf, type FoundBlock } from './replyBlocks
 
 export type DiffLine = { type: 'same' | 'add' | 'del'; text: string };
 
-/** Line diff via longest common subsequence. Fine for files of a few hundred lines. */
+/** Line diff via longest common subsequence. Bound the work for pasted files and preserve equal edges. */
 export function lineDiff(before: string, after: string): DiffLine[] {
   const a = before.replace(/\s+$/, '').split('\n');
   const b = after.replace(/\s+$/, '').split('\n');
   const n = a.length;
   const m = b.length;
+  if ((n + 1) * (m + 1) > 1_000_000) {
+    let first = 0;
+    while (first < n && first < m && a[first] === b[first]) first++;
+    let tail = 0;
+    while (tail < n - first && tail < m - first && a[n - tail - 1] === b[m - tail - 1]) tail++;
+    return [
+      ...a.slice(0, first).map((text): DiffLine => ({ type: 'same', text })),
+      ...a.slice(first, n - tail).map((text): DiffLine => ({ type: 'del', text })),
+      ...b.slice(first, m - tail).map((text): DiffLine => ({ type: 'add', text })),
+      ...b.slice(m - tail).map((text): DiffLine => ({ type: 'same', text })),
+    ];
+  }
   const lcs = Array.from({ length: n + 1 }, () => new Array<number>(m + 1).fill(0));
   for (let i = n - 1; i >= 0; i--)
     for (let j = m - 1; j >= 0; j--) lcs[i][j] = a[i] === b[j] ? lcs[i + 1][j + 1] + 1 : Math.max(lcs[i + 1][j], lcs[i][j + 1]);

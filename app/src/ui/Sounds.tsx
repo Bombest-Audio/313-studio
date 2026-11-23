@@ -2,8 +2,7 @@ import { useState } from 'preact/hooks';
 import type { Project, SoundRecipe, Wave } from '../project/types';
 import { buildPack, proseOf, type AiLogEntry } from '../ai/promptPack';
 import { LIMITS, projectFacts, type AskInput } from '../ai/packText';
-import { askedEntry } from '../ai/aiLog';
-import { copyText, newEntryId, type ChatDraft } from '../ai/chatDraft';
+import { copyChatPrompt, type ChatDraft, type PatchDraft } from '../ai/chatDraft';
 import { freshName, parseRecipe } from '../project/soundRecipe';
 import { PromptCopy } from './PromptCopy';
 import { Recorder } from './Recorder';
@@ -42,7 +41,7 @@ export function Sounds(props: {
   /** A pasted recipe became a sound: mark the entry made when its prompt was copied as used. */
   onUsed: (id: string | null, used: { kind: 'sound'; request: string; added: number; removed: number }) => void;
   draft: ChatDraft;                                    // lives in app.tsx, so it survives opening another panel
-  onDraft: (change: Partial<ChatDraft>) => void;
+  onDraft: PatchDraft<ChatDraft>;
   code: string;
   onRecordOnBox: (name: string) => void;
   boxNote: string;
@@ -69,20 +68,12 @@ export function Sounds(props: {
   const prompt = idea.trim() ? buildPack(inputFor()) : '';
   const copied = props.draft.copy && props.draft.copy.prompt === prompt ? props.draft.copy : null;
 
-  async function copyPrompt() {
-    if (!prompt) return;
-    const ok = await copyText(prompt);
-    // Copying the same prompt again is the same question: one AI log entry, not two.
-    const again = props.draft.copy?.prompt === prompt && props.draft.entryId;
-    const entryId = again ? props.draft.entryId : newEntryId();
-    if (!again && entryId) props.onLog(askedEntry('sound', idea, entryId));
-    props.onDraft({ copy: { prompt, copied: ok }, entryId });
-  }
+  const copyPrompt = () => copyChatPrompt(prompt, props.draft, props.onDraft, props.onLog, 'sound', idea);
 
   function addPasted() {
     if (!parsed?.ok) return;
     addSound(freshName(names), parsed.recipe);
-    props.onUsed(props.draft.entryId, { kind: 'sound', request: idea, added: 0, removed: 0 });
+    props.onUsed(copied ? props.draft.entryId : null, { kind: 'sound', request: idea, added: 0, removed: 0 });
     props.onDraft({ pasted: '', copy: null, entryId: null });
   }
 
@@ -155,7 +146,7 @@ export function Sounds(props: {
               onInput={(e) => setIdea((e.target as HTMLTextAreaElement).value)}
               placeholder="A deep bass drum that sounds like a heartbeat" />
           </label>
-          <button class="btn" disabled={!idea.trim()} onClick={copyPrompt}>Copy sound prompt for your team's AI chat</button>
+          <button class="btn" disabled={!prompt || copied?.copied === null} onClick={copyPrompt}>Copy sound prompt for your team's AI chat</button>
           <PromptCopy copy={copied} />
           <label class="slider">
             <span>Paste the sound recipe here</span>
