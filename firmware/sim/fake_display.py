@@ -23,6 +23,7 @@ class FakeDisplay:
         self.stages = []                        # every boot stage shown (bootanim.stage tuples)
         self.card = None                        # the team card the engine asked for
         self.step_ms = 125                      # the engine keeps this set, like on the real screen
+        self.send_cost = 8                      # ms the next send would take; tests set it to play a big change
 
     def show(self, view):
         """The View to draw. Only a changed View needs a send."""
@@ -32,6 +33,10 @@ class FakeDisplay:
 
     def hit(self, pads):
         """The real screen restarts a fade here. The pretend box draws no fades, so there is nothing to do."""
+
+    def send_ms(self):
+        """Like the real screen: what the next refresh() would cost in ms, or 0 if nothing waits."""
+        return self.send_cost if self.dirty else 0
 
     def refresh(self, now=None):
         if self.dirty:

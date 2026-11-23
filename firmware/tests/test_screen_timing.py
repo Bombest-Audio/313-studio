@@ -1,6 +1,6 @@
-"""When the engine sends the screen. Sending stops the main loop for a few ms, so while the beat plays it should
-happen right after a step fires, or between steps when the send ends before the next step is due, and never wait
-longer than SCREEN_LATE_MS."""
+"""When the engine sends the screen. Sending stops the main loop, so while the beat plays it should happen right after a
+step fires, or between steps when the send, at what it will really cost (display.send_ms()), ends before the next
+step is due. A big send, like a takeover changing its text (about 40 ms on the box), waits for a step."""
 import os
 import sys
 import unittest
@@ -70,7 +70,7 @@ class ScreenTimingTests(unittest.TestCase):
         asked = self.box.now_ms()
         self.box.run(0.4)
         first = self.box.display.refreshes[0]
-        self.assertLessEqual(first - asked, enginemod.SCREEN_MS + enginemod.SCREEN_LATE_MS + 10)
+        self.assertLessEqual(first - asked, enginemod.SCREEN_MS + 20)   # a small change fits the gap: no waiting
         self.assertTrue(steps)
 
     def test_a_change_between_steps_goes_out_in_the_gap(self):
@@ -92,10 +92,37 @@ class ScreenTimingTests(unittest.TestCase):
         engine.beat.play(self.box.now_ms())
         self.box.run(0.05)
         due = engine.beat.next_at
-        self.assertFalse(engine._room_before_step(due - enginemod.view.REFRESH_BUDGET_MS))
-        self.assertTrue(engine._room_before_step(due - enginemod.view.REFRESH_BUDGET_MS - enginemod.SCREEN_GAP_MS))
+        self.assertFalse(engine._room_before_step(due - 40, 40))
+        self.assertFalse(engine._room_before_step(due - 41, 40))
+        self.assertTrue(engine._room_before_step(due - 40 - enginemod.SCREEN_GAP_MS, 40))
         engine.beat.stop()
-        self.assertFalse(engine._room_before_step(self.box.now_ms()))
+        self.assertFalse(engine._room_before_step(self.box.now_ms(), 5))
+
+    def test_a_big_send_waits_for_a_step_or_a_gap_that_fits_it(self):
+        """A takeover changing its text costs about 40 ms on the box. Started 15 ms before a step, it made the step
+        25 to 45 ms late. Now it goes right after a step, or in a gap at least its own length."""
+        steps = watch_steps(self.box)
+        display = self.box.display
+        display.send_cost = 40
+        engine = self.box.engine
+        engine.beat.tempo = 120                          # a step every 125 ms
+        engine.beat.play(self.box.now_ms())
+        self.box.run(0.05)
+        display.refreshes = []
+        gaps = []
+        refresh = display.refresh
+
+        def watching(now=None):
+            due = engine.beat.next_at
+            if display.dirty and self.box.now_ms() not in steps and due is not None:
+                gaps.append(due - self.box.now_ms())
+            refresh(now)
+        display.refresh = watching
+        for _ in range(12):                              # knob turns at odd moments
+            engine.screen_text("TONE %d" % _, 1)
+            self.box.run(0.073)
+        for gap in gaps:
+            self.assertGreaterEqual(gap, 40 + enginemod.SCREEN_GAP_MS, "a 40 ms send started %d ms before a step" % gap)
 
 
 class GarbageTests(unittest.TestCase):

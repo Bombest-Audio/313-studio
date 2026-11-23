@@ -434,3 +434,64 @@ class DisplayStubTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SendCostTests(unittest.TestCase):
+    """display.send_ms(): what the next refresh() will really cost, so the engine starts a send only where it fits.
+    On the box a takeover changing its text took about 40 ms while the model said 22 to 30."""
+
+    def setUp(self):
+        self.d = D.Display(object(), lambda line: None)
+        self.d.show(V.build(state(playing=True, head=0)))
+        while self.d.dirty:
+            self.d.refresh(0)
+        self.clock = [0]
+        self.saved = D._now_ns
+        D._now_ns = lambda: self.clock[0]
+        self.addCleanup(setattr, D, "_now_ns", self.saved)
+
+    def planned(self):
+        send, _ = V.plan(self.d._shown, self.d._target, V.REFRESH_BUDGET_MS - V.SEND_PYTHON_MS)
+        return sum(a[2] for a in send) + V.SEND_PYTHON_MS
+
+    def test_nothing_waiting_costs_nothing(self):
+        self.assertEqual(self.d.send_ms(), 0)
+
+    def test_a_takeover_costs_what_the_plan_sends(self):
+        self.d.show(V.build(state(playing=True, head=1, knob=("DECAY", "350MS", ">"))))
+        self.assertAlmostEqual(self.d.send_ms(), self.planned(), delta=1)
+
+    def test_the_plan_is_made_once_for_asking_and_sending(self):
+        calls = []
+        real = V.plan
+
+        def counting(*a, **k):
+            calls.append(1)
+            return real(*a, **k)
+        V.plan = counting
+        self.addCleanup(setattr, V, "plan", real)
+        self.d.show(V.build(state(playing=True, head=1, knob=("TONE", "1800HZ", ""))))
+        self.d.send_ms()
+        self.d.refresh(10)
+        self.assertEqual(len(calls), 1)             # planning costs about 4 ms on the box
+
+    def test_learns_when_sends_take_longer_than_planned(self):
+        self.d.show(V.build(state(playing=True, head=1, knob=("TONE", "1800HZ", ""))))
+        planned = self.d.send_ms()
+        real = self.d.dev.refresh
+
+        def slow(**k):
+            self.clock[0] += int(planned * 2 * 1e6)   # the send really takes twice the plan
+            real(**k)
+        self.d.dev.refresh = slow
+        self.d.refresh(10)
+        self.d.show(V.build(state(playing=True, head=2, knob=("TONE", "900HZ", ""))))
+        self.assertGreaterEqual(self.d.send_ms(), 1.8 * self.planned())
+
+
+class TakeoverCostTests(unittest.TestCase):
+    def test_a_takeover_changing_its_text_costs_what_the_box_measured(self):
+        a = V.build(state(knob=("DECAY", "350MS", "<")))["take"]
+        b = V.build(state(toast=("DROP!", 2)))["take"]
+        if a.get("style") == b.get("style") and (a.get("bar") is None) == (b.get("bar") is None):
+            self.assertGreaterEqual(V._take_change_ms(a, b), 35)    # measured 37 ms on the box (2026-11-22)
