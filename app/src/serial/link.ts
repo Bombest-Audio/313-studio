@@ -3,7 +3,7 @@
 export const TAG = '@313 ';
 
 export type BoxMessage =
-  | { hello: { engine: string; format: number; project: string; sounds: string[]; hooks: string[]; usb_power: boolean; addons: string[] } }
+  | { hello: { engine: string; format: number; project: string; sounds: string[]; hooks: string[]; usb_power: boolean; addons: string[]; sensors?: unknown } }
   | { ev: 'pad'; n: number; on: boolean }
   | { ev: 'key'; name: string; on: boolean }
   | { ev: 'knob'; k: 'tone' | 'decay' | 'fx'; v: number }
@@ -20,6 +20,21 @@ export type BoxMessage =
   | { project: unknown }
   | { saved: boolean }
   | { recorded: string | null; ok: boolean; error: string | null };
+
+/** A built-in sensor a box can report in its hello. */
+export type Sensor = 'motion' | 'hand';
+
+/** The built-in sensors a hello names, or null when it does not say (a box from before the field): null is "not known".
+ *  Spec: docs/live-link.md, "Built-in sensors". */
+export function helloSensors(hello: { sensors?: unknown }): Sensor[] | null {
+  if (!Array.isArray(hello.sensors)) return null;
+  return hello.sensors.filter((s): s is Sensor => s === 'motion' || s === 'hand');
+}
+
+/** True only when the box said which sensors it has and this one is not among them. Not known counts as present. */
+export function lacksSensor(sensors: Sensor[] | null, sensor: Sensor): boolean {
+  return sensors !== null && !sensors.includes(sensor);
+}
 
 /** What a hand does to the pretend box: press or release a pad or key, or turn a knob. Only the pretend box takes these. */
 export type Hand =

@@ -11,6 +11,7 @@ export function freshState(over: Partial<MissionState> = {}): MissionState {
     padsSeen: [],
     knobMoved: false,
     sensorMoved: false,
+    sensors: null,               // an older box: which sensors it has is not known
     savedToBox: false, demoSaved: false,
     hookRan: false,
     aiAnswersUsed: 0,

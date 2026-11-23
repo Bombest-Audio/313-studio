@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { BoxConnection, serialSupported } from './serial/connection';
 import { simUrl } from './serial/simUrl';
-import type { BoxMessage, Hand } from './serial/link';
+import { helloSensors, type BoxMessage, type Hand, type Sensor } from './serial/link';
 import { saveFiles, type BoxFile } from './serial/rawRepl';
 import { setPath, starter, STARTER_MY_BOX, STARTING_CODE, toolkitProject } from './project/starter';
 import type { Project, SoundRecipe } from './project/types';
@@ -34,7 +34,7 @@ const virtualBox = new VirtualBox();
 export function App() {
   const [conn, setConn] = useState<BoxConnection | null>(null);
   const [virtual, setVirtual] = useState(false);
-  const [hello, setHello] = useState<{ engine: string; project: string; addons: string[] } | null>(null);
+  const [hello, setHello] = useState<{ engine: string; project: string; addons: string[]; sensors: Sensor[] | null } | null>(null);
   const [project, setProject] = useStored<Project>('project', starter, upgradeProject);
   const [code, setCode] = useStored<string>('my_box', () => STARTER_MY_BOX);
   const [panel, setPanel] = useState<Panel>('play');
@@ -146,7 +146,7 @@ export function App() {
 
   function onMessage(m: BoxMessage) {
     if ('hello' in m) {
-      setHello({ engine: m.hello.engine, project: m.hello.project, addons: m.hello.addons });
+      setHello({ engine: m.hello.engine, project: m.hello.project, addons: m.hello.addons, sensors: helloSensors(m.hello) });
       playBoot();
     }
     else if ('ev' in m && m.ev === 'pad') onPad(m);
@@ -348,6 +348,8 @@ export function App() {
     if (version) setCode(version.code);
   };
 
+  // The virtual box has no sensors. A real box says which it has; one from before that field, or no hello yet, is not known.
+  const sensors: Sensor[] | null = conn ? (hello?.sensors ?? null) : virtual ? [] : null;
   const missionState: MissionState = {
     project,
     starter: starter(),
@@ -356,6 +358,7 @@ export function App() {
     padsSeen: seen.pads,
     knobMoved: seen.knob,
     sensorMoved: seen.sensor,
+    sensors,
     savedToBox: seen.saved,
     hookRan: code === verifiedCode,
     demoSaved: lastSavedDemo === demoDetails(project),
@@ -405,7 +408,7 @@ export function App() {
           {writeError && <div class="errcard" role="alert">{writeError}</div>}
           <PanelView
             panel={panel} project={project} live={live} code={code} connected={!!conn}
-            pluggedAddons={hello?.addons ?? []} boxNote={boxNote} consoleText={consoleText} error={error}
+            pluggedAddons={hello?.addons ?? []} sensors={sensors} boxNote={boxNote} consoleText={consoleText} error={error}
             busy={busy} aiLog={aiLog} aiDraft={aiDraft} canGoBack={canGoBack}
             earned={earnedNow} onStartFromNothing={startFromNothing}
             onChange={change} onBrief={changeBrief} onPlay={playSound} onCode={setCode} onRun={runCode} onGoBack={goBack}
