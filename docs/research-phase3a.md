@@ -188,12 +188,13 @@ free enough. `gc.mem_free()` (`py/modgc.c`) returns the free space in those piec
 handed to the collector yet (`info.free + info.max_new_split`). So it can say 145 KB free while the pieces are full.
 
 The box shows it. Each row logs `gc.mem_alloc()` and `gc.mem_free()` around every collection in 20 s of the starter
-beat, with the engine on `main` (the 48 KB rule):
+beat. The frozen row ran the engine from `main`. The not-frozen row ran the engine from this change, whose 48 KB rule is
+the same as `main`'s and did all the work there:
 
 | Build | Collections | Started by | In use before | `mem_free()` before |
 |---|---|---|---|---|
 | Frozen | 15 | CircuitPython, all 15 | 240 to 245 KB | 144 to 149 KB |
-| Not frozen (engine from this change) | 11 | the engine, all 11 | 336 to 341 KB | 46 to 51 KB |
+| Not frozen | 11 | the engine, all 11 | 336 to 341 KB | 46 to 51 KB |
 
 Loading the box's code from `/lib` grows the collector's pieces until little RAM is left outside them, so on the
 not-frozen build `mem_free()` does fall to 48 KB and the old rule works. Frozen code lives in flash, the pieces stay
