@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Workshop 3: Build with AI</title>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Oswald:wght@400..700&amp;family=Public+Sans:wght@400..700&amp;family=JetBrains+Mono:wght@400;600&amp;display=swap">
+  <link rel="stylesheet" href="deck.css">
+  <script src="deck-stage.js"></script>
+</head>
+<body>
+<deck-stage width="1920" height="1080">
+
+  <section data-label="Title" class="title">
+    <div class="words">
+      <p class="kicker">Workshop 3 · Mission 5</p>
+      <h1>Build<br><span class="amber">with AI.</span></h1>
+      <p class="sub">Teach your box a new trick. The helper writes, you decide.</p>
+    </div>
+    <div class="pic" style="background-image:url('../img/loop.webp')"></div>
+    <aside class="notes">This is the first time you change the box's code. Nobody needs to know Python already. The helper drafts the code, and your team reads it, runs it and decides.</aside>
+  </section>
+
+  <section data-label="my_box.py" class="statement">
+    <p class="kicker">On the Code page</p>
+    <h2>Your code is my_box.py.</h2>
+    <p class="sub">The box already plays the pads, the beat and the knobs. Your code adds the rest.</p>
+    <aside class="notes">Open the Code page on the projector. Point at the file name at the top, the Run on box button, and the Build with AI panel on the right.</aside>
+  </section>
+
+  <section data-label="Starter code" class="code">
+    <p class="kicker">What is in it now</p>
+    <h2>The starter code</h2>
+    <pre><span class="k">import</span> box
+
+@box.on_pad
+<span class="k">def</span> pad_hit(n):          <span class="c"># n is 0-15, from the bottom-left pad</span>
+    <span class="k">if</span> n == 15:
+        box.screen.text(<span class="k">"DROP!"</span>)
+        box.beat.next_pattern()</pre>
+    <aside class="notes">Read it out loud: when a pad is hit, if it is pad 16, show DROP on the screen and go to the next pattern. Code counts from 0, so pad 1 is n = 0 and pad 16 is n = 15. Hit pad 16 to show it.</aside>
+  </section>
+
+  <section data-label="Hooks" class="open">
+    <p class="kicker">Open the animation</p>
+    <h2>When this happens, run my code.</h2>
+    <p class="sub">That is a hook. Watch events drop in and the matching hook light up.</p>
+    <a class="go" href="../hooks.html" target="_blank" rel="noopener">Open: hooks</a>
+    <p class="path">lessons/hooks.html</p>
+    <aside class="notes">Send a pad press and show which hook runs. Then make one hook crash: only that hook pauses, and the beat keeps going.</aside>
+  </section>
+
+  <section data-label="The hooks" class="list">
+    <p class="kicker">Pick a when</p>
+    <h2>The hooks</h2>
+    <div class="list two"><ul>
+      <li><code>@box.on_pad</code> a pad is hit</li>
+      <li><code>@box.on_key</code> a key is pressed</li>
+      <li><code>@box.on_shake</code> the box is shaken</li>
+      <li><code>@box.on_swipe("up")</code> a hand swipes</li>
+      <li><code>@box.every(0.05)</code> again and again</li>
+      <li><code>@box.on_start</code> once, at the start</li>
+    </ul></div>
+    <aside class="notes">The line that starts with @ goes right above a def. box.every(0.05) runs 20 times a second, and 0.02 is the fastest it goes.</aside>
+  </section>
+
+  <section data-label="The box API" class="code">
+    <p class="kicker">Pick a what</p>
+    <h2>Things you can change</h2>
+    <pre>box.sounds[<span class="k">"kick"</span>].pitch = 80     <span class="c"># Hz</span>
+box.beat.tempo += 5               <span class="c"># 60 to 180</span>
+box.beat.next_pattern()
+box.screen.text(<span class="k">"HI"</span>)             <span class="c"># about 10 letters</span>
+box.knobs.tone                    <span class="c"># 0.0 to 1.0</span>
+box.motion.tilt_x()               <span class="c"># -1.0 to 1.0</span></pre>
+    <aside class="notes">The full list is the box API panel in the app. The helper reads the same list, so it only uses things the box really has.</aside>
+  </section>
+
+  <section data-label="Rules" class="list">
+    <p class="kicker">Three rules for my_box.py</p>
+    <h2>Keep the box happy</h2>
+    <ul>
+      <li>No <code>while True</code> loops and no <code>time.sleep()</code>. Use <code>@box.every</code>.</li>
+      <li>Only <code>import box</code>, plus <code>math</code> or <code>random</code>.</li>
+      <li>If your code crashes, the beat keeps playing.</li>
+    </ul>
+    <aside class="notes">A while True loop stops the box from responding. The helper knows these rules, but check its code for them anyway.</aside>
+  </section>
+
+  <section data-label="Good asks" class="statement">
+    <p class="kicker">Asking well</p>
+    <h2>Small and exact wins.</h2>
+    <p class="sub">"When I shake the box, stop the beat and show STOP on the screen."</p>
+    <aside class="notes">Compare a weak ask, "make it cool", with this one. A good ask names the when, the what, and what you should see or hear.</aside>
+  </section>
+
+  <section data-label="The helper" class="steps" style="--n:4">
+    <p class="kicker">Build with AI, on the Code page</p>
+    <h2>Ask, read, run, keep</h2>
+    <ol>
+      <li><b>Ask</b>Type what you want. Press Ask the helper.</li>
+      <li><b>Read</b>Read the lines it adds and takes out.</li>
+      <li><b>Run</b>Press Accept changes. Then Run on box.</li>
+      <li><b>Keep or go back</b>Not right? Press Back to last working.</li>
+    </ol>
+    <p class="small">First, type your team code on the Box page.</p>
+    <aside class="notes">Do one live ask with the shake example. Read the changes out loud before you accept them. The team code is on the card a mentor gave each team.</aside>
+  </section>
+
+  <section data-label="Errors" class="list">
+    <p class="kicker">When it breaks</p>
+    <h2>Errors help you</h2>
+    <ul>
+      <li>The error names the line.</li>
+      <li>It says the likely fix: "Did you mean tempo?"</li>
+      <li>Press the fix button, or Ask the helper to fix.</li>
+      <li>Your beat keeps playing the whole time.</li>
+    </ul>
+    <aside class="notes">Break it on purpose: type box.beat.tempoo += 5 and press Run on box. The app says the beat has no setting called tempoo, and offers "Fix: use tempo".</aside>
+  </section>
+
+  <section data-label="AI log" class="statement amber-bg">
+    <p class="kicker">Judges give 15% to this</p>
+    <h2>Your AI log tells the story.</h2>
+    <p class="sub">The helper logs every ask by itself. Write down what you kept and why.</p>
+    <aside class="notes">Show the AI log count at the top of the Build with AI panel. Asks to your team's AI chat go in by hand, with Add an entry on the Box page.</aside>
+  </section>
+
+  <section data-label="Mission 5" class="mission">
+    <p class="kicker">Mission 5</p>
+    <div class="badge"><span class="num">5</span><h2>Build with AI</h2></div>
+    <p class="done">Done when your own hook runs on the box and you used an AI answer.</p>
+    <aside class="notes">Three things count: accept a helper answer, change my_box.py, and press Run on box with no error. The hint under Missions says which one is missing.</aside>
+  </section>
+
+  <section data-label="Ideas" class="open">
+    <p class="kicker">Open the menu</p>
+    <h2>Need an idea?</h2>
+    <p class="sub">20 things to build with the helper, each with an ask you can copy.</p>
+    <a class="go" href="../make-it-yours.html" target="_blank" rel="noopener">Open: make it yours</a>
+    <p class="path">lessons/make-it-yours.html</p>
+    <aside class="notes">Scroll to the menu and pick one idea with the room. Use the ask builder to turn it into a small, exact ask, then paste it into the helper.</aside>
+  </section>
+
+  <section data-label="Check" class="list">
+    <p class="kicker">Check</p>
+    <h2>Five ticks now</h2>
+    <ul>
+      <li>1 · Plug in and play</li>
+      <li>2 · Your sound</li>
+      <li>3 · Your beat</li>
+      <li>4 · Make it move</li>
+      <li>5 · Build with AI: your hook runs, and you used an AI answer.</li>
+    </ul>
+    <p class="small">Five ticks opens Start from nothing on the Box page.</p>
+    <aside class="notes">Press Save to box before the break. Next is the 2:00 sprint, where your community card turns into a product.</aside>
+  </section>
+
+</deck-stage>
+</body>
+</html>
