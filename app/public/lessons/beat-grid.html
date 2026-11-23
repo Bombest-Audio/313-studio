@@ -1,0 +1,287 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>A beat is a grid</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;600&family=Public+Sans:wght@400;600&family=JetBrains+Mono:wght@400;600&display=swap">
+<link rel="stylesheet" href="lesson.css">
+<style>
+  .grid { display: flex; flex-direction: column; gap: 10px; }
+  .lane { display: grid; grid-template-columns: 74px 1fr; gap: 8px; align-items: center; }
+  .lane > span { font-family: var(--display); text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+  .cells { display: grid; grid-template-columns: repeat(16, minmax(0, 1fr)); gap: 4px; }
+  .cells button { min-height: 44px; min-width: 0; padding: 0; border-radius: 4px; background: var(--bg); font: 600 11px var(--mono); color: var(--muted); }
+  .cells button.beat { border-color: var(--muted); }
+  .cells button[aria-pressed="true"] { background: var(--amber); border-color: var(--amber); color: var(--on-amber); }
+  .cells button.now { box-shadow: inset 0 0 0 3px var(--teal); }
+  @media (max-width: 719px) {
+    .lane { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+    .cells { grid-template-columns: repeat(8, minmax(0, 1fr)); }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <nav class="topnav" id="topnav" aria-label="Lessons"></nav>
+  <header>
+    <div class="eyebrow">Workshop 2 · mission 3</div>
+    <h1>A beat is a grid</h1>
+    <p class="lede">One bar of the beat is 16 steps. Each sound gets a row. Turn a step on and that sound plays when the playhead gets there. This is the starter beat on a new box.</p>
+  </header>
+
+  <section class="stage" aria-label="The beat grid">
+    <div class="grid" id="grid"></div>
+    <p class="note" id="count" style="padding:10px 0 2px" aria-live="polite"></p>
+  </section>
+
+  <section class="controls" aria-label="Controls">
+    <div class="group">
+      <span>Playback</span>
+      <div class="row">
+        <button id="play" class="primary" type="button">Play</button>
+        <button id="reset" type="button">Back to the starter beat</button>
+      </div>
+      <label class="check"><input autocomplete="off" id="sound" type="checkbox" checked> Play the sound too</label>
+    </div>
+    <div class="group">
+      <label class="cap" for="bpm">Tempo: <span class="num" id="bpmv">120 BPM</span></label>
+      <input autocomplete="off" id="bpm" type="range" min="60" max="180" step="1" value="120">
+      <span class="big">one step lasts <b id="stepms">125</b> ms</span>
+    </div>
+    <div class="group">
+      <label class="cap" for="swing">Swing: <span class="num" id="swingv">0.00</span></label>
+      <input autocomplete="off" id="swing" type="range" min="0" max="0.6" step="0.05" value="0">
+      <span class="big">steps 2, 4, 6... come <b id="late">0</b> ms late</span>
+    </div>
+  </section>
+
+  <section class="stage" aria-label="Where each step lands in one bar">
+    <canvas id="cv" role="img" aria-label="One bar on a time line. Grey marks are even steps. Amber marks are when each step really plays, with swing moving every second step late."></canvas>
+    <div class="legend">
+      <span><i style="background:var(--dim)"></i>even spacing</span>
+      <span><i style="background:var(--amber)"></i>when the step plays</span>
+      <span><i style="background:var(--teal)"></i>the playhead</span>
+    </div>
+  </section>
+
+  <section class="cols">
+    <div>
+      <h2>Tempo</h2>
+      <ol>
+        <li>Tempo is beats per minute (BPM). The box goes from 60 to 180.</li>
+        <li>One beat has 4 steps. So one step lasts 60000 / BPM / 4 ms.</li>
+        <li>At 120 BPM that is 60000 / 120 / 4 = 125 ms. A whole bar of 16 steps is 2 seconds.</li>
+        <li>The box counts in whole ms. At 130 BPM a step is 115.38 ms, so it plays 115 most of the time and 116 now and then. The bar still adds up.</li>
+      </ol>
+    </div>
+    <div>
+      <h2>Swing</h2>
+      <ol>
+        <li>Swing pushes steps 2, 4, 6 and so on late. The step after each one comes early by the same amount.</li>
+        <li>The push is swing times one step, rounded to a whole ms. At 120 BPM, swing 0.25 is 31 ms and swing 0.5 is 62 ms.</li>
+        <li>Each pair of steps still takes two steps of time, so the bar never speeds up or slows down.</li>
+        <li>Swing goes from 0 (straight) to 0.6. Start small, like 0.2, and listen.</li>
+      </ol>
+    </div>
+  </section>
+
+  <div class="try">
+    <h3>Try this</h3>
+    <ol>
+      <li>Mission 3 asks for 8 or more steps in a pattern you changed. Change this grid until the line under it says you made it.</li>
+      <li>On the box, hold STEP and tap pads to turn steps on for the selected sound. Pad 1 is step 1. On the Beat page, click the grid.</li>
+      <li>Set swing to 0.3 and listen to the hats. Now try 0.6. When does it stop sounding like a groove?</li>
+      <li>In code, <code>box.beat.tempo += 5</code> speeds the beat up and <code>box.beat.swing = 0.2</code> adds swing.</li>
+    </ol>
+  </div>
+  <nav class="pager" id="pager" aria-label="Previous and next lesson"></nav>
+</div>
+<script src="lesson.js"></script>
+<script>
+// ---------- the model: the box's beat clock (lib/box/sequencer.py), with times in whole ms ----------
+var STEPS = 16, TEMPO_MIN = 60, TEMPO_MAX = 180, SWING_MAX = 0.6, MISSION_STEPS = 8;
+var STARTER = { kick: 'x...x...x..x....', snare: '....x.......x...', hat_closed: 'x.x.x.x.x.x.x.x.' };
+function stepMs(bpm) { return 15000 / bpm; }                  // 60000 ms a minute / BPM / 4 steps a beat
+function pyRound(x) {                                          // Python's round(): halves go to the even number
+  var r = Math.round(x);
+  return Math.abs(x % 1) === 0.5 ? 2 * Math.round(x / 2) : r;
+}
+function lateBy(bpm, swing) { return pyRound(swing * stepMs(bpm)); }
+function newBeat(bpm, swing) { return { tempo: bpm, swing: swing, step: -1, nextAt: 0, carry: 0 }; }
+// The next step's length in whole ms. The part of 15000 / tempo that does not fit is carried and paid out as 1 ms.
+function stepLength(b) {
+  var length = Math.floor(15000 / b.tempo), extra = 15000 % b.tempo;
+  b.carry += extra;
+  if (b.carry >= b.tempo) { b.carry -= b.tempo; length += 1; }
+  return length;
+}
+// Play the next step: returns which step and when. Then works out when the one after is due, with swing.
+function advance(b) {
+  b.step = (b.step + 1) % STEPS;
+  var at = b.nextAt, shift = lateBy(b.tempo, b.swing);
+  b.nextAt += stepLength(b) + (b.step % 2 === 0 ? shift : -shift);
+  return { step: b.step, at: at };
+}
+function stepTimes(bpm, swing, count) {                        // when the first `count` steps play, from 0
+  var b = newBeat(bpm, swing), out = [];
+  for (var i = 0; i < count; i++) out.push(advance(b).at);
+  return out;
+}
+function countSteps(pattern) {
+  var n = 0;
+  for (var k in pattern) for (var i = 0; i < pattern[k].length; i++) if (pattern[k][i] === 'x') n++;
+  return n;
+}
+function changed(pattern, starter) {
+  for (var k in starter) if (pattern[k] !== starter[k]) return true;
+  for (var j in pattern) if (!(j in starter) && pattern[j].indexOf('x') >= 0) return true;
+  return false;
+}
+function missionDone(pattern) { return changed(pattern, STARTER) && countSteps(pattern) >= MISSION_STEPS; }
+
+if (typeof document !== 'undefined') (function () {
+  var el = Lab.el, ROWS = [['kick', 'Kick'], ['snare', 'Snare'], ['hat_closed', 'Hat']];
+  var pattern = {}, beat = newBeat(120, 0), playing = false, now = 0, shown = -1, cells = {};
+  var queue = [];                                   // steps worked out ahead of time: {step, at}
+  var actx = null, t0 = 0, noise = null, out = null, onAudio = false;
+  function reset() { ROWS.forEach(function (r) { pattern[r[0]] = STARTER[r[0]]; }); paint(); }
+
+  // the grid: real buttons, one per step per sound
+  ROWS.forEach(function (r) {
+    var lane = document.createElement('div'); lane.className = 'lane';
+    var cap = document.createElement('span'); cap.textContent = r[1]; cap.id = 'cap-' + r[0];
+    var row = document.createElement('div'); row.className = 'cells'; row.setAttribute('role', 'group'); row.setAttribute('aria-labelledby', cap.id);
+    cells[r[0]] = [];
+    for (var i = 0; i < STEPS; i++) (function (i) {
+      var b = document.createElement('button'); b.type = 'button'; b.textContent = i + 1;
+      if (i % 4 === 0) b.className = 'beat';
+      b.setAttribute('aria-label', r[1] + ', step ' + (i + 1));
+      b.addEventListener('click', function () {
+        var s = pattern[r[0]].split(''); s[i] = s[i] === 'x' ? '.' : 'x'; pattern[r[0]] = s.join(''); paint();
+        if (pattern[r[0]][i] === 'x' && el('sound').checked) { wake(); hit(r[0], actx ? actx.currentTime + 0.01 : 0); }
+      });
+      row.appendChild(b); cells[r[0]].push(b);
+    })(i);
+    lane.appendChild(cap); lane.appendChild(row); el('grid').appendChild(lane);
+  });
+  function paint() {
+    ROWS.forEach(function (r) { cells[r[0]].forEach(function (b, i) { b.setAttribute('aria-pressed', pattern[r[0]][i] === 'x' ? 'true' : 'false'); }); });
+    var n = countSteps(pattern), ch = changed(pattern, STARTER);
+    el('count').textContent = n + ' steps on. ' + (missionDone(pattern) ? 'You changed the pattern and it has 8 or more steps: mission 3 done.'
+      : !ch ? 'This is still the starter beat. Mission 3 needs a pattern you changed.' : 'Mission 3 needs 8 or more steps. Turn on ' + (MISSION_STEPS - n) + ' more.');
+  }
+  function playhead(step) {
+    if (step === shown) return;
+    ROWS.forEach(function (r) {
+      if (shown >= 0) cells[r[0]][shown].classList.remove('now');
+      if (step >= 0) cells[r[0]][step].classList.add('now');
+    });
+    shown = step;
+  }
+
+  // ---------- sound: simple drums made by the browser, timed on its own audio clock ----------
+  function wake() {
+    if (actx) { if (actx.state === 'suspended') actx.resume(); return; }
+    try {
+      actx = new (window.AudioContext || window.webkitAudioContext)();
+      out = actx.createGain(); out.gain.value = 0.5; out.connect(actx.destination);
+      noise = actx.createBuffer(1, actx.sampleRate, actx.sampleRate);
+      var d = noise.getChannelData(0); for (var i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    } catch (e) { actx = null; el('sound').checked = false; el('sound').disabled = true; }
+  }
+  function env(at, level, decay) {
+    var g = actx.createGain(); g.gain.setValueAtTime(level, at); g.gain.exponentialRampToValueAtTime(0.001, at + decay); g.connect(out); return g;
+  }
+  function burst(at, filterType, freq, level, decay) {
+    var src = actx.createBufferSource(); src.buffer = noise;
+    var f = actx.createBiquadFilter(); f.type = filterType; f.frequency.value = freq;
+    src.connect(f); f.connect(env(at, level, decay)); src.start(at); src.stop(at + decay + 0.02);
+  }
+  function tone(at, from, to, glide, level, decay) {
+    var o = actx.createOscillator(); o.frequency.setValueAtTime(from, at);
+    if (glide) o.frequency.exponentialRampToValueAtTime(to, at + glide);
+    o.connect(env(at, level, decay)); o.start(at); o.stop(at + decay + 0.02);
+  }
+  function hit(name, at) {                          // close to the starter sounds in firmware/CIRCUITPY/project.json
+    if (!actx) return;
+    if (name === 'kick') tone(at, 220, 55, 0.062, 0.9, 0.35);
+    else if (name === 'snare') { tone(at, 180, 180, 0, 0.5, 0.08); burst(at, 'bandpass', 3000, 0.7, 0.15); }
+    else burst(at, 'highpass', 7000, 0.4, 0.04);
+  }
+  // The audio clock leads while sound is on and running; otherwise the frame clock does. Switching keeps `now`.
+  function tickClock(dt) {
+    var audio = !!(actx && el('sound').checked && actx.state === 'running');
+    if (audio && !onAudio) t0 = actx.currentTime - now / 1000;
+    now = audio ? (actx.currentTime - t0) * 1000 : now + dt * 1000;
+    onAudio = audio;
+  }
+
+  // ---------- the time line ----------
+  var st = Lab.stage(el('cv'), {
+    ownButton: true,
+    height: function (W) { return W < 620 ? 150 : 130; },
+    draw: function (ctx, W, H, C, dt) {
+      var F = Lab.F;
+      if (playing) {
+        tickClock(dt);
+        if (beat.nextAt < now - 150) beat.nextAt = Math.ceil(now);     // after a long stall, carry on from now
+        while (beat.nextAt <= now + 120) {           // work out the steps due in the next 120 ms
+          var s = advance(beat); queue.push(s);
+          if (onAudio) {
+            var at = t0 + s.at / 1000;
+            if (at >= actx.currentTime - 0.005) ROWS.forEach(function (r) { if (pattern[r[0]][s.step] === 'x') hit(r[0], Math.max(at, actx.currentTime)); });
+          }
+        }
+        while (queue.length > 1 && queue[1].at <= now) queue.shift();
+        if (queue.length && queue[0].at <= now) playhead(queue[0].step);
+      }
+      // one bar at the tempo and swing set now
+      var times = stepTimes(beat.tempo, beat.swing, STEPS + 1), bar = times[STEPS], pad = 14, w = W - 2 * pad;
+      var X = function (ms) { return pad + w * ms / bar; }, y0 = 40, y1 = H - 36;
+      Lab.text(ctx, 'ONE BAR: ' + (bar / 1000).toFixed(2) + ' s', pad, 12, C.muted, F.head);
+      Lab.text(ctx, 'step ' + stepMs(beat.tempo).toFixed(2) + ' ms', W - pad, 12, C.muted, F.small, 'right');
+      ctx.fillStyle = C.line; ctx.fillRect(pad, (y0 + y1) / 2, w, 1);
+      for (var i = 0; i < STEPS; i++) {
+        var even = X(i * bar / STEPS), real = X(times[i]), on = i === shown && playing;
+        ctx.fillStyle = C.dim; ctx.fillRect(even - 1, y0, 2, y1 - y0);
+        if (Math.abs(real - even) > 1) {
+          ctx.strokeStyle = C.muted; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(even, (y0 + y1) / 2); ctx.lineTo(real, (y0 + y1) / 2); ctx.stroke();
+        }
+        ctx.fillStyle = on ? C.teal : C.amber;
+        ctx.beginPath(); ctx.arc(real, (y0 + y1) / 2, on ? 7 : 5, 0, 6.3); ctx.fill();
+        if (W >= 620 || i % 2 === 0) Lab.text(ctx, String(i + 1), real, y1 + 12, i % 4 === 0 ? C.fg : C.muted, F.small, 'center');
+      }
+      if (playing && queue.length && queue[0].at <= now) {   // the playhead slides from this step to the next
+        var cur = queue[0], from = times[cur.step], to = times[cur.step + 1];
+        var f = Math.max(0, Math.min(1, (now - cur.at) / Math.max(1, to - from)));
+        ctx.fillStyle = C.teal; ctx.fillRect(X(from + f * (to - from)) - 1, y0 - 6, 2, y1 - y0 + 12);
+      }
+    }
+  });
+
+  el('play').addEventListener('click', function () {
+    playing = !playing;
+    if (playing) {
+      if (el('sound').checked) wake();
+      beat = newBeat(+el('bpm').value, +el('swing').value);
+      now = -50; queue = []; onAudio = false;
+      st.running = true;
+    } else { st.running = false; playhead(-1); }
+    this.textContent = playing ? 'Stop' : 'Play';
+  });
+  el('sound').addEventListener('change', function () { if (this.checked && playing) wake(); });
+  el('reset').addEventListener('click', reset);
+  function numbers() {
+    el('bpmv').textContent = beat.tempo + ' BPM';
+    el('swingv').textContent = beat.swing.toFixed(2);
+    el('stepms').textContent = (Math.round(stepMs(beat.tempo) * 100) / 100).toString();
+    el('late').textContent = lateBy(beat.tempo, beat.swing);
+  }
+  el('bpm').addEventListener('input', function () { beat.tempo = Math.max(TEMPO_MIN, Math.min(TEMPO_MAX, +this.value)); numbers(); });
+  el('swing').addEventListener('input', function () { beat.swing = Math.max(0, Math.min(SWING_MAX, +this.value)); numbers(); });
+  reset(); numbers();
+})();
+</script>
+</body>
+</html>
