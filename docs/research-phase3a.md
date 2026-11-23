@@ -252,9 +252,10 @@ CircuitPython collected by itself in none of these runs (sampled every 50 ms). S
 blocks ran clean through real use with up to a 1,000-item list: every collection landed in a gap and stayed under the
 23 ms rule. Notes start on block boundaries, so this halves the grid notes land on, from 46 ms to 23 ms. That part
 cannot be counted from Python, so it was a listening test. Blind, on headphones in the box jack: four 15 s trials of a
-120 BPM beat (closed hat every 16th, kick on the beat), in the order X Y X Y with X picked at random and hidden. The
-listener picked the last trial as clearly tighter ("def"). It was 23 ms. One blind pick has a one in two chance of
-being right by luck, so this is a first sign, not proof.
+120 BPM beat (closed hat every 16th, kick on the beat), in the order X Y X Y with X picked at random and hidden. In round 1
+the listener picked the last trial as clearly tighter ("def"), and in round 2 the pair 2 and 4. Both times that was
+23 ms. Two right picks happen by luck one time in four. Both random draws put 23 ms in trials 2 and 4, so a habit of
+picking the later trials would also have scored two of two. A third round with 23 ms first would rule that out.
 
 Step lateness does not depend on the block size. It is how late Python handles a step. The worst steps were 41 to 45
 ms late, in loop passes that took up to 84 ms, which is longer than any collection. That is the next thing to find.
@@ -281,7 +282,7 @@ change: `_setup_audio` now logs the error and runs without sound, and `test_audi
 
 ## Next
 
-- Repeat the blind listening test a few more times (and with another listener) before calling 23 ms audibly tighter.
+- One more blind round with 23 ms in trials 1 and 3, and a second listener, before calling 23 ms audibly tighter.
 - Find the loop passes of up to 84 ms that make steps 41 to 45 ms late. They are not collections.
 - Repeat the outlier test at 200, 400 and 800 ms with the same beat and screen settings. Set the run length
   before each trial and report both elapsed time and number of collections.
