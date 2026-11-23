@@ -10,6 +10,7 @@ import box
 from . import api, audiobudget, bootanim, fxsend, hooks, keymodel, mic, toast, validate, view
 from . import project as projectmod
 from .controls import Controls, KNOB_NAMES
+from .gcplan import GcPlan
 from .knobcc import KnobCC
 from .midiout import MidiOut, NOTE_ON as MIDI_NOTE_ON, NOTE_OFF as MIDI_NOTE_OFF, CC as MIDI_CC
 from .pickup import KnobPickup
@@ -29,10 +30,14 @@ SCREEN_LATE_MS = 200     # while the beat plays, the screen waits for a step to 
 SCREEN_GAP_MS = 3        # between steps, send only if the send (at most the screen's budget) ends this long before the next
 # Garbage collection: CircuitPython collects when its heap runs out, wherever the loop is: about 15 ms on the box
 # (measured with tools/bench_screen.py). While the beat plays, collect a little early, in a gap between steps.
+# gcplan.py decides when: it learns where CircuitPython collects by itself from gc.mem_alloc(), because
+# gc.mem_free() also counts RAM the collector has not been given yet and can stay high right up to a collection.
 GC_MS = 16
-GC_FREE_BELOW = 48000    # bytes free. The box has about 155 KB free once the engine runs
-GC_CHECK_MS = 50
+GC_FREE_BELOW = 48000    # bytes free: collect in a gap at or below this while learning
+GC_CHECK_MS = 50         # each look reads gc.mem_alloc(), which walks the heap table: about 4.4 ms on the box.
+                         # 100 ms was too slow: with a long list CircuitPython got there first 69 times in 5 min
 _mem_free = getattr(gc, "mem_free", None)   # CircuitPython only; CPython has no mem_free, so there is nothing to do
+_mem_alloc = getattr(gc, "mem_alloc", None)
 _gc_collect = gc.collect
 SCREEN_MIRROR_MS = 200   # the app's copy of the screen: at most 5 sends a second (docs/live-link.md)
 SPLASH_PATH = "/splash.bin"  # the boot animation, made by tools/make_splash.py
@@ -102,6 +107,8 @@ class Engine:
         self._next_gc_check = 0
         self._gc_ms = GC_MS                # how long a collection takes here: measured as the box runs
         self._gc_warned = False
+        self._gc_plan = GcPlan(GC_FREE_BELOW)
+        self._gc_reads = 0                 # looks at the heap (each one stops the box for a few ms)
         self._mirrored = None              # the last View sent to the app, or None if it has none
         self._next_mirror = 0
         self._last_step_sent = -1
@@ -380,10 +387,17 @@ class Engine:
         if now < self._next_gc_check:
             return
         self._next_gc_check = now + GC_CHECK_MS
-        if _mem_free() > GC_FREE_BELOW:
+        self._gc_reads += 1
+        used = _mem_alloc() if _mem_alloc else None
+        # The same heap walk follows a collection to record the new floor. Reserve its time too.
+        floor_read_ms = self.clock() - now if used is not None else 0
+        # mem_free() walks the heap table too. Skip it while the learned threshold is usable.
+        free = _mem_free() if used is None or not self._gc_plan.has_ceiling else None
+        if not self._gc_plan.due(used, free):
             return
+        now = self.clock()                     # the readings took a few ms: judge the gap from now
         due = self.beat.next_at
-        if due is not None and due - now >= self._gc_ms + SCREEN_GAP_MS:
+        if due is not None and due - now >= self._gc_ms + floor_read_ms + SCREEN_GAP_MS:
             self._timed_collect()
 
     def _timed_collect(self):
@@ -394,6 +408,8 @@ class Engine:
         start = self.clock()
         _gc_collect()
         took = self.clock() - start
+        if _mem_alloc:
+            self._gc_plan.collected(_mem_alloc())
         self._gc_ms = max(GC_MS, took + 2)     # the gap a collection needs before the next step
         if not self._gc_warned and not audiobudget.fits(took, self.hw.mixer_bytes):
             self._gc_warned = True
