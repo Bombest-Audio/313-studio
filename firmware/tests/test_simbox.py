@@ -30,6 +30,12 @@ class StartupTests(SimTestCase):
         self.box.send(cmd="hello")
         self.assertEqual(self.link.messages("hello")[-1]["hello"]["addons"], ["touch"])
 
+    def test_reports_which_built_in_sensors_answered(self):
+        self.assertEqual(self.link.messages("hello")[0]["hello"]["sensors"], [])   # the pretend box has none
+        self.hw.sensors = ["motion", "hand"]
+        self.box.send(cmd="hello")
+        self.assertEqual(self.link.messages("hello")[-1]["hello"]["sensors"], ["motion", "hand"])
+
 
 class PlayingTests(SimTestCase):
     def test_pad_press_plays_its_sound_and_reports_the_event(self):

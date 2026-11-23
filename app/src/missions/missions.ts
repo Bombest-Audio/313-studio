@@ -3,11 +3,12 @@
 import { countSteps } from '../project/pattern';
 import type { Project } from '../project/types';
 import { isBlank } from '../project/logo';
-import { isMapped } from '../project/options';
+import { findTarget, isMapped } from '../project/options';
+import { lacksSensor, type Sensor } from '../project/sensors';
 import { briefOf, pitchWho } from '../project/brief';
 
 const PAD_COUNT = 16;
-const STEPS_GOAL = 8;       // mission 3: a pattern with this many steps on
+export const STEPS_GOAL = 8;       // mission 3: a pattern with this many steps on
 const TILT_MOVED = 0.5;     // how far tilt or hand distance must move to count as "used"
 
 export interface MissionState {
@@ -16,8 +17,9 @@ export interface MissionState {
   code: string;
   starterCode: string;
   padsSeen: number[];          // pads pressed on the real box this session
-  knobMoved: boolean;
+  knobTargets: Partial<Record<keyof Project['knobs'], string>>;  // what each knob controlled when it was turned
   sensorMoved: boolean;        // a tilt, shake, tap, swipe or hand event arrived
+  sensors?: Sensor[] | null;   // built-in sensors the box reported; null or missing when not known (then both count)
   savedToBox: boolean;
   demoSaved: boolean;          // the current demo fields reached the box in a successful save
   hookRan: boolean;            // my_box.py ran on the box without an error
@@ -42,11 +44,21 @@ const hasTeamSoundOnPad = (s: MissionState) =>
   s.project.pads.some((name) => name && !(name in s.starter.sounds));
 
 // The box ships with a beat, so only a pattern the team changed counts.
-const isTeamPattern = (s: MissionState, pattern: Record<string, string>) =>
-  !s.starter.beat.patterns.some((p) => JSON.stringify(p) === JSON.stringify(pattern));
+const bestPattern = (s: MissionState) => teamSteps(s.project, s.starter);
 
-const bestPattern = (s: MissionState) =>
-  Math.max(0, ...s.project.beat.patterns.filter((p) => isTeamPattern(s, p)).map(countSteps));
+/** Compare audible steps, so reordered rows and empty rows do not make a starter pattern count. */
+function patternKey(pattern: Record<string, string>): string {
+  return JSON.stringify(Object.keys(pattern).sort().flatMap((name) => {
+    const hits = [...pattern[name]].flatMap((step, index) => step === 'x' ? [index] : []);
+    return hits.length ? [[name, hits]] : [];
+  }));
+}
+
+/** Steps in the busiest pattern the team changed. */
+export function teamSteps(project: Project, starter: Project): number {
+  const shipped = new Set(starter.beat.patterns.map(patternKey));
+  return Math.max(0, ...project.beat.patterns.filter((pattern) => !shipped.has(patternKey(pattern))).map(countSteps));
+}
 
 // Tilt and hand distance change a sound; shake and swipes change the beat, so they are not enough here.
 // The card is filled when all three fields have text. The pitch is three lines, all needed for a 60 second pitch.
@@ -65,7 +77,25 @@ export function demoDetails(project: Project): string {
     pitchWho(brief), brief.pitch.problem, brief.pitch.sound]);
 }
 
-const sensorMapped = (p: Project) => isMapped(p.moves.tilt_x) || isMapped(p.moves.tilt_y) || isMapped(p.hand.distance);
+const sensorMapped = ({ project: p, sensors = null }: MissionState) =>
+  (!lacksSensor(sensors, 'motion') && (isMapped(p.moves.tilt_x) || isMapped(p.moves.tilt_y))) ||
+  (!lacksSensor(sensors, 'hand') && isMapped(p.hand.distance));
+
+// A box that said it has neither built-in sensor. Not known (an older box) keeps the sensor rule.
+const noSensors = (s: MissionState) => lacksSensor(s.sensors ?? null, 'motion') && lacksSensor(s.sensors ?? null, 'hand');
+
+// Without sensors a team makes it move by changing what a knob does: a knob set to a sound setting (not the beat)
+// that is not the one it had in the starter.
+const KNOB_NAMES = ['tone', 'decay', 'fx'] as const;
+const remappedKnobs = (s: MissionState) => KNOB_NAMES.filter((knob) => {
+  const { target, min, max } = s.project.knobs[knob];
+  return target !== 'none' && !target.startsWith('beat.') && !!findTarget(target) &&
+    target !== s.starter.knobs[knob].target && min !== max;
+});
+const usedRemappedKnob = (s: MissionState) =>
+  remappedKnobs(s).some((knob) => s.knobTargets[knob] === s.project.knobs[knob].target);
+const turnedKnob = (s: MissionState) => Object.keys(s.knobTargets).length > 0;
+
 
 export const MISSIONS: Mission[] = [
   {
@@ -92,10 +122,16 @@ export const MISSIONS: Mission[] = [
   {
     id: 4,
     title: 'Make it move',
-    goal: 'Use a knob and a sensor to change a sound.',
-    done: (s) => s.knobMoved && s.sensorMoved && sensorMapped(s.project),
-    hint: (s) =>
-      !sensorMapped(s.project) ? 'Pick what a tilt or your hand changes.' : !s.knobMoved ? 'Turn a knob.' : 'Move the box or your hand.',
+    goal: 'Use the box controls to change a sound.',
+    done: (s) => (noSensors(s) ? usedRemappedKnob(s) : turnedKnob(s) && s.sensorMoved && sensorMapped(s)),
+    hint: (s) => {
+      if (noSensors(s)) {
+        return !remappedKnobs(s).length
+          ? 'This box has no motion or hand sensor. Make a knob change a new sound setting in Controls, then Knobs.'
+          : 'Turn that knob on the box.';
+      }
+      return !sensorMapped(s) ? 'Pick what a tilt or your hand changes.' : !turnedKnob(s) ? 'Turn a knob.' : 'Move the box or your hand.';
+    },
   },
   {
     id: 5,

@@ -1,7 +1,12 @@
+import { useMemo } from 'preact/hooks';
 import { STEPS, type Project } from '../project/types';
-import { countSteps, toggleStep } from '../project/pattern';
+import { toggleStep } from '../project/pattern';
+import { starter } from '../project/starter';
+import { STEPS_GOAL, teamSteps } from '../missions/missions';
 
-export { countSteps, toggleStep };
+export { countSteps, toggleStep } from '../project/pattern';
+
+const SHIPPED = starter();
 
 export function Beat(props: {
   project: Project;
@@ -12,15 +17,16 @@ export function Beat(props: {
   const { beat } = props.project;
   const pattern = beat.patterns[beat.current] ?? {};
   const rows = props.project.pads.filter((s, i, all): s is string => !!s && all.indexOf(s) === i).slice(0, 8);
-  const count = countSteps(pattern);
+  const count = useMemo(() => teamSteps(props.project, SHIPPED), [beat.patterns]);
+  const done = count >= STEPS_GOAL;
 
   return (
     <>
       <div class="row">
         <h1>Beat</h1>
         <span class="spacer" />
-        <span class={count >= 8 ? 'pill' : 'pill todo'}>
-          {count >= 8 ? 'Mission 3 done: press PLAY on the box' : `Mission 3 · ${count} of 8 steps`}
+        <span class={done ? 'pill' : 'pill todo'}>
+          {done ? 'Mission 3 done: press PLAY on the box' : `Mission 3 · ${count} of ${STEPS_GOAL} steps in a pattern you changed`}
         </span>
       </div>
       <div class="row">
