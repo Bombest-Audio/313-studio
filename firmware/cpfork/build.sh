@@ -10,6 +10,7 @@ BOARD=waveshare_rp2350_plus
 HERE=$(cd "$(dirname "$0")" && pwd -P)
 WORK=${1:-"$HERE/../../../circuitpython-313"}
 UPSTREAM=https://github.com/adafruit/circuitpython.git
+ARTIFACT_DIR=${FROZEN_ARTIFACT_DIR:-}
 
 fail() {
     printf '%s\n' "$*" >&2
@@ -17,6 +18,10 @@ fail() {
 }
 
 [ "$#" -le 1 ] || fail "Usage: $0 [work-folder]"
+if [ -n "$ARTIFACT_DIR" ]; then
+    [ "${FREEZE:-}" = 1 ] || fail "FROZEN_ARTIFACT_DIR requires FREEZE=1."
+    ARTIFACT_DIR=$(cd "$ARTIFACT_DIR" && pwd -P) || fail "The artifact directory must exist."
+fi
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE
 if [ ! -e "$WORK/.git" ]; then
     git clone --branch "$TAG" --depth 1 "$UPSTREAM" "$WORK"
@@ -96,4 +101,9 @@ fi
 make -C ports/raspberrypi fetch-port-submodules
 make -C mpy-cross -j8
 make -C ports/raspberrypi BOARD="$BOARD" BUILD="$OUT" "$@" -j8
+if [ -n "$ARTIFACT_DIR" ]; then
+    grep -Fq '"box/hw.py"' "ports/raspberrypi/$OUT/frozen_content.c" ||
+        fail "The build does not contain the frozen box/hw.py module."
+    cp "ports/raspberrypi/$OUT/firmware.uf2" "$ARTIFACT_DIR/firmware.uf2"
+fi
 printf '\nBuilt: %s/ports/raspberrypi/%s/firmware.uf2\n' "$WORK" "$OUT"

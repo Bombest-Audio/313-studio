@@ -68,7 +68,7 @@ class FirmwareChoiceTests(unittest.TestCase):
     def test_anything_unsure_picks_the_stock_size(self):
         for out, where in ((None, FROZEN), (UnsupportedCounterOutput(), FROZEN), (DeinitOutput(), FROZEN),
                            (EventOutput(True), FROZEN), (EventOutput("0"), FROZEN),
-                           (EventOutput(), ""), (EventOutput(), None)):
+                           (EventOutput(), ""), (EventOutput(), None), (EventOutput(), "lib/box/hw.py")):
             self.assertFalse(audiobudget.event_firmware(out, where), (out, where))
             self.assertEqual(audiobudget.mix_bytes(out, where), 4096)
 

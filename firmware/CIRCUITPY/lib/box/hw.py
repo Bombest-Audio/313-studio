@@ -30,8 +30,6 @@ RATE = audiobudget.RATE
 # (docs/research-phase3a.md). audiobudget.mix_bytes tells the two apart by what the firmware has, not by a version.
 # audiobudget.py has the sums; the engine times its collections and says so if one is too long for the block.
 # The size cannot be changed while the box runs: the sound card's own buffers have no room to grow then.
-MIX_BUFFER_BYTES = audiobudget.STOCK_MIX_BYTES
-EVENT_MIX_BUFFER_BYTES = audiobudget.EVENT_MIX_BYTES
 LOW_MEMORY_MIX_BUFFER_BYTES = 1024
 try:
     MODULE_FILE = __file__         # "box/hw.py" when frozen into the firmware, "/lib/box/hw.py" from the drive
@@ -111,7 +109,7 @@ class Hardware:
 
     def _setup_mixer(self, preferred):
         # Mixer voices: 0 = synth through effects, 1 = recorded clips, 2 = the optional effect send.
-        # preferred: the buffer size for this firmware (MIX_BUFFER_BYTES or EVENT_MIX_BUFFER_BYTES).
+        # preferred: the normal buffer size for the selected firmware.
         self.mixer_bytes = preferred
         try:
             return self._make_mixer(3, preferred)

@@ -32,7 +32,6 @@ def fits(gc_ms, buffer_bytes):
     return gc_ms + REFILL_MS < block_ms(buffer_bytes)
 
 
-
 def event_firmware(out, module_file):
     """True on the event firmware, judged by two things it has and stock CircuitPython does not.
     out: the audio output. Patch 0001 gives I2SOut a dma_refill_recoveries count (an int); stock has no such attribute.
@@ -45,7 +44,7 @@ def event_firmware(out, module_file):
         return False
     if not isinstance(count, int) or isinstance(count, bool):
         return False
-    return isinstance(module_file, str) and module_file != "" and not module_file.startswith("/")
+    return module_file == "box/hw.py"
 
 
 def mix_bytes(out, module_file):
