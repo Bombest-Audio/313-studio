@@ -90,6 +90,10 @@ what we believed, what the box showed, and how we found out. Numbers are from th
   `supervisor.ticks_ms()` and collection switched off, the truth: one audio refill costs 1 to 2 ms in silence (most of
   it the effect-send echo, which runs even when nothing plays) and 3 to 4 ms with notes. Not the 10 to 15 ms suspected.
 
+- With a stopwatch that makes no garbage (`supervisor.ticks_ms`), the loop's time over two minutes of real use:
+  screen sends 27%, checking the heap 15% (each `gc.mem_alloc()` walks the whole heap table, about 4.4 ms, 20 times a
+  second), knobs 10%, collections themselves only 3%. Looking at the heap costs five times more than cleaning it.
+
 ## Open questions (good for students to argue about)
 
 - What made the one-in-700 slow collection?
