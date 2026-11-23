@@ -52,9 +52,9 @@ export const STARTING_CODE: Record<string, string> = {
   toolkit: toolkitCode,
 };
 
-/** The project.json that goes with each starting point, from firmware/examples/. The beat machine has none: it is the
- *  starter project, and picking it changes nothing on the box. */
+/** The project.json paired with each starting point. */
 const STARTING_JSON: Record<string, unknown> = {
+  beat_machine: starterProject,
   pocket_synth: pocketSynthJson,
   midi_controller: midiControllerJson,
   rhythm_game: rhythmGameJson,
@@ -62,12 +62,9 @@ const STARTING_JSON: Record<string, unknown> = {
   toolkit: toolkitJson,
 };
 
-/** Does picking this starting point load a project of its own (and so replace the team's)? */
-export const hasStartingProject = (id: string) => Object.hasOwn(STARTING_JSON, id);
-
-/** A fresh copy of a starting point's project, or null for the beat machine and unknown ids. */
+/** A fresh copy of a starting point's project, or null for an unknown id. */
 export function startingProject(id: string): Project | null {
-  if (!hasStartingProject(id)) return null;
+  if (!Object.hasOwn(STARTING_JSON, id)) return null;
   return upgradeProject(structuredClone(STARTING_JSON[id]) as Project);
 }
 
@@ -86,6 +83,7 @@ export function chooseStartingPoint(
   current: Project,
   ask: (question: string) => boolean,
 ): { project: Project; code: string } | null {
+  if (id === 'beat_machine' && current.personality === id) return null;
   const fresh = startingProject(id);
   if (!fresh || !ask(REPLACE_QUESTION)) return null;
   return {

@@ -21,7 +21,7 @@ def start():
 
 @box.on_pad
 def hit(n):
-    if game["scored"]:
+    if not box.beat.playing or game["scored"]:
         return                                          # you got this one: wait for the next bar
     if n == game["target"]:
         game["scored"] = True
@@ -43,4 +43,5 @@ def follow_the_beat():
 def keys(name):
     if name == "PLAY":
         game["score"] = 0
+        game["step"] = box.beat.step
         new_target()

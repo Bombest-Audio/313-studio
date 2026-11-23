@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { h } from 'preact';
 import { readFileSync } from 'node:fs';
 import {
-  chooseStartingPoint, hasStartingProject, REPLACE_QUESTION, starter, startingProject, STARTING_CODE, STARTER_MY_BOX,
+  chooseStartingPoint, REPLACE_QUESTION, starter, startingProject, STARTING_CODE, STARTER_MY_BOX,
 } from '../src/project/starter';
 import { exportProject, importProject } from '../src/project/projectFile';
 import { STARTING_POINTS, StartingPoints } from '../src/ui/Box';
@@ -36,10 +36,9 @@ describe('starting point projects', () => {
     }
   });
 
-  it('every card but the beat machine has a project', () => {
-    expect(STARTING_POINTS.map(([id]) => id).filter(hasStartingProject)).toEqual(WITH_PROJECT.slice(0, 4));
-    expect(hasStartingProject('beat_machine')).toBe(false);
-    expect(startingProject('beat_machine')).toBeNull();
+  it('each card has a project', () => {
+    expect(STARTING_POINTS.every(([id]) => startingProject(id) !== null)).toBe(true);
+    expect(startingProject('beat_machine')).toMatchObject(starter());
   });
 
   it('the MIDI controller turns MIDI on', () => {
@@ -69,19 +68,26 @@ describe('choosing a starting point', () => {
     expect(chooseStartingPoint('pocket_synth', team(), () => false)).toBeNull();
   });
 
-  it('the beat machine never asks and loads nothing', () => {
+  it('keeps the current beat machine project without asking', () => {
     let asked = 0;
     expect(chooseStartingPoint('beat_machine', team(), () => { asked++; return true; })).toBeNull();
     expect(asked).toBe(0);
   });
+  it('switching back to the beat machine loads its sounds and code', () => {
+    const current = chooseStartingPoint('pocket_synth', team(), () => true)!.project;
+    const next = chooseStartingPoint('beat_machine', current, () => true)!;
+    expect(next.project.sounds).toEqual(starter().sounds);
+    expect(next.project.brief).toEqual(current.brief);
+    expect(next.code).toBe(STARTER_MY_BOX);
+  });
+
 });
 
 describe('the starting point cards', () => {
   function cards(project: Project) {
-    const calls = { changes: [] as [string, unknown][], briefs: [] as Brief[], starts: [] as string[] };
+    const calls = { briefs: [] as Brief[], starts: [] as string[] };
     const tree = elements(h(StartingPoints, {
       project,
-      onChange: (path, value) => calls.changes.push([path, value]),
       onBrief: (b) => calls.briefs.push(b),
       onStartFrom: (id) => calls.starts.push(id),
     }));
@@ -97,7 +103,6 @@ describe('the starting point cards', () => {
     click('Pocket synth');
     click('Rhythm game');
     expect(calls.starts).toEqual(['pocket_synth', 'rhythm_game']);
-    expect(calls.changes).toEqual([]);
     expect(calls.briefs).toEqual([]);
   });
 
@@ -105,7 +110,6 @@ describe('the starting point cards', () => {
     const { calls, click } = cards(team());
     click('Beat machine');
     expect(calls.starts).toEqual([]);
-    expect(calls.changes).toEqual([['personality', 'beat_machine']]);
     expect(calls.briefs.map((b) => b.picked)).toEqual([true]);
   });
 

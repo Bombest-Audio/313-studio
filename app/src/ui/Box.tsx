@@ -1,6 +1,6 @@
 import { useRef, useState } from 'preact/hooks';
 import type { Project } from '../project/types';
-import { hasStartingProject, STARTING_CODE } from '../project/starter';
+import { STARTING_CODE } from '../project/starter';
 import { ShowCode } from './ShowCode';
 import { checkedOf, textOf } from './fromEvent';
 import { getTeamCode, setTeamCode } from '../ai/teamCode';
@@ -20,21 +20,18 @@ export const STARTING_POINTS = [
   ['addon_mod', 'Add-on mods', 'The screen says which sensor is plugged in. The library opens at 3:30.'],
 ] as const;
 
-/** The starting point cards. The beat machine only counts as picked. Every other card loads its own project and
- *  code, and onStartFrom asks the team first. */
+/** The current beat machine counts as picked without replacing the work already there. */
 export function StartingPoints(props: {
   project: Project;
-  onChange: (path: string, value: unknown) => void;
   onBrief: (brief: Brief) => void;
   onStartFrom: (id: string) => void;
 }) {
   const brief = briefOf(props.project);
   function pick(id: string) {
-    if (hasStartingProject(id)) {
+    if (id !== 'beat_machine' || props.project.personality !== id) {
       props.onStartFrom(id);
       return;
     }
-    props.onChange('personality', id);
     if (!brief.picked) props.onBrief({ ...brief, picked: true });   // mission 6, even when it stays the beat machine
   }
   return (
@@ -163,8 +160,8 @@ export function Box(props: {
       <PitchHelp project={project} onAddToLog={startLogEntry} />
 
       <h2>Starting point</h2>
-      <p class="hint">Every card but the beat machine loads its own sounds, pads and code. It asks before it replaces yours.</p>
-      <StartingPoints project={project} onChange={props.onChange} onBrief={props.onBrief} onStartFrom={props.onStartFrom} />
+      <p class="hint">Switching to a new starting point replaces sounds, pads and code after you confirm.</p>
+      <StartingPoints project={project} onBrief={props.onBrief} onStartFrom={props.onStartFrom} />
       <div class="grid2">
         <StartFromNothing earned={props.earned} onStart={() => props.onStartFrom('toolkit')} />
       </div>

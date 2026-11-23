@@ -143,6 +143,11 @@ class RhythmGameTest(unittest.TestCase):
         tap(self.box, (n + 1) % 16)
         self.assertEqual(shown(self.box), "TRY PAD %d" % (n + 1))
 
+    def test_no_points_when_the_beat_is_stopped(self):
+        self.box.engine.beat.stop()
+        tap(self.box, self.target())
+        self.assertTrue(shown(self.box).startswith("HIT PAD "))
+
     def test_a_new_bar_brings_a_new_target(self):
         tap(self.box, self.target())
         self.box.run(60 / 90 * 4 + 0.1)                       # one bar at 90 BPM

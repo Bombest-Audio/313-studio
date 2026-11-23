@@ -299,10 +299,10 @@ export function App() {
     }
   }
 
-  function saveAll() {
+  function writeProject(label: string) {
     if (!clipsLoaded) return;
     let saved: Project;
-    return writeToBox('Save to box', async (active) => {
+    return writeToBox(label, async (active) => {
       const before = projectRef.current;
       if (replacedProject.current) {
         saved = before;
@@ -320,7 +320,10 @@ export function App() {
       mark({ saved: true });
     });
   }
-  const runCode = () => writeToBox('Run', () => [{ path: '/my_box.py', data: code }]);
+  const saveAll = () => writeProject('Save to box');
+  const runCode = () => replacedProject.current
+    ? writeProject('Run')
+    : writeToBox('Run', () => [{ path: '/my_box.py', data: code }]);
 
   function addSound(name: string, recipe: SoundRecipe) {
     setProject((p) => ({ ...p, sounds: { ...p.sounds, [name]: recipe } }));
