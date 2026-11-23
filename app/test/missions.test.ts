@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { demoDetails, doneIds, earnedIds, MISSIONS, nextMission } from '../src/missions/missions';
+import { demoDetails, doneIds, earnedIds, MISSIONS, nextMission, teamSteps } from '../src/missions/missions';
 import { emptyBrief, type Brief } from '../src/project/brief';
-import { setPath } from '../src/project/starter';
+import { setPath, starter } from '../src/project/starter';
 import { SECTIONS } from '../src/ui/Controls';
 import { PANELS } from '../src/ui/PanelView';
 import { freshState } from './helpers';
@@ -157,12 +157,18 @@ describe('missions', () => {
 
 
 describe('the Beat page count for mission 3', () => {
-  it('counts only patterns the team changed, like the mission does', async () => {
-    const { teamSteps } = await import('../src/missions/missions');
-    const { starter: fresh, setPath: set } = await import('../src/project/starter');
-    const s = fresh();
-    expect(teamSteps(s, fresh())).toBe(0);                          // the starter beat has 14 steps, but it is not yours
-    const eight = set(s, 'beat.patterns', [{ kick: 'xxxxxxxx........' }]);
-    expect(teamSteps(eight, fresh())).toBe(8);
+  it('counts only patterns the team changed, like the mission does', () => {
+    const s = starter();
+    expect(teamSteps(s, starter())).toBe(0);
+    const eight = setPath(s, 'beat.patterns', [{ kick: 'xxxxxxxx........' }]);
+    expect(teamSteps(eight, starter())).toBe(8);
+  });
+
+  it('does not count a starter beat with reordered or empty rows', () => {
+    const s = starter();
+    const pattern = Object.fromEntries(Object.entries(s.beat.patterns[0]).reverse());
+    const project = setPath(s, 'beat.patterns', [{ ...pattern, silent: '................' }]);
+    expect(teamSteps(project, s)).toBe(0);
+    expect(byId(3).done(freshState({ project }))).toBe(false);
   });
 });
