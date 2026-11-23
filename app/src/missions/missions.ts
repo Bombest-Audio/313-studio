@@ -3,8 +3,8 @@
 import { countSteps } from '../project/pattern';
 import type { Project } from '../project/types';
 import { isBlank } from '../project/logo';
-import { isMapped } from '../project/options';
-import { lacksSensor, type Sensor } from '../serial/link';
+import { findTarget, isMapped } from '../project/options';
+import { lacksSensor, type Sensor } from '../project/sensors';
 import { briefOf, pitchWho } from '../project/brief';
 
 const PAD_COUNT = 16;
@@ -17,7 +17,7 @@ export interface MissionState {
   code: string;
   starterCode: string;
   padsSeen: number[];          // pads pressed on the real box this session
-  knobMoved: boolean;
+  knobTargets: Partial<Record<keyof Project['knobs'], string>>;  // what each knob controlled when it was turned
   sensorMoved: boolean;        // a tilt, shake, tap, swipe or hand event arrived
   sensors?: Sensor[] | null;   // built-in sensors the box reported; null or missing when not known (then both count)
   savedToBox: boolean;
@@ -77,7 +77,9 @@ export function demoDetails(project: Project): string {
     pitchWho(brief), brief.pitch.problem, brief.pitch.sound]);
 }
 
-const sensorMapped = (p: Project) => isMapped(p.moves.tilt_x) || isMapped(p.moves.tilt_y) || isMapped(p.hand.distance);
+const sensorMapped = ({ project: p, sensors = null }: MissionState) =>
+  (!lacksSensor(sensors, 'motion') && (isMapped(p.moves.tilt_x) || isMapped(p.moves.tilt_y))) ||
+  (!lacksSensor(sensors, 'hand') && isMapped(p.hand.distance));
 
 // A box that said it has neither built-in sensor. Not known (an older box) keeps the sensor rule.
 const noSensors = (s: MissionState) => lacksSensor(s.sensors ?? null, 'motion') && lacksSensor(s.sensors ?? null, 'hand');
@@ -85,11 +87,15 @@ const noSensors = (s: MissionState) => lacksSensor(s.sensors ?? null, 'motion') 
 // Without sensors a team makes it move by changing what a knob does: a knob set to a sound setting (not the beat)
 // that is not the one it had in the starter.
 const KNOB_NAMES = ['tone', 'decay', 'fx'] as const;
-const knobRemapped = (s: MissionState) =>
-  KNOB_NAMES.some((k) => {
-    const target = s.project.knobs[k].target;
-    return isMapped(s.project.knobs[k]) && !target.startsWith('beat.') && target !== s.starter.knobs[k].target;
-  });
+const remappedKnobs = (s: MissionState) => KNOB_NAMES.filter((knob) => {
+  const { target, min, max } = s.project.knobs[knob];
+  return target !== 'none' && !target.startsWith('beat.') && !!findTarget(target) &&
+    target !== s.starter.knobs[knob].target && min !== max;
+});
+const usedRemappedKnob = (s: MissionState) =>
+  remappedKnobs(s).some((knob) => s.knobTargets[knob] === s.project.knobs[knob].target);
+const turnedKnob = (s: MissionState) => Object.keys(s.knobTargets).length > 0;
+
 
 export const MISSIONS: Mission[] = [
   {
@@ -116,15 +122,15 @@ export const MISSIONS: Mission[] = [
   {
     id: 4,
     title: 'Make it move',
-    goal: 'Use a knob and a sensor to change a sound.',
-    done: (s) => (noSensors(s) ? s.knobMoved && knobRemapped(s) : s.knobMoved && s.sensorMoved && sensorMapped(s.project)),
+    goal: 'Use the box controls to change a sound.',
+    done: (s) => (noSensors(s) ? usedRemappedKnob(s) : turnedKnob(s) && s.sensorMoved && sensorMapped(s)),
     hint: (s) => {
       if (noSensors(s)) {
-        return !knobRemapped(s)
+        return !remappedKnobs(s).length
           ? 'This box has no motion or hand sensor. Make a knob change a new sound setting in Controls, then Knobs.'
           : 'Turn that knob on the box.';
       }
-      return !sensorMapped(s.project) ? 'Pick what a tilt or your hand changes.' : !s.knobMoved ? 'Turn a knob.' : 'Move the box or your hand.';
+      return !sensorMapped(s) ? 'Pick what a tilt or your hand changes.' : !turnedKnob(s) ? 'Turn a knob.' : 'Move the box or your hand.';
     },
   },
   {

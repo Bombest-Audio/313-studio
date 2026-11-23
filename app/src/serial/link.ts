@@ -1,5 +1,7 @@
 // Live-link framing, app side. Mirror of firmware/CIRCUITPY/lib/box/link.py; spec in docs/live-link.md.
 // The box prints "@313 {json}" lines among ordinary console output. We split the two.
+import type { Sensor } from '../project/sensors';
+
 export const TAG = '@313 ';
 
 export type BoxMessage =
@@ -21,19 +23,12 @@ export type BoxMessage =
   | { saved: boolean }
   | { recorded: string | null; ok: boolean; error: string | null };
 
-/** A built-in sensor a box can report in its hello. */
-export type Sensor = 'motion' | 'hand';
-
 /** The built-in sensors a hello names, or null when it does not say (a box from before the field): null is "not known".
  *  Spec: docs/live-link.md, "Built-in sensors". */
 export function helloSensors(hello: { sensors?: unknown }): Sensor[] | null {
   if (!Array.isArray(hello.sensors)) return null;
-  return hello.sensors.filter((s): s is Sensor => s === 'motion' || s === 'hand');
-}
-
-/** True only when the box said which sensors it has and this one is not among them. Not known counts as present. */
-export function lacksSensor(sensors: Sensor[] | null, sensor: Sensor): boolean {
-  return sensors !== null && !sensors.includes(sensor);
+  const known = hello.sensors.filter((s): s is Sensor => s === 'motion' || s === 'hand');
+  return known.length || !hello.sensors.length ? known : null;
 }
 
 /** What a hand does to the pretend box: press or release a pad or key, or turn a knob. Only the pretend box takes these. */

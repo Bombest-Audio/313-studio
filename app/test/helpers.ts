@@ -9,7 +9,7 @@ export function freshState(over: Partial<MissionState> = {}): MissionState {
     code: STARTER_MY_BOX,
     starterCode: STARTER_MY_BOX,
     padsSeen: [],
-    knobMoved: false,
+    knobTargets: {},
     sensorMoved: false,
     sensors: null,               // an older box: which sensors it has is not known
     savedToBox: false, demoSaved: false,

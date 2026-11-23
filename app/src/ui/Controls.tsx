@@ -1,7 +1,7 @@
 // The Controls page: what each part of the box does. One page with a switcher, so the left menu stays short.
 // Each section is the panel it always was; this file only picks which one shows.
 import type { Project } from '../project/types';
-import type { Sensor } from '../serial/link';
+import type { Sensor } from '../project/sensors';
 import { useStored } from '../state/useStored';
 import { Addons } from './Addons';
 import { Effects } from './Effects';

@@ -2,7 +2,7 @@ import type { Project } from '../project/types';
 import { ActionPicker } from './Moves';
 import { MappingEditor } from './MappingEditor';
 import { actionCode } from '../project/options';
-import type { Sensor } from '../serial/link';
+import type { Sensor } from '../project/sensors';
 import { sensorNote } from './sensorNote';
 import { ShowCode } from './ShowCode';
 import { checkedOf } from './fromEvent';

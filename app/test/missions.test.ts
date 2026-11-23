@@ -48,7 +48,7 @@ describe('missions', () => {
   });
 
   it('4: needs a knob turn, a sensor event, and a sensor that is mapped to something', () => {
-    const s = freshState({ knobTargets: { tone: "selected.pitch" }, sensorMoved: true });
+    const s = freshState({ knobTargets: { tone: 'selected.pitch' }, sensorMoved: true });
     expect(byId(4).done(s)).toBe(false);
     expect(byId(4).hint(s)).toContain('tilt or your hand');
     const mapped = setPath(s.project, 'moves.tilt_x', { target: 'selected.pitch', min: -12, max: 12 });
@@ -57,7 +57,7 @@ describe('missions', () => {
   });
 
   it('4: a box that names its sensors keeps the sensor rule', () => {
-    const s = freshState({ knobTargets: { tone: "selected.pitch" }, sensorMoved: true, sensors: ['motion', 'hand'] });
+    const s = freshState({ knobTargets: { tone: 'selected.pitch' }, sensorMoved: true, sensors: ['motion', 'hand'] });
     expect(byId(4).done(s)).toBe(false);
     expect(byId(4).hint(s)).toBe('Pick what a tilt or your hand changes.');
     const mapped = setPath(s.project, 'moves.tilt_x', { target: 'selected.pitch', min: -12, max: 12 });
@@ -73,7 +73,7 @@ describe('missions', () => {
 
   it('4: with no sensors, a turned knob and a knob set to a new sound setting pass', () => {
     const s = freshState({ sensors: [] });
-    expect(byId(4).done({ ...s, knobTargets: { tone: "selected.pitch" } })).toBe(false);
+    expect(byId(4).done({ ...s, knobTargets: { tone: 'selected.pitch' } })).toBe(false);
     expect(byId(4).hint(s)).toBe('This box has no motion or hand sensor. Make a knob change a new sound setting in Controls, then Knobs.');
     const knob = setPath(s.project, 'knobs.tone', { target: 'selected.pitch', min: 55, max: 880 });
     expect(byId(4).done({ ...s, project: knob })).toBe(false);
@@ -81,10 +81,12 @@ describe('missions', () => {
     expect(byId(4).done({ ...s, project: knob, knobTargets: { decay: 'selected.pitch' } })).toBe(false);
     expect(byId(4).done({ ...s, project: knob, knobTargets: { tone: 'selected.tone_hz' } })).toBe(false);
     expect(byId(4).done({ ...s, project: knob, knobTargets: { tone: 'selected.pitch' } })).toBe(true);
+    const fixed = setPath(knob, 'knobs.tone.max', 55);
+    expect(byId(4).done({ ...s, project: fixed, knobTargets: { tone: 'selected.pitch' } })).toBe(false);
   });
 
   it('4: with no sensors, the starter mapping, nothing, or a beat setting is not a new sound setting', () => {
-    const s = freshState({ sensors: [], knobTargets: { tone: "selected.pitch" } });
+    const s = freshState({ sensors: [], knobTargets: { tone: 'selected.pitch' } });
     const range = setPath(s.project, 'knobs.tone', { ...s.project.knobs.tone, max: 4000 });   // same setting, new range
     expect(byId(4).done({ ...s, project: range })).toBe(false);
     expect(byId(4).done({ ...s, project: setPath(s.project, 'knobs.fx', { target: 'none', min: 0, max: 1 }) })).toBe(false);
@@ -99,7 +101,7 @@ describe('missions', () => {
 
   it('4: a hello without the sensors field keeps the sensor rule', () => {
     const knob = setPath(freshState().project, 'knobs.tone', { target: 'selected.pitch', min: 55, max: 880 });
-    const s = freshState({ knobTargets: { tone: "selected.pitch" }, project: knob });
+    const s = freshState({ knobTargets: { tone: 'selected.pitch' }, project: knob });
     expect(byId(4).done(s)).toBe(false);
     expect(byId(4).hint(s)).toBe('Pick what a tilt or your hand changes.');
     expect(byId(4).done({ ...s, sensors: undefined })).toBe(false);

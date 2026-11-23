@@ -1,4 +1,4 @@
-import { lacksSensor, type Sensor } from '../serial/link';
+import { lacksSensor, type Sensor } from '../project/sensors';
 
 /** The one line the Moves or Hand section shows when the box said it has no such sensor, or null. */
 export function sensorNote(sensors: Sensor[] | null, sensor: Sensor): string | null {

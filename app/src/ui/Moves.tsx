@@ -1,7 +1,7 @@
 import type { Action, Project } from '../project/types';
 import { ACTIONS, actionCode } from '../project/options';
 import { MappingEditor } from './MappingEditor';
-import type { Sensor } from '../serial/link';
+import type { Sensor } from '../project/sensors';
 import { sensorNote } from './sensorNote';
 import { ShowCode } from './ShowCode';
 
