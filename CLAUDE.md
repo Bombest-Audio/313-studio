@@ -21,6 +21,8 @@ cd app && npm install
 npm run dev          # http://localhost:5173 (Chrome only: Web Serial)
 npm test             # vitest
 npm run build        # typecheck + production build to app/dist
+npm run e2e          # real Chrome, no box, Wi-Fi off: all seven missions (after a build)
+node e2e/handover.mjs  # stuck code, and work carried from the virtual box to a real one
 ```
 
 Run both test suites before calling any change done. `.claude/commands/check.md` does all of it.
@@ -38,6 +40,8 @@ Run both test suites before calling any change done. `.claude/commands/check.md`
 - The box API students use is `lib/box/api.py` + `lib/box/hooks.py`, documented in `docs/box-api.md`. That page
   is also pasted into every AI prompt pack (`app/src/ai/promptPack.ts` imports it), so it must stay short
   and exact. `app/src/errors/friendly.ts` keeps a list of known API names for "Did you mean ...?" hints.
+- The virtual box runs the real engine in the page: `firmware/sim/web.py` in Pyodide, in a worker (`app/src/sim/`), behind the
+  same `Wire` as a serial port. The build reads its files from `firmware/`. Pyodide is served from our own address.
 - Single sources of truth: the app imports the starter `project.json` and `my_box.py` straight from
   `firmware/CIRCUITPY/`, and the cheat sheet from `docs/box-api.md`. Never copy them into `app/`.
 - Pins: `firmware/CIRCUITPY/lib/box/pins.py` is a copy of `pins_pocket.py` in the `313-box-breadboard` repo, which is

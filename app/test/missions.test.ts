@@ -63,7 +63,7 @@ describe('missions', () => {
     const mapped = setPath(s.project, 'moves.tilt_x', { target: 'selected.pitch', min: -12, max: 12 });
     expect(byId(4).done({ ...s, project: mapped })).toBe(true);
     expect(byId(4).done({ ...s, project: mapped, sensorMoved: false })).toBe(false);
-    expect(byId(4).hint({ ...s, project: mapped, knobTargets: {} })).toBe('Turn a knob.');
+    expect(byId(4).hint({ ...s, project: mapped, knobTargets: {} })).toBe('Turn a knob all the way down, then all the way up.');
     expect(byId(4).hint({ ...s, project: mapped, sensorMoved: false })).toBe('Move the box or your hand.');
     expect(byId(4).done({ ...s, sensors: ['hand'], project: mapped })).toBe(false);
     // one sensor is enough for the sensor rule, and a remapped knob alone does not pass it
@@ -77,7 +77,7 @@ describe('missions', () => {
     expect(byId(4).hint(s)).toBe('This box has no motion or hand sensor. Make a knob change a new sound setting in Controls, then Knobs.');
     const knob = setPath(s.project, 'knobs.tone', { target: 'selected.pitch', min: 55, max: 880 });
     expect(byId(4).done({ ...s, project: knob })).toBe(false);
-    expect(byId(4).hint({ ...s, project: knob })).toBe('Turn that knob on the box.');
+    expect(byId(4).hint({ ...s, project: knob })).toBe('Turn that knob on the box all the way down, then all the way up.');
     expect(byId(4).done({ ...s, project: knob, knobTargets: { decay: 'selected.pitch' } })).toBe(false);
     expect(byId(4).done({ ...s, project: knob, knobTargets: { tone: 'selected.tone_hz' } })).toBe(false);
     expect(byId(4).done({ ...s, project: knob, knobTargets: { tone: 'selected.pitch' } })).toBe(true);

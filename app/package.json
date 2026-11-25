@@ -9,6 +9,7 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "test": "vitest run",
+    "e2e": "node e2e/missions.mjs",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
@@ -17,11 +18,13 @@
     "@codemirror/state": "^6.5.2",
     "@codemirror/view": "^6.43.15",
     "codemirror": "^6.0.2",
-    "preact": "10.29.8"
+    "preact": "10.29.8",
+    "pyodide": "0.29.5"
   },
   "devDependencies": {
     "@preact/preset-vite": "2.10.6",
     "@types/node": "^26.6.6",
+    "playwright-core": "1.56.1",
     "typescript": "5.9.3",
     "vite": "7.3.7",
     "vitest": "3.2.7"

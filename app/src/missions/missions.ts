@@ -128,9 +128,9 @@ export const MISSIONS: Mission[] = [
       if (noSensors(s)) {
         return !remappedKnobs(s).length
           ? 'This box has no motion or hand sensor. Make a knob change a new sound setting in Controls, then Knobs.'
-          : 'Turn that knob on the box.';
+          : 'Turn that knob on the box all the way down, then all the way up.';
       }
-      return !sensorMapped(s) ? 'Pick what a tilt or your hand changes.' : !turnedKnob(s) ? 'Turn a knob.' : 'Move the box or your hand.';
+      return !sensorMapped(s) ? 'Pick what a tilt or your hand changes.' : !turnedKnob(s) ? 'Turn a knob all the way down, then all the way up.' : 'Move the box or your hand.';
     },
   },
   {
