@@ -251,7 +251,7 @@ class Effects:
         fx = {}
         for name in values:
             path, mult, _ = _EFFECTS[name]
-            fx[path] = values[name] * mult
+            fx[path] = round(values[name] * mult, 3)     # the box's short floats can make 0.45 s 449.9999 ms
         settings = _engine.settings
         if "echo" in values:
             stored = settings.get("fx.echo.feedback")
