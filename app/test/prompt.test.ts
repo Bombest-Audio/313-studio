@@ -169,8 +169,8 @@ describe('project facts are tokens, not sentences', () => {
   });
 });
 
-describe('the prompt knows the three boxes', () => {
-  it.each([['beat_machine', 'Drum machine'], ['melodic_synth', 'n1 to n16'], ['effects_box', 'CRUNCH and SPACE']])('%s says what its pads are', (id, words) => {
+describe('the prompt knows the three boxes and the melody game', () => {
+  it.each([['beat_machine', 'Drum machine'], ['melodic_synth', 'n1 to n16'], ['effects_box', 'CRUNCH and SPACE'], ['rhythm_game', 'YOUR TURN']])('%s says what its pads are', (id, words) => {
     const p = startingProject(id)!;
     const facts = projectFacts(p);
     expect(facts.personality).toBe(id);
