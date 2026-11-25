@@ -7,7 +7,7 @@ import type { Sensor } from './project/sensors';
 import { saveFiles, type BoxFile } from './serial/rawRepl';
 import { chooseStartingPoint, setPath, starter, starterCodeFor, starterFor, STARTER_MY_BOX } from './project/starter';
 import { shownBox, shownName } from './project/boxes';
-import { boxWork, engineIsOld, MAX_SAVES, OLD_ENGINE_NOTE, pressAgain, readSaves, saveNote, withSave, type BoxWork } from './project/boxWork';
+import { boxWork, engineIsOld, OLD_ENGINE_NOTE, pressAgain, readSaves, saveNote, withSave, withTry, type BoxWork } from './project/boxWork';
 import type { Project, SoundRecipe } from './project/types';
 import { briefOf, importedHere, newTeamId, withTeam, type Brief } from './project/brief';
 import { VirtualBox } from './audio/virtualBox';
@@ -561,7 +561,7 @@ export function App() {
         saved = taken;
       }
       setProject((current) => current === before ? saved : current);
-      if (!active.simulated) rememberSaves([save, ...saves.current!].slice(0, MAX_SAVES));
+      if (!active.simulated) rememberSaves(withTry(saves.current!, save));
       onBox = active.simulated ? saved : withSave(saved, save);
       return [...clipFiles(), { path: '/project.json', data: JSON.stringify(onBox, null, 1) }, { path: '/my_box.py', data: code }];
     }, () => {

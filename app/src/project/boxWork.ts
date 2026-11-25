@@ -40,11 +40,16 @@ export function withSave(project: Project, save: string): object {
   return { ...project, brief: { ...briefOf(project), save } };
 }
 
-/** The saves a box may hold and still be the one this Chromebook saved to, newest first: the last save that reached
- *  a box, and tries since then that broke off, because project.json may have been written before they did. */
-export const MAX_SAVES = 3;
+/** The saves a box may hold and still be the one this Chromebook saved to, newest first: tries that broke off, because
+ *  project.json may have been written before they did, and last in the list the save that reached a box. */
+const MAX_SAVES = 3;
 export function readSaves(stored: unknown): string[] {
   return Array.isArray(stored) ? stored.filter(isTeamId).slice(0, MAX_SAVES) : [];
+}
+
+/** The list with a new try. The last one in it always stays: the box may still hold it. */
+export function withTry(saves: readonly string[], save: string): string[] {
+  return saves.length < MAX_SAVES ? [save, ...saves] : [save, ...saves.slice(0, MAX_SAVES - 2), saves[saves.length - 1]];
 }
 
 /** What a box holds, seen from this Chromebook. Only an 'ours' box gives its beat to the page and to Save to box. */
