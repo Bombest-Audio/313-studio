@@ -1,27 +1,32 @@
 // What a team with few boxes will do, in real Chrome: get stuck in a loop on the virtual box, carry work from the virtual
-// box to a real one, and plug in a box that holds another team's work. The "real" boxes are firmware/sim/serve.py (and
-// otherTeamBox.py) behind a pretend USB port, so the app takes the same path as with a real box.   npm run build && node e2e/handover.mjs
+// box to a real one, record on the box, and plug in a spare, an older box or one that holds another team's work. The "real"
+// boxes are firmware/sim/serve.py (anyBox.py) behind a pretend USB port, so the app takes the same path as with a real box.
+//   npm run build && node e2e/handover.mjs
 import { spawn } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { chromium } from 'playwright-core';
 
 const PORT = Number(process.env.STUDIO_TEST_PORT ?? 8796);
 const BOX = Number(process.env.BOX_TEST_PORT ?? 8317);
-const OTHER_BOX = Number(process.env.OTHER_BOX_TEST_PORT ?? 8318);
+const DIR = mkdtempSync(join(tmpdir(), '313-handover-'));
+const PROJECT_FILE = join(DIR, 'project.json');          // what the next box to be plugged in holds (anyBox.py)
 const start = (cmd, args, ready, env = {}) => new Promise((resolve, reject) => {
   const child = spawn(cmd, args, { stdio: ['ignore', 'pipe', 'inherit'], env: { ...process.env, PYTHONUNBUFFERED: '1', ...env } });
   child.stdout.on('data', (d) => String(d).includes(ready) && resolve(child));
   child.on('exit', (code) => reject(new Error(`${cmd} stopped (${code})`)));
 });
 const server = await start(process.execPath, ['node_modules/vite/bin/vite.js', 'preview', '--port', String(PORT), '--strictPort', '--host', 'localhost'], String(PORT));
-const box = await start('python3', ['../firmware/sim/serve.py'], String(BOX), { PORT: String(BOX) });
-const otherBox = await start('python3', ['e2e/otherTeamBox.py'], String(OTHER_BOX), { PORT: String(OTHER_BOX) });
+const box = await start('python3', ['e2e/anyBox.py'], String(BOX), { PORT: String(BOX), PROJECT_FILE });
 
 const browser = await chromium.launch({ channel: 'chrome', args: ['--disable-crashpad-for-testing'] });
 const page = await (await browser.newContext({ viewport: { width: 1366, height: 768 } })).newPage();
 const problems = [];
 page.on('pageerror', (e) => problems.push(e.message));
-page.on('dialog', (d) => d.accept());
-// localStorage 'test:port' picks which pretend box is plugged in. 'test:mute' makes the box never answer a dump.
+let questions = 0;
+page.on('dialog', (d) => { questions++; return d.accept(); });
+// localStorage 'test:mute' makes the box never answer a dump.
 await page.addInitScript((port) => {
   Object.defineProperty(navigator, 'serial', { configurable: true, value: {
     getPorts: async () => [],
@@ -29,7 +34,7 @@ await page.addInitScript((port) => {
       let ws;
       return {
         async open() {
-          ws = new WebSocket(`ws://localhost:${localStorage.getItem('test:port') ?? port}`);
+          ws = new WebSocket(`ws://localhost:${port}`);
           await new Promise((ok, no) => { ws.onopen = ok; ws.onerror = () => no(new Error('no box')); });
           window.__sent = [];
           window.__got = '';
@@ -63,14 +68,33 @@ const save = async () => {
 };
 const note = "This box has another team's work. Press Save to box to put yours on it.";
 const says = (text) => page.locator('main').getByText(text).isVisible();
-/** Unplug, and plug in the box on this port. */
-const plugIn = async (port, mute = false) => {
-  await page.evaluate(([p, m]) => { localStorage.setItem('test:port', p); localStorage.setItem('test:mute', m); }, [String(port), mute ? 'yes' : 'no']);
+/** Unplug, and plug in a box that holds this project, this broken text, or (null) nothing from any team. */
+const plugIn = async (holds, mute = false) => {
+  if (holds === null) rmSync(PROJECT_FILE, { force: true });
+  else writeFileSync(PROJECT_FILE, typeof holds === 'string' ? holds : JSON.stringify(holds));
+  await page.evaluate((m) => localStorage.setItem('test:mute', m), mute ? 'yes' : 'no');
   await page.reload();
   await button('Connect my box').click();
   await page.locator('.shell').waitFor();
   await page.waitForTimeout(3500);
 };
+const fresh = JSON.parse(readFileSync(new URL('../../firmware/CIRCUITPY/project.json', import.meta.url), 'utf8'));
+/** A box another team saved to. Its tempo is 77, so a test can tell whose beat was kept. */
+const theirs = {
+  ...fresh, name: 'The other team', brief: { team: 'them5678', save: 'save5678' }, pads: ['theirs', ...fresh.pads.slice(1)],
+  sounds: { ...fresh.sounds, theirs: { wave: 'saw', pitch: 222, decay_ms: 200, volume: 0.5 } }, beat: { ...fresh.beat, tempo: 77 },
+};
+/** A Chromebook nobody used yet. */
+const newChromebook = async () => {
+  await page.goto('about:blank');
+  await page.context().clearCookies();
+  await page.goto(`http://localhost:${PORT}/sw.js`);        // the same site with no app running, so nothing is stored again
+  await page.evaluate(() => localStorage.clear());
+  await page.goto(`http://localhost:${PORT}/`);
+};
+const card = (title) => page.getByRole('group', { name: 'Pick your box', exact: true }).locator('button').filter({ hasText: title });
+const earned = () => page.evaluate(() => JSON.parse(localStorage.getItem('313studio:missions_earned') ?? '[]'));
+const rest = () => page.mouse.move(5, 5);                   // the mouse off the Beat page's squares
 /** What is on the plugged-in box now. */
 const boxProject = async () => {
   await page.evaluate(() => { window.__got = ''; window.__box.send('@313 {"cmd":"dump"}\n'); });
@@ -165,40 +189,118 @@ try {
   check(await says('This box needs an update. Tell a helper.') === (await page.locator('.pill.ok').innerText()).includes('engine 0.1'),
     'the update warning shows only on an old engine');
 
-  // A second pattern made on the box: the Beat page goes where the box is, but not in the middle of a click.
+  // A second pattern made on the box: the Beat page goes where the box is, but not under a hand.
   const toBox = (message) => page.evaluate((m) => window.__box.send(`@313 ${JSON.stringify(m)}\n`), message);
+  const hit = async (pad, ms) => {
+    await toBox({ hand: { pad, on: true } });
+    await page.waitForTimeout(60);
+    await toBox({ hand: { pad, on: false } });
+    await page.waitForTimeout(ms);
+  };
+  const key = (name, on) => toBox({ hand: { key: name, on } });
+  const square = (name) => page.locator(`button[aria-label="${name}"]`);
   await toBox({ set: 'beat.patterns.1.clap', v: 'x...............' });
   await toBox({ set: 'beat.current', v: 1 });
   await open('Beat');
+  await rest();
   await button('Play on box').click();
   await page.getByText('Pattern 2 of 2').waitFor({ timeout: 5000 });
-  const square = (name) => page.locator(`button[aria-label="${name}"]`);
-  check(await square('clap, step 1').getAttribute('aria-pressed') === 'true', 'the Beat page shows the pattern the box is on, with what is in it');
-  await square('clap, step 9').click();
+  check(await square('Pattern 2, clap, step 1').getAttribute('aria-pressed') === 'true', 'the Beat page shows the pattern the box is on, with what is in it');
+  check(await page.getByRole('status').filter({ hasText: 'Pattern 2 of 2' }).isVisible(), 'and says which one it is');
+  await square('Pattern 2, clap, step 9').hover();
   await toBox({ set: 'beat.current', v: 0 });
+  await page.waitForTimeout(6000);
+  check(await says('Pattern 2 of 2') && await says('The box is on pattern 1.'), 'the pattern stays while the mouse is over the squares, before any click');
+  await page.mouse.down();
+  await page.mouse.up();
+  await rest();
   await page.waitForTimeout(1500);
-  check(await says('Pattern 2 of 2'), 'it stays on the pattern the team is clicking in');
+  check(await says('Pattern 2 of 2'), 'and for a moment after a click');
   await page.getByText('Pattern 1 of 2').waitFor({ timeout: 5000 });
-  await button('Stop').click();
   check((await boxProject()).beat.patterns[1].clap === 'x.......x.......', 'the click reached that pattern on the box');
+  await page.locator('button[aria-label="Faster"]').focus();
+  for (let i = 0; i < 2; i++) await page.keyboard.press('Tab');       // past Swing, to the first square
+  check(await page.evaluate(() => document.activeElement.getAttribute('aria-label')?.startsWith('Pattern 1, ')), 'the keyboard is on a square');
+  await toBox({ set: 'beat.current', v: 1 });
+  await page.waitForTimeout(2500);
+  check(await says('Pattern 1 of 2'), 'the pattern stays under the keyboard too');
+  await page.keyboard.press('Shift+Tab');
+  await page.getByText('Pattern 2 of 2').waitFor({ timeout: 5000 });
   check(true, 'then it follows the box again');
 
+  // Recorded on the box with LIVE: the page takes it, and a click on the page adds to it.
+  await key('LIVE', true);
+  for (let i = 0; i < 10; i++) await hit(1, 200);
+  await key('LIVE', false);
+  const recorded = (await boxProject()).beat.patterns[1].snare;
+  check(/x/.test(recorded), 'a row was recorded on the box');
+  const step = recorded.indexOf('.');
+  await square(`Pattern 2, snare, step ${step + 1}`).click();          // at once: the page may not have the row yet
+  await page.waitForTimeout(1500);
+  const both = recorded.slice(0, step) + 'x' + recorded.slice(step + 1);
+  check((await boxProject()).beat.patterns[1].snare === both, 'one click on the page keeps the recorded row on the box');
+  check((await project()).beat.patterns[1].snare === both, 'and the page shows it');
+  await rest();
+  await key('LIVE', true);
+  for (let i = 0; i < 6; i++) await hit(2, 200);
+  await key('LIVE', false);
+  await page.waitForTimeout(4500);
+  check(JSON.stringify((await project()).beat.patterns) === JSON.stringify((await boxProject()).beat.patterns), 'with no click the page has it a moment later');
+  await button('Stop').click();
+
+  // Our own box again, with a beat made on it and saved there before it was plugged in.
+  await save();
+  const own = await boxProject();
+  check(/^[a-z0-9]{8}$/.test(own.brief.save), 'the box carries the id of the save');
+  own.beat.patterns[0].snare = 'xxxxxxxxxxxxxxxx';
+  await plugIn(own);
+  check(!(await says('Press Save to box')) && (await project()).beat.patterns[0].snare === 'xxxxxxxxxxxxxxxx', 'our own box gives the page its beat, with nothing to say');
+  await save();
+  const newer = await boxProject();
+  check(newer.beat.patterns[0].snare === 'xxxxxxxxxxxxxxxx' && newer.brief.save !== own.brief.save, 'and Save to box keeps it');
+
+  // A spare, a box that lost its project, and our own older box: our work wins, and the page says so first.
+  const NONE = 'This box does not have your work yet. Press Save to box to put it on.';
+  const COPY = 'This box has a different copy of your work. Press Save to box to put this one on it.';
+  const ourBeat = JSON.stringify((await project()).beat);
+  const ours2 = async (what) => {
+    check(JSON.stringify((await project()).beat) === ourBeat && JSON.stringify((await boxProject()).beat.patterns) === JSON.stringify(JSON.parse(ourBeat).patterns), what);
+  };
+  await plugIn(null);
+  check(await says(NONE), 'a spare says it does not have our work');
+  await save();
+  await ours2('Save to box puts our beat on the spare');
+  check(!(await says(NONE)) && (await boxProject()).brief.team === ours, 'and it is our box now');
+  await plugIn('{"cut sho');
+  check(await says(NONE), 'a box that lost its project says the same');
+  await save();
+  await ours2('and Save to box puts our beat back');
+  await plugIn(own);
+  check(await says(COPY), 'our box with an older save says so');
+  await save();
+  await ours2('and Save to box updates it');
+
   // A box that holds another team's work.
-  await plugIn(OTHER_BOX);
+  await plugIn(theirs);
   check(await says(note), 'a box with another team says so');
   check((await boxProject()).brief.team === 'them5678', 'and nothing is written to it yet');
+  const last = await project();
+  await open('Box');
+  await page.getByLabel('Team or product name', { exact: true }).fill('Rhythm');
+  check(await page.evaluate(() => localStorage.getItem('313studio:project_replaced')) !== 'true', 'a name typed here does not set our beat over our own box');
   await open('Beat');
-  await page.locator('button[aria-label="snare, step 4"]').click();
+  await page.locator('button[aria-label$="snare, step 4"]').click();
+  check(await page.evaluate(() => localStorage.getItem('313studio:project_replaced')) === 'true', 'a beat change does');
   check(!(await page.evaluate(() => window.__sent.some((text) => text.includes('"set"')))), 'changes here are not sent to their box');
   await save();
   const onBox = await boxProject();
   check(onBox.brief.team === ours && onBox.sounds.my_sound.pitch === 99 && !onBox.sounds.theirs, 'Save to box puts our project on it');
-  check(onBox.beat.tempo === 120 && onBox.beat.patterns[0].snare[3] === 'x' && (await project()).beat.tempo === 120, 'with our beat, not theirs');
+  check(onBox.beat.tempo === last.beat.tempo && JSON.stringify(onBox.beat.patterns) === JSON.stringify((await project()).beat.patterns) && JSON.stringify(onBox.beat) !== JSON.stringify(last.beat), 'with our beat, not theirs');
   check(!(await says(note)), 'and the note goes away');
   check(await page.locator('li[aria-label="Mission 2: Your sound, done"]').isVisible(), 'earned missions stay');
 
   // The same, when the box never answers the question it is asked on connect: the save asks again, and warns first.
-  await plugIn(OTHER_BOX, true);
+  await plugIn(theirs, true);
   check(!(await says(note)), 'a box that does not answer is not called another team');
   await save();
   await page.getByText('The box did not send its beat. Press Save to box again.').waitFor({ timeout: 5000 });
@@ -209,14 +311,59 @@ try {
   await save();
   check((await boxProject()).brief.team === ours && !(await says(note)), 'the second press puts ours on it');
 
-  // Back on a box with nobody's work, nothing is left over.
-  await plugIn(BOX);
-  check(!(await says(note)), 'the note does not follow us to another box');
+  // Their file on our Chromebook: we stay us.
+  await open('Box');
+  const file = JSON.stringify({ kind: '313-studio-project', version: 1, project: theirs, code: 'import box\n', aiLog: [], clips: {} });
+  await page.locator('input[type=file]').setInputFiles({ name: 'theirs.313.json', mimeType: 'application/json', buffer: Buffer.from(file) });
+  await page.getByText('Your new project is here.').waitFor({ timeout: 5000 });
+  check((await project()).sounds.theirs && (await project()).brief.team === ours, 'importing their file keeps our team id');
+  await plugIn(theirs);
+  check(await says(note), 'so their box is still theirs');
   await page.reload();
   await button('No box right now? Use the virtual box').click();
   await page.locator('.shell').waitFor({ timeout: 60_000 });
   await page.waitForTimeout(3500);
-  check(!(await says(note)), 'the virtual box is never another team');
+  check(!(await says(note)) && !(await says(NONE)), 'the virtual box is never another team');
+
+  // New Chromebooks. A replacement first meets its own team's box, then imports its file.
+  await newChromebook();
+  await plugIn(theirs);
+  check(await says(note), 'a Chromebook with no id takes a box with work for another team');
+  await open('Box');
+  await page.locator('input[type=file]').setInputFiles({ name: 'ours.313.json', mimeType: 'application/json', buffer: Buffer.from(file) });
+  await page.getByText('Your new project is here.').waitFor({ timeout: 5000 });
+  check(!(await says(note)) && (await project()).brief.team === 'them5678', 'after importing the same team\'s file, the box is its own');
+
+  // An export on the virtual box is not work.
+  await newChromebook();
+  await button('No box right now? Use the virtual box').click();
+  await page.locator('.shell').waitFor({ timeout: 60_000 });
+  await page.waitForTimeout(3500);
+  await open('Box');
+  await button('Export project file').click();
+  await page.waitForTimeout(800);
+  check(/^[A-Za-z0-9]{8}$/.test((await project()).brief.team) && await page.evaluate(() => localStorage.getItem('313studio:pretend_work')) !== 'true', 'an export on the virtual box makes an id, and no work to carry');
+
+  // A beat made on the box before the first pick: the pick asks.
+  await newChromebook();
+  await plugIn(null);
+  await open('Beat');
+  await button('Play on box').click();
+  await key('LIVE', true);
+  for (let i = 0; i < 6; i++) await hit(1, 200);
+  await key('LIVE', false);
+  questions = 0;
+  await open('Box');
+  await card('Melodic synth').click();                      // at once: the page may not have heard the beat yet
+  check(questions === 1, 'a pick asks before it replaces a beat made on the box');
+  await save();
+  check((await boxProject()).personality === 'melodic_synth' && !(await earned()).includes(3), 'the synth is on the box, and no beat mission is earned');
+  await plugIn(null);
+  check(await says(NONE), 'a fresh drum box is not the synth');
+  await save();
+  const synth = await boxProject();
+  check(synth.beat.tempo === 100 && !('kick' in synth.beat.patterns[0]) && !('kick' in (await project()).beat.patterns[0]), 'Save to box brings no drums into the synth');
+  check(!(await earned()).includes(3), 'and ticks no mission');
   check(problems.length === 0, 'no page errors ' + problems.join(' | '));
 } catch (e) {
   console.error('FAILED:', e.message, problems);
@@ -225,6 +372,6 @@ try {
 } finally {
   server.kill();
   box.kill();
-  otherBox.kill();
   await browser.close();
+  rmSync(DIR, { recursive: true, force: true });
 }
