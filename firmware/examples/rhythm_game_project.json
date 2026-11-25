@@ -19,8 +19,7 @@
     "n13": {"wave": "triangle", "pitch": 587.33, "attack_ms": 4, "decay_ms": 600, "tone_hz": 3000, "volume": 0.5},
     "n14": {"wave": "triangle", "pitch": 659.26, "attack_ms": 4, "decay_ms": 600, "tone_hz": 3000, "volume": 0.5},
     "n15": {"wave": "triangle", "pitch": 783.99, "attack_ms": 4, "decay_ms": 600, "tone_hz": 3000, "volume": 0.5},
-    "n16": {"wave": "triangle", "pitch": 880, "attack_ms": 4, "decay_ms": 600, "tone_hz": 3000, "volume": 0.5},
-    "kick": {"wave": "sine", "pitch": 55, "drop": {"octaves": 2, "ms": 62}, "decay_ms": 350, "volume": 0.8}
+    "n16": {"wave": "triangle", "pitch": 880, "attack_ms": 4, "decay_ms": 600, "tone_hz": 3000, "volume": 0.5}
   },
   "pads": ["n1", "n2", "n3", "n4",
            "n5", "n6", "n7", "n8",
@@ -32,9 +31,8 @@
     "current": 0,
     "chain": [],
     "patterns": [
-      {"n5": "....x...........", "n7": "......x.....x...", "n8": "........x.......", "n6": "..............x.",
-       "kick": "x...x...x...x..."},
-      {"kick": "x...x...x...x..."}
+      {"n1": "xxxx............", "n5": "....x.........x.", "n7": "......x...x.....", "n8": "........x.......",
+       "n6": "............x..."}
     ]
   },
   "knobs": {

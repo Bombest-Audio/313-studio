@@ -1,4 +1,4 @@
-# Three boxes, one firmware, one curriculum
+# Three boxes, one firmware, one curriculum (now four: see the end)
 
 Teams pick one of three boxes at 11:30: drum machine, melodic synth, effects processor. One firmware. Each box is a
 starting point (a project and a `my_box.py`), so any box becomes any other with Save to box. Firmware freeze: Fri Nov 27.
@@ -84,3 +84,17 @@ by a script from the recipes, checked by ear on the listen test).
   volume, letter keys for the 16 pads (rows `1234`, `QWER`, `ASDF`, `ZXCV`, so `Z` is pad 1), never while typing in a field.
 - Clips at 22,050 Hz, old 16 kHz clips converted on load and on import, volume baked in when saved.
 - Print (stretch): a dry sample (pack or recording) rendered through the project's effects in the page, dry and wet on two pads.
+
+## A fourth box: melody game (added Nov 25)
+
+Table sign G, id `rhythm_game` (kept so saved projects load), card title Melody game. Files:
+`firmware/examples/rhythm_game.py` and `rhythm_game_project.json`. It keeps the same-clicks contract above; the tests
+run it with the other three. See `2026-11-25-melody-game-design.md` for how it plays.
+
+- Sounds `n1` to `n16`, the synth's notes. Pattern 1 holds a count-in on `n1` (steps 1 to 4) and a six-note tune from step 5:
+  10 steps on. The code adds pattern 2 for the player's bar, with only the count-in.
+- The game starts on PLAY, like the other boxes. PLAY while it is the player's bar goes back to pattern 1 (LISTEN).
+- Pad 16 keeps DROP! and `next_pattern()`. It swaps whose bar is next; the game keeps going.
+- Half the bars are the player's, so the beat plays fewer notes. The half-minute test asks for 50 beat hits, not 100.
+- Knobs as the synth. The kickoff clip `audio/game.mp3` is rendered from the recipes (triangle notes, 90 BPM): a LISTEN
+  bar, a played-back bar a little loose, twice, at the synth clip's loudness.

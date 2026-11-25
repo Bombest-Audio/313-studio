@@ -1,86 +1,76 @@
-# Melody game: the box plays a melody, then you play it back in time.
-# LISTEN: the pads on the screen light up as the melody plays.
-# YOUR TURN: play the same pads, in the same rhythm. Then the screen shows how many you got.
-# The melody is pattern 1 on the Beat page. Stop the beat to change it. Start it on step 5 or later:
-# steps 1 to 4 are the count-in. Pattern 2 plays while it is your turn.
+# my_box.py: a melody game. LISTEN: the pads light up as the tune plays. YOUR TURN: play it back.
+# The tune is pattern 1 on the Beat page. Steps 1 to 4 are the count-in, so start the tune on step 5.
 import box
 
-MELODY_PATTERN = 0
-PLAYER_PATTERN = 1
-COUNT_IN_STEPS = 4
-game = {"step": -1, "my_turn": False, "notes": set(), "total": None}
+
+@box.on_pad
+def pad_hit(n):                     # n is 0-15, from the bottom-left pad
+    if n == 15:
+        box.screen.text("DROP!")
+        box.beat.next_pattern()
 
 
-@box.on_start
-def start():
-    # Team code can be reloaded while the beat is running.
-    box.beat.stop()
-    box.beat.select(MELODY_PATTERN)
-    box.beat.play()
+game = {"step": -1, "pattern": 0, "notes": set(), "total": None}
 
 
 @box.every(0.02)
 def follow_the_beat():
-    if not box.beat.playing:
-        game["step"] = -1
-        game["my_turn"] = False
-        game["notes"].clear()
-        game["total"] = None
+    step = box.beat.step            # 0 to 15, or -1 just after PLAY
+    if not box.beat.playing or step < 0:
+        game["step"], game["total"] = -1, None
+        if box.beat.playing and box.beat.current != 0:
+            box.beat.select(0)
         return
-
-    step = box.beat.step
-    if step < 0:
-        # PLAY has been pressed and the first step has yet to sound.
-        if box.beat.current != MELODY_PATTERN:
-            box.beat.select(MELODY_PATTERN)
-        return
-
-    if game["step"] < 0 or step < game["step"]:
-        new_bar()
+    if game["step"] < 0:
+        new_bar(0)
+    elif step < game["step"]:
+        new_bar(1 - game["pattern"])
+    elif box.beat.current != game["pattern"]:   # DROP changed the selected pattern mid-bar
+        box.beat.select(game["pattern"])
+        box.beat.queue(1 - game["pattern"])
     game["step"] = step
 
 
+def new_bar(pattern):
+    game["pattern"] = pattern
+    if box.beat.current != pattern:
+        box.beat.select(pattern)
+    seconds = min(0.5, 3 * box.beat.step_ms() / 1000)     # gone before the tune starts
+    if pattern == 1:
+        box.beat.queue(0)
+        box.screen.text("YOUR TURN", seconds)
+        return
+    total, notes = game["total"], game["notes"]
+    box.screen.text("LISTEN" if total is None else "%d OF %d" % (total - len(notes), total), seconds)
+    on_pads = {box.pads.sound(n) for n in range(16)}
+    notes.clear()
+    for step in range(4, 16):       # remember the whole tune, even if a timer misses a step
+        notes.update((step, name) for name in box.beat.sounds_at(step) if name in on_pads)
+    game["total"] = len(notes)
+    if len(box.beat.patterns) == 1:
+        box.beat.add_empty()
+        count_in = box.pads.sound(0)
+        if count_in is not None:
+            for step in range(4):
+                box.beat.set_step(count_in, step, True)
+        box.beat.select(0)
+    box.beat.queue(1)
+
+
 @box.on_key
-def transport(name):
+def restart(name):
     if name == "PLAY":
         follow_the_beat()
 
 
-def new_bar():
-    # Leave time for the grid to return before the first melody note, even at a faster tempo.
-    message_time = min(0.5, 3 * box.beat.step_ms() / 1000)
-    game["my_turn"] = box.beat.current == PLAYER_PATTERN
-    if game["my_turn"]:
-        box.beat.queue(MELODY_PATTERN)
-        box.screen.text("YOUR TURN", message_time)
-        return
-
-    total = game["total"]
-    if total is None:
-        box.screen.text("LISTEN", message_time)
-    else:
-        box.screen.text("%d OF %d" % (total - len(game["notes"]), total), message_time)
-
-    # Read the melody once. A frame can span two beat steps, so the timer may not see every step.
-    pad_sounds = {box.pads.sound(n) for n in range(16)}
-    notes = game["notes"]
-    notes.clear()
-    for step in range(COUNT_IN_STEPS, 16):
-        for sound in box.beat.sounds_at(step):
-            if sound in pad_sounds:
-                notes.add((step, sound))
-    game["total"] = len(notes)
-    if len(box.beat.patterns) == 1:
-        box.beat.add_empty()
-        box.beat.select(MELODY_PATTERN)
-    box.beat.queue(PLAYER_PATTERN)
-
-
 @box.on_pad
-def hit(n):
-    if box.beat.playing and game["my_turn"] and box.beat.current == PLAYER_PATTERN:
+def play_back(n):
+    if not box.beat.playing:
+        return
+    follow_the_beat()
+    if game["pattern"] == 1:
         name = box.pads.sound(n)
-        for step in (box.beat.step, box.beat.step + 1):     # on time, or a little early
+        for step in (box.beat.step, box.beat.step + 1):   # on time, or a little early
             if (step, name) in game["notes"]:
                 game["notes"].remove((step, name))
                 return
