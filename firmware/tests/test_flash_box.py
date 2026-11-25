@@ -173,8 +173,12 @@ class TheRelease(TempCase):
         for path in ("code.py", "my_box.py", "lib/adafruit_x/a.mpy", "lib/boxer.py"):
             self.assertEqual(flash_box.safe_path(path), path)
 
+    def test_fat_path_collisions_are_rejected_before_copying(self):
+        self.stops("Conflicting paths", flash_box.plan_files, {"lib/A.mpy": b"1"}, {"a.mpy": b"2"})
+        self.stops("Conflicting paths", flash_box.plan_files, {"lib": b"1"}, {"a.mpy": b"2"})
+
     def test_a_file_in_both_places_is_refused(self):
-        self.stops("Both the release", flash_box.plan_files, {"lib/a.mpy": b"1"}, {"a.mpy": b"2"})
+        self.stops("Conflicting paths", flash_box.plan_files, {"lib/a.mpy": b"1"}, {"a.mpy": b"2"})
 
 
 def boot_volume(**change):
@@ -250,10 +254,13 @@ class WhatMayBeWrittenTo(TempCase):
         self.assertIn("not", flash_box.boot_out_problem(BOOT_OUT.replace("-dirty", ""), release))
         self.assertIn("not", flash_box.boot_out_problem("", release))
 
-    def test_a_uf2_with_no_version_in_it_falls_back_to_the_manifest(self):
-        release = self.load()._replace(uf2=make_uf2("nothing"))
-        self.assertIsNone(flash_box.boot_out_problem(BOOT_OUT, release))
-        self.assertIn("not", flash_box.boot_out_problem(BOOT_OUT.replace("10.3.2", "10.3.20"), release))
+    def test_a_matching_manifest_does_not_make_an_invalid_uf2_flashable(self):
+        bad_magic = b"x" + UF2[1:]
+        for uf2 in (make_uf2("nothing"), bad_magic, UF2[:-1], make_uf2(VERSION.replace("10.3.2", "10.3.20"))):
+            with self.subTest(uf2=uf2[:16]):
+                manifest = flash_box.parse_manifest(manifest_text(uf2))
+                problems = flash_box.release_problems(NAME + ".uf2", uf2, manifest, DRIVE_FILES)
+                self.assertTrue(any("build identification" in message for message in problems))
 
     def test_files_read_back(self):
         plan = {"a": b"1234", "b": b"1234", "c": b"1234", "d": b"1234"}
@@ -621,13 +628,37 @@ class OneBox(TempCase):
         self.mac.write_file = full
         self.fails_at("copy files", "No space left")
 
+    def test_a_second_board_in_serial_mode_does_not_become_the_mounted_box(self):
+        self.mac.serial = "FFFF"
+        self.fails_at("CIRCUITPY drive", "More than one board")
+        self.assertEqual(self.drive_files(), {})
+
+    def test_a_drive_added_during_copy_stops_the_next_write(self):
+        real_write, real_ports = self.mac.write_file, self.mac.ports
+
+        def write_then_attach(path, data):
+            real_write(path, data)
+            self.mac.ports = lambda: [*real_ports(), BOX_PORT._replace(serial="FFFF")]
+        self.mac.write_file = write_then_attach
+        self.fails_at("copy files", "More than one board")
+        self.assertEqual(len(self.mac.writes), 2)  # the UF2 and the first drive file
+
+    def test_remount_must_return_the_drive_with_the_same_chip_number(self):
+        def remount(_volume):
+            self.mac.serial = "FFFF"
+            self.mac.boot_out = BOOT_OUT.replace(UID, "FFFF")
+            return True
+        self.mac.remount = remount
+        self.fails_at("check files", "different box")
+        self.assertNotIn("eject", self.mac.calls)
+
     def test_a_different_box_after_the_replug(self):
         real = self.mac.eject
 
         def swap(volume):
             self.mac.serial = "FFFF"
             return real(volume)
-        self.mac.eject, self.mac.no_to = swap, ("same box",)
+        self.mac.eject = swap
         self.fails_at("replug", "different box")
 
     def test_mute_held_by_mistake_on_the_replug(self):
@@ -744,6 +775,15 @@ class TheCommand(TempCase):
             self.assertEqual(self.main(), 0)
         self.assertEqual([(r["box"], r["result"]) for r in flash_box.read_log(self.log)],
                          [("1", "PASS"), ("2", "PASS")])
+
+    def test_a_log_append_failure_stops_the_batch(self):
+        self.mac.ask = mock.Mock(side_effect=["1", EOFError()])
+        row = flash_box.log_row(1, COMMIT, TheLog.WHEN, None, UID)
+        with mock.patch.object(flash_box, "do_box", return_value=row), mock.patch.object(
+                flash_box, "add_row", side_effect=OSError("disk full")):
+            self.assertEqual(self.main(), 1)
+        self.assertEqual(self.mac.ask.call_count, 1)
+        self.assertIn("Write this down", "\n".join(self.mac.said))
 
     def test_a_box_that_passed_is_done_again_only_on_a_yes(self):
         flash_box.start_log(self.log)

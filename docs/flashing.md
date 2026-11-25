@@ -85,7 +85,8 @@ What the tool checks:
 - That the box came back on the firmware it just copied, by the version and build date.
 - Every copied file by size and sha256, read back from the box after unmounting and mounting the drive.
 - That the box starts the normal way with the drive hidden, runs the box code inside the firmware, uses 2048-byte sound
-  blocks, and passes `box_check.py` and `box_check.py --hands`.
+  blocks, and passes `box_check.py` and `box_check.py --hands`. The chip number must also match after remounting and
+  after the replug. A mismatch or missing number stops the run.
 
 If boxes do have SHIFT and LIVE keys, add `--shoulder-keys`, so a missing one fails the box.
 

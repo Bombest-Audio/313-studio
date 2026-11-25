@@ -117,6 +117,9 @@ def release_problems(uf2_name: str, uf2: bytes, manifest: Manifest, drive_files:
         problems.append("the firmware is for the board %s, not %s" % (manifest.board, BOARD))
     if sha256(uf2) != manifest.sha256:
         problems.append("%s does not match the checksum in the manifest" % uf2_name)
+    version = uf2_version(uf2)
+    if version is None or not re.match(r"Adafruit CircuitPython %s(?:[- ]|$)" % re.escape(manifest.circuitpython), version):
+        problems.append("the UF2 has no readable CircuitPython %s build identification" % manifest.circuitpython)
     if not {"boot.py", "code.py"} <= set(manifest.drive_files):
         problems.append("the manifest lists no boot.py or no code.py")
     for path, digest in sorted(manifest.drive_files.items()):
@@ -157,11 +160,17 @@ def safe_path(path: str) -> str:
 
 def plan_files(drive_files: dict[str, bytes], lib_files: dict[str, bytes]) -> dict[str, bytes]:
     """Every file that goes on the CIRCUITPY drive, by its path there."""
-    plan = {safe_path(path): data for path, data in drive_files.items()}
-    for path, data in lib_files.items():
-        path = safe_path("lib/" + path)
-        if path in plan:
-            raise Stop("Both the release and the saved lib folder have %s" % path, "Use the right lib folder.")
+    plan, paths = {}, {}
+    for path, data in [*drive_files.items(), *(("lib/" + p, d) for p, d in lib_files.items())]:
+        path = safe_path(path)
+        parts = path.split("/")
+        for length in range(1, len(parts) + 1):
+            prefix = "/".join(parts[:length])
+            key = prefix.casefold()
+            is_file = length == len(parts)
+            if key in paths and (paths[key] != (prefix, False) or is_file):
+                raise Stop("Conflicting paths for %s on CIRCUITPY" % prefix, "Use the right release and lib folder.")
+            paths[key] = (prefix, is_file)
         plan[path] = data
     return plan
 
@@ -295,7 +304,8 @@ def only_one_box(volumes: list[Volume], ports: list[Port]) -> tuple[Volume | Non
     # A boot drive has no serial port, so a port beside one belongs to another box.
     boot_and_port = bool(drives and boards and (drives[0].info_uf2 is not None
                                                 or drives[0].name.upper().startswith((BOOT, "RPI-RP2"))))
-    if len(drives) > 1 or len(boards) > 1 or boot_and_port:
+    uid_mismatch = len(drives) == len(boards) == 1 and same_board(board_uid(drives[0].boot_out), boards[0].serial) is False
+    if len(drives) > 1 or len(boards) > 1 or boot_and_port or uid_mismatch:
         seen = [v.path for v in drives] + ["%s (%s)" % (p.device, p.product) for p in boards]
         raise Stop("More than one board is plugged in: %s" % ", ".join(seen),
                    "Unplug every box but one. If only one is plugged in, unplug it, wait 5 seconds and plug it in.")
@@ -319,9 +329,16 @@ def find_drive(volumes: list[Volume], ports: list[Port], kind: str) -> Volume | 
 
 def uf2_version(uf2: bytes) -> str | None:
     """The line the firmware in a UF2 will write at the top of boot_out.txt, or None if it is not found."""
-    image = b"".join(uf2[at + 32:at + 32 + int.from_bytes(uf2[at + 16:at + 20], "little")]
-                     for at in range(0, len(uf2), 512))
-    found = re.search(rb"Adafruit CircuitPython [ -~]+ with [ -~]+", image)
+    if not uf2 or len(uf2) % 512:
+        return None
+    payloads = []
+    for at in range(0, len(uf2), 512):
+        block = uf2[at:at + 512]
+        size = int.from_bytes(block[16:20], "little")
+        if block[:8] != b"UF2\nWQ]\x9e" or block[-4:] != b"\x30\x6f\xb1\x0a" or not 0 < size <= 476:
+            return None
+        payloads.append(block[32:32 + size])
+    found = re.search(rb"Adafruit CircuitPython [ -~]+ with [ -~]+", b"".join(payloads))
     return found.group().decode("ascii") if found else None
 
 
@@ -329,11 +346,9 @@ def boot_out_problem(text: str, release: Release) -> str | None:
     """Why the firmware that wrote boot_out.txt is not the one that was just copied, or None. A box that kept an
     older build, or stock CircuitPython, shows another version or build date here."""
     want, got = uf2_version(release.uf2), (text.splitlines() or [""])[0].strip()
-    if want is not None:
-        return None if got == want else "the box runs %r, not %r" % (got, want)
-    if not re.search(r"CircuitPython %s(?![0-9.])" % re.escape(release.manifest.circuitpython), got):
-        return "the box runs %r, not CircuitPython %s" % (got, release.manifest.circuitpython)
-    return None
+    if want is None:
+        return "the UF2 has no readable CircuitPython build identification"
+    return None if got == want else "the box runs %r, not %r" % (got, want)
 
 
 def stray_code(paths: list[str], plan: dict[str, bytes]) -> list[str]:
@@ -509,7 +524,14 @@ def list_drive(top: str) -> list[str]:
     for here, folders, names in os.walk(top, onerror=fail):
         folders[:] = [name for name in folders if not name.startswith(".")]
         for name in folders + names:
-            if here == top and name == "settings.toml" and os.lstat(os.path.join(here, name)).st_size == 0:
+            full = os.path.join(here, name)
+            if name.startswith("."):
+                continue
+            info = os.lstat(full)
+            if stat.S_ISLNK(info.st_mode):
+                raise Stop("%s on CIRCUITPY is a link" % os.path.relpath(full, top),
+                           "Put this box aside. Do not copy anything to it.")
+            if here == top and name == "settings.toml" and info.st_size == 0:
                 continue
             path = os.path.relpath(os.path.join(here, name), top).replace(os.sep, "/")
             found.append(path + "/" if name in folders else path)
@@ -546,17 +568,21 @@ class Mac:
             return found
         for name in sorted(names):
             path = os.path.join("/Volumes", name)
-            if os.path.islink(path) and not name.upper().startswith(BOARD_NAMES):
-                continue                    # the Mac's own disk shows here as a link
+            mounted = not os.path.islink(path) and os.path.ismount(path)
+            if not mounted and not name.upper().startswith(BOARD_NAMES):
+                continue
+            if not mounted:
+                found.append(Volume(path, name, None, None, False, False, False, ""))
+                continue
             texts = {}
             for marker in MARKERS.values():
                 try:
-                    with open(os.path.join(path, marker), encoding="utf-8", errors="replace") as f:
+                    with open(os.path.join(path, marker), encoding="utf-8", errors="replace", opener=no_links) as f:
                         texts[marker] = f.read(4096)
                 except OSError:
                     texts[marker] = None
             volume = Volume(path, name, texts[MARKERS[BOOT]], texts[MARKERS[DRIVE]],
-                            os.path.ismount(path) and not os.path.islink(path), False, False, "")
+                            mounted, False, False, "")
             if looks_like_a_board(volume):
                 info = self.disk_info(path) if volume.mounted else {}
                 found.append(volume._replace(usb=info.get("BusProtocol") == "USB",
@@ -690,7 +716,8 @@ def wait_for(mac: Mac, look: Callable[[], T | None], seconds: float, settle: flo
 def guarded(mac: Mac, volume: Volume, kind: str, number: int | None, path: str = "") -> str:
     """The full path of something on the drive, checked again just before it is touched: still the drive that was
     found, still mounted, still with its marker file, and no link on the way that could lead off the drive."""
-    if volume_problem(volume, kind) or number is None or mac.is_drive(volume) != number:
+    current = find_drive(mac.volumes(), mac.ports(), kind)
+    if current != volume or number is None or mac.is_drive(volume) != number:
         raise Stop("The %s drive went away or changed while it was in use" % kind,
                    "Unplug the box, plug it in again, and start this box over.")
     full = volume.path
@@ -706,31 +733,32 @@ def guarded(mac: Mac, volume: Volume, kind: str, number: int | None, path: str =
     return full
 
 
-def open_boot_drive(mac: Mac, box: int) -> Volume:
+def open_boot_drive(mac: Mac, box: int) -> tuple[Volume, str | None]:
     look = lambda: find_drive(mac.volumes(), mac.ports(), BOOT)  # noqa: E731
     volume = look()
     if volume:
-        return volume
+        return volume, None
     _drive, port = only_one_box(mac.volumes(), mac.ports())
+    serial = port.serial if port else None
     if port and mac.yes("A box is running on %s. Is it box %d, and may I restart it and replace its firmware and files?"
                         % (port.device, box)):
+        _drive, confirmed = only_one_box(mac.volumes(), mac.ports())
+        if confirmed != port:
+            raise Stop("The box changed while waiting for confirmation", "Plug in the intended box and start over.")
         if mac.reboot_to_boot_drive(port.device):
             volume = wait_for(mac, look, 20)
         if volume:
-            return volume
+            return volume, serial
         mac.say("It did not open its boot drive. Use the button instead.")
     mac.say("Unplug the box. Hold the BOOT button on the board, plug in USB-C, and let go when you see RP2350.")
     mac.say("Waiting for the RP2350 drive (5 minutes)...")
     volume = wait_for(mac, look, 300)
     if not volume:
         raise Stop("No RP2350 drive", "Try another USB cable (some only charge), then hold BOOT while plugging in.")
-    return volume
+    return volume, serial
 
 
-def copy_firmware(mac: Mac, release: Release) -> None:
-    volume = find_drive(mac.volumes(), mac.ports(), BOOT)     # looked up again: nothing is written from memory
-    if not volume:
-        raise Stop("The RP2350 drive went away", "Hold BOOT while plugging in, and start this box over.")
+def copy_firmware(mac: Mac, release: Release, volume: Volume) -> None:
     number = mac.is_drive(volume)
     mac.say("Copying the firmware. Do not touch the cable.")
     try:
@@ -816,12 +844,16 @@ def on_drive(path: str) -> tuple[int, str] | None:
 def verify_files(mac: Mac, volume: Volume, plan: dict[str, bytes]) -> Volume:
     """Read every file back from the box. Returns the drive, which has been mounted again."""
     again = "Unplug, hold MUTE while plugging in, and start this box over."
+    guarded(mac, volume, DRIVE, mac.is_drive(volume))
     if not mac.remount(volume):
         raise Stop("The Mac would not unmount and mount CIRCUITPY to read it back",
                    "Close Finder windows on it. " + again)
-    volume = wait_for(mac, lambda: find_drive(mac.volumes(), mac.ports(), DRIVE), 20)
-    if not volume:
+    remounted = wait_for(mac, lambda: find_drive(mac.volumes(), mac.ports(), DRIVE), 20)
+    if not remounted:
         raise Stop("CIRCUITPY did not come back", again)
+    if same_board(board_uid(volume.boot_out), board_uid(remounted.boot_out)) is not True:
+        raise Stop("A different box was mounted for file verification", again)
+    volume = remounted
     number = mac.is_drive(volume)
     stop_on_stray_code(guarded(mac, volume, DRIVE, number), plan)
     found = {path: on_drive(guarded(mac, volume, DRIVE, number, path)) for path in plan}
@@ -835,6 +867,7 @@ def verify_files(mac: Mac, volume: Volume, plan: dict[str, bytes]) -> Volume:
 
 def replug(mac: Mac, volume: Volume) -> Port:
     """Ask for an unplug and a replug, see both happen, and return the running box's port."""
+    guarded(mac, volume, DRIVE, mac.is_drive(volume))
     if not mac.eject(volume):
         mac.say("Eject CIRCUITPY in Finder first.")
     mac.say("Unplug the box. Count to three. Plug it in again without touching any key.")
@@ -863,13 +896,14 @@ def running_box(mac: Mac, port: Port) -> Port:
         _drive, found = only_one_box(mac.volumes(), mac.ports())
         return found if found and found.product == box_check.BOX_NAME else None
     found = wait_for(mac, look, 30)
-    if not found or (port.serial and found.serial != port.serial):
+    if not found or same_board(port.serial, found.serial) is not True:
         raise Stop("The box that was being checked is gone", "Plug it in and start this box over.")
     return found
 
 
 def check_box(mac: Mac, release: Release, port: Port, mark: Callable[[str], None], shoulder_keys: bool) -> None:
     mark("firmware check")
+    port = running_box(mac, port)
     mac.say("Asking the box what it is running...")
     problems = fact_problems(mac.facts(port.device), release.manifest.circuitpython)
     if problems:
@@ -912,12 +946,20 @@ def do_box(mac: Mac, release: Release, box: int, rows: list[dict[str, str]], sho
         at[0] = step
     try:
         mark("boot drive")
-        open_boot_drive(mac, box)
+        boot, serial = open_boot_drive(mac, box)
+        before = other_number(rows, box, serial.upper() if serial else None)
+        if before:
+            raise Stop("This board is already box %s in the log" % before,
+                       "Use number %s for it, or fix the log by hand if that is wrong." % before)
         mark("firmware")
-        copy_firmware(mac, release)
+        copy_firmware(mac, release, boot)
         mark("CIRCUITPY drive")
         volume = open_circuitpy(mac)
         board_id = board_uid(volume.boot_out)
+        if not board_id:
+            raise Stop("CIRCUITPY did not report a chip number", "Start this box over. If it happens again, put the box aside.")
+        if serial and not same_board(board_id, serial):
+            raise Stop("A different box came back after flashing", "Start over with the box you were working on.")
         problem = boot_out_problem(volume.boot_out or "", release)
         if problem:
             raise Stop(problem, "Start this box over. The firmware did not take.")
@@ -934,8 +976,7 @@ def do_box(mac: Mac, release: Release, box: int, rows: list[dict[str, str]], sho
         mac.say("All %d files are right." % len(release.files))
         mark("replug")
         port = replug(mac, volume)
-        if same_board(board_id, port.serial) is False and not mac.yes(
-                "This does not look like the box that was just copied. Is it the same box?"):
+        if same_board(board_id, port.serial) is not True:
             raise Stop("A different box was plugged in", "Start over with the box you were working on.")
         check_box(mac, release, port, mark, shoulder_keys)
     except Stop as stop:
@@ -1082,6 +1123,7 @@ def main(argv: list[str] | None = None, mac: Mac | None = None) -> int:
             add_row(log, row)
         except OSError as problem:
             mac.say("The log could not be written (%s). Write this down: %s" % (problem, ",".join(row)))
+            return 1
         last = 0 if row[3] == "PASS" else 1
 
 
