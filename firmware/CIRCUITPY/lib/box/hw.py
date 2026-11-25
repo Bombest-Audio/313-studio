@@ -14,6 +14,7 @@ import synthio
 from . import audiobudget
 from . import pins as P
 from . import power
+from . import serialno
 from .clock import edge_time
 from .mapping import dirt_settings, steady
 from .midiout import wrote_all
@@ -52,6 +53,7 @@ class Hardware:
     def __init__(self, log):
         self.log = log
         self.addons = {}
+        self.serial = self._read_serial()   # "313-007", or None on a box with no serial burned in
         self._knobs = [0.0, 0.0, 0.0]
         self._knob_state = [(None, None)] * 3     # (smoothed, shown) per knob, for mapping.steady
         self._tilt = (0.0, 0.0)
@@ -325,6 +327,17 @@ class Hardware:
                 self.addons[ADDON_NAMES.get(name, name.lower())] = addr   # a team's code opens the driver
         if self.addons:
             self.log("add-ons: " + ", ".join(self.addons))
+
+    def _read_serial(self):
+        """The serial in the chip's one-time memory. CircuitPython 10.3.2's memorymap lets this address through only
+        because its range check is loose, so a firmware that refuses it is a box with no serial, not a broken box."""
+        try:
+            import memorymap
+            return serialno.decode(bytes(memorymap.AddressRange(start=serialno.RAW_ADDRESS,
+                                                                length=serialno.RAW_BYTES)[0:serialno.RAW_BYTES]))
+        except Exception as e:  # noqa: BLE001 (hardware)
+            self.log("no serial number: %s" % e)
+            return None
 
     def built_in_sensors(self):
         """The built-in sensors that answered at start, for the app's hello: "motion" (tilt, shake, tap) and "hand"
