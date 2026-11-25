@@ -4,12 +4,10 @@ import { BoxModel } from './BoxModel';
 import { KNOB_IDS, knobLabel } from './knobLabel';
 import type { Live } from './live';
 
-const LETTER_KEYS = 'Or play the pads with your letter keys: Z X C V is the bottom row, 1 2 3 4 the top.';
-
-/** The line above the picture. With no box nothing drives the picture's screen, so it stays still: say so. */
+/** The line above the picture, short enough for one line at 125 percent zoom on a Chromebook. With no box nothing drives the picture's screen, so it stays still: say so. */
 export function liveBoxHint(connected: boolean, pressable: boolean): string {
-  if (!connected) return `Press the pads and keys here. ${pressable ? LETTER_KEYS + ' ' : ''}Plug in your box to see its screen change.`;
-  if (pressable) return `Press the pads and keys here, and drag a knob up or down. ${LETTER_KEYS}`;
+  if (!connected) return `${pressable ? 'Press the pads, or use their letter keys.' : 'Press the pads here.'} Plug in your box to see its screen change.`;
+  if (pressable) return 'Press the pads and keys, drag the knobs, or use the letter keys on the pads.';
   return 'Press anything on the box and watch it light up here.';
 }
 
