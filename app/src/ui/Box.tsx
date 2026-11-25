@@ -1,7 +1,7 @@
 import { useRef, useState } from 'preact/hooks';
 import type { Project } from '../project/types';
 import { starterCodeFor } from '../project/starter';
-import { BOXES, MORE_POINTS, type StartingPoint } from '../project/boxes';
+import { BOXES, MORE_POINTS, shownName, type StartingPoint } from '../project/boxes';
 import { ShowCode } from './ShowCode';
 import { checkedOf, textOf } from './fromEvent';
 import { briefOf, type Brief } from '../project/brief';
@@ -12,7 +12,8 @@ import { PitchHelp } from './PitchHelp';
 import { outsideEntry } from '../ai/aiLog';
 import type { AiLogEntry } from '../ai/promptPack';
 
-/** One group of starting point cards. Clicking the card a team already has keeps its work and counts as picked. */
+/** One group of starting point cards. Clicking the card a team already has keeps its work and counts as picked. Plain
+ *  buttons, not radio buttons: an arrow key must never switch boxes. No card is marked until the team picks one. */
 export function StartingPoints(props: {
   label: string;
   points: readonly StartingPoint[];
@@ -31,22 +32,20 @@ export function StartingPoints(props: {
   }
   return (
     <div
-      class="grid2" role="radiogroup" aria-label={props.label}
+      class="grid2" role="group" aria-label={props.label}
       style={{ gridTemplateColumns: `repeat(${props.columns}, minmax(0, 1fr))` }}
     >
-      {props.points.map(({ id, title, text, sign }) => (
-        <button
-          key={id}
-          class="card choice"
-          role="radio"
-          aria-checked={props.project.personality === id}
-          onClick={() => pick(id)}
-        >
-          <b>{title}</b>
-          <span class="hint">{text}</span>
-          {sign && <span class="hint">Table sign {sign}</span>}
-        </button>
-      ))}
+      {props.points.map(({ id, title, text, sign }) => {
+        const picked = brief.picked && props.project.personality === id;
+        return (
+          <button key={id} class="card choice" aria-pressed={picked} onClick={() => pick(id)}>
+            <b>{title}</b>
+            <span class="hint">{text}</span>
+            {sign && <span class="hint">Table sign {sign}</span>}
+            {picked && <b>Picked</b>}
+          </button>
+        );
+      })}
     </div>
   );
 }
@@ -144,7 +143,7 @@ export function Box(props: {
         <input
           type="text"
           maxLength={30}
-          value={project.name}
+          value={shownName(project)}
           onInput={(e) => props.onChange('name', textOf(e))}
         />
       </label>

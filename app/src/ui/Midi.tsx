@@ -3,7 +3,7 @@ import { padGridOrder } from './boxLayout';
 import { ShowCode } from './ShowCode';
 import { checkedOf } from './fromEvent';
 
-const NAMES = ['TONE', 'DECAY', 'FX'];
+const NAMES = ['Knob 1', 'Knob 2', 'Knob 3'];      // from the left
 
 // The box refuses 120 to 127: those are channel mode messages (123 is all notes off).
 const MAX_KNOB_CC = 119;

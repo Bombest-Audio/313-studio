@@ -9,7 +9,7 @@ export function Knobs(props: { project: Project; onChange: (path: string, value:
   return (
     <>
       <h1>Knobs</h1>
-      <p class="hint">Choose what each knob changes. Knob 1 is the one on the far left. Turn the knob on the box to try it.</p>
+      <p class="hint">Choose what each knob changes. Knob 1 is the one on the far left. On the board they are marked TONE, DECAY and FX. Turn a knob on the box to try it.</p>
       <div class="grid2">
         {KNOBS.map(([key, title]) => (
           <MappingEditor

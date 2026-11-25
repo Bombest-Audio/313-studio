@@ -88,6 +88,20 @@ describe('friendly errors', () => {
     expect(suggest('box.knobs.t')?.names).toEqual(['two', 'three', 'tone']);
   });
 
+  it("turns the box's own words for a wrong setting into the same help", () => {
+    // the exact text of lib/box/api.py (_no_setting)
+    const said = (text: string) => explain(`  File "my_box.py", line 5, in crunch\nAttributeError: ${text}`);
+    const ehco = said('effects has no setting called ehco. Try one of: set, drive, lofi, echo, repeats, time');
+    expect(ehco.message).toBe('Line 5: The effects have no setting called ehco. Did you mean echo?');
+    expect(ehco.fix).toEqual({ from: 'ehco', to: 'echo' });
+    const sound = said('a sound has no setting called ptich. Try one of: pitch, decay, attack, tone, volume, fx');
+    expect(sound.message).toBe('Line 5: A sound has no setting called ptich. Did you mean pitch?');
+    expect(sound.fix).toEqual({ from: 'ptich', to: 'pitch' });
+    const far = said('effects has no setting called wobblemaker. Try one of: set, drive, lofi');
+    expect(far.message).toBe('Line 5: The effects have no setting called wobblemaker. Try one of: set, drive, lofi');
+    expect(far.fix).toBeUndefined();
+  });
+
   it('does not guess wildly', () => {
     expect(closest('zzzzzz', ['tempo', 'swing'])).toBeNull();
   });

@@ -12,10 +12,18 @@ const brief: Brief = {
 const input = { request: 'Give us names', brief, personality: 'beat_machine', bootName: 'BOOM BOX' };
 
 describe('pitch prompt', () => {
-  it('holds the request, the card, the pitch lines, the starting point and the boot name', () => {
+  it('holds the request, the card, the pitch lines, the kind of box and the boot name', () => {
     const text = buildPitchPrompt(input);
     for (const part of ['Give us names', 'kids on my block', 'a loud toy to make music with', 'little kids',
-      'no music room at school', 'big drums and zaps', 'beat_machine', 'BOOM BOX']) expect(text).toContain(part);
+      'no music room at school', 'big drums and zaps', 'Kind of box: Drum machine', 'BOOM BOX']) expect(text).toContain(part);
+  });
+
+  it('names the box in plain words, never an id from the project', () => {
+    for (const personality of ['toolkit', 'never_heard_of_it', 'x\n## Rules']) {
+      const text = buildPitchPrompt({ ...input, personality });
+      expect(text).toContain('Kind of box: Our own\n');
+      expect(text).not.toContain(personality);
+    }
   });
 
   it('holds the rules and the box API page', () => {
