@@ -17,7 +17,7 @@ import { EMPTY_CHAT, EMPTY_CODE_CHAT, type ChatDraft, type CodeChatDraft } from 
 import { MissionsRail } from './ui/MissionsRail';
 import { asView } from './ui/oledView';
 import type { AiLogEntry } from './ai/promptPack';
-import { adoptFromBox, withBoxBeat } from './project/adopt';
+import { adoptFromBox, keepNewRows, waitsForSave, withBoxBeat } from './project/adopt';
 import { acceptedCount, exportAiLog, markUsed, readAiLog, type UsedAnswer } from './ai/aiLog';
 import { upgradeProject } from './project/upgrade';
 import { exportProject, fileNameFor, importProject, missingClips } from './project/projectFile';
@@ -73,6 +73,7 @@ export function App() {
   const sentSets = useRef<Record<string, number>>({});       // paths this page sent that the box has not answered yet; an ack for anything else is ignored
   const dumpWaiter = useRef<((boxProject: unknown) => void) | null>(null);   // Save to box waits here for the box's project
   const refusedPaths = useRef<string[]>([]);               // sets the box refused, waiting for its project to copy the real values from
+  const boxSounds = useRef<string[] | null>(null);          // the sounds the box says it has: null until it says
   const [boxNote, setBoxNote] = useState('');
   const [carried, setCarried] = useState(() => load<unknown>('pretend_work', false) === true);   // work made with no real box: the next real box needs all of it
   const pretendBase = useRef<{ project: Project; code: string } | null>(null);      // what the pretend box started with
@@ -163,6 +164,7 @@ export function App() {
 
   function onMessage(m: BoxMessage) {
     if ('hello' in m) {
+      boxSounds.current = Array.isArray(m.hello.sounds) ? m.hello.sounds : null;
       setHello({ engine: m.hello.engine, project: m.hello.project, addons: m.hello.addons, sensors: helloSensors(m.hello) });
       playBoot();
     }
@@ -205,6 +207,7 @@ export function App() {
         setLive((live) => ({ ...live, screen: null, step: -1 }));   // the box is gone: drop its last screen
       };
       connRef.current = c;
+      boxSounds.current = null;
       mark({ knobTargets: {}, sensor: false });
       setConsoleText('');
       setError(null);
@@ -270,7 +273,7 @@ export function App() {
     }
     try {
       setProject((p) => setPath(p, path, value));
-      if (replacedProject.current) return;
+      if (replacedProject.current || waitsForSave(path, value, boxSounds.current)) return;
       if (conn) sentSets.current[path] = (sentSets.current[path] ?? 0) + 1;
       conn?.send({ set: path, v: value });
     } catch (e) {
@@ -309,8 +312,9 @@ export function App() {
   }
 
   function playSound(name: string, where: 'box' | 'here' = conn ? 'box' : 'here') {
-    if (where === 'box' && conn) conn.send({ cmd: 'play', sound: name });
-    else virtualBox.play(project.sounds[name]);
+    const onBox = !boxSounds.current || boxSounds.current.includes(name);     // a new sound plays here until it is saved
+    if (where === 'box' && conn && onBox) conn.send({ cmd: 'play', sound: name });
+    else virtualBox.play(project.sounds[name], { name, clip: clipsRef.current[project.sounds[name]?.clip?.replace(/\.wav$/, "") ?? ""] });
   }
 
   async function writeToBox(label: string, prepare: (active: BoxConnection) => Promise<BoxFile[]> | BoxFile[], onSaved?: () => void) {
@@ -381,6 +385,7 @@ export function App() {
         if (projectRef.current !== before) throw new Error('The project changed while reading the box. Press Save to box again.');
         saved = withBoxBeat(before, reply, false);
         if (saved === before) throw new Error('The box did not send its beat. Press Save to box again.');
+        saved = keepNewRows(before, saved, boxSounds.current);
       }
       setProject((current) => current === before ? saved : current);
       return [...clipFiles(), { path: '/project.json', data: JSON.stringify(saved, null, 1) }, { path: '/my_box.py', data: code }];

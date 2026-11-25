@@ -69,7 +69,7 @@ class WebBoxTest(unittest.TestCase):
         self.assertGreater(len(steps), 10)
         for t in steps:                          # 120 BPM: a step is 125 ms, so every hit is a multiple of it apart
             off = (t - steps[0]) % 125
-            self.assertLessEqual(min(off, 125 - off), 11)
+            self.assertLessEqual(min(off, 125 - off), 2)
         self.assertLess(abs(steps[-1] - self.wall), 300)
 
     def test_a_page_that_slept_does_not_play_the_missed_steps(self):

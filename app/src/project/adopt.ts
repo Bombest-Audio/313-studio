@@ -26,7 +26,35 @@ export function adoptFromBox(project: Project, path: string, boxProject: unknown
   }
   const top = path.split('.')[0];
   const section = Object.hasOwn(boxProject, top) ? (boxProject as Record<string, unknown>)[top] : undefined;
-  return section === undefined ? project : { ...project, [top]: structuredClone(section) };
+  if (section === undefined) return project;
+  if (top === 'sounds') return { ...project, sounds: { ...project.sounds, ...structuredClone(section as Project['sounds']) } };   // sounds made here stay
+  return { ...project, [top]: structuredClone(section) };
+}
+
+/** The sound a change is about, if the change needs the box to know that sound. */
+function soundOf(path: string, value: unknown): string | null {
+  const parts = path.split('.');
+  if (parts[0] === 'sounds') return parts[1] ?? null;
+  if (parts[0] === 'pads') return typeof value === 'string' ? value : null;
+  if (parts[0] === 'beat' && parts[1] === 'patterns') return parts[3] ?? null;
+  return null;
+}
+
+/** A sound made in the app reaches the box with Save to box. Until then the box would refuse every change about it,
+ *  so those changes wait here. boxSounds is what the box said it has, or null when it has not said. */
+export function waitsForSave(path: string, value: unknown, boxSounds: readonly string[] | null): boolean {
+  const sound = soundOf(path, value);
+  return sound !== null && boxSounds !== null && !boxSounds.includes(sound);
+}
+
+/** After the box's beat replaced ours: put back the rows of sounds the box does not have yet. */
+export function keepNewRows(ours: Project, saved: Project, boxSounds: readonly string[] | null): Project {
+  if (boxSounds === null) return saved;
+  const patterns = saved.beat.patterns.map((pattern, i) => {
+    const rows = Object.entries(ours.beat.patterns[i] ?? {}).filter(([sound]) => !boxSounds.includes(sound) && Object.hasOwn(ours.sounds, sound));
+    return rows.length ? { ...pattern, ...Object.fromEntries(rows) } : pattern;
+  });
+  return { ...saved, beat: { ...saved.beat, patterns } };
 }
 
 /** The project Save to box writes. Its beat comes from the box, because STEP edits on the box are newer than the

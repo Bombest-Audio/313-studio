@@ -55,8 +55,10 @@ class WebSimBox(SimBox):
             play_sound(name)
             recipe = engine.project["sounds"].get(name)
             if recipe is not None:
+                due = engine.beat.due_times if on_the_beat[0] else ()
+                when = due[0] if len(due) == 1 else self.now * 1000     # the step's own time, not this tick's
                 self.link.send({"heard": {"sound": name, "recipe": dict(recipe), "beat": on_the_beat[0],
-                                          "at": self.epoch + self.now * 1000, "volume": self.hw.volume,
+                                          "at": self.epoch + when, "volume": self.hw.volume,
                                           "echo": dict(self.hw.echo)}})
 
         def beat_sounds(now):

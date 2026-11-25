@@ -9,6 +9,7 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "test": "vitest run",
+    "e2e": "node e2e/missions.mjs",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
@@ -23,6 +24,7 @@
   "devDependencies": {
     "@preact/preset-vite": "2.10.6",
     "@types/node": "^26.6.6",
+    "playwright-core": "1.56.1",
     "typescript": "5.9.3",
     "vite": "7.3.7",
     "vitest": "3.2.7"

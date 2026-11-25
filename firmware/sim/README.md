@@ -11,6 +11,12 @@ cd app && npm run dev
 
 Open http://localhost:5173/?sim=ws://localhost:8313 in Chrome. The Connect button now joins the pretend box.
 
+## In the app
+
+The app's "Use the virtual box" button runs this same simulator inside the page, in Python compiled for the browser
+(Pyodide). `web.py` is the part only the page uses: its clock, and a message for each sound so the page can play it.
+Code: `app/src/sim/`. Nothing to start, and it works with no Wi-Fi once the app has loaded.
+
 ## What it checks
 
 - Live-link messages, project loading, the beat, controls and team code (`my_box.py`) all run the real engine code.
