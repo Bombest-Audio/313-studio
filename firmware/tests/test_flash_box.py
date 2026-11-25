@@ -751,6 +751,12 @@ class SerialRows(unittest.TestCase):
         for value, stored in ECC_FROM_PICOTOOL.items():
             self.assertEqual(box_serial.ecc(value), stored, hex(value))
 
+    def test_the_rows_of_a_real_chip(self):
+        # read from box 1 on Nov 25 2026: its chip number, with the factory's error correction
+        dump = bytearray(box_serial.DUMP_BYTES)
+        dump[:16] = bytes.fromhex("39851000 34012800 70bb0e00 5fcb1600")
+        self.assertEqual(box_serial.chip_id(dump), "CB5FBB7001348539")
+
     def test_the_rows_burned_are_the_five_in_user_page_48_and_no_others(self):
         self.assertEqual(list(box_serial.BURN_ROWS), [0xC00, 0xC01, 0xC02, 0xC03, 0xC04])
 

@@ -65,16 +65,18 @@ The last check asks the running box for its serial and compares. `--dry-run` sho
 - The Box page in 313 Studio shows "Box 313-007" when connected.
 - Docs change first: `box-ux.md`, `live-link.md`, `flashing.md`.
 
-## Open risk: reading OTP from Python
+## Reading OTP from Python
 
-CircuitPython 10.3.2's `memorymap.AddressRange` is meant to allow a list of ranges, and OTP (`0x40130000`) is not on
-it. Its check does not test the lower bound, so from the source an OTP address is accepted. That is not tested on a
-board. First step of the build: read the chip ID rows on one box and compare with `microcontroller.cpu.uid` (a read
-only). If it does not work, a third firmware patch adds OTP to the list as read-only (about 21 KB of flash is free).
+CircuitPython 10.3.2's `memorymap.AddressRange` is meant to allow a list of ranges, and OTP is not on it. Its check does
+not test the lower bound, so an OTP address is accepted. Measured on box 1 on Nov 25 (a read only): the raw chip ID rows
+match `microcontroller.cpu.uid` and the error correction in `box_serial.py`, the five serial rows are blank, and the engine
+started again. No firmware patch is needed. A newer CircuitPython may close this: check it again after any upgrade.
+
+Still not tested on a board: reading and burning with `picotool` in boot mode, and a box showing a burned serial.
 
 ## Order and dates
 
-1. Test the read on box 1.
+1. Test the read on box 1. Done, Nov 25.
 2. Build with tests. A separate draft PR, stacked on PR 58.
 3. Burn one board Thomas names, after showing the exact commands. Check it, reflash it, check it again.
 4. New release, then the other boxes (Nov 27 to 30; freeze Dec 3).

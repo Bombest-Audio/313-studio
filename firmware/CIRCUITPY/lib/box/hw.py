@@ -330,7 +330,7 @@ class Hardware:
 
     def _read_serial(self):
         """The serial in the chip's one-time memory. CircuitPython 10.3.2's memorymap lets this address through only
-        because its range check is loose, so a firmware that refuses it is a box with no serial, not a broken box."""
+        because its range check is loose (read on box 1, Nov 25 2026), so a firmware that refuses it is a box with no serial, not a broken box."""
         try:
             import memorymap
             return serialno.decode(bytes(memorymap.AddressRange(start=serialno.RAW_ADDRESS,
