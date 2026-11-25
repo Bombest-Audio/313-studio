@@ -95,7 +95,7 @@ Do 1 and 2 on every box. Do 3 to 5 on the first box of each release and on any b
 
 ## If something goes wrong
 
-- **Need the drive back** (to fix a file, or a team broke `code.py`): hold **MUTE** while you switch the box on. The
+- **Need the drive back** (to fix a file, or a team broke `code.py`): hold **MUTE** while you plug the box in. The
   CIRCUITPY drive shows up. Code on the box cannot write to it in this mode. Fix the file, eject, and restart without
   MUTE.
 - **The screen stays dark or the box does not start:** open the CIRCUITPY drive with MUTE and check the files from step 4
