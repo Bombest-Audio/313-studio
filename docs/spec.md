@@ -25,7 +25,7 @@ theme M.I.C.: Music Impact Community) build a music product for a community they
 
 | # | Mission | Done when | Day block |
 | --- | --- | --- | --- |
-| 1 | Plug in and play | All 16 pads seen over the live link (a real box or the pretend box) | 11:30 workshop 1 |
+| 1 | Plug in and play | All 16 pads seen over the live link (a real box or the virtual box) | 11:30 workshop 1 |
 | 2 | Your sound | A pad holds a team-made sound, saved to the box | Workshop 1 |
 | 3 | Your beat | A pattern with 8+ steps plays on the box | Workshop 2 |
 | 4 | Make it move | A knob and a sensor change a sound. A box that reports no built-in sensors: a knob turned, and a knob set to a new sound setting | Workshop 2 |

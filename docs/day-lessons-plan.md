@@ -9,7 +9,7 @@ The workshop lead may never have used the box, and the builder may not be there.
 fits its slot, every core slide has a full script in its notes, and the rest sits after an Extra divider. The notes
 format and the timer are described in [lessons.md](lessons.md). Event facts: no mic, motion or hand parts, no plug-in
 extras, no power switch (USB turns the box on). There may be 0 to 16 real boxes, and every mission works on the
-pretend box.
+virtual box.
 
 ## Rules (all decks, pages and images)
 
@@ -34,7 +34,7 @@ landmark.
 | # | Deck | Slot | Core slides | Core path |
 |---|---|---|---|---|
 | 0 | Kickoff: Music Impact Community | 9:30, 10 min | 4 | Welcome, four leads, community card, first thing the box does |
-| 1 | Hardware: Connect and sound | 11:30, 25 min | 7 | Plug in or pretend box, 16 pads, make a sound, put it on a pad, save, test |
+| 1 | Hardware: Connect and sound | 11:30, 25 min | 7 | Plug in or virtual box, 16 pads, make a sound, put it on a pad, save, test |
 | 2 | Hardware: Beat and knob | 11:55, 20 min | 7 | A beat is a grid, change it, a mapping, give FX a new job, save |
 | 3 | Hardware: Code | 12:15, 20 min | 8 | Read the starter code, a small ask, copy, paste back, accept and run, errors |
 | 4 | Sprint: your product | 2:00, 10 min | 5 | Read and type the card, click a starting point, one job, owner, tester |
@@ -46,15 +46,15 @@ Core: welcome and theme (1), pick four leads (2), community card (5), the first 
 theme, the box, the app, the day, seven missions, AI today, the AI log, room rules.
 
 ### 1. Hardware workshop, connect and sound (missions 1 and 2)
-Core: welcome (1), plug in or open the pretend box (5), press all 16 pads (4), make a sound on the Sounds page (7), put
-it on a pad and save (4), a teammate tests it (2), two ticks (2). Extra: pad counting, the sound recipe, sliders as code,
+Core: welcome (1), plug in or open the virtual box (5), press all 16 pads (4), make a sound on the Sounds page (7), put
+it on the CRASH pad and save (4; the Beat page shows rows for the first 8 pads only, so pads 1 to 8 stay as they are), a teammate tests it (2), two ticks (2). Extra: pad counting, the sound recipe, sliders as code,
 record with the Chromebook mic, describe a sound to your team's AI chat. Student page:
 [team-sound](../app/public/lessons/team-sound.html).
 
 ### 2. Hardware workshop, beat and knob (missions 3 and 4)
 Core: welcome (1), a beat is a grid (2), change the beat (5), mission 3 (2), what a mapping is (2), give the FX knob a new
 job (5), four ticks and save (3). The knob demo uses "Pitch of the selected sound" because everyone can hear it. Turn the
-knob all the way down first, so it catches its setting. Extra: `beat-grid.html`, tempo and swing, STEP mode, patterns,
+knob all the way down, then all the way up: it must first reach its setting. Extra: `beat-grid.html`, tempo and swing, STEP mode, patterns,
 the three knobs, a backwards knob.
 
 ### 3. Hardware workshop, code (mission 5)

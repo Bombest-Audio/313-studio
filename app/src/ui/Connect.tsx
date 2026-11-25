@@ -4,8 +4,8 @@ export function Connect(props: { supported: boolean; onConnect: () => void; onVi
       <div class="brand"><span class="mark"><i /><i /><i /><i /></span>313 STUDIO</div>
       <h1 style={{ fontSize: '48px', lineHeight: 1.05 }}>Make your 313 Box sound like you.</h1>
       <ol>
-        <li>Plug the USB-C cable into the box and the Chromebook.</li>
-        <li>The cable turns the box on. Wait until its screen shows <b>313</b>, then the pad grid.</li>
+        <li>Use the USB-C data cable to plug the box into the Chromebook.</li>
+        <li>The cable turns the box on. Wait for the pad grid after the <b>313</b> animation.</li>
         <li>Press <b>Connect my box</b>, pick <b>313 Box</b> in Chrome's list, then <b>Connect</b>.</li>
       </ol>
       {props.supported ? (
@@ -16,7 +16,7 @@ export function Connect(props: { supported: boolean; onConnect: () => void; onVi
       {props.onSimulator && <button class="btn" onClick={props.onSimulator}>Connect to the pretend box (developer)</button>}
       <button class="btn" onClick={props.onVirtual}>No box right now? Use the virtual box</button>
       <p><a href="/lessons/index.html" target="_blank" rel="noopener">Lessons (opens a new tab)</a></p>
-      <p class="hint">Chrome asks once for permission. Nothing to install, no account.</p>
+      <p class="hint">Chrome asks before it connects. Nothing to install, no account.</p>
     </div>
   );
 }
