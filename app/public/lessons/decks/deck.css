@@ -34,7 +34,7 @@ a { color: var(--amber); }
 a:hover { color: var(--cream); }
 
 deck-stage {
-  position: fixed; left: 50%; top: calc(50% - 28px);
+  position: fixed; left: 50%; top: calc((100% - var(--deck-nav-height, 56px)) / 2);
   width: var(--deck-w); height: var(--deck-h);
   transform: translate(-50%, -50%) scale(var(--deck-scale, 0.5));
   transform-origin: center center;
@@ -136,10 +136,27 @@ p code, li code { font-size: 0.9em; color: var(--amber); }
 .deck-nav .deck-timer-btn.is-waiting { border-color: var(--amber); color: var(--amber); }
 .deck-nav .deck-timer { min-width: 22ch; white-space: nowrap; }
 .deck-nav .deck-timer.is-late { color: var(--amber); }
-.deck-notes { position: fixed; left: 16px; right: 16px; bottom: 64px; max-height: 60vh; overflow: auto; background: #0e1013; border: 1px solid var(--amber); color: var(--cream); font-size: 18px; line-height: 1.45; padding: 16px 20px; }
+.deck-notes { position: fixed; left: 16px; right: 16px; bottom: calc(var(--deck-nav-height, 56px) + 8px); max-height: 60vh; overflow: auto; background: #0e1013; border: 1px solid var(--amber); color: var(--cream); font-size: 18px; line-height: 1.45; padding: 16px 20px; }
 .deck-notes[hidden] { display: none; }
 .deck-notes p { font-size: inherit; line-height: inherit; margin: 0 0 8px; }
 .deck-notes b { color: var(--amber); font-family: var(--mono); }
+
+@media (max-width: 680px) {
+  .deck-nav.is-timed {
+    height: auto;
+    min-height: 56px;
+    padding: 6px 8px;
+    gap: 4px 8px;
+    flex-wrap: wrap;
+  }
+  .deck-nav.is-timed button { padding-inline: 8px; }
+  .deck-nav .deck-timer {
+    flex-basis: 100%;
+    min-width: 0;
+    white-space: normal;
+    text-align: center;
+  }
+}
 
 @media print {
   @page { size: 1920px 1080px; margin: 0; }

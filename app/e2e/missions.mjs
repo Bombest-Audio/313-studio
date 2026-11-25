@@ -42,8 +42,12 @@ const pad = async (n) => {
   await page.waitForTimeout(40);
 };
 const save = async () => {
-  await button('Save to box').click();
-  await button('Save to box').waitFor({ timeout: 30_000 });
+  const saveButton = page.getByRole('banner').getByRole('button', { name: 'Save to box', exact: true });
+  await saveButton.click();
+  await page.waitForFunction(() => {
+    const button = document.querySelector('header.top button.primary');
+    return button?.textContent === 'Save to box' && !button.disabled;
+  }, null, { timeout: 30_000 });
   await page.waitForTimeout(3500);          // the box restarts
 };
 const ticked = async (n) => {
@@ -77,6 +81,7 @@ try {
   await page.getByRole('heading', { name: 'my sound' }).waitFor();
   await open('Controls');
   await button('Pads').click();
+  await button('Pad 12: crash').click();
   await page.locator('.soundlist').getByRole('button', { name: 'my sound', exact: true }).click();
   await save();
   await ticked(2);
@@ -90,9 +95,10 @@ try {
 
   await open('Controls');
   await button('Knobs').click();
-  await page.locator('main select').first().selectOption('selected.pitch');
+  const fx = page.locator('.card').filter({ has: page.getByRole('heading', { name: 'FX knob', exact: true }) });
+  await fx.getByLabel('Changes').selectOption('Pitch of the selected sound');
   await open('Play');
-  const knob = page.locator('[aria-label="TONE knob"]');
+  const knob = page.locator('[aria-label="FX knob"]');
   await knob.focus();
   for (const way of ['ArrowDown', 'ArrowUp']) {          // all the way down, then all the way up: a knob must reach its setting first
     for (let i = 0; i < 20; i++) {
@@ -103,15 +109,25 @@ try {
   await ticked(4);
 
   await open('Code');
-  await page.getByLabel('What do you want?').fill('Show HELLO when I hit pad 1');
+  await page.getByLabel('What do you want?').fill('When I press pad 16, show READY on the screen. Keep what the pad already does.');
   await button("Copy prompt for your team's AI chat").click();
-  const answer = 'import box\n\n@box.on_pad\ndef pad_hit(n):\n    if n == 0:\n        box.screen.text("HELLO")\n    if n == 15:\n        box.screen.text("DROP!")\n        box.beat.next_pattern()\n';
+  const answer = 'import box\n\n@box.on_pad\ndef pad_hit(n):\n    if n == 0:\n        box.screen.text("HELLO")\n    if n == 15:\n        box.screen.text("READY")\n        box.beat.next_pattern()\n';
   await page.getByLabel(/^Paste the/).fill('```python\n' + answer + '```');
   await button('Show the changes').click();
   await button('Accept changes').click();
   await button('Run on box').click();
-  await page.waitForTimeout(6000);
   await ticked(5);
+
+  const editor = page.locator('.cm-content');
+  await editor.click();
+  await page.keyboard.press('ControlOrMeta+a');
+  await page.keyboard.insertText(answer.replace('def pad_hit(n):', 'def pad_hit(n)'));
+  await button('Run on box').click();
+  await page.getByText(/missing colon/i).first().waitFor({ timeout: 15_000 });
+  await button('Back to last working').click();
+  await page.waitForFunction(() => document.querySelector('.cm-content')?.textContent.includes('def pad_hit(n):'),
+    null, { timeout: 15_000 });
+  await save();
 
   await open('Box');
   await page.getByLabel("Who it's for").first().fill('kids on my block');

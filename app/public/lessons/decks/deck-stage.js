@@ -68,6 +68,7 @@
       this.show(this.index, false);
       this.fit();
       window.addEventListener('resize', () => this.fit());
+      new ResizeObserver(() => this.fit()).observe(this.bar);
       window.addEventListener('hashchange', () => this.show(this.fromHash(), false));
       document.addEventListener('keydown', (e) => this.key(e));
       this.addEventListener('click', (e) => this.tap(e));
@@ -85,6 +86,7 @@
         '<button type="button" class="deck-timer-btn" hidden></button>' +
         '<span class="deck-timer" role="timer" hidden></span>';
       document.body.appendChild(bar);
+      this.bar = bar;
       bar.querySelector('.deck-prev').addEventListener('click', () => this.go(-1));
       bar.querySelector('.deck-next').addEventListener('click', () => this.go(1));
       bar.querySelector('.deck-notes-btn').addEventListener('click', () => this.toggleNotes());
@@ -93,6 +95,7 @@
       this.timerBtn = bar.querySelector('.deck-timer-btn');
       this.timer = bar.querySelector('.deck-timer');
       this.timerBtn.hidden = this.timer.hidden = !this.slotMin;
+      bar.classList.toggle('is-timed', Boolean(this.slotMin));
       this.timerBtn.addEventListener('click', () => (this.startedAt === null ? this.startTimer() : this.resetTimer()));
       const notes = document.createElement('div');
       notes.className = 'deck-notes';
@@ -111,8 +114,9 @@
       this.startedAt = null;
       if (!this.slotMin) return;
       try {
-        const ago = Date.now() - Number(sessionStorage.getItem(this.timerKey()));
-        if (ago >= 0 && ago < KEEP_MS) this.startedAt = performance.now() - ago;
+        const saved = sessionStorage.getItem(this.timerKey());
+        const ago = Date.now() - Number(saved);
+        if (saved && ago >= 0 && ago < KEEP_MS) this.startedAt = performance.now() - ago;
       } catch (e) { /* storage is blocked: the timer still works until a reload */ }
       setInterval(() => this.drawTimer(), 500);
     }
@@ -174,7 +178,9 @@
     }
 
     fit() {
-      const s = Math.min(window.innerWidth / this.w, (window.innerHeight - 56) / this.h);
+      const barHeight = this.bar.offsetHeight;
+      document.body.style.setProperty('--deck-nav-height', barHeight + 'px');
+      const s = Math.min(window.innerWidth / this.w, (window.innerHeight - barHeight) / this.h);
       this.style.setProperty('--deck-scale', String(Math.max(s, 0.1)));
     }
 

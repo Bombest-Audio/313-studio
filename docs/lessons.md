@@ -28,7 +28,7 @@ These are the lesson lengths within the agreed day blocks. The two technical wor
 
 Every team has the same four jobs: **community lead**, **sound lead**, **tech lead** and **story lead**. With three people, one person is community lead and story lead. A fifth person leads testing.
 
-Every mission works on a real box and on the virtual box in the browser, so a team with no box loses nothing. The virtual box can take up to a minute to start the first time. Teams that share a box take turns and use the virtual box between turns. A team that moves to a real box sees "Your virtual box work is here" and presses Save to box. A real box has no power switch: the USB cable turns it on. This event has no mic, motion or hand parts and no plug-in extras. Mission 4 is giving a knob a new job.
+Every mission works on a real box and on the virtual box in the browser, so a team with no box loses nothing. The virtual box can take up to a minute to start the first time. Open it once on each Chromebook while online so it can load and cache the full simulator. Teams that share a box take turns and use the virtual box between turns. A team that moves to a real box sees "Your virtual box work is here" and presses Save to box. A real box has no power switch: the USB cable turns it on. This event has no mic, motion or hand parts and no plug-in extras. Mission 4 is giving a knob a new job.
 
 | Slot | Deck and student page | Lead and handoff |
 |---|---|---|
