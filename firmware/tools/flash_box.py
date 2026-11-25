@@ -27,6 +27,7 @@ import os
 import plistlib
 import re
 import shutil
+import stat
 import subprocess
 import sys
 import time
@@ -330,9 +331,31 @@ def boot_out_problem(text: str, release: Release) -> str | None:
     return None
 
 
-def stray_box(names: list[str]) -> list[str]:
-    """Things at the top of the drive that the box would use instead of the firmware's own box code."""
-    return sorted(name for name in names if os.path.splitext(name)[0].lower() == "box")
+def stray_code(paths: list[str], plan: dict[str, bytes]) -> list[str]:
+    """Things on the drive that the release did not put there and that would change what the box runs. paths: every
+    file and folder on the drive, folders ending in "/". CircuitPython runs code.txt before code.py, looks for modules
+    at the top of the drive before the firmware's own, and takes x.py in lib before x.mpy. lib/box is left out: the
+    tool removes it. Other extra files, and extra libraries, change nothing and are left alone."""
+    def stem(name: str) -> str:
+        return os.path.splitext(name)[0]
+    planned = {path.lower() for path in plan}
+    libraries = {stem(path.split("/")[1]) for path in planned if path.startswith("lib/")}
+    found = set()
+    for path in paths:
+        low = path.lower().rstrip("/")
+        parts = low.split("/")
+        if low in planned or parts[:2] == ["lib", "box"] or any(part.startswith(".") for part in parts):
+            continue
+        code = not path.endswith("/") and low.endswith((".py", ".mpy"))
+        if parts[0] == "lib":
+            stray = code and len(parts) > 1 and stem(parts[1]) in libraries
+        else:
+            starts = low == "settings.toml" or (low.split(".")[0] in ("code", "main", "boot", "safemode")
+                                                and low.endswith((".py", ".txt")))
+            stray = code or starts or stem(parts[0]) == "box"
+        if stray:
+            found.add(path.rstrip("/"))
+    return sorted(found)
 
 
 def differences(plan: dict[str, bytes], found: dict[str, tuple[int, str] | None]) -> list[str]:
@@ -474,6 +497,24 @@ def banner(word: str) -> str:
 
 # ---------------------------------------------------------------- the Mac: drives, serial, the person
 
+def no_links(path: str, flags: int) -> int:
+    """An opener that refuses a link. A FAT drive can hold links on a Mac, and one could lead off the drive."""
+    return os.open(path, flags | os.O_NOFOLLOW, 0o666)
+
+
+def list_drive(top: str) -> list[str]:
+    """Every file and folder under `top`, by its path inside it, folders ending in "/". Links are not followed.
+    An empty settings.toml is left out: CircuitPython puts one on every new board, and it sets nothing."""
+    found = []
+    for here, folders, names in os.walk(top):
+        for name in folders + names:
+            if here == top and name == "settings.toml" and os.lstat(os.path.join(here, name)).st_size == 0:
+                continue
+            path = os.path.relpath(os.path.join(here, name), top).replace(os.sep, "/")
+            found.append(path + "/" if name in folders else path)
+    return found
+
+
 class Mac:
     """Everything that touches hardware or the person. Tests use a stand-in."""
 
@@ -544,7 +585,7 @@ class Mac:
 
     def write_file(self, path: str, data: bytes) -> None:
         """Plain bytes, no Finder attributes: those would put ._ files on the drive."""
-        with open(path, "wb") as f:
+        with open(path, "wb", opener=no_links) as f:
             f.write(data)
             f.flush()
             os.fsync(f.fileno())
@@ -552,7 +593,7 @@ class Mac:
     def write_firmware(self, path: str, data: bytes) -> None:
         """Write the UF2. The board restarts the moment it has the last block, so an error from the last piece or
         from closing the file is normal. Whether it worked shows in what the board does next."""
-        f = open(path, "wb", buffering=0)
+        f = open(path, "wb", buffering=0, opener=no_links)
         try:
             for at in range(0, len(data), 65536):
                 piece = data[at:at + 65536]
@@ -647,11 +688,21 @@ def wait_for(mac: Mac, look: Callable[[], T | None], seconds: float, settle: flo
 
 def guarded(mac: Mac, volume: Volume, kind: str, number: int | None, path: str = "") -> str:
     """The full path of something on the drive, checked again just before it is touched: still the drive that was
-    found, still mounted, still with its marker file."""
+    found, still mounted, still with its marker file, and no link on the way that could lead off the drive."""
     if volume_problem(volume, kind) or number is None or mac.is_drive(volume) != number:
         raise Stop("The %s drive went away or changed while it was in use" % kind,
                    "Unplug the box, plug it in again, and start this box over.")
-    return os.path.join(volume.path, *path.split("/")) if path else volume.path
+    full = volume.path
+    for part in path.split("/") if path else []:
+        full = os.path.join(full, part)
+        try:
+            there = os.lstat(full)
+        except FileNotFoundError:
+            continue
+        if stat.S_ISLNK(there.st_mode) or there.st_dev != number:
+            raise Stop("%s on the %s drive is a link, or leads off the drive" % (path, kind),
+                       "Put this box aside. Do not copy anything to it.")
+    return full
 
 
 def open_boot_drive(mac: Mac, box: int) -> Volume:
@@ -716,11 +767,8 @@ def open_circuitpy(mac: Mac) -> Volume:
 def copy_files(mac: Mac, volume: Volume, plan: dict[str, bytes]) -> None:
     number = mac.is_drive(volume)
     top = guarded(mac, volume, DRIVE, number)
-    stray = stray_box(os.listdir(top))
-    if stray:
-        raise Stop("The top of CIRCUITPY has %s, which hides the firmware's own box code" % ", ".join(stray),
-                   "Look at it, move it off the drive by hand, and start this box over.")
     try:
+        stop_on_stray_code(top, plan)
         remove_lib_box(mac, volume, number)
         for path, data in sorted(plan.items()):
             target = guarded(mac, volume, DRIVE, number, safe_path(path))
@@ -731,6 +779,13 @@ def copy_files(mac: Mac, volume: Volume, plan: dict[str, bytes]) -> None:
     except OSError as problem:
         raise Stop("Copying to CIRCUITPY stopped: %s" % problem,
                    "Unplug, hold MUTE while plugging in, and start this box over.") from problem
+
+
+def stop_on_stray_code(top: str, plan: dict[str, bytes]) -> None:
+    stray = stray_code(list_drive(top), plan)
+    if stray:
+        raise Stop("CIRCUITPY has code that is not from this release: %s" % ", ".join(stray),
+                   "Look at it, move it off the drive by hand, and start this box over.")
 
 
 def remove_lib_box(mac: Mac, volume: Volume, number: int | None) -> None:
@@ -746,7 +801,7 @@ def remove_lib_box(mac: Mac, volume: Volume, number: int | None) -> None:
 def on_drive(path: str) -> tuple[int, str] | None:
     """(size, sha256) of a file on the drive, or None if it is not there or will not be read."""
     try:
-        with open(path, "rb") as f:
+        with open(path, "rb", opener=no_links) as f:
             data = f.read()
     except OSError:
         return None
@@ -763,6 +818,7 @@ def verify_files(mac: Mac, volume: Volume, plan: dict[str, bytes]) -> Volume:
     if not volume:
         raise Stop("CIRCUITPY did not come back", again)
     number = mac.is_drive(volume)
+    stop_on_stray_code(guarded(mac, volume, DRIVE, number), plan)
     found = {path: on_drive(guarded(mac, volume, DRIVE, number, path)) for path in plan}
     wrong = differences(plan, found)
     if os.path.lexists(guarded(mac, volume, DRIVE, number, "lib/box")):

@@ -263,8 +263,16 @@ class WhatMayBeWrittenTo(TempCase):
                          ["b is missing", "c is 3 bytes, not 4", "d has the right size and the wrong contents"])
         self.assertEqual(flash_box.differences({"a": b"1234"}, {"a": good}), [])
 
-    def test_box_code_at_the_top_of_the_drive(self):
-        self.assertEqual(flash_box.stray_box(["box", "Box.py", "boxer", "my_box.py", "lib"]), ["Box.py", "box"])
+    def test_code_that_would_change_what_the_box_runs(self):
+        plan = {"code.py": b"", "my_box.py": b"", "lib/adafruit_a.mpy": b"", "lib/adafruit_b/x.mpy": b""}
+        fine = ["code.py", "Code.py", "my_box.py", "lib/", "lib/adafruit_a.mpy", "lib/adafruit_b/", "boot_out.txt",
+                "lib/adafruit_b/x.mpy", "lib/box/", "lib/box/hw.py", "lib/other.py", "notes.txt", "sounds/",
+                "sounds/a.wav", "._code.py", ".Trashes/", ".Trashes/501/x.py", "boxer.txt"]
+        self.assertEqual(flash_box.stray_code(fine, plan), [])
+        for path in ("code.txt", "main.py", "main.txt", "boot.py", "boot.txt", "code.py.txt", "safemode.py", "settings.toml",
+                     "CODE.TXT", "helper.py", "adafruit_a.mpy", "pack/__init__.py", "box/", "Box.py", "box.mpy",
+                     "lib/adafruit_a.py", "lib/adafruit_a/__init__.py", "lib/adafruit_b/x.py"):
+            self.assertEqual(flash_box.stray_code(fine + [path], plan), [path.rstrip("/")], path)
 
 
 class TheChecksOnTheBox(unittest.TestCase):
@@ -371,8 +379,8 @@ class PretendMac(flash_box.Mac):
         return [BOX_PORT._replace(serial=self.serial)] if self.state in ("drive", "hidden") else []
 
     def is_drive(self, volume):
-        return {"boot": 11, "drive": 22}.get(self.state) if volume.name == {
-            "boot": BOOT, "drive": DRIVE}.get(self.state) else None
+        shown = {"boot": (BOOT, self.boot), "drive": (DRIVE, self.drive)}.get(self.state, ("", ""))
+        return os.stat(shown[1]).st_dev if volume.name == shown[0] else None
 
     # what the tool does
     def write_file(self, path, data):
@@ -466,6 +474,17 @@ class OneBox(TempCase):
         self.assertEqual(self.mac.calls, ["remount", "eject", "engine", "hands"])
         self.assertIn("BOX 7 IS GOOD", "\n".join(self.mac.said))
 
+    def test_the_files_circuitpython_puts_on_a_new_board_are_fine(self):
+        put(self.mac.drive, {"settings.toml": b"", "code.py": b'print("Hello World!")\n', "sd/placeholder.txt": b"SD",
+                             ".fseventsd/no_log": b"", ".metadata_never_index": b"", ".Trashes": b""})
+        os.makedirs(os.path.join(self.mac.drive, "lib"))
+        self.assertEqual(self.go()[3], "PASS")
+        self.assertEqual(self.drive_files()["code.py"], b"code")
+
+    def test_a_settings_file_with_something_in_it_is_not_fine(self):
+        put(self.mac.drive, {"settings.toml": b"CIRCUITPY_PYSTACK_SIZE=1"})
+        self.fails_at("copy files", "settings.toml")
+
     def test_running_it_again_ends_in_the_same_place_and_rewrites_only_the_firmware(self):
         self.go()
         before = self.drive_files()
@@ -501,8 +520,37 @@ class OneBox(TempCase):
 
     def test_a_box_folder_at_the_top_of_the_drive_stops_before_any_copy(self):
         put(self.mac.drive, {"box/__init__.py": b"theirs"})
-        self.fails_at("copy files", "hides the firmware's own box code")
+        self.fails_at("copy files", "not from this release: box")
         self.assertEqual(self.drive_files(), {"box/__init__.py": b"theirs"})
+
+    def test_a_code_txt_or_another_stray_is_never_a_pass(self):
+        put(self.mac.drive, {"code.txt": b"theirs"})
+        self.fails_at("copy files", "code.txt")
+        self.assertEqual(self.drive_files(), {"code.txt": b"theirs"})
+
+    def test_a_stray_that_turns_up_during_the_copy_is_seen_at_the_read_back(self):
+        self.mac.corrupts = "main.py"
+        self.fails_at("check files", "main.py")
+
+    def test_links_on_the_drive_are_never_followed(self):
+        outside = os.path.join(self.temp, "outside")
+        for link, to in (("lib", outside), ("lib/box", outside), ("code.py", os.path.join(outside, "keep.txt")),
+                         ("lib/adafruit_display_text", outside), ("sounds", outside)):
+            with self.subTest(link):
+                put(outside, {"keep.txt": b"keep", "box/keep.txt": b"keep"})
+                self.mac = PretendMac(os.path.join(self.temp, "links-" + link.replace("/", "-")))
+                os.makedirs(os.path.dirname(os.path.join(self.mac.drive, link)), exist_ok=True)
+                os.symlink(to, os.path.join(self.mac.drive, link))
+                self.fails_at("copy files", "is a link")
+                self.assertEqual(flash_box.read_tree(outside), {"keep.txt": b"keep", "box/keep.txt": b"keep"})
+
+    def test_a_link_where_the_firmware_goes_is_never_followed(self):
+        keep = os.path.join(self.temp, "keep.txt")
+        put(self.temp, {"keep.txt": b"keep"})
+        os.symlink(keep, os.path.join(self.mac.boot, NAME + ".uf2"))
+        self.fails_at("firmware", "is a link")
+        with open(keep, "rb") as f:
+            self.assertEqual(f.read(), b"keep")
 
     def test_nothing_is_written_with_two_boxes_plugged_in(self):
         self.mac.state = "boot"
@@ -717,6 +765,17 @@ class TheRealMac(TempCase):
             flash_box.Mac().write_firmware("x", data)
         with mock.patch("builtins.open", lambda *a, **k: Leaves(2)), self.assertRaises(OSError):
             flash_box.Mac().write_firmware("x", data)
+
+    def test_files_are_not_read_or_written_through_a_link(self):
+        put(self.temp, {"keep.txt": b"keep"})
+        link = os.path.join(self.temp, "link")
+        os.symlink(os.path.join(self.temp, "keep.txt"), link)
+        self.assertIsNone(flash_box.on_drive(link))
+        for write in (flash_box.Mac().write_file, flash_box.Mac().write_firmware):
+            with self.assertRaises(OSError):
+                write(link, b"new")
+        with open(os.path.join(self.temp, "keep.txt"), "rb") as f:
+            self.assertEqual(f.read(), b"keep")
 
     def test_a_folder_is_not_a_drive(self):
         put(os.path.join(self.temp, DRIVE), {"boot_out.txt": BOOT_OUT.encode()})
