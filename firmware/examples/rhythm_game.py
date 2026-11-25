@@ -1,47 +1,62 @@
-# Rhythm game: the screen shows a pad. Hit it before the bar ends to score a point.
-# Every new bar of the beat brings a new target. A wrong pad shows the target again.
-# PLAY stops or starts the beat, and the score starts again from 0.
+# Melody game: the box plays a melody, then you play it back in time.
+# LISTEN: the pads on the screen light up as the melody plays.
+# YOUR TURN: play the same pads, in the same rhythm. Then the screen shows how many you got.
+# The melody is pattern 1 on the Beat page. Stop the beat to change it. Start it on step 5 or later:
+# steps 1 to 4 are the count-in. Pattern 2 plays while it is your turn.
 import box
-import random
 
-game = {"target": 0, "scored": False, "score": 0, "step": -1}
-
-
-def new_target():
-    game["target"] = random.randint(0, 15)              # pads are 0 to 15, from the bottom left
-    game["scored"] = False
-    box.screen.text("HIT PAD %d" % (game["target"] + 1), 60)   # stays up until the next message
+game = {"step": 99, "my_turn": True, "notes": set(), "total": 0}
 
 
 @box.on_start
 def start():
     box.beat.play()
-    new_target()
-
-
-@box.on_pad
-def hit(n):
-    if not box.beat.playing or game["scored"]:
-        return                                          # you got this one: wait for the next bar
-    if n == game["target"]:
-        game["scored"] = True
-        game["score"] += 1
-        box.screen.number(game["score"], "SCORE")
-    else:
-        box.screen.text("TRY PAD %d" % (game["target"] + 1), 60)
 
 
 @box.every(0.02)
 def follow_the_beat():
-    step = box.beat.step                                # 0 to 15, the step the beat is playing now
-    if step < game["step"]:                             # it went back to the start: a new bar
-        new_target()
-    game["step"] = step
+    step = box.beat.step                        # 0 to 15, the step the beat is playing now
+    if not box.beat.playing:
+        game["step"] = 99                       # PLAY starts the game again, with LISTEN
+        game["my_turn"] = True
+        game["notes"] = set()
+        game["total"] = 0
+    elif step != game["step"]:
+        if step < game["step"]:                 # the beat went back to the start: a new bar
+            new_bar()
+        game["step"] = step
+        if not game["my_turn"]:
+            remember(step)
 
 
-@box.on_key
-def keys(name):
-    if name == "PLAY":
-        game["score"] = 0
-        game["step"] = box.beat.step
-        new_target()
+def new_bar():
+    if game["my_turn"]:
+        box.beat.select(0)                      # pattern 1
+        if game["total"]:
+            got = game["total"] - len(game["notes"])
+            box.screen.text("%d OF %d" % (got, game["total"]), 0.5)
+        else:
+            box.screen.text("LISTEN", 0.5)
+        game["notes"] = set()
+    else:
+        box.beat.select(1)                      # pattern 2
+        box.screen.text("YOUR TURN", 0.5)
+        game["total"] = len(game["notes"])
+    game["my_turn"] = not game["my_turn"]
+
+
+def remember(step):
+    for n in range(16):
+        name = box.pads.sound(n)
+        if step > 3 and box.beat.is_on(name, step):
+            game["notes"].add((step, name))
+
+
+@box.on_pad
+def hit(n):
+    if game["my_turn"]:
+        name = box.pads.sound(n)
+        for step in (box.beat.step, box.beat.step + 1):     # on time, or a little early
+            if (step, name) in game["notes"]:
+                game["notes"].remove((step, name))          # got it: what is left was missed
+                return

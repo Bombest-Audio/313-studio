@@ -27,7 +27,7 @@ The box stays a music box. Every idea and example is a music product.
 
 - No change to what the box does at power-on. It stays the beat machine.
 - No new day blocks and no change to the number of missions (still seven).
-- No screen drawing API, no video games, no non-music products.
+- No screen drawing API, no non-music products.
 - No new templates per idea. Ideas are sparks, not starting code.
 
 ## Anti-goals (failure even if it works)

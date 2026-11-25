@@ -50,7 +50,7 @@ describe('starting point projects', () => {
   it('gives a fresh copy each time', () => {
     const a = startingProject('rhythm_game')!;
     a.pads[0] = null;
-    expect(startingProject('rhythm_game')!.pads[0]).toBe('clap');
+    expect(startingProject('rhythm_game')!.pads[0]).toBe('n1');
   });
 });
 
@@ -199,7 +199,7 @@ describe('the starting point cards', () => {
   it('another box hands over to the load, and sets nothing itself', () => {
     const { calls, click } = cards(team());
     click('Melodic synth');
-    click('Rhythm game');
+    click('Melody game');
     expect(calls.starts).toEqual(['melodic_synth', 'rhythm_game']);
     expect(calls.briefs).toEqual([]);
   });
