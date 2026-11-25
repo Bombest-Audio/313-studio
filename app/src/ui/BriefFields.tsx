@@ -33,7 +33,7 @@ export function BriefFields(props: { brief: Brief; onBrief: (b: Brief) => void }
   return (
     <>
       <h2>Who it's for</h2>
-      <p class="hint">Your community card. Fill it in at the start, and read it again before the 2:00 sprint.</p>
+      <p class="hint">Your community card. Type in your paper card at the 2:00 sprint.</p>
       {card.map((line) => <Field key={line.label} {...line} onBrief={props.onBrief} />)}
       <h2>Your pitch</h2>
       <p class="hint">Three lines make a 60 second pitch. Write them in your own words.</p>

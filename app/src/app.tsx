@@ -25,7 +25,7 @@ import { rowsAfter, type Click } from './project/pattern';
 import { acceptedCount, exportAiLog, markUsed, readAiLog, type UsedAnswer } from './ai/aiLog';
 import { upgradeProject } from './project/upgrade';
 import { exportProject, fileNameFor, importProject, missingClips } from './project/projectFile';
-import { lastWorking, remember, type Version } from './project/history';
+import { forget, lastWorking, remember, type Version } from './project/history';
 import { demoDetails, earnedIds, sensorWasUsed, teamSoundOnPad, type MissionState } from './missions/missions';
 import { downloadText } from './download';
 import { useBootSplash } from './state/useBootSplash';
@@ -37,10 +37,12 @@ import type { BoxDisk } from './sim/messages';
 import { openPretendBox, PRETEND_WORKS } from './sim/pretendBox';
 import { STUCK_MS } from './sim/workerWire';
 
+const WROTE_MS = 8000;         // how long the page says a save or a run reached the box
 const RUN_CHECK_MS = 3000;     // a run counts as "worked" if no error shows up this long after the restart
 const QUIET_MS = 400;          // the box's beat is fetched once nothing changed in it for this long
 const FETCH_GAP_MS = 3000;     // and not more often than this: sending the whole project takes a box a moment
 const FETCH_TRIES = 5;         // a set whose answer got lost (the box was restarting) holds up the fetch this many times at most
+const STEPPING_MS = 1200;      // a step every 250 ms at the slowest tempo: with none for this long the beat is stopped
 const ASK_GAP_MS = 1500;       // a box that has not said whose work it holds is asked again this often at most
 const CLICK_WAIT_MS = 1500;    // a click on the Beat page waits this long at most for the box's newer beat
 
@@ -55,11 +57,14 @@ export function App() {
   const [project, setProject] = useStored<Project>('project', starter, upgradeProject);
   const [code, setCode] = useStored<string>('my_box', () => STARTER_MY_BOX);
   const [panel, setPanel] = useState<Panel>('play');
+  const mainPart = useRef<HTMLElement>(null);
   const [consoleText, setConsoleText] = useState('');
   const [error, setError] = useState<FriendlyError & { traceback: string } | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const writing = useRef(false);
   const [writeError, setWriteError] = useState<string | null>(null);
+  const [wroteNote, setWroteNote] = useState('');
+  const wroteTimer = useRef<ReturnType<typeof setTimeout>>();
   const writeGeneration = useRef(0);
   const [lastSavedDemo, setLastSavedDemo] = useState<string | null>(null);
   const [verifiedCode, setVerifiedCode] = useState<string | null>(null);
@@ -69,6 +74,10 @@ export function App() {
   const [holds, setHolds] = useState<BoxWork>('ours');           // whose work the connected box holds
   const holdsRef = useRef<BoxWork>('ours');
   const boxSaid = useRef<unknown>(null);                         // the project this connection's box sent, once it did
+  const stepTimer = useRef<ReturnType<typeof setTimeout>>();     // takes the playhead away when the steps stop coming
+  const wantPattern = useRef(false);                             // the box was asked which pattern it is on
+  const patternTimer = useRef<ReturnType<typeof setTimeout>>();
+  const steppedAt = useRef(-STEPPING_MS);                        // when the box last said which step it plays
   const held = useRef(new Map<string, unknown>());               // changes made before the box said whose work it holds
   const askedAt = useRef(-ASK_GAP_MS);
   const silent = useRef(false);                                  // Save to box asked this box, and it did not answer
@@ -97,6 +106,7 @@ export function App() {
   const projectRef = useRef(project);
   projectRef.current = project;
   const errorCount = useRef(0);
+  const running = useRef<{ code: string; box: string } | null>(null);      // the code the box was last given from here
   const connRef = useRef<BoxConnection | null>(null);      // box messages arrive through a handler made at connect time, so it reads the connection here
   const sentSets = useRef<Record<string, number>>({});       // paths this page sent that the box has not answered yet; an ack for anything else is ignored
   const dumpWaiters = useRef(new Set<(boxProject: unknown) => void>());      // Save to box and Print wait here for the box's project
@@ -115,6 +125,12 @@ export function App() {
     if (holdsRef.current !== 'ours') return setBoxNote('This box does not have your work yet. Press Save to box, then record.');
     setBoxNote('Recording on the box for 2 seconds...');
     conn?.send({ cmd: 'record', name });
+  }
+
+  function openPanel(id: Panel) {
+    setPanel(id);
+    mainPart.current?.scrollTo(0, 0);                       // each page opens at its top
+    window.scrollTo(0, 0);
   }
 
   const markAnswerUsed = (id: string | null, used: UsedAnswer) => setAiLog((log) => markUsed(log, id, used));
@@ -170,6 +186,8 @@ export function App() {
   function onBoxError(text: string) {
     errorCount.current++;
     setVerifiedCode(null);
+    const ran = running.current;                            // it went wrong, however late: not the code to go back to
+    if (ran) setHistory((h) => forget(h, ran.code, ran.box));
     setError({ ...explain(text), traceback: text });
     setConsoleText((t) => t + text + '\n');
   }
@@ -190,6 +208,9 @@ export function App() {
     markHolds(workOn(projectRef.current, boxProject));
     if (first) beatNews.current = !appWins();    // the beat may have changed on the box before it was plugged in
     if (!writing.current) sendHeld();            // a save under way puts them in itself
+    const on = (boxProject as Project).beat.current;
+    if (wantPattern.current && Number.isInteger(on) && !appWins()) setBoxPattern(on);
+    wantPattern.current = false;
     for (const take of dumpWaiters.current) take(boxProject);
     dumpWaiters.current.clear();
     const paths = refusedPaths.current;
@@ -216,10 +237,23 @@ export function App() {
 
   /** STEP, LIVE, a chain or the tempo changed the beat on the box: fetch it once the hands are still. */
   function onBeatChanged(field: string) {
+    if (field === 'current') return followPattern();
     if (!['patterns', 'tempo', 'chain'].includes(field) || appWins()) return;
     if (field === 'tempo' && sentSets.current['beat.tempo'] > 0) return;      // our own change, said back
     beatNews.current = true;
     fetchSoon(Math.max(QUIET_MS, fetchedAt.current + FETCH_GAP_MS - performance.now()));
+  }
+
+  /** Another pattern was picked on the box. While the beat plays each step says which; with it stopped, ask. Nothing in
+   *  the beat changed, so this is no news to wait for. */
+  function followPattern() {
+    if (appWins() || performance.now() - steppedAt.current < STEPPING_MS) return;
+    clearTimeout(patternTimer.current);
+    patternTimer.current = setTimeout(() => {
+      if (!connRef.current || appWins() || writing.current) return;
+      wantPattern.current = true;
+      void connRef.current.send({ cmd: 'dump' });
+    }, QUIET_MS);
   }
 
   function fetchSoon(ms: number) {
@@ -274,6 +308,9 @@ export function App() {
   /** The beat played a step. A pattern made on the box is fetched once, so the Beat page can show it. */
   function onStep(message: { step: number; pattern: number }) {
     setLive((live) => ({ ...live, step: message.step }));
+    steppedAt.current = performance.now();
+    clearTimeout(stepTimer.current);
+    stepTimer.current = setTimeout(() => setLive((live) => ({ ...live, step: -1 })), STEPPING_MS);
     if (appWins() || !Number.isInteger(message.pattern)) return;     // the box is on its old project: nothing to follow
     setBoxPattern(message.pattern);
     const isNew = message.pattern >= projectRef.current.beat.patterns.length;
@@ -288,7 +325,7 @@ export function App() {
       boxSounds.current = Array.isArray(m.hello.sounds) ? m.hello.sounds : null;
       setHello({ engine: m.hello.engine, project: m.hello.project, addons: m.hello.addons, sensors: helloSensors(m.hello) });
       setLive((live) => ({ ...live, lit: [], keys: [] }));       // a box that just started has nothing held down
-      playBoot();
+      playBoot(projectRef.current.screen.boot_text, projectRef.current.screen.logo);
       // Whose work is on this box? Asked once per connection, when the engine says it is up, so a box that was still starting answers too.
       if (boxSaid.current === null) {
         askedAt.current = performance.now();
@@ -379,6 +416,8 @@ export function App() {
 
   function forgetPattern() {
     askedForPattern.current = null;
+    wantPattern.current = false;
+    clearTimeout(patternTimer.current);
     setBoxPattern(null);
   }
 
@@ -532,6 +571,7 @@ export function App() {
     setBusy(label);
     setError(null);
     setWriteError(null);
+    setWroteNote('');
     const errorsBefore = errorCount.current;
     try {
       const files = await prepare(active);
@@ -541,6 +581,10 @@ export function App() {
       sentSets.current = {};                 // the box restarts: what it has not answered it never will
       if (connRef.current !== active) throw new Error('The box disconnected. Connect it and try again.');
       setConsoleText((t) => t + `\n--- ${label}: done, box restarting ---\n`);
+      running.current = { code, box };
+      setWroteNote(`${label === 'Run' ? 'Your code is on the box.' : 'Saved.'} ${active.simulated ? 'Open Play to see it start.' : 'The box is starting.'}`);
+      clearTimeout(wroteTimer.current);
+      wroteTimer.current = setTimeout(() => setWroteNote(''), WROTE_MS);
       onSaved?.();
       setTimeout(() => {
         if (connRef.current === active && writeGeneration.current === generation && errorCount.current === errorsBefore) {
@@ -654,9 +698,10 @@ export function App() {
     return null;
   }
 
+  // With nothing remembered, the code the team's box starts with: it always works.
+  const goBackTo = lastWorking(history, project.personality)?.code ?? starterCodeFor(project);
   const goBack = () => {
-    const version = lastWorking(history, project.personality);
-    if (version) setCode(version.code);
+    setCode(goBackTo);
   };
 
   // The virtual box has no sensors. A real box says which it has; one from before that field, or no hello yet, is not known.
@@ -691,8 +736,7 @@ export function App() {
     );
   }
 
-  const lastGood = lastWorking(history, project.personality);
-  const canGoBack = !!lastGood && lastGood.code !== code;
+  const canGoBack = goBackTo !== code;
   const note = saveNote({ connected: !!conn, simulated: !!conn?.simulated, holds, carried, replaced });
   const kind = shownBox(project);
 
@@ -703,6 +747,8 @@ export function App() {
         <strong>{shownName(project)}</strong>
         {kind && <span class="hint">{kind}</span>}
         <span class="spacer" />
+        {/* In the header, so nothing on the page moves under a mouse when it goes away. */}
+        <span class="hint" role="status"><b>{wroteNote}</b></span>
         {conn && !conn.simulated ? (
           <span class="pill ok"><span class="dot" />Box connected{hello ? ` · engine ${hello.engine}` : ''}</span>
         ) : (
@@ -713,12 +759,12 @@ export function App() {
       <div class="body">
         <nav class="nav" aria-label="Pages">
           {PANELS.map(([id, label]) => (
-            <button key={id} aria-current={panel === id ? 'page' : undefined} onClick={() => setPanel(id)}>{label}</button>
+            <button key={id} aria-current={panel === id ? 'page' : undefined} onClick={() => openPanel(id)}>{label}</button>
           ))}
           <a class="nav-link" href="/lessons/index.html" target="_blank" rel="noopener">Lessons (opens a new tab)</a>
           <MissionsRail state={missionState} earned={earnedNow} />
         </nav>
-        <main>
+        <main ref={mainPart}>
           {note && <p class="hint" role="status"><b>{note.lead}</b> {note.next}</p>}
           {conn && !conn.simulated && hello && engineIsOld(hello.engine) && <p class="hint" role="status"><b>{OLD_ENGINE_NOTE}</b></p>}
           {virtual && <p class="hint" role="status">{virtualNote} You can still play the pads.</p>}

@@ -5,7 +5,7 @@ import { acceptedCount, exportAiLog } from '../src/ai/aiLog';
 import type { AiLogEntry } from '../src/ai/promptPack';
 import { blankLogo, isBlank, isLit, isValidLogo, togglePixel } from '../src/project/logo';
 import { exportProject, fileNameFor, importProject, missingClips, toBase64 } from '../src/project/projectFile';
-import { lastWorking, MAX_VERSIONS, remember } from '../src/project/history';
+import { forget, lastWorking, MAX_VERSIONS, remember } from '../src/project/history';
 import { freshName, parseRecipe } from '../src/project/soundRecipe';
 import { findTarget, isMapped, mappingFor } from '../src/project/options';
 import { bakeVolume, BOX_RATE, clipFilesForBox, clipsForBox, decodeWav, encodeWav, normalise, prepareClip, resample, toBoxRate, trimSilence } from '../src/audio/wav';
@@ -189,6 +189,9 @@ describe('run history', () => {
 
   it('goes back to code that worked on this box, never on another one', () => {
     let h = remember([], 'drums', 't1', 'beat_machine');
+    h = remember(h, 'late error', 't1', 'beat_machine');
+    expect(forget(h, 'late error', 'melodic_synth')).toBe(h);
+    h = forget(h, 'late error', 'beat_machine');                  // an error that came after the check
     h = remember(h, 'notes', 't2', 'melodic_synth');
     expect(lastWorking(h, 'beat_machine')?.code).toBe('drums');
     expect(lastWorking(h, 'melodic_synth')?.code).toBe('notes');

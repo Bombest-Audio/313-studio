@@ -74,7 +74,7 @@ export function PanelView(p: PanelViewProps) {
   switch (p.panel) {
     case 'play':
       return <LiveBox
-          project={project} live={p.live} connected={p.connected} onHand={p.onHand}
+          project={project} live={p.live} connected={p.connected} sensors={p.sensors ?? null} onHand={p.onHand}
           onPad={(n) => project.pads[n] && p.onPlay(project.pads[n]!)}
         />;
     case 'sounds':

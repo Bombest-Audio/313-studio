@@ -132,7 +132,7 @@ export const MISSIONS: Mission[] = [
     goal: 'Run your own hook, and use an AI answer.',
     done: (s) => s.hookRan && s.code !== s.starterCode && s.aiAnswersUsed >= 1,
     hint: (s) =>
-      s.aiAnswersUsed < 1 ? "On the Code page, paste an answer from your team's AI chat and accept the changes." : s.code === s.starterCode ? 'Change my_box.py.' : 'Press Run on box.',
+      s.aiAnswersUsed < 1 ? "On the Code page, paste an answer from your team's AI chat and accept the changes." : s.code === s.starterCode ? 'Change my_box.py.' : 'Press Run on box, then wait ten seconds.',
   },
   {
     id: 6,
@@ -140,7 +140,7 @@ export const MISSIONS: Mission[] = [
     goal: "Fill in who it's for and pick your box.",
     // picked, not "personality changed": a team that stays on the drum machine finishes by clicking it
     done: (s) => cardFilled(s.project) && briefOf(s.project).picked,
-    hint: (s) => (!cardFilled(s.project) ? "Fill in who it's for on the Box page." : 'On the Box page, click your box under Pick your box.'),
+    hint: (s) => (!cardFilled(s.project) ? 'On the Box page, fill in the three lines of your community card.' : 'On the Box page, click your box under Pick your box.'),
   },
   {
     id: 7,
@@ -155,8 +155,8 @@ export const MISSIONS: Mission[] = [
     hint: (s) => {
       if (!hasBrandName(s)) return 'Write your brand name in Controls, then Screen.';
       if (isBlank(s.project.screen.logo)) return 'Draw a pixel logo in Controls, then Screen.';
-      if (s.project.demo_lock !== true) return 'Turn on the demo lock on the Box page.';
       if (!pitchFilled(s.project)) return 'Write your three pitch lines on the Box page.';
+      if (s.project.demo_lock !== true) return 'Turn on the demo lock on the Box page.';
       return 'Press Save to box.';
     },
   },

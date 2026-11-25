@@ -119,10 +119,10 @@ describe('missions', () => {
     const s = freshState();
     const card = { ...emptyBrief(), community: 'my block', person: 'my cousin, 7', need: 'a loud toy' };
     expect(byId(6).done(s)).toBe(false);
-    expect(byId(6).hint(s)).toBe("Fill in who it's for on the Box page.");
+    expect(byId(6).hint(s)).toBe('On the Box page, fill in the three lines of your community card.');
     const pickedOnly = setPath(s.project, 'brief', { ...emptyBrief(), picked: true });
     expect(byId(6).done({ ...s, project: pickedOnly })).toBe(false);
-    expect(byId(6).hint({ ...s, project: pickedOnly })).toBe("Fill in who it's for on the Box page.");
+    expect(byId(6).hint({ ...s, project: pickedOnly })).toBe('On the Box page, fill in the three lines of your community card.');
     const cardOnly = setPath(s.project, 'brief', card);
     expect(byId(6).done({ ...s, project: cardOnly })).toBe(false);
     expect(byId(6).hint({ ...s, project: cardOnly })).toBe('On the Box page, click your box under Pick your box.');
@@ -150,7 +150,9 @@ describe('missions', () => {
     let project = setPath(s.project, 'screen.boot_text', 'MIC CHECK');
     expect(byId(7).hint({ ...s, project })).toContain('logo');
     project = setPath(project, 'screen.logo', [...Array(31).fill(0), 1]);
-    expect(byId(7).hint({ ...s, project })).toContain('demo lock');
+    expect(byId(7).hint({ ...s, project })).toContain('pitch lines');           // the slides write the pitch, then lock
+    const pitched = setPath(project, 'brief', { ...emptyBrief(), pitch: { who: 'kids', problem: 'no music', sound: 'big' } });
+    expect(byId(7).hint({ ...s, project: pitched })).toContain('demo lock');
     project = setPath(project, 'demo_lock', true);
     s = { ...s, project };
     expect(byId(7).hint(s)).toBe('Write your three pitch lines on the Box page.');

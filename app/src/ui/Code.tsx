@@ -103,7 +103,6 @@ export function Code(props: {
       </div>
       <div class="codeview">
         <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', minWidth: 0 }}>
-          <Editor value={props.code} errorLine={props.error?.line} onChange={props.onCode} onSelection={setSelection} />
           {props.error && (
             <div class="errcard" role="alert">
               <strong>{props.error.line ? `LINE ${props.error.line} · ` : ''}IN PLAIN ENGLISH</strong>
@@ -115,6 +114,7 @@ export function Code(props: {
               </div>
             </div>
           )}
+          <Editor value={props.code} errorLine={props.error?.line} onChange={props.onCode} onSelection={setSelection} />
           <pre class="code console" aria-label="What the box says">{props.consoleText || 'The box prints here.'}</pre>
         </div>
         <aside class="card" aria-label="Get help from your team's AI chat" style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>

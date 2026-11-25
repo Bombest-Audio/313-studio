@@ -2,7 +2,7 @@
 // is the top row (pads 13 to 16). A trackpad can press one pad at a time; keys can play chords.
 const ROWS = ['ZXCV', 'ASDF', 'QWER', '1234'];
 
-/** The letter on each pad, pad 1 first. */
+/** The key for each pad, pad 1 first. The picture shows pad numbers, not these: the top row's keys are digits too. */
 export const PAD_LETTERS: string[] = ROWS.flatMap((row) => [...row]);
 
 /** The pad (0 to 15) for a key's place on the keyboard (KeyboardEvent.code), or null. Caps Lock and Shift do not matter. */

@@ -18,6 +18,12 @@ export function remember(history: Version[], code: string, at: string, box: stri
   return [...history.filter((v) => !dropped.has(v)), { at, code, box }];
 }
 
+/** Take out code that went wrong on `box` after it was remembered: an error can come long after the start. */
+export function forget(history: Version[], code: string, box: string): Version[] {
+  const kept = history.filter((v) => boxOf(v) !== box || v.code !== code);
+  return kept.length === history.length ? history : kept;
+}
+
 /** The newest version that ran on `box`, or null. */
 export function lastWorking(history: Version[], box: string): Version | null {
   return history.filter((v) => boxOf(v) === box).pop() ?? null;

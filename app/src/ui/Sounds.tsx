@@ -87,6 +87,7 @@ export function Sounds(props: {
       <div class="row">
         <h1>{sel.replace(/_/g, ' ')}</h1>
         <span class="spacer" />
+        <button class="btn" onClick={() => addSound(freshName(names), { ...s })}>New sound from this one</button>
         {props.connected && <button class="btn primary" onClick={() => props.onPlay(sel, 'box')}>Play on box</button>}
         <button class="btn" onClick={() => props.onPlay(sel, 'here')}>Play here</button>
       </div>
@@ -131,9 +132,6 @@ export function Sounds(props: {
           <pre class="code">{`box.sounds["${sel}"].decay = ${((s.decay_ms ?? 0) / 1000).toFixed(2)}`}</pre>
         </>
       )}
-      <div class="row">
-        <button class="btn" onClick={() => addSound(freshName(names), { ...s })}>New sound from this one</button>
-      </div>
       {effectsBox && (
         <PrintPanel
           project={props.project} busy={props.busy} onChange={props.onChange} onAddSound={props.onAddSound} onClip={props.onClip}

@@ -47,5 +47,5 @@ export const SPARKS: Spark[] = [
     first: 'Record sounds around you on the Sounds page first.' },
   { name: 'Beat battle', who: 'Two friends who take turns.', parts: ['pads', 'beat', 'screen'],
     ask: 'Count hits for player 1 on pads 1 to 8 and player 2 on pads 9 to 16. Show both scores on the screen.',
-    first: 'A new box has one pattern. Make a second pattern on the Beat page first, one for each player.' },
+    first: 'A new box has one pattern. Make a second pattern first, one for each player: tap PATTERN, hit pad 2, tap PATTERN.' },
 ];

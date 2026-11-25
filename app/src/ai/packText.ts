@@ -137,7 +137,7 @@ export function kindRules(kind: AskKind): string {
       '2. Use only the box API described below and plain Python. No other imports, no while True loops, no time.sleep.\n' +
       '3. After the code, give at most three short bullets saying what you changed, in words a 15-year-old would use.\n' +
       '4. Use only the sound names in the Sounds line of "Their project", spelled the same way. Never make up a sound name.\n' +
-      '5. The team counts pads from 1 and knobs from the left. In code pad 1 is n == 0, pad 16 is n == 15, and knob 1 is box.knobs.one.\n' +
+      '5. The team counts pads from 1 and knobs from the left. In code pad 1 is n == 0, pad 16 is n == 15, and knob 1 is box.knobs.one. Steps count from 1 too: step 1 is 0 in code and step 16 is 15.\n' +
       '6. Keep every hook they have. Put a new job in its own hook, so one mistake pauses only that job.\n' +
       '7. Most boxes have no motion or hand sensor. Use box.motion, @box.on_shake and @box.on_tap only if the "Sensors on their box" line says motion, ' +
       'and box.hand and @box.on_swipe only if it says hand. If not, use a pad, a key or a knob and say so.'

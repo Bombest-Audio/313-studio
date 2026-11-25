@@ -9,7 +9,7 @@ import { KNOB_IDS, knobLabel, knobWords } from './knobLabel';
 import type { Live } from './live';
 import { Oled } from './Oled';
 import { idleScreen } from './oledView';
-import { PAD_LETTERS, padForCode, PadKeys } from './padKeys';
+import { padForCode, PadKeys } from './padKeys';
 
 const KNOB_SWEEP_DEGREES = 270;
 
@@ -194,7 +194,7 @@ export function BoxModel(props: { project: Project; live: Live; onPad: (n: numbe
             <title>{label}</title>
             <rect x={spot.x - 4.6} y={spot.y - 3.8} width="9.2" height="7.6" class="bm-hit" />
             <rect x={spot.x - 4.1} y={spot.y - 3.3} width="8.2" height="6.6" rx="1" class={lit ? 'bm-line bm-lit' : 'bm-line'} />
-            {onHand && <text x={spot.x} y={spot.y + 0.9} class="bm-label" aria-hidden="true" style={lit ? { fill: 'var(--ink)' } : undefined}>{PAD_LETTERS[n]}</text>}
+            <text x={spot.x} y={spot.y + 0.9} class="bm-label" aria-hidden="true" style={lit ? { fill: 'var(--ink)' } : undefined}>{n + 1}</text>
           </g>
         );
       })}

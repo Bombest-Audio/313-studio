@@ -246,6 +246,22 @@ try {
   const shownBeat = JSON.stringify((await project()).beat.patterns);
   check(shownBeat === JSON.stringify((await boxProject()).beat.patterns), 'with no click the page has it a moment later');
   await button('Stop').click();
+  await page.waitForTimeout(1500);
+  await page.getByText('Pattern 2 of 2').waitFor({ timeout: 5000 });
+  await toBox({ set: 'beat.current', v: 0 });
+  await page.waitForTimeout(200);
+  await key('PATTERN', true);
+  await hit(1, 100);
+  await key('PATTERN', false);
+  await key('PATTERN', true);
+  await hit(0, 100);
+  await key('PATTERN', false);
+  await page.getByText('Pattern 1 of 2').waitFor({ timeout: 5000 });
+  check(true, 'with the beat stopped the Beat page follows a pattern picked on the box');
+  await key('PATTERN', true);
+  await hit(1, 100);
+  await key('PATTERN', false);
+  await page.getByText('Pattern 2 of 2').waitFor({ timeout: 5000 });
 
   // Our own box again, with a beat made on it and saved there before it was plugged in.
   await save();

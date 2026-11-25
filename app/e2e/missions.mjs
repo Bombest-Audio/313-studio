@@ -189,7 +189,7 @@ try {
 
   await open('Code');
   check(!/shake|tilt|swipe/i.test(await field('What do you want?').getAttribute('placeholder')), 'the example on the Code page needs no sensor');
-  await field('What do you want?').fill('When I press pad 16, show READY on the screen. Keep what the pad already does.');
+  await field('What do you want?').fill('When I press pad 16, show READY instead of DROP!. Keep the rest.');
   await button("Copy prompt for your team's AI chat").click();
   const starterCode = firmware(box.code);
   check(await page.locator('.cm-content').evaluate((e, line) => e.innerText.includes(line), 'def pad_hit(n):'), 'the code page has the pad 16 hook');
@@ -203,6 +203,25 @@ try {
   await ticked(5);
   await open('Play');
   check((await press(16)).screen.includes('READY'), 'pad 16 on the box shows READY');
+
+  // An error that comes long after the run, when the pad is hit: that code is not the one to go back to.
+  await open('Code');
+  await page.locator('.cm-content').click();
+  await page.keyboard.press('ControlOrMeta+a');
+  await page.keyboard.insertText(answer.replace('box.screen.text("READY")', 'box.screen.txt("READY")'));
+  await button('Run on box').click();
+  await page.getByText('Your code is on the box.').waitFor({ timeout: 10_000 });
+  await page.waitForTimeout(9000);
+  await open('Play');
+  await pad(16);
+  await page.waitForTimeout(800);
+  await open('Code');
+  const errorCard = page.getByRole('alert').filter({ hasText: 'IN PLAIN ENGLISH' });
+  check(await errorCard.evaluate((e) => e.getBoundingClientRect().bottom < innerHeight), 'the error is on the screen without scrolling');
+  await button('Back to last working').click();
+  await page.waitForFunction(() => document.querySelector('.cm-content')?.textContent.includes('box.screen.text("READY")'), null, { timeout: 5000 });
+  await button('Run on box').click();
+  await page.waitForTimeout(8000);
 
   await open('Code');
   await page.locator('.cm-content').click();
