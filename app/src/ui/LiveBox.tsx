@@ -1,12 +1,15 @@
 import type { Project } from '../project/types';
 import type { Hand } from '../serial/link';
 import { BoxModel } from './BoxModel';
+import { KNOB_IDS, knobLabel } from './knobLabel';
 import type { Live } from './live';
+
+const LETTER_KEYS = 'Or play the pads with your letter keys: Z X C V is the bottom row, 1 2 3 4 the top.';
 
 /** The line above the picture. With no box nothing drives the picture's screen, so it stays still: say so. */
 export function liveBoxHint(connected: boolean, pressable: boolean): string {
-  if (!connected) return 'Press the pads and keys here. Plug in your box to see its screen change.';
-  if (pressable) return 'Press the pads and keys here, and drag a knob up or down.';
+  if (!connected) return `Press the pads and keys here. ${pressable ? LETTER_KEYS + ' ' : ''}Plug in your box to see its screen change.`;
+  if (pressable) return `Press the pads and keys here, and drag a knob up or down. ${LETTER_KEYS}`;
   return 'Press anything on the box and watch it light up here.';
 }
 
@@ -28,10 +31,10 @@ export function LiveBox(props: {
       <div class="row" style={{ alignItems: 'flex-start', gap: '28px' }}>
         <BoxModel project={project} live={live} onPad={props.onPad} onHand={props.onHand} />
         <div style={{ display: 'grid', gap: '12px', minWidth: '260px' }}>
-          {(['TONE', 'DECAY', 'FX'] as const).map((k, i) => (
+          {KNOB_IDS.map((k, i) => (
             <div class="card" key={k}>
               <div class="row" style={{ justifyContent: 'space-between' }}>
-                <b>{k}</b>
+                <b>Knob {knobLabel(i, project.knobs?.[k])}</b>
                 <span class="hint">{Math.round(live.knobs[i] * 100)}%</span>
               </div>
               <div class="meter"><i style={{ width: `${live.knobs[i] * 100}%` }} /></div>

@@ -130,7 +130,7 @@ export function Sounds(props: {
         <button class="btn" onClick={() => addSound(freshName(names), { ...s })}>New sound from this one</button>
       </div>
       <div class="grid2">
-        <Recorder boxNote={props.boxNote}
+        <Recorder boxNote={props.boxNote} playsDry={props.project.personality === 'effects_box'}
           onRecordOnBox={props.connected ? () => props.onRecordOnBox(freshName(names, 'box_recording')) : undefined}
           onClip={(wav) => {
           const name = freshName(names, 'my_recording');
