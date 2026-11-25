@@ -96,12 +96,17 @@ Pad priority: **LOCK > SHIFT held > LIVE held > mode > HOME.**
 | SHIFT held | pitch bend +/-24 semitones, relative | selected sound level | box volume |
 | DEMO | nothing (`box.knobs.*` still reads in team code) | nothing | nothing |
 
+Lessons, cards and the app call them knob 1, 2 and 3 from the left: TONE, DECAY and FX on the board. Team code has
+`box.knobs.one`, `.two` and `.three`, and the old names still work.
+
 - **Catch pickup** (replaces "move 3% then jump"):
-  - Re-arms on: a layer change, a selected-pad change, project load, unlock, SHIFT+SOUND, undo.
+  - Re-arms on: a layer change, a selected-pad change, project load, unlock, SHIFT+SOUND, undo, and `box.effects` in team code when it changed something (so a resting knob can't undo a preset).
   - An armed knob does nothing until raw is within 0.03 of `mapping.inverse(current)` or crosses it between readings.
   - The knob's line shows the current value and `<` or `>` in column 13 until it catches.
   - Bend needs no catch.
 - **TONE OFF:** on a `tone_hz` target, raw 1.0 (after `steady()`, so smoothed 0.99 or more) means `tone_hz = 0`, shown as "TONE OFF" (filter open). `inverse(0) = 1.0`. No data change.
+- **`all.*` targets** (`all.tone_hz`, `all.decay_ms`, `all.attack_ms`) set every sound the synth makes. They catch, show and go to TONE OFF like one sound's setting, reading the selected sound if it is a note you can hear, else the first pad's that is. Recordings are left alone.
+- **No echo** set by team code (a stored mix of 0.006) shows as `ECHO 0%`.
 
 ### A5. Sensors
 

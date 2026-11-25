@@ -33,7 +33,7 @@ def bend():
 
 | Name | What it does |
 | --- | --- |
-| `box.sounds["kick"]` | A sound by name. Settings: `.pitch` (Hz), `.decay` (seconds), `.attack` (seconds), `.tone` (Hz, 0 = off), `.volume` (0-1), `.fx` (0-1). `.play()` plays it. |
+| `box.sounds["kick"]` | A sound by name. Settings: `.pitch` (Hz), `.decay` (seconds), `.attack` (seconds), `.tone` (Hz, 0 = off), `.volume` (0-1), `.fx` (0-1), `.wave` ("sine", "triangle", "square", "saw" or "noise"). `.play()` plays it. |
 | `box.sounds.names()` | List of your sound names |
 | `box.pads.sound(n)` / `box.pads.assign(n, "snare")` / `box.pads.pressed(n)` | Which sound pad `n` plays, change it, is it held |
 | `box.beat.tempo` | Beats per minute, 60-180 (read or set, e.g. `box.beat.tempo += 5`) |
@@ -42,7 +42,9 @@ def bend():
 | `box.beat.step`, `box.beat.current` | Step playing now (0-15), pattern number (0-15) |
 | `box.beat.next_pattern()`, `.prev_pattern()`, `.select(n)` | Change pattern |
 | `box.beat.toggle(sound, step)`, `.set_step(sound, step, on)`, `.is_on(sound, step)`, `.clear()` | Edit the pattern |
-| `box.knobs.tone`, `.decay`, `.fx` | Knob positions, 0.0-1.0 |
+| `box.effects.set(drive=0.5, lofi=0.6, echo=0.3, repeats=0.5, time=0.45)` | Effects on every sound except recordings: recordings play dry. `time` is seconds (0.02-0.5), the rest 0-1. Left out: `drive`, `lofi` and `echo` go to 0, `repeats` to 0.4, `time` stays. |
+| `box.effects.drive`, `.lofi`, `.echo`, `.repeats`, `.time` | Read or set one effect, e.g. `box.effects.echo = 0.3` |
+| `box.knobs.one`, `.two`, `.three` | Knob positions from the left, 0.0-1.0. Same knobs: `.tone`, `.decay`, `.fx` |
 | `box.motion.tilt_x()`, `.tilt_y()` | Tilt, -1.0 to 1.0 (left/right, back/forward) |
 | `box.motion.shaking()` | True for a moment after a shake |
 | `box.hand.distance()`, `.light()`, `.colour()` | Hand near the window 0-1, room light 0-1, (r, g, b) |
@@ -55,5 +57,5 @@ def bend():
 - No `while True` loops and no `time.sleep()`: use `@box.every` instead, or the box stops responding.
 - Only `import box` (plus `math` or `random` if you need them).
 - If your code crashes, the beat keeps playing; that hook pauses until you press Run again.
-- Settings need numbers. `box.sounds["kick"].pitch = "high"` stops that hook and the error names the line. A number
+- Settings need numbers (`.wave` needs a name). `box.sounds["kick"].pitch = "high"` stops that hook and the error names the line. A number
   that is too big or too small is pulled into range.
