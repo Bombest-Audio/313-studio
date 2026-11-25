@@ -97,11 +97,12 @@ reference material. The workshop schedule does not assign a time to the lab yet.
 
 ## Images (Higgsfield, risograph style above; saved to `app/public/lessons/img/`, webp, under 200 KB each)
 
-Kickoff hero (hands on a beat box, city skyline silhouette), the box (a handheld beat machine with 16 pads, 3 knobs,
-a small screen), community (a block party in silhouette), workshop 1 (a sound wave becoming a drum), workshop 2
+Kickoff hero (hands holding the real 313 Box, city skyline silhouette), the box (the real 313 Box, from the replica
+model), community (a block party in silhouette, young dancers in the middle), workshop 1 (a sound wave becoming a drum), workshop 2
 (a grid of lit steps like windows), workshop 3 (a loop of arrows and a spark), sprint (many small products on a
-table), pitch (a microphone and a small stage), advanced (two buckets passing water). The box image must not copy any
-real product.
+table), pitch (a microphone and a small stage), advanced (two buckets passing water). Any picture of the box
+starts from the replica model, so its layout is right (`app/public/lessons/img/README.md`). Pictures beside words are
+4:5, the shape of that area.
 
 ## Where things live
 
