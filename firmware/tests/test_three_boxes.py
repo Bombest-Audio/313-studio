@@ -117,6 +117,7 @@ class SameClicks:
     them. The numbers in the test names are the design's."""
     NAME = PATHS = None                    # set by the classes below
     OLD = False                            # run on an engine without the new parts
+    MAX_CODE_LINES = 65
     BEAT_HITS = 100                        # the least the beat plays in the half minute below
 
     def setUp(self):
@@ -212,7 +213,7 @@ class SameClicks:
 
     def test_student_code_is_short_and_plain(self):
         lines = self.code.split("\n")
-        self.assertLess(len(lines), 65)
+        self.assertLess(len(lines), self.MAX_CODE_LINES)
         self.assertLess(max(len(line) for line in lines), 110)
         for bad in ("\u2014", "\u2013", "import math", "import random", "lambda", "try:", "sleep", "while True"):
             self.assertNotIn(bad, self.code)
@@ -253,6 +254,7 @@ class EffectsProcessor(SameClicks, unittest.TestCase):
 
 class MelodyGame(SameClicks, unittest.TestCase):
     NAME, PATHS = "rhythm_game", STARTERS["rhythm_game"]
+    MAX_CODE_LINES = 80                   # the game also coordinates playback, input and scoring
     BEAT_HITS = 50                         # every other bar is the player's, with only the count-in
 
 

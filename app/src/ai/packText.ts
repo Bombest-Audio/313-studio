@@ -90,7 +90,7 @@ export function projectFacts(p: Project, sensors?: readonly Sensor[] | null): Pr
   };
 }
 
-/** What each of the three boxes, and the melody game, starts as, so an answer builds on it. Written here, never read from a project. */
+/** What each box starts as, so an answer builds on it. Written here, never read from a project. */
 const ABOUT: Record<string, string> = {
   beat_machine: 'Drum machine: each pad plays its own drum.',
   melodic_synth: 'Melodic synth: the pads play notes n1 to n16, low to high. WAVE, ROOT and SCALE at the top of my_box.py set them.',

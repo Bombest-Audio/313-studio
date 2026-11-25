@@ -228,13 +228,35 @@ class MelodyGameTest(unittest.TestCase):
     def test_the_count_in_is_not_part_of_the_tune(self):
         self.assertEqual(self.play_back(((0, 0), (1, 0)) + self.MELODY), "6 OF 6")
 
-    def test_pad_16_drop_does_not_stop_the_game(self):
+    def test_pad_16_drop_preserves_the_turn_and_the_score(self):
         self.run_to(0, 6)
         tap(self.box, 15)
+        self.assertEqual(self.beat.current, 0)
+        self.assertEqual(self.beat.queued, 1)
+        self.run_to(1, 2)
+        tap(self.box, 15)
+        self.assertEqual(self.beat.current, 1)
+        self.assertEqual(self.beat.queued, 0)
+        self.assertEqual(self.play_back(self.MELODY), "6 OF 6")
+
+    def test_play_from_the_app_restarts_with_listen(self):
+        self.run_to(1, 5)
+        self.box.send(cmd="beat", action="stop")
+        self.box.send(cmd="beat", action="play")
         self.run_to(0, 0)
+        self.assertEqual(shown(self.box), "LISTEN")
+        self.assertEqual(self.beat.queued, 1)
+
+    def test_empty_pad_one_does_not_add_an_invalid_sound_to_the_count_in(self):
+        project = json.loads(read("rhythm_game_project.json"))
+        project["pads"][0] = None
+        self.box.disk(json.dumps(project), "project.json")
+        self.box.reboot()
+        self.beat = self.box.engine.beat
+        self.box.send(cmd="beat", action="play")
         self.run_to(1, 0)
-        self.assertEqual(hooks.errors, [])
-        self.assertTrue(self.beat.playing)
+        self.assertNotIn(None, self.beat.pattern())
+        self.assertEqual(shown(self.box), "YOUR TURN")
 
 
 class AddonModTest(unittest.TestCase):
