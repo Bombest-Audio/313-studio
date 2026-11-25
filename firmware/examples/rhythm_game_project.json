@@ -1,184 +1,76 @@
 {
   "format": 1,
-  "name": "My box",
+  "name": "Melody game",
   "personality": "rhythm_game",
   "volume": 0.6,
-  "demo_lock": false,
   "sounds": {
-    "kick": {
-      "wave": "sine",
-      "pitch": 55,
-      "drop": {
-        "octaves": 2,
-        "ms": 62
-      },
-      "decay_ms": 350,
-      "volume": 0.9
-    },
-    "hat_closed": {
-      "wave": "noise",
-      "pitch": 9000,
-      "decay_ms": 40,
-      "volume": 0.5,
-      "choke": "hats"
-    },
-    "clap": {
-      "wave": "noise",
-      "pitch": 1500,
-      "attack_ms": 4,
-      "decay_ms": 120,
-      "volume": 0.7
-    },
-    "snare": {
-      "wave": "sine",
-      "pitch": 180,
-      "decay_ms": 80,
-      "volume": 0.6,
-      "layer": {
-        "wave": "noise",
-        "pitch": 3000,
-        "decay_ms": 150,
-        "volume": 0.7
-      }
-    },
-    "rim": {
-      "wave": "sine",
-      "pitch": 1700,
-      "decay_ms": 30,
-      "volume": 0.7,
-      "layer": {
-        "wave": "noise",
-        "pitch": 480,
-        "decay_ms": 20,
-        "volume": 0.4
-      }
-    },
-    "cowbell": {
-      "wave": "sine",
-      "pitch": 560,
-      "decay_ms": 200,
-      "volume": 0.5,
-      "layer": {
-        "wave": "sine",
-        "pitch": 845,
-        "decay_ms": 200,
-        "volume": 0.5
-      }
-    }
+    "n1":  {"wave": "triangle", "pitch": 110, "attack_ms": 4, "decay_ms": 600, "tone_hz": 3000, "volume": 0.5},
+    "n2":  {"wave": "triangle", "pitch": 130.81, "attack_ms": 4, "decay_ms": 600, "tone_hz": 3000, "volume": 0.5},
+    "n3":  {"wave": "triangle", "pitch": 146.83, "attack_ms": 4, "decay_ms": 600, "tone_hz": 3000, "volume": 0.5},
+    "n4":  {"wave": "triangle", "pitch": 164.81, "attack_ms": 4, "decay_ms": 600, "tone_hz": 3000, "volume": 0.5},
+    "n5":  {"wave": "triangle", "pitch": 196, "attack_ms": 4, "decay_ms": 600, "tone_hz": 3000, "volume": 0.5},
+    "n6":  {"wave": "triangle", "pitch": 220, "attack_ms": 4, "decay_ms": 600, "tone_hz": 3000, "volume": 0.5},
+    "n7":  {"wave": "triangle", "pitch": 261.63, "attack_ms": 4, "decay_ms": 600, "tone_hz": 3000, "volume": 0.5},
+    "n8":  {"wave": "triangle", "pitch": 293.66, "attack_ms": 4, "decay_ms": 600, "tone_hz": 3000, "volume": 0.5},
+    "n9":  {"wave": "triangle", "pitch": 329.63, "attack_ms": 4, "decay_ms": 600, "tone_hz": 3000, "volume": 0.5},
+    "n10": {"wave": "triangle", "pitch": 392, "attack_ms": 4, "decay_ms": 600, "tone_hz": 3000, "volume": 0.5},
+    "n11": {"wave": "triangle", "pitch": 440, "attack_ms": 4, "decay_ms": 600, "tone_hz": 3000, "volume": 0.5},
+    "n12": {"wave": "triangle", "pitch": 523.25, "attack_ms": 4, "decay_ms": 600, "tone_hz": 3000, "volume": 0.5},
+    "n13": {"wave": "triangle", "pitch": 587.33, "attack_ms": 4, "decay_ms": 600, "tone_hz": 3000, "volume": 0.5},
+    "n14": {"wave": "triangle", "pitch": 659.26, "attack_ms": 4, "decay_ms": 600, "tone_hz": 3000, "volume": 0.5},
+    "n15": {"wave": "triangle", "pitch": 783.99, "attack_ms": 4, "decay_ms": 600, "tone_hz": 3000, "volume": 0.5},
+    "n16": {"wave": "triangle", "pitch": 880, "attack_ms": 4, "decay_ms": 600, "tone_hz": 3000, "volume": 0.5},
+    "kick": {"wave": "sine", "pitch": 55, "drop": {"octaves": 2, "ms": 62}, "decay_ms": 350, "volume": 0.8}
   },
-  "pads": [
-    "clap",
-    "clap",
-    "clap",
-    "clap",
-    "snare",
-    "snare",
-    "snare",
-    "snare",
-    "rim",
-    "rim",
-    "rim",
-    "rim",
-    "cowbell",
-    "cowbell",
-    "cowbell",
-    "cowbell"
-  ],
+  "pads": ["n1", "n2", "n3", "n4",
+           "n5", "n6", "n7", "n8",
+           "n9", "n10", "n11", "n12",
+           "n13", "n14", "n15", "n16"],
   "beat": {
     "tempo": 90,
     "swing": 0,
     "current": 0,
     "chain": [],
     "patterns": [
-      {
-        "kick": "x...x...x...x...",
-        "hat_closed": "..x...x...x...x."
-      }
+      {"n5": "....x...........", "n7": "......x.....x...", "n8": "........x.......", "n6": "..............x.",
+       "kick": "x...x...x...x..."},
+      {"kick": "x...x...x...x..."}
     ]
   },
   "knobs": {
-    "tone": {
-      "target": "selected.tone_hz",
-      "min": 400,
-      "max": 9000
-    },
-    "decay": {
-      "target": "selected.decay_ms",
-      "min": 20,
-      "max": 1500
-    },
-    "fx": {
-      "target": "fx.echo.mix",
-      "min": 0,
-      "max": 1
-    }
+    "tone":  {"target": "all.tone_hz", "min": 400, "max": 9000},
+    "decay": {"target": "all.decay_ms", "min": 80, "max": 1200},
+    "fx":    {"target": "fx.echo.mix", "min": 0, "max": 0.5}
   },
   "moves": {
     "when": "live",
-    "tilt_x": {
-      "target": "none",
-      "min": -12,
-      "max": 12
-    },
-    "tilt_y": {
-      "target": "none",
-      "min": 0,
-      "max": 1
-    },
+    "tilt_x": {"target": "none", "min": -12, "max": 12},
+    "tilt_y": {"target": "none", "min": 0, "max": 1},
     "shake": "none",
     "tap": "none"
   },
   "hand": {
-    "swipe_up": "tempo_up",
-    "swipe_down": "tempo_down",
+    "swipe_up": "none",
+    "swipe_down": "none",
     "swipe_left": "none",
     "swipe_right": "none",
-    "distance": {
-      "target": "none",
-      "min": 0,
-      "max": 1
-    },
+    "distance": {"target": "none", "min": 0, "max": 1},
     "colour": "none"
   },
   "fx": {
-    "echo": {
-      "mix": 0,
-      "time_ms": 250,
-      "feedback": 0.3
-    },
+    "echo": {"mix": 0, "time_ms": 450, "feedback": 0.4},
     "crush": 0,
     "drive": 0
   },
   "screen": {
-    "boot_text": "",
+    "boot_text": "313 READY",
     "logo": null,
     "play_view": "grid"
   },
   "midi": {
     "enabled": false,
     "channel": 1,
-    "pad_notes": [
-      36,
-      37,
-      38,
-      39,
-      40,
-      41,
-      42,
-      43,
-      44,
-      45,
-      46,
-      47,
-      48,
-      49,
-      50,
-      51
-    ],
-    "knob_cc": [
-      74,
-      71,
-      91
-    ]
+    "pad_notes": [45, 48, 50, 52, 55, 57, 60, 62, 64, 67, 69, 72, 74, 76, 79, 81],
+    "knob_cc": [74, 71, 91]
   }
 }

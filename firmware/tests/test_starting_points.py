@@ -119,40 +119,113 @@ class PocketSynthTest(unittest.TestCase):
         self.assertAlmostEqual(self.notes_of(0)[0][0].args[0], 110, places=3)
 
 
-class RhythmGameTest(unittest.TestCase):
+class MelodyGameTest(unittest.TestCase):
+    """rhythm_game: one bar the box plays, one bar the player plays it back."""
+    MELODY = ((4, 4), (6, 6), (8, 7), (12, 6), (14, 5))         # (step, pad) in pattern 1 of the project file
+
     def setUp(self):
         self.box = boot("rhythm_game")
         self.addCleanup(self.box.close)
+        self.beat = self.box.engine.beat
 
-    def target(self):
-        text = shown(self.box)
-        self.assertTrue(text.startswith("HIT PAD "), text)
-        return int(text.split()[-1]) - 1
+    def run_to(self, pattern, step):
+        """Run until the beat is on this step of this pattern."""
+        for _ in range(1200):
+            if (self.beat.current, self.beat.step) == (pattern, step):
+                self.box.run(0.03)                              # the game's timer has seen the step
+                return
+            self.box.run(0.01)
+        self.fail("the beat never got to pattern %d step %d" % (pattern + 1, step + 1))
 
-    def test_shows_a_target_that_fits_the_screen(self):
-        self.assertTrue(self.box.engine.beat.playing)
-        n = self.target()
-        self.assertIn(n, range(16))
-        self.assertLessEqual(len(shown(self.box)), 10)
+    def play_back(self, melody):
+        for step, pad in melody:
+            self.run_to(1, step)
+            tap(self.box, pad)
+        self.run_to(0, 0)
+        return shown(self.box)
 
-    def test_hitting_the_target_scores(self):
-        tap(self.box, self.target())
-        self.assertEqual(shown(self.box), "SCORE 1")
+    def test_listen_then_your_turn(self):
+        self.assertTrue(self.beat.playing)
+        self.run_to(1, 0)
+        self.assertEqual(shown(self.box), "YOUR TURN")
+        self.assertNotIn("kick", self.box.engine.project["pads"])                     # so the kick lights no pad
 
-    def test_a_wrong_pad_shows_the_target_again(self):
-        n = self.target()
-        tap(self.box, (n + 1) % 16)
-        self.assertEqual(shown(self.box), "TRY PAD %d" % (n + 1))
+    def test_the_screen_shows_the_pads_while_the_melody_plays(self):
+        self.run_to(1, 0)
+        self.run_to(0, 0)
+        self.assertNotEqual(shown(self.box), "")                # the score, during the count-in
+        for step, pad in self.MELODY:
+            self.run_to(0, step)
+            self.assertEqual(shown(self.box), "")
+            self.assertEqual(self.box.engine._flash, {pad})
 
-    def test_no_points_when_the_beat_is_stopped(self):
-        self.box.engine.beat.stop()
-        tap(self.box, self.target())
-        self.assertTrue(shown(self.box).startswith("HIT PAD "))
+    def test_the_player_pattern_sounds_from_its_first_step(self):
+        self.beat.set_step("n16", 0, pattern=1)
+        self.run_to(0, 15)
+        self.run_to(1, 0)
+        self.assertIn(15, self.box.engine._flash)
+        self.run_to(0, 0)
+        self.assertNotIn(15, self.box.engine._flash)
 
-    def test_a_new_bar_brings_a_new_target(self):
-        tap(self.box, self.target())
-        self.box.run(60 / 90 * 4 + 0.1)                       # one bar at 90 BPM
-        self.target()
+    def test_timer_missing_a_melody_step_does_not_change_the_score(self):
+        self.run_to(0, 3)
+        with mock.patch.object(hooks, "run_timers"):
+            self.run_to(0, 5)
+        self.assertEqual(self.play_back(self.MELODY), "5 OF 5")
+
+    def test_the_count_in_clears_before_the_first_note_at_max_tempo(self):
+        self.beat.tempo = projectmod.TEMPO_MAX
+        self.run_to(1, 0)
+        self.run_to(0, 0)
+        self.run_to(0, 4)
+        self.assertEqual(shown(self.box), "")
+        self.assertIn(4, self.box.engine._flash)
+
+    def test_one_pattern_still_allows_a_player_turn(self):
+        project = json.loads(read("rhythm_game_project.json"))
+        project["beat"]["patterns"].pop()
+        self.box.disk(json.dumps(project), "project.json")
+        self.box.reboot()
+        self.beat = self.box.engine.beat
+        self.run_to(1, 0)
+        self.assertEqual(shown(self.box), "YOUR TURN")
+
+    def test_playing_it_back_scores_every_note(self):
+        self.assertEqual(self.play_back(self.MELODY), "5 OF 5")
+
+    def test_a_little_early_counts(self):
+        early = tuple((step - 1, pad) for step, pad in self.MELODY)
+        self.assertEqual(self.play_back(early), "5 OF 5")
+
+    def test_a_missed_note_and_a_wrong_pad_do_not_count(self):
+        self.assertEqual(self.play_back(self.MELODY[:3] + ((12, 0),)), "3 OF 5")
+
+    def test_late_does_not_count(self):
+        late = tuple((step + 1, pad) for step, pad in self.MELODY)
+        self.assertEqual(self.play_back(late), "0 OF 5")
+
+    def test_playing_along_with_the_box_does_not_count(self):
+        for step, pad in self.MELODY:
+            self.run_to(0, step)
+            tap(self.box, pad)
+        self.assertEqual(self.play_back(()), "0 OF 5")
+
+    def test_play_starts_the_game_again_with_listen(self):
+        self.run_to(1, 6)
+        for _ in range(2):
+            self.box.hw.press_key("PLAY")
+            self.box.run(0.05)
+            self.box.hw.release_key("PLAY")
+            self.box.run(0.05)
+        self.assertTrue(self.beat.playing)
+        self.assertEqual(shown(self.box), "LISTEN")
+        self.assertEqual(self.beat.current, 0)
+
+    def test_the_melody_is_whatever_pattern_1_holds(self):
+        self.run_to(1, 0)
+        self.beat.patterns[0] = {"n16": "........x......."}
+        self.run_to(0, 1)
+        self.assertEqual(self.play_back(((8, 15),)), "1 OF 1")
 
 
 class AddonModTest(unittest.TestCase):
