@@ -15,7 +15,11 @@ const TEAM_LENGTH = 8;
 const TEAM_ID = /^[A-Za-z0-9]{8}$/;
 const TEAM_LETTERS = 'abcdefghijklmnopqrstuvwxyz0123456789';
 
-/** 8 random letters and digits: how the app knows whose work a box holds. */
+/** True for an id newTeamId could have made. */
+export const isTeamId = (v: unknown): v is string => typeof v === 'string' && TEAM_ID.test(v);
+
+/** 8 random letters and digits: how the app knows whose work a box holds. Each save to a real box gets one too
+ *  (boxWork.ts), so the app also knows which save it is. */
 export function newTeamId(): string {
   return Array.from(crypto.getRandomValues(new Uint8Array(TEAM_LENGTH)), (n) => TEAM_LETTERS[n % TEAM_LETTERS.length]).join('');
 }
@@ -35,13 +39,20 @@ export function readBrief(raw: unknown): Brief {
   const b = obj(raw);
   const pitch = obj(b.pitch);
   return {
-    team: typeof b.team === 'string' && TEAM_ID.test(b.team) ? b.team : '',
+    team: isTeamId(b.team) ? b.team : '',
     community: text(b.community),
     person: text(b.person),
     need: text(b.need),
     picked: b.picked === true,
     pitch: { who: text(pitch.who), problem: text(pitch.problem), sound: text(pitch.sound) },
   };
+}
+
+/** An imported project as this Chromebook keeps it. A team id made here stays: two teams that load one file must not
+ *  become the same team. A Chromebook with no id yet takes the file's, so a team can move to another Chromebook. */
+export function importedHere(file: Project, current: Project): Project {
+  const { team } = briefOf(current);
+  return team ? { ...file, brief: { ...briefOf(file), team } } : file;
 }
 
 /** The project with `team` as its id. A project that has an id keeps it. */

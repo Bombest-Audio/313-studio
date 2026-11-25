@@ -1,6 +1,7 @@
 // When the box refuses a change, the page must show what the box really holds, or a Save to box would write
 // the refused value to project.json anyway. The box is the truth: copy its value for that path into our project.
 import type { Project } from './types';
+import { patternKey } from './pattern';
 import { isUnsafeKey, setPath } from './starter';
 
 function valueAt(root: unknown, path: string): unknown {
@@ -58,15 +59,6 @@ export function keepNewRows(ours: Project, saved: Project, boxSounds: readonly s
   return { ...saved, beat: { ...saved.beat, patterns } };
 }
 
-/** Patterns made on the box that this page does not have yet go after ours. Ours stay as they are. */
-export function withNewPatterns(project: Project, boxProject: unknown): Project {
-  const theirs = withBoxBeat(project, boxProject, false).beat.patterns;
-  const ours = project.beat.patterns;
-  return theirs.length > ours.length
-    ? { ...project, beat: { ...project.beat, patterns: [...ours, ...structuredClone(theirs.slice(ours.length))] } }
-    : project;
-}
-
 /** The project Save to box writes. Its beat comes from the box, because STEP edits on the box are newer than the
  *  page's copy, unless the app just replaced the whole project (start from nothing, an imported file): then the box
  *  still holds the old project, and its beat must not come back. */
@@ -79,4 +71,18 @@ export function withBoxBeat(project: Project, boxProject: unknown, appReplacedPr
       !candidate.patterns.every((pattern) => pattern && typeof pattern === 'object' && !Array.isArray(pattern) &&
         Object.values(pattern).every((row) => typeof row === 'string'))) return project;
   return { ...project, beat: structuredClone(beat) as Project['beat'] };
+}
+
+const beatKey = (beat: Project['beat']) => JSON.stringify([beat.tempo, beat.swing, beat.current, beat.chain ?? [], beat.patterns.map(patternKey)]);
+
+/** The project with the box's beat, for a box that holds our work (boxWork 'ours'). Rows of sounds this project does not
+ *  have are left out, and rows of sounds the box does not have yet stay. The same object when the beat is the same.
+ *  Null when the box sent no beat. */
+export function takeBoxBeat(project: Project, boxProject: unknown, boxSounds: readonly string[] | null): Project | null {
+  const taken = withBoxBeat(project, boxProject, false);
+  if (taken === project) return null;
+  const patterns = taken.beat.patterns.map((pattern) =>
+    Object.fromEntries(Object.entries(pattern).filter(([sound]) => Object.hasOwn(project.sounds, sound))));
+  const next = keepNewRows(project, { ...taken, beat: { ...taken.beat, patterns } }, boxSounds);
+  return beatKey(next.beat) === beatKey(project.beat) ? project : next;
 }

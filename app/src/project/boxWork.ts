@@ -1,12 +1,14 @@
 // What the app works out about the box it is connected to: whose work it holds, whether its engine is old enough to
 // need an update, and the one line to show about saving. Plain functions, so they are tested without a box.
-import { briefOf, readBrief } from './brief';
+import { briefOf, isTeamId, readBrief } from './brief';
 import type { Project } from './types';
 
 /** The engine this app needs for everything it shows (box.VERSION in firmware/CIRCUITPY/lib/box/__init__.py). */
 export const ENGINE_NEEDED = '0.2.0';
 export const OLD_ENGINE_NOTE = 'This box needs an update. Tell a helper.';
 export const OTHER_TEAM_NOTE = "This box has another team's work. Press Save to box to put yours on it.";
+export const COPY_NOTE = 'This box has a different copy of your work. Press Save to box to put this one on it.';
+export const NONE_NOTE = 'This box does not have your work yet. Press Save to box to put it on.';
 
 /** True when the box names an engine older than ENGINE_NEEDED. A version that can't be read is not called old. */
 export function engineIsOld(version: unknown): boolean {
@@ -25,16 +27,63 @@ export function teamOn(boxProject: unknown): string {
   return boxProject !== null && typeof boxProject === 'object' ? readBrief((boxProject as { brief?: unknown }).brief).team : '';
 }
 
-/** True when the box holds work with a team id that is not this project's. */
-export function isOtherTeams(project: Project, boxProject: unknown): boolean {
-  const team = teamOn(boxProject);
-  return team !== '' && team !== briefOf(project).team;
+/** The id of the save a box holds, or '' when it has none. */
+export function saveOn(boxProject: unknown): string {
+  const brief = boxProject !== null && typeof boxProject === 'object' ? (boxProject as { brief?: unknown }).brief : null;
+  const save = brief !== null && typeof brief === 'object' ? (brief as { save?: unknown }).save : '';
+  return isTeamId(save) ? save : '';
 }
+
+/** The project.json a save writes to a real box: the project with the id of this save beside the team id. The app's
+ *  own copy never holds it (readBrief drops it). */
+export function withSave(project: Project, save: string): object {
+  return { ...project, brief: { ...briefOf(project), save } };
+}
+
+/** The saves a box may hold and still be the one this Chromebook saved to, newest first: the last save that reached
+ *  a box, and tries since then that broke off, because project.json may have been written before they did. */
+export const MAX_SAVES = 3;
+export function readSaves(stored: unknown): string[] {
+  return Array.isArray(stored) ? stored.filter(isTeamId).slice(0, MAX_SAVES) : [];
+}
+
+/** What a box holds, seen from this Chromebook. Only an 'ours' box gives its beat to the page and to Save to box. */
+export type BoxWork =
+  | 'ours'      // the last save from here, or a box and a Chromebook that were never saved to
+  | 'copy'      // our team's work, but not the last save from here: older, or from another Chromebook
+  | 'none'      // no team's work: a spare, a new flash or a lost project.json
+  | 'other';    // another team's work
+
+/** saves is readSaves. The virtual box (simulated) started from this page's project, so it needs no save id. A box that
+ *  sent nothing usable counts as 'ours': nothing is known against it, and Save to box asks it again. */
+export function boxWork(project: Project, boxProject: unknown, saves: readonly string[], simulated: boolean): BoxWork {
+  if (boxProject === null || typeof boxProject !== 'object') return 'ours';
+  const team = teamOn(boxProject);
+  if (team !== '' && team !== briefOf(project).team) return 'other';
+  const sameBox = ((boxProject as { personality?: unknown }).personality ?? project.personality) === project.personality;
+  const known = simulated || (saves.length ? saves.includes(saveOn(boxProject)) : team === '');
+  if (known && sameBox) return 'ours';
+  return team === '' ? 'none' : 'copy';
+}
+
+/** Words for a box that is not ours: what it holds, and what Save to box does about it. */
+const NOTES: Record<Exclude<BoxWork, 'ours'>, string> = { other: OTHER_TEAM_NOTE, copy: COPY_NOTE, none: NONE_NOTE };
+
+/** The same, for a box that said so only when Save to box asked: nothing was written yet. */
+export function pressAgain(work: Exclude<BoxWork, 'ours'>): string {
+  const note = NOTES[work].replace('Press Save to box', 'Press Save to box again');
+  return note[0].toLowerCase() + note.slice(1);
+}
+
+const twoParts = (note: string) => {
+  const [lead, next] = note.split(/(?<=\.) /);
+  return { lead, next };
+};
 
 export interface SaveState {
   connected: boolean;
   simulated: boolean;     // the virtual box
-  otherTeam: boolean;     // the box holds another team's work
+  holds: BoxWork;         // what the connected box holds
   carried: boolean;       // work made on the virtual box has not reached a real one
   replaced: boolean;      // a pick or an import here has not reached the box
 }
@@ -42,11 +91,8 @@ export interface SaveState {
 /** The one line about what Save to box will do, or null when there is nothing to say. */
 export function saveNote(s: SaveState): { lead: string; next: string } | null {
   if (!s.connected) return null;
-  if (s.otherTeam) {
-    const [lead, next] = OTHER_TEAM_NOTE.split(/(?<=\.) /);
-    return { lead, next };
-  }
+  if (s.holds === 'other') return twoParts(NOTES.other);
   if (s.carried && !s.simulated) return { lead: 'Your virtual box work is here.', next: 'Press Save to box to put it on this box.' };
   if (s.replaced) return { lead: 'Your new project is here.', next: 'Press Save to box to put it on your box.' };
-  return null;
+  return s.holds === 'ours' ? null : twoParts(NOTES[s.holds]);
 }

@@ -4,6 +4,7 @@ import type { FriendlyError } from '../errors/friendly';
 import type { AiLogEntry } from '../ai/promptPack';
 import type { Project, SoundRecipe } from '../project/types';
 import type { Brief } from '../project/brief';
+import type { Click } from '../project/pattern';
 import type { Hand as HandAction } from '../serial/link';
 import type { Sensor } from '../project/sensors';
 import { Beat } from './Beat';
@@ -40,6 +41,8 @@ export interface PanelViewProps {
   soundDraft: ChatDraft;
   canGoBack: boolean;
   onChange: (path: string, value: unknown) => void;
+  /** One square clicked on the Beat page. */
+  onClickStep: (click: Click) => void;
   onBrief: (brief: Brief) => void;
   onPlay: (name: string) => void;
   onCode: (code: string) => void;
@@ -81,7 +84,12 @@ export function PanelView(p: PanelViewProps) {
         />
       );
     case 'beat':
-      return <Beat project={project} step={p.live.step} boxPattern={p.boxPattern} onChange={onChange} onTransport={p.onBeatTransport} />;
+      return (
+        <Beat
+          project={project} step={p.live.step} boxPattern={p.boxPattern} onChange={onChange} onClickStep={p.onClickStep}
+          onTransport={p.onBeatTransport}
+        />
+      );
     case 'controls':
       return (
         <Controls
@@ -92,7 +100,7 @@ export function PanelView(p: PanelViewProps) {
     case 'code':
       return (
         <Code
-          project={project} code={p.code} onCode={p.onCode} onRun={p.onRun} busy={p.busy}
+          project={project} sensors={p.sensors} code={p.code} onCode={p.onCode} onRun={p.onRun} busy={p.busy}
           connected={p.connected} consoleText={p.consoleText} error={p.error} onClearError={p.onClearError}
           log={p.aiLog} onLog={p.onLog} onUsed={p.onUsed} canGoBack={p.canGoBack} onGoBack={p.onGoBack}
           draft={p.aiDraft} onDraft={p.onAiDraft}

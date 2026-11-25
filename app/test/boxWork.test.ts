@@ -1,36 +1,104 @@
 import { describe, expect, it } from 'vitest';
-import { engineIsOld, isOtherTeams, OLD_ENGINE_NOTE, OTHER_TEAM_NOTE, saveNote, teamOn, type SaveState } from '../src/project/boxWork';
-import { withTeam } from '../src/project/brief';
+import {
+  boxWork, COPY_NOTE, engineIsOld, NONE_NOTE, OLD_ENGINE_NOTE, OTHER_TEAM_NOTE, pressAgain, readSaves, saveNote, saveOn, teamOn, withSave,
+  type SaveState,
+} from '../src/project/boxWork';
+import { importedHere, withTeam } from '../src/project/brief';
 import { exportProject, importProject } from '../src/project/projectFile';
-import { starter } from '../src/project/starter';
+import { starter, startingProject } from '../src/project/starter';
+import type { Project } from '../src/project/types';
 
 const ours = withTeam(starter(), 'ours1234');
 const theirs = withTeam(starter(), 'them5678');
 
+const synth = () => startingProject('melodic_synth')!;
+/** What a box sends after this project was saved to it. */
+const saved = (project: Project, save: string) => JSON.parse(JSON.stringify(withSave(project, save)));
+
 describe('whose work a box holds', () => {
-  it('reads the team id out of what the box sent', () => {
+  const work = (project: Project, box: unknown, saves: string[] = [], simulated = false) => boxWork(project, box, saves, simulated);
+
+  it('reads the team id and the save id out of what the box sent', () => {
     expect(teamOn(theirs)).toBe('them5678');
-    for (const box of [null, undefined, 'x', 7, [], {}, { brief: null }, { brief: { team: 'bad id!' } }, starter()]) expect(teamOn(box)).toBe('');
+    expect(saveOn(saved(theirs, 'save0001'))).toBe('save0001');
+    for (const box of [null, undefined, 'x', 7, [], {}, { brief: null }, { brief: { team: 'bad id!', save: 'bad id!' } }, { brief: { save: 7 } }, starter()]) {
+      expect(teamOn(box)).toBe('');
+      expect(saveOn(box)).toBe('');
+    }
   });
 
-  it('another team is an id that is not ours', () => {
-    expect(isOtherTeams(ours, theirs)).toBe(true);
-    expect(isOtherTeams(ours, withTeam(starter(), 'ours1234'))).toBe(false);
+  it('is ours when it holds the last save from here', () => {
+    expect(work(ours, saved(ours, 'save0001'), ['save0001'])).toBe('ours');
   });
 
-  it('a box with an id is another team when this Chromebook has no id yet', () => {
-    expect(isOtherTeams(starter(), theirs)).toBe(true);
+  it('another team is an id that is not ours, whatever else it holds', () => {
+    expect(work(ours, theirs, ['save0001'])).toBe('other');
+    expect(work(ours, saved(theirs, 'save0001'), ['save0001'])).toBe('other');
+    expect(work(starter(), theirs)).toBe('other');                          // this Chromebook has no id yet
+    expect(work(ours, theirs, [], true)).toBe('other');
   });
 
-  it('a fresh box, an older one, the virtual one or no answer is never another team', () => {
-    for (const box of [starter(), {}, null, undefined, ours]) expect(isOtherTeams(ours, box)).toBe(false);
-    expect(isOtherTeams(starter(), starter())).toBe(false);
+  it('a spare, a new flash or a lost project.json never takes the place of work that was saved', () => {
+    for (const box of [starter(), { ...starter(), name: 'Fallback' }, saved(starter(), 'save9999')]) expect(work(ours, box, ['save0001'])).toBe('none');
   });
 
-  it('the id goes through an export and an import', () => {
-    const back = importProject(exportProject(ours, '', []));
-    expect(back.ok && isOtherTeams(back.file.project, ours)).toBe(false);
+  it('our own id with an older save is a copy', () => {
+    expect(work(ours, saved(ours, 'save0001'), ['save0002'])).toBe('copy');
+    expect(work(ours, ours, ['save0002'])).toBe('copy');
+    expect(work(ours, ours)).toBe('copy');                                  // saved from another Chromebook
+  });
+
+  it('a save that broke off may or may not have reached the box, so both count', () => {
+    for (const save of ['save0003', 'save0002']) expect(work(ours, saved(ours, save), ['save0003', 'save0002'])).toBe('ours');
+  });
+
+  it('a Chromebook and a box that were never saved to are ours', () => {
+    expect(work(starter(), starter())).toBe('ours');
+    expect(work(ours, starter())).toBe('ours');                             // an export makes an id, but nothing was saved
+  });
+
+  it('another kind of box is never ours: its beat does not fit', () => {
+    expect(work(synth(), starter())).toBe('none');
+    expect(work(synth(), starter(), [], true)).toBe('none');
+    expect(work(withTeam(synth(), 'ours1234'), saved(ours, 'save0001'), ['save0001'])).toBe('copy');
+  });
+
+  it('the virtual box started from this project', () => {
+    expect(work(ours, ours, ['save0002'], true)).toBe('ours');
+    expect(work(ours, starter(), ['save0002'], true)).toBe('ours');
+  });
+
+  it('no answer is nothing against it', () => {
+    for (const box of [null, undefined, 'x', 7]) expect(work(ours, box, ['save0001'])).toBe('ours');
+  });
+
+  it('the id goes through an export and an import, and the save id does not', () => {
+    const back = importProject(exportProject(saved(ours, 'save0001'), '', []));
     expect(back.ok && teamOn(back.file.project)).toBe('ours1234');
+    expect(back.ok && saveOn(back.file.project)).toBe('');
+  });
+
+  it('stored save ids are read safely', () => {
+    expect(readSaves(['save0001', 'bad id!', 7, 'save0002'])).toEqual(['save0001', 'save0002']);
+    expect(readSaves(['save0001', 'save0002', 'save0003', 'save0004'])).toHaveLength(3);
+    for (const stored of [null, 'x', {}, 7]) expect(readSaves(stored)).toEqual([]);
+  });
+});
+
+describe('an imported project', () => {
+  it('keeps the id made on this Chromebook, so two teams with one file stay two teams', () => {
+    expect(teamOn(importedHere(theirs, ours))).toBe('ours1234');
+    expect(importedHere(theirs, ours).sounds).toBe(theirs.sounds);
+  });
+
+  it('gives its id to a Chromebook that has none, so a team can move', () => {
+    expect(importedHere(theirs, starter())).toBe(theirs);
+  });
+
+  it('a file with no id, such as a catch-up file, leaves each team its own', () => {
+    const catchUp = importProject(exportProject(starter(), '', []));
+    expect(catchUp.ok && teamOn(importedHere(catchUp.file.project, ours))).toBe('ours1234');
+    expect(catchUp.ok && teamOn(importedHere(catchUp.file.project, starter()))).toBe('');
   });
 });
 
@@ -51,19 +119,34 @@ describe('an engine that needs an update', () => {
 
 describe('the line about saving', () => {
   const at = (over: Partial<SaveState> = {}) => {
-    const note = saveNote({ connected: true, simulated: false, otherTeam: false, carried: false, replaced: false, ...over });
+    const note = saveNote({ connected: true, simulated: false, holds: 'ours', carried: false, replaced: false, ...over });
     return note && `${note.lead} ${note.next}`;
   };
 
   it('says nothing when there is nothing to say, or no box', () => {
     expect(at()).toBeNull();
-    expect(at({ connected: false, replaced: true, otherTeam: true, carried: true })).toBeNull();
+    expect(at({ connected: false, replaced: true, holds: 'other', carried: true })).toBeNull();
   });
 
   it('warns about another team first', () => {
-    expect(at({ otherTeam: true, carried: true, replaced: true })).toBe(OTHER_TEAM_NOTE);
+    expect(at({ holds: 'other', carried: true, replaced: true })).toBe(OTHER_TEAM_NOTE);
     expect(OTHER_TEAM_NOTE).toBe("This box has another team's work. Press Save to box to put yours on it.");
-    expect(at({ otherTeam: true, simulated: true })).toBe(OTHER_TEAM_NOTE);
+    expect(at({ holds: 'other', simulated: true })).toBe(OTHER_TEAM_NOTE);
+  });
+
+  it('says what a box without our last save holds, after what is waiting here', () => {
+    expect(at({ holds: 'none' })).toBe('This box does not have your work yet. Press Save to box to put it on.');
+    expect(at({ holds: 'copy' })).toBe('This box has a different copy of your work. Press Save to box to put this one on it.');
+    for (const holds of ['none', 'copy'] as const) {
+      expect(at({ holds, carried: true })).toContain('Your virtual box work is here.');
+      expect(at({ holds, replaced: true })).toContain('Your new project is here.');
+    }
+  });
+
+  it('says press again when only Save to box found it out', () => {
+    expect(pressAgain('other')).toBe("this box has another team's work. Press Save to box again to put yours on it.");
+    expect(pressAgain('none')).toBe('this box does not have your work yet. Press Save to box again to put it on.');
+    for (const note of [NONE_NOTE, COPY_NOTE, OTHER_TEAM_NOTE]) for (const line of note.split('. ')) expect(line.split(' ').length).toBeLessThan(25);
   });
 
   it('says virtual box work is waiting, on a real box only', () => {
