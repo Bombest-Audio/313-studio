@@ -291,8 +291,9 @@ class MelodicSynthTest(unittest.TestCase):
         self.assertEqual(b.engine.project["sounds"], self.project["sounds"])
 
     def test_wave_root_and_scale_change_every_pad_and_a_team_sound_stays(self):
-        code = read(self.paths[1]).replace('"triangle"', '"saw"', 1).replace("ROOT = 110", "ROOT = 220")
-        code = code.replace("[0, 3, 5, 7, 10]", "[0, 2, 4, 5, 7, 9, 11]", 1)
+        """Also when every copy of a starter value in the file is replaced, as find and replace does."""
+        code = read(self.paths[1]).replace('"triangle"', '"saw"').replace("ROOT = 110", "ROOT = 220")
+        code = code.replace("[0, 3, 5, 7, 10]", "[0, 2, 4, 5, 7, 9, 11]")
         raw = json.loads(read(self.paths[0]))
         raw["sounds"]["ours"] = {"wave": "square", "pitch": 333}
         raw["pads"][11] = "ours"
@@ -335,7 +336,7 @@ class MelodicSynthTest(unittest.TestCase):
         raw = json.loads(read(self.paths[0]))
         raw["sounds"]["n5"].update(pitch=300, wave="square")
         for old, new, want in (("ROOT = 110", "ROOT = 220", (392, "square")), ('"triangle"', '"saw"', (300, "saw"))):
-            b = SimBox(project_text=json.dumps(raw), my_box_text=read(self.paths[1]).replace(old, new, 1))
+            b = SimBox(project_text=json.dumps(raw), my_box_text=read(self.paths[1]).replace(old, new))
             self.addCleanup(b.close)
             b.run(1.7)
             n5 = b.engine.project["sounds"]["n5"]
