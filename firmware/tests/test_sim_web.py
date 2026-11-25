@@ -98,6 +98,16 @@ class WebBoxTest(unittest.TestCase):
             self.assertIn(word, self.web.box.read_disk("my_box.py").decode())
             self.assertIn(word, sys.modules["my_box"].__loader__.get_source("my_box"))
 
+    def test_every_key_still_works_after_a_save(self):
+        self.start()
+        self.save("my_box.py", "import box\n")
+        self.run_for(4000)
+        for name in ("SOUND", "PATTERN", "TEMPO", "STEP", "MUTE", "PLAY", "SHIFT", "LIVE"):
+            for on in (True, False):
+                self.send(hand={"key": name, "on": on})
+                keys = [m for m in self.run_for(100) if m.get("ev") == "key"]
+                self.assertEqual([(m["name"], m["on"]) for m in keys], [(name, on)])
+
     def test_a_crash_names_the_line(self):
         self.start()
         self.save("my_box.py", "import box\n@box.on_pad\ndef hit(n):\n    box.beat.tempoo += 5\n")
