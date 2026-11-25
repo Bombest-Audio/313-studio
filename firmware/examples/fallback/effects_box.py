@@ -20,6 +20,8 @@ def measure():
         name = box.pads.sound(n)
         if name:
             lengths[name] = box.sounds[name].decay
+            if round(lengths[name], 3) == 0.06:         # saved while CHOP was on
+                lengths[name] = 0.3
 
 
 @box.on_pad
@@ -29,6 +31,7 @@ def remember(n):
         last = box.pads.sound(n)
 
 
+# LIVE records sounds, not effects. A recording always plays dry and whole.
 def change(word, send, longest):    # send is how much echo, 0 to 1. longest is in seconds
     for name in lengths:
         box.sounds[name].fx = send

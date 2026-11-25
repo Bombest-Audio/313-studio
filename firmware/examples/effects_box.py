@@ -16,10 +16,12 @@ last = None                         # the last dry sound you played
 @box.on_pad
 def remember(n):
     global last
-    if n < 12 and box.pads.sound(n):
-        last = box.pads.sound(n)
+    name = box.pads.sound(n)
+    if n < 12 and name and box.sounds[name].wave != "clip":     # a recording always plays dry
+        last = name
 
 
+# LIVE records sounds, not effects. Switch the effect with your thumb while the beat plays.
 def again(word):                    # show a word and play the last dry sound through the effect
     box.screen.text(word)
     name = last or box.pads.sound(0)
@@ -42,7 +44,7 @@ def crunch(n):                      # drive and lofi go from 0 to 1
 
 
 @box.on_pad
-def space(n):                       # echo is how loud, repeats is how many, time is seconds between them
+def space(n):                       # echo is how loud (up to 0.5), repeats how many, time is seconds
     if n == 14:
         box.effects.set(drive=0, lofi=0, echo=0.35, repeats=0.5, time=0.45)
         again("SPACE")
