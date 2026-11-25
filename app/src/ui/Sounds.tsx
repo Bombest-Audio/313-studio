@@ -4,6 +4,7 @@ import { buildPack, proseOf, type AiLogEntry } from '../ai/promptPack';
 import { LIMITS, projectFacts, type AskInput } from '../ai/packText';
 import { copyChatPrompt, type ChatDraft, type PatchDraft } from '../ai/chatDraft';
 import { freshName, parseRecipe } from '../project/soundRecipe';
+import { latestSoundNames } from '../state/useClips';
 import { PrintPanel } from './PrintPanel';
 import { PromptCopy } from './PromptCopy';
 import { Recorder } from './Recorder';
@@ -136,7 +137,7 @@ export function Sounds(props: {
         <Recorder boxNote={props.boxNote} playsDry={effectsBox}
           onRecordOnBox={props.connected ? () => props.onRecordOnBox(freshName(names, 'box_recording')) : undefined}
           onClip={(wav) => {
-          const name = freshName(names, 'my_recording');
+          const name = freshName(latestSoundNames(), 'my_recording');       // two seconds on, `names` can be old
           const clipId = `mic_${crypto.randomUUID().replaceAll('-', '')}`;
           props.onClip(clipId, wav);
           addSound(name, { wave: 'clip', pitch: 220, decay_ms: 1000, volume: 0.8, clip: `${clipId}.wav` });

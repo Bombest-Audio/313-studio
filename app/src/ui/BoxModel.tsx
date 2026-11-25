@@ -9,38 +9,44 @@ import { KNOB_IDS, knobLabel, knobWords } from './knobLabel';
 import type { Live } from './live';
 import { Oled } from './Oled';
 import { idleScreen } from './oledView';
-import { PAD_LETTERS, PadKeys } from './padKeys';
+import { PAD_LETTERS, padForCode, PadKeys } from './padKeys';
 
 const KNOB_SWEEP_DEGREES = 270;
 
-/** Press or let go of one part, once. `held` remembers what is down between renders, so a release always matches its press. */
-function hold(held: Set<string>, id: string, on: boolean, send: (on: boolean) => void) {
-  if (on === held.has(id)) return;
-  if (on) held.add(id);
-  else held.delete(id);
-  send(on);
+type Source = 'pointer' | 'key' | 'letter';        // a mouse or finger, Enter or Space on a focused part, a letter key
+const SOURCES: Source[] = ['pointer', 'key', 'letter'];
+
+/** Press or let go of one part, once. `held` remembers what holds what down between renders, so a release always matches
+ *  its press. A part held in two ways stays down until both let go. */
+export function hold(held: Set<string>, id: string, source: Source, on: boolean, send: (on: boolean) => void) {
+  const mine = `${source} ${id}`;
+  if (on === held.has(mine)) return;
+  const alone = !SOURCES.some((other) => other !== source && held.has(`${other} ${id}`));
+  if (on) held.add(mine);
+  else held.delete(mine);
+  if (alone) send(on);
 }
 
 /** Props that make an element press like a finger: down on press, up on release, and up again if the press is lost. */
 function pressable(held: Set<string>, id: string, send: (on: boolean) => void) {
-  const set = (on: boolean) => hold(held, id, on, send);
+  const set = (source: Source, on: boolean) => hold(held, id, source, on, send);
   return {
     onPointerDown: (e: PointerEvent) => {
       (e.currentTarget as Element).setPointerCapture?.(e.pointerId);
-      set(true);
+      set('pointer', true);
     },
-    onPointerUp: () => set(false),
-    onPointerCancel: () => set(false),
-    onLostPointerCapture: () => set(false),
+    onPointerUp: () => set('pointer', false),
+    onPointerCancel: () => set('pointer', false),
+    onLostPointerCapture: () => set('pointer', false),
     onKeyDown: (e: KeyboardEvent) => {
       if (e.key !== 'Enter' && e.key !== ' ') return;
       e.preventDefault();
-      if (!e.repeat) set(true);
+      if (!e.repeat) set('key', true);
     },
     onKeyUp: (e: KeyboardEvent) => {
-      if (e.key === 'Enter' || e.key === ' ') set(false);
+      if (e.key === 'Enter' || e.key === ' ') set('key', false);
     },
-    onBlur: () => set(false),
+    onBlur: () => set('key', false),
   };
 }
 
@@ -51,16 +57,25 @@ function usePadKeys(held: Set<string>, onHand: ((hand: Hand) => void) | undefine
   const playable = !!onHand;
   useEffect(() => {
     if (!playable) return;
-    const keys = new PadKeys((n, on) => hold(held, 'pad ' + n, on, () => send.current?.({ pad: n, on })));
-    const down = (e: KeyboardEvent) => keys.keyDown(e);
+    const keys = new PadKeys((n, on) => hold(held, 'pad ' + n, 'letter', on, () => send.current?.({ pad: n, on })));
+    let clicked: Element | null = null;
+    const pointer = (e: PointerEvent) => { clicked = (e.target as Element | null)?.closest?.('.bm-touch[role="button"]') ?? null; };
+    const down = (e: KeyboardEvent) => {
+      if (e.key === 'Tab') clicked = null;
+      // Chrome would draw its keyboard ring on the pad clicked last, as soon as a letter key plays another one.
+      else if (clicked && clicked === document.activeElement && padForCode(e.code) !== null) (clicked as SVGElement).blur();
+      keys.keyDown(e);
+    };
     const up = (e: KeyboardEvent) => keys.keyUp(e);
     const letGo = () => keys.releaseAll();
+    addEventListener('pointerdown', pointer);
     addEventListener('keydown', down);
     addEventListener('keyup', up);
     addEventListener('blur', letGo);
     document.addEventListener('visibilitychange', letGo);
     return () => {
       letGo();
+      removeEventListener('pointerdown', pointer);
       removeEventListener('keydown', down);
       removeEventListener('keyup', up);
       removeEventListener('blur', letGo);

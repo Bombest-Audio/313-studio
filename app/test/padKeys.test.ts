@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { PADS } from '../src/ui/boxLayout';
+import { hold } from '../src/ui/BoxModel';
 import { knobLabel, knobWords, shortTarget } from '../src/ui/knobLabel';
 import { isTyping, PAD_LETTERS, padForCode, PadKeys } from '../src/ui/padKeys';
 import { TARGETS } from '../src/project/options';
@@ -52,6 +53,23 @@ describe('letter keys for the pads', () => {
     pads.releaseAll();
     pads.keyUp({ code: 'KeyX' });
     expect(said).toEqual(['1 on', '2 on', '1 off', '2 off']);
+  });
+});
+
+describe('a part held in two ways', () => {
+  it('goes down once and comes up when the last one lets go', () => {
+    const held = new Set<string>();
+    const said: boolean[] = [];
+    const say = (on: boolean) => said.push(on);
+    hold(held, 'pad 5', 'pointer', true, say);
+    hold(held, 'pad 5', 'letter', true, say);
+    hold(held, 'pad 5', 'letter', false, say);
+    hold(held, 'pad 5', 'key', false, say);                     // it lost the keyboard: the mouse still holds it
+    expect(said).toEqual([true]);
+    hold(held, 'pad 5', 'pointer', false, say);
+    hold(held, 'pad 5', 'pointer', false, say);
+    expect(said).toEqual([true, false]);
+    expect(held.size).toBe(0);
   });
 });
 
