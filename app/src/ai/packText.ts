@@ -42,7 +42,7 @@ export const LIMITS = {
 
 // The only values a fact may take. A name or target is one token: letters, digits, "_", "-" and (targets) ".".
 // No spaces, no newlines, no backticks, so a fact can never start a new line or a new section of the prompt.
-export const PERSONALITIES = ['beat_machine', 'pocket_synth', 'midi_controller', 'rhythm_game', 'addon_mod', 'custom'] as const;
+export const PERSONALITIES = ['beat_machine', 'melodic_synth', 'effects_box', 'pocket_synth', 'midi_controller', 'rhythm_game', 'addon_mod', 'toolkit', 'custom'] as const;
 export const ACTIONS = ['none', 'tempo_up', 'tempo_down', 'next_pattern', 'prev_pattern', 'randomize', 'clear', 'toggle_play'] as const;
 const SOUND_NAME = /^[A-Za-z0-9_-]+$/;
 const TARGET = /^[a-z][A-Za-z0-9_-]*(\.[A-Za-z0-9_-]+){0,3}$/;
@@ -78,14 +78,22 @@ export function projectFacts(p: Project): ProjectFacts {
   };
 }
 
+/** What each of the three boxes starts as, so an answer builds on it. Written here, never read from a project. */
+const ABOUT: Record<string, string> = {
+  beat_machine: 'Drum machine: each pad plays its own drum.',
+  melodic_synth: 'Melodic synth: the pads play notes n1 to n16, low to high. WAVE, ROOT and SCALE at the top of my_box.py set them.',
+  effects_box: 'Effects processor: pads 1 to 12 play dry sounds. Pads 13, 14 and 15 switch the effects to DRY, CRUNCH and SPACE in my_box.py.',
+};
+
 function summary(f: ProjectFacts): string {
+  const about = Object.hasOwn(ABOUT, f.personality) ? ` (${ABOUT[f.personality]})` : '';
   const pads = f.pads.map((s, i) => `${i}:${s ?? '-'}`).join(' ');
   return [
-    `Starting point: ${f.personality}`,
+    `Starting point: ${f.personality}${about}`,
     `Sounds: ${f.sounds.join(', ')}`,
     `Pads (0-15, 0 = bottom left): ${pads}`,
     `Tempo ${f.tempo} BPM, ${f.patterns} pattern(s)`,
-    `Knobs: TONE -> ${f.knobs.tone}, DECAY -> ${f.knobs.decay}, FX -> ${f.knobs.fx}`,
+    `Knobs from the left: knob 1 -> ${f.knobs.tone}, knob 2 -> ${f.knobs.decay}, knob 3 -> ${f.knobs.fx}`,
     `Tilt left/right -> ${f.tilt}; shake -> ${f.shake}; swipes -> up ${f.swipes.up}, down ${f.swipes.down}, left ${f.swipes.left}, right ${f.swipes.right}`,
   ].join('\n');
 }
@@ -103,7 +111,8 @@ export function fence(body: string, lang = ''): string {
 }
 
 export const INTRO =
-  'You are helping a high school team at D-Hack program their 313 Box, a handheld beat machine that runs CircuitPython. ' +
+  'You are helping a high school team at D-Hack program their 313 Box, a handheld music box with 16 pads, 3 knobs and a small screen that runs CircuitPython. ' +
+  'Each team made its box a drum machine, a melodic synth or an effects processor. ' +
   'The box already runs an engine that plays pads, the beat and the knobs. The team adds behaviour in one file, my_box.py, using only the `box` API below.';
 
 /** What the AI chat must reply with, per kind of ask. It sits above the student data, never inside a fence. */
@@ -113,7 +122,10 @@ export function kindRules(kind: AskKind): string {
       'Rules for your answer:\n' +
       '1. Reply with ONE complete my_box.py in a single ```python code block (keep everything that already works).\n' +
       '2. Use only the box API described below and plain Python. No other imports, no while True loops, no time.sleep.\n' +
-      '3. After the code, give at most three short bullets saying what you changed, in words a 15-year-old would use.'
+      '3. After the code, give at most three short bullets saying what you changed, in words a 15-year-old would use.\n' +
+      '4. Use only the sound names in the Sounds line of "Their project", spelled the same way. Never make up a sound name.\n' +
+      '5. The team counts pads from 1 and knobs from the left. In code pad 1 is n == 0, pad 16 is n == 15, and knob 1 is box.knobs.one.\n' +
+      '6. Keep every hook they have. Put a new job in its own hook, so one mistake pauses only that job.'
     );
   }
   if (kind === 'explain') return 'Explain the selected lines to a high schooler in 3-5 short sentences. Do not rewrite the code.';
