@@ -47,6 +47,121 @@ describe('lessons', () => {
     for (const [, img] of deck.matchAll(/url\('\.\.\/img\/([a-z]+\.webp)'\)/g)) expect(() => read(`img/${img}`)).not.toThrow();
   });
 
+  // The decks someone who never saw the box can teach: a core path that fits its slot, then an Extra divider.
+  const SLOTS: Record<string, { core: number; min: number }> = {
+    'kickoff.html': { core: 4, min: 10 }, 'workshop-1.html': { core: 7, min: 25 }, 'workshop-2.html': { core: 7, min: 20 },
+    'workshop-3.html': { core: 8, min: 20 }, 'sprint.html': { core: 5, min: 10 }, 'pitch.html': { core: 6, min: 15 },
+  };
+  const timed = Object.keys(SLOTS);
+  const PARTS = ['TIME', 'SAY', 'DO', 'EXPECT', 'IF NOT', 'CUT'];
+  // The parts and tools this event does not have. "power switch" is not on the box: the cable turns it on.
+  const NOT_HERE = /sensor|tilt|batter(y|ies)|power switch|box mic|swipe|shake/i;
+
+  const slidesOf = (name: string) => [...read(`decks/${name}`).matchAll(/<section data-label="[^"]+"[\s\S]*?<\/section>/g)].map((m) => m[0]);
+  const dividerOf = (name: string) => slidesOf(name).findIndex((slide) => /^<section [^>]*\bdata-extra\b/.test(slide));
+  const coreOf = (name: string) => slidesOf(name).slice(0, dividerOf(name));
+  const minOf = (slide: string) => Number(slide.match(/^<section [^>]*\bdata-min="(\d+)"/)?.[1]);
+  const notesOf = (slide: string) => slide.match(/<aside class="notes">([^<]+)<\/aside>/)![1]
+    .split('\n').map((line) => line.trim()).filter(Boolean);
+  const partOf = (slide: string, part: string) => notesOf(slide).find((line) => line.startsWith(`${part}: `))!.slice(part.length + 2);
+
+  it.each(timed)('deck %s: the core path fits its slot, and the rest comes after the Extra slide', (name) => {
+    const { core, min } = SLOTS[name];
+    expect(read(`decks/${name}`)).toContain(`data-slot="${min}"`);
+    expect(dividerOf(name)).toBe(core);
+    expect(slidesOf(name).length).toBeGreaterThan(core + 1);
+    expect(coreOf(name).reduce((sum, slide) => sum + minOf(slide), 0)).toBe(min);
+    for (const slide of slidesOf(name).slice(core)) expect(slide).not.toMatch(/data-min=/);
+  });
+
+  it.each(timed)('deck %s: every core slide has the six note parts, in order', (name) => {
+    for (const slide of coreOf(name)) {
+      expect(notesOf(slide).map((line) => line.match(/^([A-Z ]+): \S/)?.[1])).toEqual(PARTS);
+      expect(partOf(slide, 'TIME')).toBe(`${minOf(slide)} min`);
+    }
+  });
+
+  it.each(timed)('deck %s: nothing on it needs a part this event does not have', (name) => {
+    expect(slidesOf(name).join('\n')).not.toMatch(NOT_HERE);
+    expect(coreOf(name).join('\n')).not.toMatch(/add-?on/i);
+    expect(read(`decks/${name}`)).not.toMatch(/\bThomas\b/);
+  });
+
+  // Every "label" in what to do is copied from the app, so a rename there fails here.
+  const appText = [...['Beat', 'Box', 'BriefFields', 'Code', 'Connect', 'Controls', 'Knobs', 'LogEntryForm', 'MappingEditor', 'Pads',
+    'PanelView', 'PitchHelp', 'Screen', 'Sounds', 'Sparks', 'MissionsRail'].map((f) => `ui/${f}.tsx`), 'app.tsx', 'project/options.ts',
+    'missions/missions.ts'].map((f) => new TextDecoder().decode(readFileSync(new URL(`../src/${f}`, import.meta.url)))).join('\n');
+
+  it.each(timed)('deck %s: the buttons and boxes it names are in the app', (name) => {
+    for (const slide of coreOf(name)) {
+      for (const part of ['DO', 'IF NOT']) {
+        for (const [, label] of partOf(slide, part).matchAll(/"([^"]+)"/g)) expect(appText).toContain(label);
+      }
+    }
+  });
+
+  /** The words on a slide and in its notes, as sentences. */
+  const sentences = (html: string) => html.replace(/<pre>[\s\S]*?<\/pre>/g, '').replace(/<br>/g, ' ')
+    .replace(/<\/(p|li|h1|h2|b|span)>/g, '\n').replace(/<[^>]+>/g, '').replace(/&amp;nbsp;|&nbsp;/g, ' ')
+    .split(/[.?!]["']?(?:\s|$)|\n/).map((line) => line.trim()).filter(Boolean);
+
+  it.each([...timed.map((name) => `decks/${name}`), ...pages.filter((name) => name.startsWith('team-'))])('%s: every sentence is under 25 words', (name) => {
+    const body = read(name).replace(/<head>[\s\S]*?<\/head>/, '');
+    for (const sentence of sentences(body)) expect(sentence.split(/\s+/).length, sentence).toBeLessThan(25);
+  });
+
+  it('the schedule in docs/lessons.md gives each deck the same slot', () => {
+    const plan = readFileSync(new URL('../../docs/lessons.md', import.meta.url), 'utf8');
+    for (const [name, { core, min }] of Object.entries(SLOTS)) {
+      const row = plan.split('\n').find((line) => line.startsWith('|') && line.includes(`decks/${name}`))!;
+      const [, h1, m1, h2, m2] = row.match(/^\| (\d+):(\d+)-(\d+):(\d+) /)!.map(Number);
+      expect((((h2 - h1) * 60 + m2 - m1) + 720) % 720).toBe(min);
+      expect(row).toContain(`${core} core slides, ${min} min`);
+    }
+    expect(plan).not.toMatch(/\bThomas\b/);
+  });
+
+  it('the team pages take the same time as their slots', () => {
+    const minutes = (name: string) => [...read(name).matchAll(/<b>(\d+) min\.<\/b>/g)].reduce((sum, m) => sum + Number(m[1]), 0);
+    expect(minutes('team-kickoff.html')).toBe(SLOTS['kickoff.html'].min);
+    expect(minutes('team-sound.html')).toBe(SLOTS['workshop-1.html'].min);
+    expect(minutes('team-beat.html')).toBe(SLOTS['workshop-2.html'].min);
+    expect(minutes('team-code.html')).toBe(SLOTS['workshop-3.html'].min);
+    expect(minutes('team-demo.html')).toBe(SLOTS['sprint.html'].min + SLOTS['pitch.html'].min);
+    for (const name of pages.filter((page) => page.startsWith('team-'))) expect(read(name)).not.toMatch(NOT_HERE);
+  });
+
+  it('uses one set of team role names', () => {
+    const plan = readFileSync(new URL('../../docs/lessons.md', import.meta.url), 'utf8');
+    for (const text of [plan, read('team-kickoff.html'), read('decks/kickoff.html')]) {
+      for (const role of ['community lead', 'sound lead', 'tech lead', 'story lead']) expect(text.toLowerCase()).toContain(role);
+    }
+    for (const text of [plan, ...pages.map(read), ...timed.map((name) => read(`decks/${name}`))]) {
+      expect(text).not.toMatch(/product lead|Community and product|Sound and beat\.|Box and code|Story and demo/i);
+    }
+  });
+
+  it('the community card takes the same time everywhere', () => {
+    const card = readFileSync(new URL('../../docs/community-card.md', import.meta.url), 'utf8');
+    const slide = coreOf('kickoff.html').find((text) => text.includes('data-label="Community card"'))!;
+    expect(minOf(slide)).toBe(5);
+    expect(card).toContain('5 minutes');
+    expect(read('team-kickoff.html')).toMatch(/<b>5 min\.<\/b>[^<]*card/);
+  });
+
+  it('paces a talk against the core slides', () => {
+    let stage: any;
+    const registry = { get: () => undefined, define: (_: string, element: unknown) => { stage = element; } };
+    new Function('customElements', 'HTMLElement', read('decks/deck-stage.js'))(registry, class {});
+    const mins = [1, 5, 4];
+    expect(stage.pace(mins, 10, 1, 120)).toEqual({ left: 480, behind: 0 });      // inside its own minutes
+    expect(stage.pace(mins, 10, 1, 30)).toEqual({ left: 570, behind: -30 });     // slide 2 half a minute early
+    expect(stage.pace(mins, 10, 1, 420)).toEqual({ left: 180, behind: 60 });     // still on slide 2 at 7:00
+    expect(stage.pace(mins, 10, 1, 370)).toEqual({ left: 230, behind: 0 });      // ten seconds is on time
+    expect(stage.pace(mins, 10, 4, 630)).toEqual({ left: -30, behind: null });   // an extra slide has no plan
+    expect([stage.clock(0), stage.clock(65), stage.clock(1500.9), stage.clock(-3)]).toEqual(['0:00', '1:05', '25:00', '0:00']);
+  });
+
   it('the lessons index links every deck', () => {
     for (const name of decks.slice(0, -1)) expect(read('index.html')).toContain(`href="decks/${name}"`);
     expect(read('index.html')).not.toContain('href="decks/audio-loop.html"');
