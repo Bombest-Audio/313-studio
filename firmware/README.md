@@ -44,7 +44,7 @@ put stock CircuitPython on a bench box.
 2. **Hold MUTE** while the box reboots so the CIRCUITPY drive shows (boot.py isn't there yet the first time anyway).
 3. Copy everything in `CIRCUITPY/` to the drive and install the libraries:
    `circup install -r firmware/requirements.txt` (or copy them from the matching Adafruit bundle into `CIRCUITPY/lib/`).
-4. Power-cycle without MUTE. The screen shows `313 READY`; the drive is hidden and 313 Studio can connect.
+4. Power-cycle without MUTE. The screen shows 313, then the pad grid; the drive is hidden and 313 Studio can connect.
 
 Check on the first flash: `import audiodelays, audiofilters, synthio, ulab` at the REPL, and whether the OLED is an
 SH1106 or SSD1306 (set `OLED_DRIVER` in `lib/box/pins.py`).

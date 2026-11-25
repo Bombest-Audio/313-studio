@@ -5,7 +5,7 @@ export function Connect(props: { supported: boolean; onConnect: () => void; onVi
       <h1 style={{ fontSize: '48px', lineHeight: 1.05 }}>Make your 313 Box sound like you.</h1>
       <ol>
         <li>Plug the USB-C cable into the box and the Chromebook.</li>
-        <li>Slide the power switch on. The screen says <b>313 READY</b>.</li>
+        <li>The cable turns the box on. Wait until its screen shows <b>313</b>, then the pad grid.</li>
         <li>Press <b>Connect my box</b>, pick <b>313 Box</b> in Chrome's list, then <b>Connect</b>.</li>
       </ol>
       {props.supported ? (
