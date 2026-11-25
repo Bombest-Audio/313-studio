@@ -100,6 +100,17 @@ what we believed, what the box showed, and how we found out. Numbers are from th
 - Look less, not less carefully: learn the fill rate and read again at three quarters of the predicted time. Heap
   checks fell from 32% to 20% of the loop on the event-box build, from 15% to 9% on the frozen one.
 
+## Many notes at once cost time, not sound (2026-11-25)
+
+- **Believed:** 16 filtered synth notes might be too much for 23 ms blocks.
+- **What the box showed:** five minutes of chords over the beat (5,048 pad hits, 15 notes sounding): 0 refill
+  recoveries. 95 of 100 steps were at most 12 to 16 ms late. The worst was 82 ms, in a run that also pressed 15 pads
+  in one loop pass.
+- **Why, not yet proven:** making a note is Python work. Fifteen in one pass make the next step late, but the refill
+  job runs apart from the loop, so the sound never broke.
+- **How it was found:** the real engine on the box, with presses put in by a script and no one touching it. Switching
+  the effects every 350 ms for two minutes also gave 0 recoveries (steps at most 20 ms late).
+
 ## Open questions (good for students to argue about)
 
 - What made the one-in-700 slow collection?
