@@ -539,7 +539,10 @@ class OneBox(TempCase):
 
     def test_a_board_that_already_has_another_number(self):
         rows = [dict(zip(flash_box.LOG_COLUMNS, ["2", COMMIT[:12], "t", "PASS", "", "", UID]))]
-        self.fails_at("CIRCUITPY drive", "already box 2", rows=rows)
+        failed = self.fails_at("CIRCUITPY drive", "already box 2", rows=rows)
+        rows.append(dict(zip(flash_box.LOG_COLUMNS, failed)))
+        self.mac.state = "gone"
+        self.assertEqual(self.go(rows=rows, box=2)[3], "PASS", "the right number works after the wrong one")
 
     def test_a_file_that_reads_back_wrong(self):
         self.mac.corrupts = "code.py"

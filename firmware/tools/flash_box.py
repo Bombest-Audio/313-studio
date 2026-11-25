@@ -423,12 +423,13 @@ def already_passed(rows: list[dict[str, str]], box: int) -> bool:
 
 
 def other_number(rows: list[dict[str, str]], box: int, board_id: str | None) -> str | None:
-    """The number this very board was given before, if it is not this one."""
+    """The number this very board passed under, if it is not this one. A FAIL does not give a board its number: a
+    mistyped number ends in a FAIL, and the right number must still work after it."""
     if not board_id:
         return None
     for row in reversed(rows):
-        if row["board_id"] == board_id and row["box"] != str(box):
-            return row["box"]
+        if row["board_id"] == board_id and row["result"] == "PASS":
+            return row["box"] if row["box"] != str(box) else None
     return None
 
 
