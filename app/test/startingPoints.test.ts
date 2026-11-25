@@ -178,29 +178,29 @@ describe('the starting point cards', () => {
     return { calls, click, card, buttons, tree };
   }
 
-  it('shows three boxes, each with its table sign, and the rest apart', () => {
-    expect(BOXES.map((b) => [b.title, b.sign])).toEqual([['Drum machine', 'D'], ['Melodic synth', 'S'], ['Effects processor', 'E']]);
+  it('shows four boxes, each with its table sign, and the rest apart', () => {
+    expect(BOXES.map((b) => [b.title, b.sign])).toEqual([['Drum machine', 'D'], ['Melodic synth', 'S'], ['Effects processor', 'E'], ['Melody game', 'G']]);
     const { buttons, card, tree } = cards(starter(), BOXES);
-    expect(buttons.map((b) => b.props.role)).toEqual([undefined, undefined, undefined]);      // plain buttons: no arrow keys to expect
+    expect(buttons.map((b) => b.props.role)).toEqual([undefined, undefined, undefined, undefined]);      // plain buttons: no arrow keys to expect
     expect(tree.find((e) => e.props.role === 'group')!.props['aria-label']).toBe('Pick your box');
     expect(card('Drum machine').type).toBe('button');
-    expect(MORE_POINTS.map((p) => p.id)).toEqual(['pocket_synth', 'midi_controller', 'rhythm_game', 'addon_mod']);
+    expect(MORE_POINTS.map((p) => p.id)).toEqual(['pocket_synth', 'midi_controller', 'addon_mod']);
   });
 
   it('marks a card only once the team picked it, and says so', () => {
     const before = cards(team(), BOXES);
-    expect(before.buttons.map((b) => b.props['aria-pressed'])).toEqual([false, false, false]);
+    expect(before.buttons.map((b) => b.props['aria-pressed'])).toEqual([false, false, false, false]);
     expect(before.buttons.some((b) => textIn(b.props.children).includes('Picked'))).toBe(false);
     const after = cards({ ...team(), brief: { ...team().brief!, picked: true } }, BOXES);
-    expect(after.buttons.map((b) => b.props['aria-pressed'])).toEqual([true, false, false]);
-    expect(after.buttons.map((b) => textIn(b.props.children).endsWith('Picked'))).toEqual([true, false, false]);
+    expect(after.buttons.map((b) => b.props['aria-pressed'])).toEqual([true, false, false, false]);
+    expect(after.buttons.map((b) => textIn(b.props.children).endsWith('Picked'))).toEqual([true, false, false, false]);
   });
 
   it('another box hands over to the load, and sets nothing itself', () => {
     const { calls, click } = cards(team());
     click('Melodic synth');
-    click('Melody game');
-    expect(calls.starts).toEqual(['melodic_synth', 'rhythm_game']);
+    click('Pocket synth');
+    expect(calls.starts).toEqual(['melodic_synth', 'pocket_synth']);
     expect(calls.briefs).toEqual([]);
   });
 

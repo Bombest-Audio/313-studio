@@ -7,7 +7,7 @@ are `app/src/project/types.ts`. Change all three together.
 | Key | Shape | Notes |
 | --- | --- | --- |
 | `format` | `1` | Bump only with a migration in project.py and the app |
-| `name`, `personality` | strings | personality: beat_machine, melodic_synth, effects_box (the three boxes), pocket_synth, midi_controller, rhythm_game, addon_mod, toolkit |
+| `name`, `personality` | strings | personality: beat_machine, melodic_synth, effects_box, rhythm_game (the four boxes; rhythm_game is the melody game), pocket_synth, midi_controller, addon_mod, toolkit |
 | `volume` | 0-1 | Firmware caps at half on batteries |
 | `demo_lock` | bool | true: only pads and PLAY work on the box (`controls.py`). Default false |
 | `sounds` | name -> recipe | See below |
