@@ -39,9 +39,13 @@ def bend():
 | `box.beat.tempo` | Beats per minute, 60-180 (read or set, e.g. `box.beat.tempo += 5`) |
 | `box.beat.swing` | 0.0-0.6 |
 | `box.beat.play()`, `.stop()`, `.toggle_play()`, `.playing` | Start, stop, is it playing |
-| `box.beat.step`, `box.beat.current` | Step playing now (0-15), pattern number (0-15) |
-| `box.beat.next_pattern()`, `.prev_pattern()`, `.select(n)` | Change pattern |
+| `box.beat.step`, `box.beat.current` | Step playing now (0-15, -1 just after PLAY), pattern number (0-15) |
+| `box.beat.step_ms()` | How long one step lasts, in ms |
+| `box.beat.next_pattern()`, `.prev_pattern()`, `.select(n)` | Change pattern now |
+| `box.beat.queue(n)` | Change to pattern `n` when the bar ends |
+| `box.beat.add_empty()`, `len(box.beat.patterns)` | Add an empty pattern and go to it (False when there are 16), how many patterns there are |
 | `box.beat.toggle(sound, step)`, `.set_step(sound, step, on)`, `.is_on(sound, step)`, `.clear()` | Edit the pattern |
+| `box.beat.sounds_at(step)` | List of the sound names on that step of the pattern |
 | `box.effects.set(drive=0.5, lofi=0.6, echo=0.3, repeats=0.5, time=0.45)` | Effects on every sound except recordings: recordings play dry. `drive` and `lofi` are 0-1, `echo` 0-0.5, `repeats` 0-0.95, `time` 0.02-0.5 seconds. Left out: `drive`, `lofi` and `echo` go to 0, `repeats` to 0.4, `time` stays. |
 | `box.effects.drive`, `.lofi`, `.echo`, `.repeats`, `.time` | Read or set one effect, e.g. `box.effects.echo = 0.3`. With `echo` at 0, `repeats` waits until the echo is back. Another name stops the hook with an error. |
 | `box.knobs.one`, `.two`, `.three` | Knob positions from the left, 0.0-1.0. Same knobs: `.tone`, `.decay`, `.fx` |

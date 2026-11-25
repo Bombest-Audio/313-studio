@@ -11,7 +11,7 @@ export interface FriendlyError {
 
 export const KNOWN: Record<string, string[]> = {
   Beat: ['tempo', 'swing', 'playing', 'step', 'current', 'patterns', 'play', 'stop', 'toggle_play', 'next_pattern',
-    'prev_pattern', 'select', 'toggle', 'set_step', 'is_on', 'clear', 'randomize'],
+    'prev_pattern', 'select', 'queue', 'add_empty', 'step_ms', 'sounds_at', 'toggle', 'set_step', 'is_on', 'clear', 'randomize'],
   Sound: ['pitch', 'decay', 'attack', 'tone', 'volume', 'fx', 'wave', 'play'],
   Screen: ['text', 'number', 'clear'],
   Motion: ['tilt_x', 'tilt_y', 'shaking'],
