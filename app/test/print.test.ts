@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { DRY_SAMPLES } from '../src/audio/drySamples';
 import { echoSamples } from '../src/audio/effects';
-import { effectsAreOff, effectWords, PRINT_SECONDS, printPair, printThrough } from '../src/audio/print';
+import { effectsAreOff, effectWords, fxFromBox, PRINT_SECONDS, printPair, printThrough } from '../src/audio/print';
 import { BOX_RATE, decodeWav, encodeWav } from '../src/audio/wav';
-import { starter } from '../src/project/starter';
+import { setPath, starter } from '../src/project/starter';
 import type { Project } from '../src/project/types';
-import { dryFor, printChoices } from '../src/ui/PrintPanel';
+import { keepUsed } from '../src/state/clipStore';
+import { dryFor, printChoices, printName, putOnPads, type PrintProps } from '../src/ui/PrintPanel';
 
 const fx = (over: Partial<Project['fx']> = {}): Project['fx'] => ({ echo: { mix: 0, time_ms: 100, feedback: 0.5 }, crush: 0, drive: 0, ...over });
 const peak = (s: Float32Array) => s.reduce((most, v) => Math.max(most, Math.abs(v)), 0);
@@ -64,6 +65,18 @@ describe('printing', () => {
     expect(effectsAreOff(fx({ echo: { mix: 0.3, time_ms: 100, feedback: 0.5 } }))).toBe(false);
     expect(effectWords(fx({ drive: 0.4, crush: 0.25 }))).toBe('Drive 40%, lo-fi 25%, echo 0%');
   });
+  it('reads the effects a box has now, and takes the quiet echo of "off" as off', () => {
+    const box = starter();
+    box.fx = fx({ drive: 0.72, echo: { mix: 0.006, time_ms: 450, feedback: 0 } });
+    expect(fxFromBox(structuredClone(box))).toEqual(box.fx);
+    expect(effectWords(box.fx)).toBe('Drive 72%, lo-fi 0%, echo 0%');
+    expect(effectsAreOff({ ...box.fx, drive: 0 })).toBe(true);
+    expect(fxFromBox({ fx: { drive: 9, crush: -1, echo: { mix: 0.2, time_ms: 9000, feedback: 2 } } }))
+      .toEqual({ drive: 1, crush: 0, echo: { mix: 0.2, time_ms: 500, feedback: 0.95 } });
+    for (const bad of [null, undefined, 'no', {}, { fx: null }, { fx: { drive: 1, crush: 0 } }, { fx: { drive: 1, crush: 0, echo: { mix: '1', time_ms: 100, feedback: 0 } } }]) {
+      expect(fxFromBox(bad)).toBeNull();
+    }
+  });
   it('leaves the sound alone when they are off, but for the last moment', () => {
     const dry = tone(1);
     const out = printThrough(dry, fx());
@@ -115,5 +128,86 @@ describe('what can be printed', () => {
     expect(dryFor('mine kick', project, clips)).toBeNull();
     expect(dryFor('mine nobody', project, clips)).toBeNull();
     expect(dryFor('pack nothing', project, clips)).toBeNull();
+  });
+});
+
+describe('putting a print on two pads', () => {
+  /** A page that takes every change, as app.tsx does. */
+  function page() {
+    const state = { project: starter(), clips: {} as Record<string, Uint8Array> };
+    const press = (choice: string, pad: number, drive = 0.5) => {
+      const props: PrintProps = {
+        project: state.project, busy: null,
+        onChange: (path, value) => { state.project = setPath(state.project, path, value); },
+        onAddSound: (name, recipe) => { state.project = { ...state.project, sounds: { ...state.project.sounds, [name]: recipe } }; },
+        onClip: (name, wav) => { state.clips = { ...state.clips, [name]: wav }; },
+      };
+      const note = putOnPads(props, choice, dryFor(choice, state.project, state.clips)!, pad, fx({ drive }));
+      state.clips = keepUsed(state.project.sounds, state.clips);
+      return note;
+    };
+    const prints = () => Object.keys(state.project.sounds).filter((name) => /^(dry|wet)_/.test(name));
+    return { state, press, prints };
+  }
+
+  it('says what it did, with the effects it used', () => {
+    const { state, press } = page();
+    expect(press('pack guitar', 8)).toBe('Pad 9 is dry. Pad 10 has your effects: Drive 50%, lo-fi 0%, echo 0%. Press Save to box to put them on your box.');
+    expect(state.project.pads.slice(8, 10)).toEqual(['dry_9', 'wet_10']);
+    expect(state.project.sounds.wet_10).toMatchObject({ wave: 'clip', clip: 'wet_10.wav', volume: 0.8 });
+    expect(Object.keys(state.clips)).toEqual(['dry_9', 'wet_10']);
+  });
+  it('uses the same sounds and files again, so a save does not grow', () => {
+    const { state, press, prints } = page();
+    for (const choice of ['pack guitar', 'pack guitar', 'pack drums', 'pack talk', 'pack guitar']) press(choice, 8);
+    expect(prints()).toEqual(['dry_9', 'wet_10']);
+    expect(Object.keys(state.clips)).toEqual(['dry_9', 'wet_10']);
+    const before = state.clips.wet_10;
+    state.project.sounds.wet_10.volume = 0.3;
+    press('pack guitar', 8, 0.9);
+    expect(state.clips.wet_10).not.toEqual(before);               // the new print, under the same name
+    expect(state.project.sounds.wet_10.volume).toBe(0.3);
+    press('pack bell', 10);
+    expect(prints()).toEqual(['dry_9', 'wet_10', 'dry_11', 'wet_12']);
+  });
+  it('takes a print back that a pad let go of', () => {
+    const { state, press, prints } = page();
+    press('pack guitar', 8);
+    state.project = setPath(state.project, 'pads.9', 'kick');
+    press('pack guitar', 8);
+    expect(prints()).toEqual(['dry_9', 'wet_10']);
+  });
+  it('never changes a print the team uses somewhere else', () => {
+    for (const use of [
+      (p: Project) => { p.pads[2] = 'wet_10'; },
+      (p: Project) => { p.sounds.my_sound = { ...p.sounds.wet_10 }; },
+      (p: Project) => { p.pads[9] = 'kick'; p.beat.patterns[0].wet_10 = 'x...............'; },
+    ]) {
+      const { state, press } = page();
+      press('pack guitar', 8);
+      const kept = state.clips.wet_10;
+      use(state.project);
+      press('pack guitar', 8, 0.9);
+      expect(state.project.pads[9]).toBe('wet_10_2');
+      expect(state.clips.wet_10).toBe(kept);
+      press('pack guitar', 8, 0.2);                               // and the new one is the one that is used again
+      expect(state.project.pads[9]).toBe('wet_10_2');
+    }
+  });
+  it('leaves a sound of the team with that name alone', () => {
+    const { state, press } = page();
+    state.project.sounds.wet_10 = { ...state.project.sounds.kick };
+    press('pack guitar', 8);
+    expect(state.project.pads[9]).toBe('wet_10_2');
+    expect(printName(state.project, 'wet', 9)).toBe('wet_10_2');
+  });
+  it('keeps a recording as its own dry sound', () => {
+    const { state, press, prints } = page();
+    state.project.sounds.my_recording = { wave: 'clip', pitch: 220, decay_ms: 1000, volume: 0.4, clip: 'mic_1.wav' };
+    state.clips = { mic_1: encodeWav(tone(1)) };
+    press('mine my_recording', 8);
+    expect(state.project.pads.slice(8, 10)).toEqual(['my_recording', 'wet_10']);
+    expect(prints()).toEqual(['wet_10']);
+    expect(state.project.sounds.wet_10.volume).toBe(0.4);
   });
 });

@@ -9,7 +9,7 @@ export interface Dirt { drive: number; crush: number }                       // 
 export interface EchoSetting { mix: number; seconds: number; feedback: number }
 
 const FULL_SCALE = 32768;
-const between = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
+export const between = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
 // ---------- the mix-down (synthio_mix_down_sample) ----------
 const KNEE = 28000;

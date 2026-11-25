@@ -47,6 +47,8 @@ export function Sounds(props: {
   code: string;
   onRecordOnBox: (name: string) => void;
   boxNote: string;
+  busy: string | null;
+  onBoxProject?: () => Promise<unknown>;
 }) {
   const names = Object.keys(props.project.sounds);
   const effectsBox = props.project.personality === 'effects_box';
@@ -132,7 +134,12 @@ export function Sounds(props: {
       <div class="row">
         <button class="btn" onClick={() => addSound(freshName(names), { ...s })}>New sound from this one</button>
       </div>
-      {effectsBox && <PrintPanel project={props.project} onChange={props.onChange} onAddSound={props.onAddSound} onClip={props.onClip} />}
+      {effectsBox && (
+        <PrintPanel
+          project={props.project} busy={props.busy} onChange={props.onChange} onAddSound={props.onAddSound} onClip={props.onClip}
+          onBoxProject={props.onBoxProject}
+        />
+      )}
       <div class="grid2">
         <Recorder boxNote={props.boxNote} playsDry={effectsBox}
           onRecordOnBox={props.connected ? () => props.onRecordOnBox(freshName(names, 'box_recording')) : undefined}
