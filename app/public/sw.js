@@ -12,7 +12,7 @@ self.addEventListener('install', (event) => {
 
 self.addEventListener('activate', (event) => {
   event.waitUntil(
-    caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== VERSION).map((k) => caches.delete(k)))),
+    caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== VERSION && !k.startsWith('313-pyodide-')).map((k) => caches.delete(k)))),
   );
   self.clients.claim();
 });
@@ -25,7 +25,7 @@ self.addEventListener('fetch', (event) => {
       (hit) =>
         hit ||
         fetch(event.request).then((res) => {
-          if (res.ok) {
+          if (res.ok && !url.pathname.startsWith('/pyodide/')) {     // Pyodide keeps its own cache (pyodideFiles.ts)
             const copy = res.clone();
             caches.open(VERSION).then((cache) => cache.put(event.request, copy));
           }
