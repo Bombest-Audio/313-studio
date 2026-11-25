@@ -26,6 +26,7 @@ export interface PanelViewProps {
   panel: Panel;
   project: Project;
   live: Live;
+  boxPattern: number | null;       // the pattern the box says it is on; null until it says
   code: string;
   connected: boolean;
   pluggedAddons: string[];
@@ -80,7 +81,7 @@ export function PanelView(p: PanelViewProps) {
         />
       );
     case 'beat':
-      return <Beat project={project} step={p.live.step} onChange={onChange} onTransport={p.onBeatTransport} />;
+      return <Beat project={project} step={p.live.step} boxPattern={p.boxPattern} onChange={onChange} onTransport={p.onBeatTransport} />;
     case 'controls':
       return (
         <Controls

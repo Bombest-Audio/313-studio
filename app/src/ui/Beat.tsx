@@ -1,24 +1,34 @@
-import { useMemo } from 'preact/hooks';
+import { useMemo, useRef } from 'preact/hooks';
 import { STEPS, type Project } from '../project/types';
-import { toggleStep } from '../project/pattern';
-import { starter } from '../project/starter';
+import { HOLD_MS, shownPattern, toggleStep } from '../project/pattern';
+import { starterFor } from '../project/starter';
 import { STEPS_GOAL, teamSteps } from '../missions/missions';
 
 export { countSteps, toggleStep } from '../project/pattern';
 
-const SHIPPED = starter();
-
 export function Beat(props: {
   project: Project;
   step: number;
+  boxPattern: number | null;        // the pattern the box says it is on; null until it says
   onChange: (path: string, value: unknown) => void;
   onTransport: (action: 'play' | 'stop') => void;
 }) {
   const { beat } = props.project;
-  const pattern = beat.patterns[beat.current] ?? {};
+  // The page follows the box, but never in the middle of a team's clicks: a click holds its pattern for a moment.
+  const held = useRef<{ pattern: number; until: number } | null>(null);
+  const shown = shownPattern(beat, props.boxPattern, held.current, performance.now());
+  const pattern = beat.patterns[shown] ?? {};
   const rows = props.project.pads.filter((s, i, all): s is string => !!s && all.indexOf(s) === i).slice(0, 8);
-  const count = useMemo(() => teamSteps(props.project, SHIPPED), [beat.patterns]);
+  const { personality } = props.project;
+  const shipped = useMemo(() => starterFor({ personality }), [personality]);
+  const onBox = props.boxPattern === null || props.boxPattern === shown;      // the playhead is in this pattern
+  const count = useMemo(() => teamSteps(props.project, shipped), [beat.patterns, shipped]);
   const done = count >= STEPS_GOAL;
+
+  function toggle(sound: string, step: number) {
+    held.current = { pattern: shown, until: performance.now() + HOLD_MS };
+    props.onChange(`beat.patterns.${shown}.${sound}`, toggleStep(pattern[sound], step));
+  }
 
   return (
     <>
@@ -44,16 +54,17 @@ export function Beat(props: {
             onInput={(e) => props.onChange('beat.swing', Number((e.target as HTMLInputElement).value))} />
           <b>{Math.round(beat.swing * 100)}%</b>
         </label>
+        {beat.patterns.length > 1 && <b>Pattern {shown + 1} of {beat.patterns.length}</b>}
       </div>
-      <div class="steps" role="grid" aria-label={`Pattern ${beat.current + 1}`}>
+      <div class="steps" role="grid" aria-label={`Pattern ${shown + 1}`}>
         {rows.map((sound) => [
           <b key={sound}>{sound.replace(/_/g, ' ')}</b>,
           ...Array.from({ length: STEPS }, (_, i) => {
             const on = pattern[sound]?.[i] === 'x';
-            const cls = ['step', Math.floor(i / 4) % 2 ? '' : 'alt', on ? 'on' : '', i === props.step ? 'head' : ''].join(' ');
+            const cls = ['step', Math.floor(i / 4) % 2 ? '' : 'alt', on ? 'on' : '', i === props.step && onBox ? 'head' : ''].join(' ');
             return (
               <button key={sound + i} class={cls} aria-pressed={on} aria-label={`${sound}, step ${i + 1}`}
-                onClick={() => props.onChange(`beat.patterns.${beat.current}.${sound}`, toggleStep(pattern[sound], i))} />
+                onClick={() => toggle(sound, i)} />
             );
           }),
         ])}

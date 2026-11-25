@@ -5,9 +5,11 @@ import { simUrl } from './serial/simUrl';
 import { helloSensors, type BoxMessage, type Hand } from './serial/link';
 import type { Sensor } from './project/sensors';
 import { saveFiles, type BoxFile } from './serial/rawRepl';
-import { chooseStartingPoint, setPath, starter, STARTER_MY_BOX } from './project/starter';
+import { chooseStartingPoint, setPath, starter, starterCodeFor, starterFor, STARTER_MY_BOX } from './project/starter';
+import { shownBox, shownName } from './project/boxes';
+import { engineIsOld, isOtherTeams, OLD_ENGINE_NOTE, saveNote } from './project/boxWork';
 import type { Project, SoundRecipe } from './project/types';
-import type { Brief } from './project/brief';
+import { briefOf, newTeamId, withTeam, type Brief } from './project/brief';
 import { VirtualBox } from './audio/virtualBox';
 import { explain, type FriendlyError } from './errors/friendly';
 import { Connect } from './ui/Connect';
@@ -17,12 +19,12 @@ import { EMPTY_CHAT, EMPTY_CODE_CHAT, type ChatDraft, type CodeChatDraft } from 
 import { MissionsRail } from './ui/MissionsRail';
 import { asView } from './ui/oledView';
 import type { AiLogEntry } from './ai/promptPack';
-import { adoptFromBox, keepNewRows, waitsForSave, withBoxBeat } from './project/adopt';
+import { adoptFromBox, keepNewRows, waitsForSave, withBoxBeat, withNewPatterns } from './project/adopt';
 import { acceptedCount, exportAiLog, markUsed, readAiLog, type UsedAnswer } from './ai/aiLog';
 import { upgradeProject } from './project/upgrade';
 import { exportProject, fileNameFor, importProject, missingClips } from './project/projectFile';
 import { lastWorking, remember, type Version } from './project/history';
-import { demoDetails, earnedIds, sensorWasUsed, type MissionState } from './missions/missions';
+import { demoDetails, earnedIds, sensorWasUsed, teamSoundOnPad, type MissionState } from './missions/missions';
 import { downloadText } from './download';
 import { useBootSplash } from './state/useBootSplash';
 import { useStored, useStoredBig } from './state/useStored';
@@ -56,6 +58,12 @@ export function App() {
   const [verifiedCode, setVerifiedCode] = useState<string | null>(null);
   const [replacementOnLoad] = useState(() => load<unknown>('project_replaced', false) === true);
   const replacedProject = useRef(replacementOnLoad);
+  const [replaced, setReplaced] = useState(replacementOnLoad);   // the same, for what the page shows
+  const [otherTeam, setOtherTeam] = useState(false);             // the connected box holds another team's work
+  const otherTeamRef = useRef(false);
+  const teamChecked = useRef(false);                             // this connection's box has said whose work it holds
+  const [boxPattern, setBoxPattern] = useState<number | null>(null);   // the pattern the box says it is on
+  const askedForPattern = useRef<number | null>(null);           // the pattern we last asked the box to send
   const [live, setLive] = useState<Live>(IDLE_LIVE);
   const [aiLog, setAiLog] = useStored<AiLogEntry[]>('ailog', () => [], readAiLog);
   const [earned, setEarned] = useStored<number[]>('missions_earned', () => [], fixEarned);
@@ -65,7 +73,7 @@ export function App() {
   const [soundDraft, setSoundDraft] = useState<ChatDraft>(EMPTY_CHAT);
   const [history, setHistory] = useStoredBig<Version[]>('history', []);
   const { clips, loaded: clipsLoaded, addClip, replaceClips, note: clipNote } = useClips(project.sounds);   // kept in IndexedDB
-  const [seen, setSeen] = useState({ pads: [] as number[], knobTargets: {} as MissionState['knobTargets'], sensor: false, saved: false });
+  const [seen, setSeen] = useState({ pads: [] as number[], knobTargets: {} as MissionState['knobTargets'], sensor: false, soundSaved: false });
   const clipsRef = useRef(clips);
   clipsRef.current = clips;
   const projectRef = useRef(project);
@@ -101,7 +109,7 @@ export function App() {
   function onKnob(knob: keyof Project['knobs']) {
     const mapping = projectRef.current.knobs[knob];
     const path = `knobs.${knob}`;
-    if (!mapping || replacedProject.current || sentSets.current[path] > 0 || refusedPaths.current.includes(path)) return;
+    if (!mapping || appWins() || sentSets.current[path] > 0 || refusedPaths.current.includes(path)) return;
     setSeen((seen) => seen.knobTargets[knob] === mapping.target ? seen : ({
       ...seen, knobTargets: { ...seen.knobTargets, [knob]: mapping.target },
     }));
@@ -157,11 +165,27 @@ export function App() {
   }
 
   function onBoxProject(boxProject: unknown) {
+    if (!teamChecked.current) {
+      teamChecked.current = true;
+      markOtherTeam(isOtherTeams(projectRef.current, boxProject));
+    }
     dumpWaiter.current?.(boxProject);
     dumpWaiter.current = null;
     const paths = refusedPaths.current;
     refusedPaths.current = [];
-    if (paths.length && !replacedProject.current) setProject((p) => paths.reduce((next, path) => adoptFromBox(next, path, boxProject), p));
+    if (paths.length && !appWins()) setProject((p) => paths.reduce((next, path) => adoptFromBox(next, path, boxProject), p));
+    if (askedForPattern.current !== null && !appWins() && !writing.current) setProject((p) => withNewPatterns(p, boxProject));
+  }
+
+  /** The beat played a step. A pattern made on the box is fetched once, so the Beat page can show it. */
+  function onStep(message: { step: number; pattern: number }) {
+    setLive((live) => ({ ...live, step: message.step }));
+    if (appWins() || !Number.isInteger(message.pattern)) return;     // the box is on its old project: nothing to follow
+    setBoxPattern(message.pattern);
+    const isNew = message.pattern >= projectRef.current.beat.patterns.length;
+    if (!isNew || askedForPattern.current === message.pattern || writing.current) return;
+    askedForPattern.current = message.pattern;
+    connRef.current?.send({ cmd: 'dump' });
   }
 
   function onMessage(m: BoxMessage) {
@@ -169,6 +193,8 @@ export function App() {
       boxSounds.current = Array.isArray(m.hello.sounds) ? m.hello.sounds : null;
       setHello({ engine: m.hello.engine, project: m.hello.project, addons: m.hello.addons, sensors: helloSensors(m.hello) });
       playBoot();
+      // Whose work is on this box? Asked once per connection, when the engine says it is up, so a box that was still starting answers too.
+      if (!teamChecked.current) connRef.current?.send({ cmd: 'dump' });
     }
     else if ('ev' in m && m.ev === 'pad') onPad(m);
     else if ('ev' in m && m.ev === 'key') onKey(m);
@@ -178,7 +204,7 @@ export function App() {
     else if ('ack' in m) onAck(m);
     else if ('project' in m) onBoxProject(m.project);
     else if ('s' in m) onSensors(m.s);
-    else if ('step' in m) setLive((live) => ({ ...live, step: m.step }));
+    else if ('step' in m) onStep(m);
     else if ('heard' in m) { if (connRef.current?.simulated) virtualBox.play(m.heard.recipe, hitOf(m.heard, performance.timeOrigin + performance.now(), clipsRef.current)); }
     else if ('screen' in m) setLive((live) => ({ ...live, screen: asView((m.screen as { view?: unknown } | null)?.view) ?? live.screen }));
     else if ('err' in m) onBoxError(m.err.text);
@@ -206,10 +232,12 @@ export function App() {
         setLastSavedDemo(null);
         setConn(null);
         setHello(null);
+        forgetBox();
         setLive((live) => ({ ...live, screen: null, step: -1 }));   // the box is gone: drop its last screen
       };
       connRef.current = c;
       boxSounds.current = null;
+      forgetBox();
       mark({ knobTargets: {}, sensor: false });
       setConsoleText('');
       setError(null);
@@ -229,19 +257,50 @@ export function App() {
     }
   }
 
+  /** The box on the other end may be a different one next time: what it said about its work does not carry over. */
+  function forgetBox() {
+    teamChecked.current = false;
+    markOtherTeam(false);
+    forgetPattern();
+  }
+
+  function forgetPattern() {
+    askedForPattern.current = null;
+    setBoxPattern(null);
+  }
+
+  function markOtherTeam(yes: boolean) {
+    otherTeamRef.current = yes;
+    setOtherTeam(yes);
+  }
+
+  /** True when Save to box writes this page's whole project: it was replaced here, or the box holds another team's work. */
+  const appWins = () => replacedProject.current || otherTeamRef.current;
+
+  /** The project with its team id, made here the first time a box or a file needs one. */
+  function ensureTeam(): Project {
+    const before = projectRef.current;
+    const after = withTeam(before, newTeamId());
+    if (after === before) return before;
+    projectRef.current = after;
+    setProject((p) => (p === before ? after : withTeam(p, briefOf(after).team)));
+    return after;
+  }
+
   /** Remember that work was made with no real box, so Save to box writes all of it to the next one. */
   function keepForRealBox(yes: boolean) {
     store('pretend_work', yes);
     setCarried(yes);
   }
 
-  /** The pretend box's disk: this project, its recordings, and the last code that worked here. */
+  /** The pretend box's disk: this project, its recordings, and the last code that worked on this kind of box. */
   function pretendDisk(safe: boolean): BoxDisk {
     const text = new TextEncoder();
-    const working = safe ? undefined : lastWorking(history)?.code;
+    const box = projectRef.current.personality;
+    const working = safe ? undefined : lastWorking(history, box)?.code;
     return {
       '/project.json': text.encode(JSON.stringify(projectRef.current)),
-      '/my_box.py': text.encode(working ?? STARTER_MY_BOX),
+      '/my_box.py': text.encode(working ?? starterCodeFor(projectRef.current)),
       ...Object.fromEntries(Object.entries(clipsRef.current).map(([name, wav]) => [`/sounds/${name}.wav`, wav])),
     };
   }
@@ -276,7 +335,8 @@ export function App() {
     }
     try {
       setProject((p) => setPath(p, path, value));
-      if (replacedProject.current || waitsForSave(path, value, boxSounds.current)) return;
+      if (otherTeamRef.current) setReplacement(true);      // this box never hears it, so the next save must write it, on any box
+      if (appWins() || waitsForSave(path, value, boxSounds.current)) return;
       if (conn) sentSets.current[path] = (sentSets.current[path] ?? 0) + 1;
       conn?.send({ set: path, v: value });
     } catch (e) {
@@ -292,6 +352,7 @@ export function App() {
   // Keep the app's replacement beat across reloads until a complete save reaches the box.
   function setReplacement(pending: boolean) {
     replacedProject.current = pending;
+    setReplaced(pending);
     store('project_replaced', pending);
     if (pending) {
       refusedPaths.current = [];
@@ -299,19 +360,27 @@ export function App() {
     }
   }
 
-  /** A starting point with its own project (and start from nothing): it replaces the project and code here, so it
-   *  asks first. The team's name, card and pitch stay. */
+  /** Switch to another starting point (or start from nothing): it replaces the project and code here, and asks first
+   *  if the team made something. The team's name, id, card and pitch stay, and so do earned missions. */
   function startFrom(id: string) {
     if (writing.current) {
       alert('Wait for the box to finish saving before switching projects.');
       return;
     }
-    const next = chooseStartingPoint(id, project, confirm);
+    const next = chooseStartingPoint(id, project, code, confirm);
     if (!next) return;
     setReplacement(true);
     setProject(next.project);
     setCode(next.code);
     replaceClips({});
+    startOver();
+  }
+
+  /** What missions 2, 4 and 7 remember is about the project that was just replaced. */
+  function startOver() {
+    mark({ soundSaved: false, knobTargets: {} });
+    setLastSavedDemo(null);
+    forgetPattern();
   }
 
   function playSound(name: string, where: 'box' | 'here' = conn ? 'box' : 'here') {
@@ -323,6 +392,7 @@ export function App() {
   async function writeToBox(label: string, prepare: (active: BoxConnection) => Promise<BoxFile[]> | BoxFile[], onSaved?: () => void) {
     if (!conn || writing.current) return;
     const active = conn;
+    const box = project.personality;
     writing.current = true;
     const generation = ++writeGeneration.current;
     setBusy(label);
@@ -340,7 +410,7 @@ export function App() {
       setTimeout(() => {
         if (connRef.current === active && writeGeneration.current === generation && errorCount.current === errorsBefore) {
           setVerifiedCode(code);
-          setHistory((h) => remember(h, code, new Date().toISOString()));
+          setHistory((h) => remember(h, code, new Date().toISOString(), box));
         }
       }, active.simulated ? STUCK_MS + RUN_CHECK_MS : RUN_CHECK_MS);
     } catch (e) {
@@ -380,11 +450,15 @@ export function App() {
     if (!clipsLoaded) return;
     let saved: Project;
     return writeToBox(label, async (active) => {
-      const before = projectRef.current;
-      if (replacedProject.current) {
+      const before = ensureTeam();
+      if (appWins()) {
         saved = before;
       } else {
         const reply = await requestBoxProject(active);
+        if (isOtherTeams(before, reply)) {        // the box did not say so when it connected: warn before writing over it
+          markOtherTeam(true);
+          throw new Error("this box has another team's work. Press Save to box again to put yours on it.");
+        }
         if (projectRef.current !== before) throw new Error('The project changed while reading the box. Press Save to box again.');
         saved = withBoxBeat(before, reply, false);
         if (saved === before) throw new Error('The box did not send its beat. Press Save to box again.');
@@ -394,13 +468,15 @@ export function App() {
       return [...clipFiles(), { path: '/project.json', data: JSON.stringify(saved, null, 1) }, { path: '/my_box.py', data: code }];
     }, () => {
       setReplacement(false);
+      markOtherTeam(false);
+      forgetPattern();
       if (!connRef.current?.simulated) keepForRealBox(false);
       setLastSavedDemo(demoDetails(saved));
-      mark({ saved: true });
+      if (teamSoundOnPad(saved, starterFor(saved))) mark({ soundSaved: true });
     });
   }
   const saveAll = () => writeProject('Save to box');
-  const runCode = () => replacedProject.current
+  const runCode = () => appWins()
     ? writeProject('Run')
     : writeToBox('Run', () => [{ path: '/my_box.py', data: code }]);
 
@@ -411,8 +487,9 @@ export function App() {
   /** Download the project file and report any recorded audio missing from the export. */
   function exportFile(): string | null {
     if (!clipsLoaded) return 'Wait for your recordings to load, then export again.';
-    downloadText(fileNameFor(project), exportProject(project, code, aiLog, clips));
-    return missingClips(project, clips).length
+    const named = ensureTeam();
+    downloadText(fileNameFor(named), exportProject(named, code, aiLog, clips));
+    return missingClips(named, clips).length
       ? 'Saved. Some recordings are missing from this file. Record them here to include their audio.'
       : null;
   }
@@ -422,15 +499,17 @@ export function App() {
     const result = importProject(text);
     if (!result.ok) return result.message;
     setReplacement(true);
-    setProject(result.file.project);
+    const { team } = briefOf(projectRef.current);      // a file with no team id keeps this Chromebook's
+    setProject(team ? withTeam(result.file.project, team) : result.file.project);
     replaceClips(result.clips);
     if (result.file.code) setCode(result.file.code);
     setAiLog(result.file.aiLog);
+    startOver();
     return null;
   }
 
   const goBack = () => {
-    const version = lastWorking(history);
+    const version = lastWorking(history, project.personality);
     if (version) setCode(version.code);
   };
 
@@ -438,14 +517,14 @@ export function App() {
   const sensors: Sensor[] | null = conn ? (hello?.sensors ?? null) : virtual ? [] : null;
   const missionState: MissionState = {
     project,
-    starter: starter(),
+    starter: starterFor(project),
     code,
-    starterCode: STARTER_MY_BOX,
+    starterCode: starterCodeFor(project),
     padsSeen: seen.pads,
     knobTargets: seen.knobTargets,
     sensorMoved: seen.sensor,
     sensors,
-    savedToBox: seen.saved,
+    soundSaved: seen.soundSaved,
     hookRan: code === verifiedCode,
     demoSaved: lastSavedDemo === demoDetails(project),
     aiAnswersUsed: acceptedCount(aiLog),
@@ -466,14 +545,17 @@ export function App() {
     );
   }
 
-  const lastGood = lastWorking(history);
+  const lastGood = lastWorking(history, project.personality);
   const canGoBack = !!lastGood && lastGood.code !== code;
+  const note = saveNote({ connected: !!conn, simulated: !!conn?.simulated, otherTeam, carried, replaced });
+  const kind = shownBox(project);
 
   return (
     <div class="shell">
       <header class="top">
         <div class="brand"><span class="mark"><i /><i /><i /><i /></span>313 STUDIO</div>
-        <strong>{project.name}</strong>
+        <strong>{shownName(project)}</strong>
+        {kind && <span class="hint">{kind}</span>}
         <span class="spacer" />
         {conn && !conn.simulated ? (
           <span class="pill ok"><span class="dot" />Box connected{hello ? ` · engine ${hello.engine}` : ''}</span>
@@ -491,14 +573,13 @@ export function App() {
           <MissionsRail state={missionState} earned={earnedNow} />
         </nav>
         <main>
-          {carried && conn && !conn.simulated && (
-            <p class="hint" role="status"><b>Your virtual box work is here.</b> Press Save to box to put it on this box.</p>
-          )}
+          {note && <p class="hint" role="status"><b>{note.lead}</b> {note.next}</p>}
+          {conn && !conn.simulated && hello && engineIsOld(hello.engine) && <p class="hint" role="status"><b>{OLD_ENGINE_NOTE}</b></p>}
           {virtual && <p class="hint" role="status">{virtualNote} You can still play the pads.</p>}
           {writeError && <div class="errcard" role="alert">{writeError}</div>}
           {clipNote && <p class="hint" role="alert">{clipNote}</p>}
           <PanelView
-            panel={panel} project={project} live={live} code={code} connected={!!conn}
+            panel={panel} project={project} live={live} boxPattern={boxPattern} code={code} connected={!!conn}
             pluggedAddons={hello?.addons ?? []} sensors={sensors} boxNote={boxNote} consoleText={consoleText} error={error}
             busy={busy} aiLog={aiLog} aiDraft={aiDraft} canGoBack={canGoBack}
             earned={earnedNow} onStartFrom={startFrom}
