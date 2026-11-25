@@ -146,13 +146,30 @@ describe('project file', () => {
 
 describe('run history', () => {
   it('keeps the newest versions and skips repeats', () => {
-    let h = remember([], 'a', 't1');
-    h = remember(h, 'a', 't2');
+    let h = remember([], 'a', 't1', 'beat_machine');
+    h = remember(h, 'a', 't2', 'beat_machine');
     expect(h).toHaveLength(1);
-    for (let i = 0; i < 15; i++) h = remember(h, `v${i}`, `t${i}`);
+    for (let i = 0; i < 15; i++) h = remember(h, `v${i}`, `t${i}`, 'beat_machine');
     expect(h).toHaveLength(MAX_VERSIONS);
-    expect(lastWorking(h)?.code).toBe('v14');
-    expect(lastWorking([])).toBeNull();
+    expect(lastWorking(h, 'beat_machine')?.code).toBe('v14');
+    expect(lastWorking([], 'beat_machine')).toBeNull();
+  });
+
+  it('goes back to code that worked on this box, never on another one', () => {
+    let h = remember([], 'drums', 't1', 'beat_machine');
+    h = remember(h, 'notes', 't2', 'melodic_synth');
+    expect(lastWorking(h, 'beat_machine')?.code).toBe('drums');
+    expect(lastWorking(h, 'melodic_synth')?.code).toBe('notes');
+    expect(lastWorking(h, 'effects_box')).toBeNull();
+    expect(remember(h, 'drums', 't3', 'beat_machine')).toBe(h);          // still the newest one for that box
+    for (let i = 0; i < 15; i++) h = remember(h, `v${i}`, `t${i}`, 'melodic_synth');
+    expect(lastWorking(h, 'beat_machine')?.code).toBe('drums');          // a busy second box does not push it out
+    expect(h).toHaveLength(MAX_VERSIONS + 1);
+  });
+
+  it('reads a version from before the box was kept as the drum machine', () => {
+    expect(lastWorking([{ at: 't', code: 'old' }], 'beat_machine')?.code).toBe('old');
+    expect(lastWorking([{ at: 't', code: 'old' }], 'effects_box')).toBeNull();
   });
 });
 
@@ -193,13 +210,15 @@ describe('describe a sound', () => {
 
 describe('mapping options', () => {
   it('every target is one the box accepts', () => {
-    for (const t of ['none', 'selected.pitch', 'fx.echo.mix', 'beat.tempo', 'volume']) expect(findTarget(t)).toBeDefined();
+    for (const t of ['none', 'selected.pitch', 'all.tone_hz', 'all.decay_ms', 'all.attack_ms', 'fx.echo.mix', 'beat.tempo', 'volume']) expect(findTarget(t)).toBeDefined();
   });
 
   it('gives each target its own range, and tilt-on-pitch is in semitones', () => {
     expect(mappingFor('beat.tempo')).toEqual({ target: 'beat.tempo', min: 60, max: 180 });
     expect(mappingFor('selected.pitch', true)).toEqual({ target: 'selected.pitch', min: -12, max: 12 });
     expect(mappingFor('selected.pitch').max).toBe(880);
+    expect(mappingFor('fx.crush').max).toBe(0.6);           // past this lo-fi is mostly noise
+    expect(findTarget('all.volume')).toBeUndefined();        // the effects box has silent label pads
     expect(isMapped(mappingFor('none'))).toBe(false);
     expect(isMapped(mappingFor('volume'))).toBe(true);
   });
@@ -312,8 +331,8 @@ describe('big storage', () => {
 describe('starting points', () => {
   it('has my_box.py code for every starting point on the Box panel', async () => {
     const { STARTING_CODE } = await import('../src/project/starter');
-    const { STARTING_POINTS } = await import('../src/ui/Box');
-    for (const [id] of STARTING_POINTS) expect(STARTING_CODE[id], id).toContain('import box');
+    const { STARTING_POINTS } = await import('../src/project/boxes');
+    for (const { id } of STARTING_POINTS) expect(STARTING_CODE[id], id).toContain('import box');
   });
 });
 

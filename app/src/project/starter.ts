@@ -29,22 +29,29 @@ export function setPath<T extends object>(obj: T, path: string, value: unknown):
   return copy as T;
 }
 
+import melodicSynth from '../../../firmware/examples/melodic_synth.py?raw';
+import effectsBox from '../../../firmware/examples/effects_box.py?raw';
 import pocketSynth from '../../../firmware/examples/pocket_synth.py?raw';
 import midiController from '../../../firmware/examples/midi_controller.py?raw';
 import rhythmGame from '../../../firmware/examples/rhythm_game.py?raw';
 import addonMod from '../../../firmware/examples/addon_mod.py?raw';
 import toolkitCode from '../../../firmware/examples/toolkit.py?raw';
 import toolkitJson from '../../../firmware/examples/toolkit_project.json';
+import melodicSynthJson from '../../../firmware/examples/melodic_synth_project.json';
+import effectsBoxJson from '../../../firmware/examples/effects_box_project.json';
 import pocketSynthJson from '../../../firmware/examples/pocket_synth_project.json';
 import midiControllerJson from '../../../firmware/examples/midi_controller_project.json';
 import rhythmGameJson from '../../../firmware/examples/rhythm_game_project.json';
 import addonModJson from '../../../firmware/examples/addon_mod_project.json';
 import { upgradeProject } from './upgrade';
 import { briefOf } from './brief';
+import { patternKey } from './pattern';
 
-/** The my_box.py that goes with each starting point. The beat machine's is the one that ships on the box. */
+/** The my_box.py that goes with each starting point. The drum machine's is the one that ships on the box. */
 export const STARTING_CODE: Record<string, string> = {
   beat_machine: STARTER_MY_BOX,
+  melodic_synth: melodicSynth,
+  effects_box: effectsBox,
   pocket_synth: pocketSynth,
   midi_controller: midiController,
   rhythm_game: rhythmGame,
@@ -55,6 +62,8 @@ export const STARTING_CODE: Record<string, string> = {
 /** The project.json paired with each starting point. */
 const STARTING_JSON: Record<string, unknown> = {
   beat_machine: starterProject,
+  melodic_synth: melodicSynthJson,
+  effects_box: effectsBoxJson,
   pocket_synth: pocketSynthJson,
   midi_controller: midiControllerJson,
   rhythm_game: rhythmGameJson,
@@ -68,6 +77,34 @@ export function startingProject(id: string): Project | null {
   return upgradeProject(structuredClone(STARTING_JSON[id]) as Project);
 }
 
+/** The starting project a team's work is compared with: its own box's. An unknown box: the drum machine's. */
+export function starterFor(project: Pick<Project, 'personality'>): Project {
+  return startingProject(project.personality) ?? startingProject('beat_machine')!;
+}
+
+/** The my_box.py a team's code is compared with, picked the same way. */
+export function starterCodeFor(project: Pick<Project, 'personality'>): string {
+  return Object.hasOwn(STARTING_CODE, project.personality) ? STARTING_CODE[project.personality] : STARTER_MY_BOX;
+}
+
+/** The same JSON for equal values, whatever order their keys are in. */
+function plain(value: unknown): string {
+  return JSON.stringify(value, (_key, v: unknown) => (v !== null && typeof v === 'object' && !Array.isArray(v)
+    ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1)))
+    : v)) ?? '';
+}
+
+const WORK = ['sounds', 'pads', 'knobs', 'moves', 'hand', 'fx', 'screen', 'midi'] as const;
+
+/** True when switching boxes would lose nothing the team made. The name, the card and the volume do not count. */
+export function isUntouched(project: Project, code: string): boolean {
+  const base = starterFor(project);
+  if (project.personality !== base.personality || code !== starterCodeFor(project) || project.demo_lock === true) return false;
+  const beat = ({ beat }: Project) => [beat.tempo, beat.swing, beat.chain ?? [],
+    beat.patterns.map(patternKey).filter((key) => key !== patternKey({}))];
+  return WORK.every((part) => plain(project[part]) === plain(base[part])) && plain(beat(project)) === plain(beat(base));
+}
+
 /** "Start from nothing": a plain scale on the pads, no beat, nothing mapped. A fresh copy each time. */
 export function toolkitProject(): Project {
   return startingProject('toolkit')!;
@@ -76,18 +113,21 @@ export function toolkitProject(): Project {
 export const REPLACE_QUESTION =
   'This replaces your project and code on this Chromebook. Export your project first to keep a copy. Continue?';
 
-/** Switch to a starting point that has its own project: the new project and code, or null if there is none or the
- *  team says no. The team's name and brief stay, and the brief counts the card as picked (mission 6). */
+/** Switch to a starting point: the new project and code, or null when nothing should change. Picking the box the team
+ *  already has keeps its work. It asks first only if the team made something (isUntouched). The card, the pitch lines
+ *  and the team id stay, and so does a name the team typed. The brief counts the card as picked (mission 6). */
 export function chooseStartingPoint(
   id: string,
   current: Project,
+  code: string,
   ask: (question: string) => boolean,
 ): { project: Project; code: string } | null {
-  if (id === 'beat_machine' && current.personality === id) return null;
+  if (id === current.personality && id !== 'toolkit') return null;      // "Start from nothing" is asked for again by name
   const fresh = startingProject(id);
-  if (!fresh || !ask(REPLACE_QUESTION)) return null;
+  if (!fresh || (!isUntouched(current, code) && !ask(REPLACE_QUESTION))) return null;
+  const named = Object.keys(STARTING_JSON).some((key) => startingProject(key)!.name === current.name) ? fresh.name : current.name;
   return {
-    project: { ...fresh, name: current.name, brief: { ...briefOf(current), picked: true } },
+    project: { ...fresh, name: named, brief: { ...briefOf(current), picked: true } },
     code: STARTING_CODE[id],
   };
 }

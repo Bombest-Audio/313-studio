@@ -1,6 +1,6 @@
 // The seven missions and how the app checks them. Every check is a plain function of what the app already knows,
 // so teams never have to press a "done" button. Spec: docs/spec.md.
-import { countSteps } from '../project/pattern';
+import { countSteps, patternKey } from '../project/pattern';
 import type { Project } from '../project/types';
 import { isBlank } from '../project/logo';
 import { findTarget, isMapped } from '../project/options';
@@ -13,14 +13,14 @@ const TILT_MOVED = 0.5;     // how far tilt or hand distance must move to count 
 
 export interface MissionState {
   project: Project;
-  starter: Project;
+  starter: Project;            // the team's own box as it starts (starterFor), not always the drum machine
   code: string;
   starterCode: string;
   padsSeen: number[];          // pads pressed on the real box this session
   knobTargets: Partial<Record<keyof Project['knobs'], string>>;  // what each knob controlled when it was turned
   sensorMoved: boolean;        // a tilt, shake, tap, swipe or hand event arrived
   sensors?: Sensor[] | null;   // built-in sensors the box reported; null or missing when not known (then both count)
-  savedToBox: boolean;
+  soundSaved: boolean;         // a save reached the box with a team sound on a pad; picking a box is a save too, without one
   demoSaved: boolean;          // the current demo fields reached the box in a successful save
   hookRan: boolean;            // my_box.py ran on the box without an error
   aiAnswersUsed: number;
@@ -40,19 +40,12 @@ export interface Mission {
   hint: (s: MissionState) => string;
 }
 
-const hasTeamSoundOnPad = (s: MissionState) =>
-  s.project.pads.some((name) => name && !(name in s.starter.sounds));
+/** True when a pad holds a sound that the team's box did not start with. */
+export const teamSoundOnPad = (project: Project, starter: Project) =>
+  project.pads.some((name) => !!name && !Object.hasOwn(starter.sounds, name));
 
-// The box ships with a beat, so only a pattern the team changed counts.
+// Every box starts with a beat, so only a pattern the team changed counts.
 const bestPattern = (s: MissionState) => teamSteps(s.project, s.starter);
-
-/** Compare audible steps, so reordered rows and empty rows do not make a starter pattern count. */
-function patternKey(pattern: Record<string, string>): string {
-  return JSON.stringify(Object.keys(pattern).sort().flatMap((name) => {
-    const hits = [...pattern[name]].flatMap((step, index) => step === 'x' ? [index] : []);
-    return hits.length ? [[name, hits]] : [];
-  }));
-}
 
 /** Steps in the busiest pattern the team changed. */
 export function teamSteps(project: Project, starter: Project): number {
@@ -109,8 +102,8 @@ export const MISSIONS: Mission[] = [
     id: 2,
     title: 'Your sound',
     goal: 'Put a sound you made on a pad and save it to the box.',
-    done: (s) => hasTeamSoundOnPad(s) && s.savedToBox,
-    hint: (s) => (hasTeamSoundOnPad(s) ? 'Press Save to box.' : 'Make a new sound and give it a pad.'),
+    done: (s) => teamSoundOnPad(s.project, s.starter) && s.soundSaved,
+    hint: (s) => (teamSoundOnPad(s.project, s.starter) ? 'Press Save to box.' : 'Make a new sound and give it a pad.'),
   },
   {
     id: 3,
@@ -145,7 +138,7 @@ export const MISSIONS: Mission[] = [
     id: 6,
     title: 'Your product',
     goal: "Fill in who it's for and pick a starting point.",
-    // picked, not "personality changed": a team that stays on the beat machine finishes by clicking it
+    // picked, not "personality changed": a team that stays on the drum machine finishes by clicking it
     done: (s) => cardFilled(s.project) && briefOf(s.project).picked,
     hint: (s) => (!cardFilled(s.project) ? "Fill in who it's for on the Box page." : 'Pick a starting point on the Box page.'),
   },

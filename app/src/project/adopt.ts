@@ -16,6 +16,7 @@ function valueAt(root: unknown, path: string): unknown {
  *  fewer patterns, say), the whole top-level section is copied from the box instead. */
 export function adoptFromBox(project: Project, path: string, boxProject: unknown): Project {
   if (boxProject === null || typeof boxProject !== 'object' || path.split('.').some(isUnsafeKey)) return project;
+  if (path.split('.')[0] === 'brief') return project;        // app data: the box only carries it
   const boxValue = valueAt(boxProject, path);
   if (boxValue !== undefined) {
     try {
@@ -55,6 +56,15 @@ export function keepNewRows(ours: Project, saved: Project, boxSounds: readonly s
     return rows.length ? { ...pattern, ...Object.fromEntries(rows) } : pattern;
   });
   return { ...saved, beat: { ...saved.beat, patterns } };
+}
+
+/** Patterns made on the box that this page does not have yet go after ours. Ours stay as they are. */
+export function withNewPatterns(project: Project, boxProject: unknown): Project {
+  const theirs = withBoxBeat(project, boxProject, false).beat.patterns;
+  const ours = project.beat.patterns;
+  return theirs.length > ours.length
+    ? { ...project, beat: { ...project.beat, patterns: [...ours, ...structuredClone(theirs.slice(ours.length))] } }
+    : project;
 }
 
 /** The project Save to box writes. Its beat comes from the box, because STEP edits on the box are newer than the
