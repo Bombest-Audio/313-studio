@@ -359,3 +359,21 @@ function gainTo(ctx: AudioContext, value: number): GainNode {
   node.connect(ctx.destination);
   return node;
 }
+
+let preview: { ctx: AudioContext; src: AudioBufferSourceNode | null } | null = null;
+
+/** Play plain samples (at the box's rate) once, with no effects, as loud as a recording on the virtual box. A new one
+ *  stops the last one. Print uses it. */
+export function playSamples(samples: Float32Array) {
+  preview ??= { ctx: new AudioContext(), src: null };
+  const { ctx } = preview;
+  void ctx.resume();
+  preview.src?.stop();
+  const buffer = ctx.createBuffer(1, samples.length, BOX_RATE);
+  buffer.getChannelData(0).set(samples);
+  const src = ctx.createBufferSource();
+  src.buffer = buffer;
+  src.connect(gainTo(ctx, MASTER * 0.5));
+  src.start();
+  preview.src = src;
+}
