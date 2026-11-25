@@ -280,7 +280,7 @@
    "picked": true
   }
  },
- "code": "# my_box.py: your team's code. The engine already plays the pads, the beat and the knobs;\n# add your own behaviour here with hooks. Reference: the \"box API\" panel in 313 Studio.\nimport box\n\n\n@box.on_pad\ndef pad_hit(n):                     # n is 0-15, from the bottom-left pad\n    if n == 15:\n        box.screen.text(\"READY\")\n        box.beat.next_pattern()\n",
+ "code": "# my_box.py: your team's code. The engine already plays the pads, the beat and the knobs;\n# add your own behaviour here with hooks. Reference: the \"box API\" panel in 313 Studio.\nimport box\n\n\n@box.on_pad\ndef pad_hit(n):                     # n is 0-15, from the bottom-left pad\n    if n == 15:\n        box.screen.text(\"HELLO\")\n        box.beat.next_pattern()\n",
  "aiLog": [],
  "clips": {}
 }

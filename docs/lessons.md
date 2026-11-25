@@ -48,7 +48,7 @@ Every mission works on a real box and on the virtual box in the browser, so a te
 
 Instructors work from [Run the day](../app/public/lessons/host/index.html) (`/lessons/host/`): the minute-by-minute plan, what to do when something big breaks, the fix-it desk card, an answer key with pictures, catch-up files for each box, a page that resets a practice Chromebook, and the print list. [Clip scripts](clip-scripts.md) has the words for short recorded clips.
 
-Before students arrive, put the lesson link where teams can open it before connecting. Check access to Studio, each team's AI chat account (set up by the organizers), and a data cable per box. The app makes no AI call: teams copy its prompt into their AI chat, paste back only the code block, read the changes, and accept or go back. If AI is unavailable, two teams share one AI chat, or type the change by hand and finish mission 5 when service returns. If workshop time is short, keep one working sound, one edited pattern, and one code test as the handoff into the sprint.
+Before students arrive, put the lesson link where teams can open it before connecting. Check access to Studio, each team's AI chat account (set up by the organizers), and a data cable per box. The app makes no AI call: teams copy its prompt into their AI chat, paste back only the code block, read the changes, and accept or go back. If AI is unavailable, two teams share one AI chat, or type HELLO over DROP! by hand. The ask on the slide still works for mission 5 when service returns. If workshop time is short, keep one working sound, one edited pattern, and one code test as the handoff into the sprint.
 
 ## Run the optional advanced audio lab
 

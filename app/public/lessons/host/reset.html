@@ -11,7 +11,7 @@
 <nav aria-label="Host pages"><a href="index.html">Run the day</a></nav>
 <section class="sheet">
 <h1>Reset a Chromebook</h1>
-<p>For after a practice run. It removes the 313 Studio project, code, ticks, recordings and AI log kept on <b>this Chromebook only</b>. Nothing on a box changes. It cannot be undone.</p>
+<p><b>Instructors only.</b> For after a practice run. It removes the 313 Studio project, code, ticks, recordings and AI log kept on <b>this Chromebook only</b>. Nothing on a box changes. It cannot be undone.</p>
 <p>Keeping the work? Press <b>Export project file</b> on the Box page first. Close every other 313 Studio tab.</p>
 <p><button id="reset">Remove the work on this Chromebook</button></p>
 <p id="said" role="status"></p>
@@ -23,12 +23,15 @@
   const said = document.getElementById('said');
   const remove = () => new Promise((resolve) => {
     const request = indexedDB.deleteDatabase('313studio');
-    request.onsuccess = () => resolve('Done. This Chromebook is like new.');
+    request.onsuccess = () => resolve('Done. Close every other 313 Studio tab now, or it puts the old work back.');
     request.onerror = () => resolve('The recordings could not be removed. Close other 313 Studio tabs and try again.');
     request.onblocked = () => resolve('Another 313 Studio tab is open. Close it, then press the button again.');
   });
   document.getElementById('reset').addEventListener('click', async () => {
-    if (!confirm('Remove the 313 Studio work on this Chromebook? It cannot be undone.')) return;
+    if (prompt('This removes the 313 Studio work on this Chromebook. It cannot be undone. Type RESET to go on.')?.trim().toUpperCase() !== 'RESET') {
+      said.textContent = 'Nothing was removed.';
+      return;
+    }
     try {
       for (const key of Object.keys(localStorage)) if (key.startsWith('313studio:')) localStorage.removeItem(key);
       said.textContent = await remove();

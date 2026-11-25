@@ -249,7 +249,7 @@ describe('lessons', () => {
     expect(box.kick).toBe(80);
   });
 
-  const hostPages = ['index.html', 'fix-it.html', 'answers.html', 'cards.html', 'helper.html', 'reset.html'];
+  const hostPages = ['index.html', 'fix-it.html', 'answers.html', 'cards.html', 'helper.html', 'reset.html', 'community-card.html'];
 
   it.each(hostPages)('host page %s follows the writing rules and links to pages that exist', (name) => {
     const page = read(`host/${name}`);
@@ -307,7 +307,7 @@ describe('lessons', () => {
     expect(project.pads.filter((pad, i) => i !== 11 && pad !== fresh.pads[i])).toEqual([]);
     expect(project.knobs.decay.target).toBe(n > 1 ? 'selected.pitch' : fresh.knobs.decay.target);
     expect(JSON.stringify(project.beat) !== JSON.stringify(fresh.beat)).toBe(n > 1);
-    expect(code).toBe(n > 2 ? STARTING_CODE[id].replace('DROP!', 'READY') : STARTING_CODE[id]);
+    expect(code).toBe(n > 2 ? STARTING_CODE[id].replace('DROP!', 'HELLO') : STARTING_CODE[id]);
     const missions = { project, starter: fresh, code, starterCode: STARTING_CODE[id], padsSeen: [], knobTargets: {}, sensorMoved: false, sensors: [],
       soundSaved: false, hookRan: false, demoSaved: false, aiAnswersUsed: 0 };
     expect(doneIds(missions)).toEqual(n > 1 ? [3] : []);                  // the beat is there to hear, so mission 3 counts it
