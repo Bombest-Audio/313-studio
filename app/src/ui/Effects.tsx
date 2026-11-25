@@ -1,6 +1,8 @@
 import type { Project } from '../project/types';
 import { ShowCode } from './ShowCode';
 
+const LOFI_MAX = 0.6;        // past this only a few levels are left and quiet sounds go silent
+
 export function Effects(props: { project: Project; onChange: (path: string, value: unknown) => void }) {
   const { echo } = props.project.fx;
   const slider = (
@@ -16,6 +18,7 @@ export function Effects(props: { project: Project; onChange: (path: string, valu
   return (
     <>
       <h1>Effects</h1>
+      <p class="hint">Effects change every sound the box makes itself. Recordings play dry.</p>
       <div class="card" style={{ display: 'grid', gap: '10px' }}>
         <h2>Echo</h2>
         <div class="grid2">
@@ -28,7 +31,7 @@ export function Effects(props: { project: Project; onChange: (path: string, valu
         <h2>Crunch and lo-fi</h2>
         <div class="grid2">
           {slider('Drive', 'fx.drive', props.project.fx.drive, 0, 1, 0.01, (v) => `${Math.round(v * 100)}%`)}
-          {slider('Lo-fi', 'fx.crush', props.project.fx.crush, 0, 1, 0.01, (v) => `${Math.round(v * 100)}%`)}
+          {slider('Lo-fi', 'fx.crush', props.project.fx.crush, 0, LOFI_MAX, 0.01, (v) => `${Math.round(v * 100)}%`)}
         </div>
       </div>
       <ShowCode

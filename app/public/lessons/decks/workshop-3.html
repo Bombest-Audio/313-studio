@@ -40,7 +40,7 @@
         box.beat.next_pattern()</pre>
     <aside class="notes">
       TIME: 3 min
-      SAY: Open Code. Read it with me. When a pad is hit, run this code. If it is pad 16, show DROP on the screen. Then go to the next pattern. Code counts from 0, so pad 16 is number 15. What will happen when I hit pad 16? Say it before I do it.
+      SAY: Open Code. Every box starts with these lines. Read them with me. When a pad is hit, run this code. If it is pad 16, show DROP on the screen. Then go to the next pattern. You have one pattern, so you will see only DROP. Code counts from 0, so pad 16 is number 15. What will happen when I hit pad 16? Say it before I do it.
       DO: Press "Code" and point at each line. Press "Play" and hit pad 16. Watch the box screen.
       EXPECT: The screen says DROP!.
       IF NOT: No DROP!? Look for a word like STEP on the box screen. Tap that key to leave it. Then hit pad 16 again.
@@ -51,11 +51,11 @@
   <section data-label="Good asks" data-min="2" class="statement" style="--type-hero:120px">
     <p class="kicker">Asking well</p>
     <h2>Small and exact wins.</h2>
-    <p class="sub">"When I press pad 16, show READY on the screen. Keep what the pad already does."</p>
+    <p class="sub">"When I press pad 16, show READY instead of DROP!. Keep the rest."</p>
     <aside class="notes">
       TIME: 2 min
-      SAY: Make it cool is a weak ask. This one is strong. It says when, and what you will see. It says what to keep. Use these words, or change READY to your own word. Ten letters at most. No real names.
-      DO: Point at the three parts: when I press pad 16, show READY, keep the rest.
+      SAY: Make it cool is a weak ask. This one is strong. It says when, what you will see, and what to keep. Use these words, or change READY to your own word. Ten letters at most. No real names.
+      DO: Point at the three parts: when I press pad 16, show READY instead of DROP!, keep the rest.
       EXPECT: Each team has picked its word.
       IF NOT: A team with a big idea writes it down for the sprint. Today they use the slide.
       CUT: Everyone uses the words on the slide.
@@ -92,7 +92,7 @@
     </ol>
     <aside class="notes">
       TIME: 3 min
-      SAY: Copy the whole code block from the chat. Leave out the words around it. Paste it in Paste the answer here. Press Show the changes. Read every line out loud. Plus is new. Minus goes away. Did you ask for every change?
+      SAY: Copy the whole code block from the chat. Leave out the words around it. Synth and effects teams have more code below. It must still be there. Paste it in Paste the answer here. Press Show the changes. Scroll to the plus lines. Read them out loud. Plus is new. Minus goes away. Did you ask for every change?
       DO: Copy the code block in the chat. Paste it in "Paste the answer here". Press "Show the changes". Read two lines out loud.
       EXPECT: Teams see plus and minus lines, and can say what each one does.
       IF NOT: The app says the code was cut off or missing? Ask the chat: send the whole my_box.py in one code block. Paste again.
@@ -105,12 +105,12 @@
     <h2>Accept, run, test</h2>
     <ol>
       <li><b>Accept</b>Press "Accept changes" only if you can explain the lines.</li>
-      <li><b>Run</b>Press Run on box. Wait for the pad grid.</li>
-      <li><b>Test</b>Hit pad 16. Did your word show?</li>
+      <li><b>Run</b>Press Run on box. Open Play and wait for the pad grid.</li>
+      <li><b>Test</b>Hit pad 16. Did your word show? Wait ten seconds for the tick.</li>
     </ol>
     <aside class="notes">
       TIME: 3 min
-      SAY: Can you explain the lines? Then press Accept changes. Press Run on box. The box starts again, so wait for the pad grid. Now hit pad 16. Did your word show? The box is the judge.
+      SAY: Can you explain the lines? Then press Accept changes. Press Run on box. The box starts again, so wait for the pad grid on Play. Now hit pad 16. Did your word show? The tick takes ten seconds.
       DO: Press "Accept changes". Press "Run on box". Wait for the pad grid. Hit pad 16.
       EXPECT: The team's word shows on the box screen.
       IF NOT: Run on box is grey? Wait. Still grey after 30 seconds? Reload and connect again. No word? Wait three seconds, then hit pad 16 again. Red box on the page? Go to the next slide.
@@ -124,14 +124,14 @@
     <ul>
       <li>The error names the line and the likely fix.</li>
       <li>Press "Fix my error", then copy that prompt to your team's AI chat.</li>
-      <li>Press "Back to last working" to undo it.</li>
+      <li>Press "Back to last working" to undo it. Then press Run on box.</li>
       <li>Once the box restarts, you can play your beat again.</li>
     </ul>
     <aside class="notes">
       TIME: 2 min
-      SAY: Broken code is normal. The app names the line and the likely fix. Press Fix my error and copy that prompt to your team's AI chat. Or press Back to last working. Once the box restarts, you can play your beat again.
-      DO: Wait for the Mission 5 tick before showing the error. Delete the colon at the end of a line that starts with def. Press "Run on box". Read the error out loud. Press "Back to last working".
-      EXPECT: The error names the line and says to look for a missing colon. Then the code is back.
+      SAY: Broken code is normal. The app names the line and the likely fix. Press Fix my error and copy that prompt to your team's AI chat. Or press Back to last working, then Run on box. Once the box restarts, you can play your beat again.
+      DO: Wait for the Mission 5 tick before showing the error. Delete the colon at the end of a line that starts with def. Press "Run on box". Read the error out loud. Press "Back to last working", then "Run on box".
+      EXPECT: The error names the line and says to look for a missing colon. Then the code is back, and runs.
       IF NOT: No error after five seconds? Press "Run on box" again. "Back to last working" is grey? Type the colon back in.
       CUT: Point at the three lines. Do not break anything.
     </aside>
@@ -193,7 +193,8 @@
 box.beat.tempo += 5               <span class="c"># 60 to 180</span>
 box.beat.next_pattern()
 box.screen.text(<span class="k">"HI"</span>)             <span class="c"># about 10 letters</span>
-box.knobs.tone                    <span class="c"># 0.0 to 1.0</span></pre>
+box.knobs.one                     <span class="c"># 0.0 to 1.0</span>
+box.effects.echo = <span class="k">0.3</span>            <span class="c"># up to 0.5</span></pre>
     <aside class="notes">The prompt the app makes holds the full list. The AI chat can still make up a name, so check.</aside>
   </section>
 

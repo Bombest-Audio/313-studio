@@ -106,6 +106,19 @@ function drawTake(fb: Frame, take: Take) {
 
 /** The View as 64 rows of 128 pixels (1 = lit). Matches softscreen.render(view, fade) pixel for pixel.
  *  fade 0 to 3 ages the hits on a home grid within their step; the View never says how old a hit is. */
+/** The team card the box shows after its boot animation, in rows 0 to 50: lib/box/display.py boot_card and
+ *  bootanim.card_layout. Null when the team set no name and no logo. */
+export function teamCard(bootText: string, logo: readonly number[] | null | undefined): Frame | null {
+  const hasLogo = !!logo?.some((row) => row !== 0);
+  if (!hasLogo && (bootText === '' || bootText === '313 READY')) return null;
+  const fb = Array.from({ length: OLED_HEIGHT }, () => new Uint8Array(OLED_WIDTH));
+  if (hasLogo) logo!.slice(0, 32).forEach((row, y) => { for (let x = 0; x < 32; x++) if ((row >>> (31 - x)) & 1) px(fb, 48 + x, y); });
+  const text = Array.from(bootText).slice(0, 10);
+  const [scale, y] = hasLogo ? [2, 34] : text.length <= 7 ? [3, 15] : [2, 18];
+  text57b(fb, text.join(''), Math.floor((OLED_WIDTH - text.length * 6 * scale) / 2), y, scale);
+  return fb;
+}
+
 export function renderFrame(view: View, fade = 0): Uint8Array[] {
   const fb: Frame = Array.from({ length: OLED_HEIGHT }, () => new Uint8Array(OLED_WIDTH));
   for (let k = 0; k < 16; k++) rowCell(fb, k, view.row[k] ?? 0);

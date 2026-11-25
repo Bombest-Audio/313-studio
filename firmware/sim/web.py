@@ -59,7 +59,7 @@ class WebSimBox(SimBox):
                 when = due[0] if len(due) == 1 else self.now * 1000     # the step's own time, not this tick's
                 self.link.send({"heard": {"sound": name, "recipe": dict(recipe), "beat": on_the_beat[0],
                                           "at": self.epoch + when, "volume": self.hw.volume,
-                                          "echo": dict(self.hw.echo)}})
+                                          "echo": dict(self.hw.echo), "dirt": dict(self.hw.dirt)}})
 
         def beat_sounds(now):
             on_the_beat[0] = True

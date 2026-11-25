@@ -61,6 +61,15 @@ class WebBoxTest(unittest.TestCase):
         self.assertFalse(heard[0]["beat"])
         self.assertIn("pitch", heard[0]["recipe"])
 
+    def test_a_sound_is_heard_with_the_effects_it_goes_through(self):
+        self.start({"/my_box.py": b"import box\n\n\n@box.on_pad\ndef hit(n):\n    box.effects.set(drive=0.6, lofi=0.4, "
+                                  b"echo=0.3)\n"})
+        self.send(hand={"pad": 0, "on": True})
+        self.send(hand={"pad": 2, "on": True})          # under the other thumb, so it is not taken for a brush
+        heard = [m["heard"] for m in self.run_for(50) if "heard" in m]
+        self.assertEqual([h["dirt"] for h in heard], [{"drive": 0, "crush": 0}, {"drive": 0.6, "crush": 0.4}])
+        self.assertEqual([h["echo"]["mix"] for h in heard], [0, 0.3])
+
     def test_the_beat_is_heard_on_time_by_the_pages_clock(self):
         self.start()
         self.send(cmd="beat", action="play")
@@ -88,6 +97,16 @@ class WebBoxTest(unittest.TestCase):
             self.assertIn("hello", json.dumps(out))
             self.assertIn(word, self.web.box.read_disk("my_box.py").decode())
             self.assertIn(word, sys.modules["my_box"].__loader__.get_source("my_box"))
+
+    def test_every_key_still_works_after_a_save(self):
+        self.start()
+        self.save("my_box.py", "import box\n")
+        self.run_for(4000)
+        for name in ("SOUND", "PATTERN", "TEMPO", "STEP", "MUTE", "PLAY", "SHIFT", "LIVE"):
+            for on in (True, False):
+                self.send(hand={"key": name, "on": on})
+                keys = [m for m in self.run_for(100) if m.get("ev") == "key"]
+                self.assertEqual([(m["name"], m["on"]) for m in keys], [(name, on)])
 
     def test_a_crash_names_the_line(self):
         self.start()

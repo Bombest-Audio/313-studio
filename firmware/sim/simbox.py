@@ -91,6 +91,7 @@ class SimBox:
         sys.modules.pop("my_box", None)
         hooks.reset()
         self.hw = FakeHardware()
+        self.hw.clock = self.now_ms
         self.link = FakeLink()
         self.display = FakeDisplay()
         self.engine = Engine(hardware=self.hw, link=self.link, root=self.root, clock=self.now_ms, display=self.display)

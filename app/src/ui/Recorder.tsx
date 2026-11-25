@@ -1,13 +1,14 @@
 import { useState } from 'preact/hooks';
-import { BOX_RATE, prepareClip } from '../audio/wav';
+import { prepareClip } from '../audio/wav';
 
 type Stage = 'ready' | 'recording' | 'working';
 
-/** Record from the Chromebook mic. Gives back a small WAV the box can play (16 kHz mono). */
+/** Record from the Chromebook mic. Gives back a small WAV the box can play (audio/wav.ts). */
 export function Recorder(props: {
   onClip: (wav: Uint8Array) => void;
   onRecordOnBox?: () => void;      // set when a real box is connected
   boxNote?: string;
+  playsDry?: boolean;              // the effects box: say that its effects do not reach a recording
 }) {
   const [stage, setStage] = useState<Stage>('ready');
   const [message, setMessage] = useState('');
@@ -49,8 +50,9 @@ export function Recorder(props: {
     <div class="card" style={{ display: 'grid', gap: '8px' }}>
       <h2>Record a sound</h2>
       <p class="hint">
-        Records 2 seconds from this Chromebook's mic. Clap, speak or tap the desk. ({BOX_RATE / 1000} kHz, saved on the box.)
+        Records 2 seconds from this Chromebook's mic. Clap, speak or tap the desk. Each recording makes Save to box take a little longer.
       </p>
+      {props.playsDry && <p class="hint">Recordings play dry on this box. Print one to hear your effects on it.</p>}
       <button class="btn primary" disabled={stage !== 'ready'} onClick={recordOnce}>
         {stage === 'recording' ? 'Recording...' : stage === 'working' ? 'Getting it ready...' : 'Record 2 seconds'}
       </button>

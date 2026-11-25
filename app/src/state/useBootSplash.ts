@@ -1,13 +1,14 @@
 // The boot animation on the picture of the box: the same splash.bin the box plays, shown one frame at a time.
 import { useEffect, useRef } from 'preact/hooks';
 import splashUrl from '../../../firmware/CIRCUITPY/splash.bin?url';
-import { parseSplash, splashFrameAt, SPLASH_TOTAL_MS, type Splash } from '../ui/splash';
+import { CARD_TOTAL_MS, cardFrame, parseSplash, splashFrameAt, SPLASH_TOTAL_MS, type Splash } from '../ui/splash';
 
 /**
- * Returns play(): start the animation, the way the box plays it when it starts. show(frame) is called with each
+ * Returns play(bootText, logo): start the animation, the way the box plays it when it starts, with the team's card
+ * after it if there is one. show(frame) is called with each
  * frame, then with null when it is over. With no animation file, play() does nothing.
  */
-export function useBootSplash(show: (frame: Uint8Array | null) => void): () => void {
+export function useBootSplash(show: (frame: Uint8Array | null) => void): (bootText: string, logo?: readonly number[] | null) => void {
   const file = useRef<Splash | null>(null);
   const timer = useRef<number | undefined>(undefined);
 
@@ -19,19 +20,20 @@ export function useBootSplash(show: (frame: Uint8Array | null) => void): () => v
     return () => window.clearInterval(timer.current);
   }, []);
 
-  return function play() {
+  return function play(bootText, logo) {
     const splash = file.current;
     window.clearInterval(timer.current);
     if (!splash) return;
+    const card = cardFrame(splash, bootText, logo);
     const started = performance.now();
     show(splash.frames[0]);
     timer.current = window.setInterval(() => {
       const t = performance.now() - started;
-      if (t >= SPLASH_TOTAL_MS) {
+      if (t >= (card ? CARD_TOTAL_MS : SPLASH_TOTAL_MS)) {
         window.clearInterval(timer.current);
         show(null);
       } else {
-        show(splash.frames[splashFrameAt(splash, t)]);
+        show(card && t >= SPLASH_TOTAL_MS ? card : splash.frames[splashFrameAt(splash, t)]);
       }
     }, splash.msPerFrame);
   };

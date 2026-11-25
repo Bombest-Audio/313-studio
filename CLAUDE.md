@@ -58,7 +58,7 @@ Run both test suites before calling any change done. `.claude/commands/check.md`
   Key, gesture and app-command handling go through the engine's tables (`_action_table`, `_gesture_table`,
   `_command_table`), one small method each.
 - Never name a module in `lib/box` after a `box.*` API object (`knobs`, `pads`, `sounds`, `beat`, `motion`, `hand`,
-  `screen`, `midi`, `addons`). Importing it would replace the object teams use. `tests/test_engine_parts.py` checks.
+  `screen`, `midi`, `addons`, `effects`). Importing it would replace the object teams use. `tests/test_engine_parts.py` checks.
 - No `typing`, `dataclasses`, `copy`, `asyncio`, `__setattr__` tricks or CPython-only stdlib. f-strings are fine.
 - Nothing blocking in the main loop (no `time.sleep`, no long sensor reads). Rate-limit sensors and streaming.
 - Team code never crashes the engine: everything from `my_box.py` goes through `hooks.safe_call`.
