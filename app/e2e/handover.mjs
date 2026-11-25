@@ -1,11 +1,12 @@
-// Two things a team with few boxes will do, in real Chrome: get stuck in a loop on the virtual box, and carry work from
-// the virtual box to a real one. The "real" box is firmware/sim/serve.py behind a pretend USB port, so the app takes the
-// same path as with a real box.   npm run build && node e2e/handover.mjs
+// What a team with few boxes will do, in real Chrome: get stuck in a loop on the virtual box, carry work from the virtual
+// box to a real one, and plug in a box that holds another team's work. The "real" boxes are firmware/sim/serve.py (and
+// otherTeamBox.py) behind a pretend USB port, so the app takes the same path as with a real box.   npm run build && node e2e/handover.mjs
 import { spawn } from 'node:child_process';
 import { chromium } from 'playwright-core';
 
 const PORT = Number(process.env.STUDIO_TEST_PORT ?? 8796);
 const BOX = Number(process.env.BOX_TEST_PORT ?? 8317);
+const OTHER_BOX = Number(process.env.OTHER_BOX_TEST_PORT ?? 8318);
 const start = (cmd, args, ready, env = {}) => new Promise((resolve, reject) => {
   const child = spawn(cmd, args, { stdio: ['ignore', 'pipe', 'inherit'], env: { ...process.env, PYTHONUNBUFFERED: '1', ...env } });
   child.stdout.on('data', (d) => String(d).includes(ready) && resolve(child));
@@ -13,12 +14,14 @@ const start = (cmd, args, ready, env = {}) => new Promise((resolve, reject) => {
 });
 const server = await start(process.execPath, ['node_modules/vite/bin/vite.js', 'preview', '--port', String(PORT), '--strictPort', '--host', 'localhost'], String(PORT));
 const box = await start('python3', ['../firmware/sim/serve.py'], String(BOX), { PORT: String(BOX) });
+const otherBox = await start('python3', ['e2e/otherTeamBox.py'], String(OTHER_BOX), { PORT: String(OTHER_BOX) });
 
 const browser = await chromium.launch({ channel: 'chrome', args: ['--disable-crashpad-for-testing'] });
 const page = await (await browser.newContext({ viewport: { width: 1366, height: 768 } })).newPage();
 const problems = [];
 page.on('pageerror', (e) => problems.push(e.message));
 page.on('dialog', (d) => d.accept());
+// localStorage 'test:port' picks which pretend box is plugged in. 'test:mute' makes the box never answer a dump.
 await page.addInitScript((port) => {
   Object.defineProperty(navigator, 'serial', { configurable: true, value: {
     getPorts: async () => [],
@@ -26,12 +29,20 @@ await page.addInitScript((port) => {
       let ws;
       return {
         async open() {
-          ws = new WebSocket(`ws://localhost:${port}`);
+          ws = new WebSocket(`ws://localhost:${localStorage.getItem('test:port') ?? port}`);
           await new Promise((ok, no) => { ws.onopen = ok; ws.onerror = () => no(new Error('no box')); });
+          window.__sent = [];
+          window.__got = '';
+          ws.addEventListener('message', (e) => { window.__got += e.data; });
           window.__box = ws;
           this.readable = new ReadableStream({ start(c) { ws.onmessage = (e) => c.enqueue(new TextEncoder().encode(e.data)); ws.onclose = () => { try { c.close(); } catch { /* cancelled */ } }; } });
           const dec = new TextDecoder();
-          this.writable = new WritableStream({ write(b) { ws.send(dec.decode(b)); } });
+          this.writable = new WritableStream({ write(b) {
+            const text = dec.decode(b);
+            window.__sent.push(text);
+            if (text.includes('"cmd":"dump"') && localStorage.getItem('test:mute') === 'yes') return;
+            ws.send(text);
+          } });
         },
         async close() { ws.close(); },
       };
@@ -49,6 +60,22 @@ const project = () => page.evaluate(() => JSON.parse(localStorage.getItem('313st
 const save = async () => {
   await button('Save to box').click();
   await page.waitForTimeout(6000);
+};
+const note = "This box has another team's work. Press Save to box to put yours on it.";
+const says = (text) => page.locator('main').getByText(text).isVisible();
+/** Unplug, and plug in the box on this port. */
+const plugIn = async (port, mute = false) => {
+  await page.evaluate(([p, m]) => { localStorage.setItem('test:port', p); localStorage.setItem('test:mute', m); }, [String(port), mute ? 'yes' : 'no']);
+  await page.reload();
+  await button('Connect my box').click();
+  await page.locator('.shell').waitFor();
+  await page.waitForTimeout(3500);
+};
+/** What is on the plugged-in box now. */
+const boxProject = async () => {
+  await page.evaluate(() => { window.__got = ''; window.__box.send('@313 {"cmd":"dump"}\n'); });
+  await page.waitForFunction(() => /@313 \{"project"[^\n]*\n/.test(window.__got), null, { timeout: 5000 });
+  return page.evaluate(() => JSON.parse(window.__got.match(/@313 (\{"project"[^\n]*)\n/)[1]).project);
 };
 const typeCode = async (text) => {
   await page.locator('.cm-content').click();
@@ -131,6 +158,65 @@ try {
   check(p.sounds.my_sound_2?.pitch === 77 && p.pads.includes('my_sound_2'), 'a new sound goes on a pad of a real box');
   await page.locator('li[aria-label="Mission 2: Your sound, done"]').waitFor({ timeout: 5000 });
   check(true, 'mission 2 ticks on a real box');
+  const ours = p.brief.team;
+  check(/^[A-Za-z0-9]{8}$/.test(ours), 'saving made a team id');
+  check((await boxProject()).brief.team === ours, 'and the box carries it');
+  check(!(await says(note)), 'our own work is not another team');
+  check(await says('This box needs an update. Tell a helper.') === (await page.locator('.pill.ok').innerText()).includes('engine 0.1'),
+    'the update warning shows only on an old engine');
+
+  // A second pattern made on the box: the Beat page goes where the box is, but not in the middle of a click.
+  const toBox = (message) => page.evaluate((m) => window.__box.send(`@313 ${JSON.stringify(m)}\n`), message);
+  await toBox({ set: 'beat.patterns.1.clap', v: 'x...............' });
+  await toBox({ set: 'beat.current', v: 1 });
+  await open('Beat');
+  await button('Play on box').click();
+  await page.getByText('Pattern 2 of 2').waitFor({ timeout: 5000 });
+  const square = (name) => page.locator(`button[aria-label="${name}"]`);
+  check(await square('clap, step 1').getAttribute('aria-pressed') === 'true', 'the Beat page shows the pattern the box is on, with what is in it');
+  await square('clap, step 9').click();
+  await toBox({ set: 'beat.current', v: 0 });
+  await page.waitForTimeout(1500);
+  check(await says('Pattern 2 of 2'), 'it stays on the pattern the team is clicking in');
+  await page.getByText('Pattern 1 of 2').waitFor({ timeout: 5000 });
+  await button('Stop').click();
+  check((await boxProject()).beat.patterns[1].clap === 'x.......x.......', 'the click reached that pattern on the box');
+  check(true, 'then it follows the box again');
+
+  // A box that holds another team's work.
+  await plugIn(OTHER_BOX);
+  check(await says(note), 'a box with another team says so');
+  check((await boxProject()).brief.team === 'them5678', 'and nothing is written to it yet');
+  await open('Beat');
+  await page.locator('button[aria-label="snare, step 4"]').click();
+  check(!(await page.evaluate(() => window.__sent.some((text) => text.includes('"set"')))), 'changes here are not sent to their box');
+  await save();
+  const onBox = await boxProject();
+  check(onBox.brief.team === ours && onBox.sounds.my_sound.pitch === 99 && !onBox.sounds.theirs, 'Save to box puts our project on it');
+  check(onBox.beat.tempo === 120 && onBox.beat.patterns[0].snare[3] === 'x' && (await project()).beat.tempo === 120, 'with our beat, not theirs');
+  check(!(await says(note)), 'and the note goes away');
+  check(await page.locator('li[aria-label="Mission 2: Your sound, done"]').isVisible(), 'earned missions stay');
+
+  // The same, when the box never answers the question it is asked on connect: the save asks again, and warns first.
+  await plugIn(OTHER_BOX, true);
+  check(!(await says(note)), 'a box that does not answer is not called another team');
+  await save();
+  await page.getByText('The box did not send its beat. Press Save to box again.').waitFor({ timeout: 5000 });
+  check(true, 'with no answer Save to box says so, as before');
+  await page.evaluate(() => localStorage.setItem('test:mute', 'no'));
+  await save();
+  check(await says(note) && (await boxProject()).brief.team === 'them5678', 'when it answers at last, the first press warns and writes nothing');
+  await save();
+  check((await boxProject()).brief.team === ours && !(await says(note)), 'the second press puts ours on it');
+
+  // Back on a box with nobody's work, nothing is left over.
+  await plugIn(BOX);
+  check(!(await says(note)), 'the note does not follow us to another box');
+  await page.reload();
+  await button('No box right now? Use the virtual box').click();
+  await page.locator('.shell').waitFor({ timeout: 60_000 });
+  await page.waitForTimeout(3500);
+  check(!(await says(note)), 'the virtual box is never another team');
   check(problems.length === 0, 'no page errors ' + problems.join(' | '));
 } catch (e) {
   console.error('FAILED:', e.message, problems);
@@ -139,5 +225,6 @@ try {
 } finally {
   server.kill();
   box.kill();
+  otherBox.kill();
   await browser.close();
 }
