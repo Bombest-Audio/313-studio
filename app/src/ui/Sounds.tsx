@@ -4,6 +4,7 @@ import { buildPack, proseOf, type AiLogEntry } from '../ai/promptPack';
 import { LIMITS, projectFacts, type AskInput } from '../ai/packText';
 import { copyChatPrompt, type ChatDraft, type PatchDraft } from '../ai/chatDraft';
 import { freshName, parseRecipe } from '../project/soundRecipe';
+import { PrintPanel } from './PrintPanel';
 import { PromptCopy } from './PromptCopy';
 import { Recorder } from './Recorder';
 
@@ -47,6 +48,7 @@ export function Sounds(props: {
   boxNote: string;
 }) {
   const names = Object.keys(props.project.sounds);
+  const effectsBox = props.project.personality === 'effects_box';
   const [sel, setSel] = useState(names[0]);
   const [showCode, setShowCode] = useState(true);
   const { request: idea, pasted } = props.draft;
@@ -129,8 +131,9 @@ export function Sounds(props: {
       <div class="row">
         <button class="btn" onClick={() => addSound(freshName(names), { ...s })}>New sound from this one</button>
       </div>
+      {effectsBox && <PrintPanel project={props.project} onChange={props.onChange} onAddSound={props.onAddSound} onClip={props.onClip} />}
       <div class="grid2">
-        <Recorder boxNote={props.boxNote} playsDry={props.project.personality === 'effects_box'}
+        <Recorder boxNote={props.boxNote} playsDry={effectsBox}
           onRecordOnBox={props.connected ? () => props.onRecordOnBox(freshName(names, 'box_recording')) : undefined}
           onClip={(wav) => {
           const name = freshName(names, 'my_recording');

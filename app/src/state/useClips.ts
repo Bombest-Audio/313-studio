@@ -4,6 +4,11 @@ import type { Clips } from '../project/projectFile';
 import type { SoundRecipe } from '../project/types';
 import { afterLoad, ClipKeeper, keepNote, keepUsed, type KeepStatus } from './clipStore';
 
+let latest: Clips = {};
+
+/** The clips the page holds right now, for a panel that is not handed them (PrintPanel). */
+export const latestClips = () => latest;
+
 /**
  * Clips start empty and fill in when IndexedDB answers. Clips no sound points at are dropped when the project
  * changes, so a new starting point does not leave old audio taking space. note is a warning for the recorder.
@@ -49,5 +54,6 @@ export function useClips(sounds: Record<string, Partial<SoundRecipe>>) {
     changed.current = true;
     setClips(next);
   };
-  return { clips: keepUsed(sounds, clips), loaded, addClip, replaceClips, note: keepNote(status, Object.keys(clips).length) };
+  latest = keepUsed(sounds, clips);
+  return { clips: latest, loaded, addClip, replaceClips, note: keepNote(status, Object.keys(clips).length) };
 }
