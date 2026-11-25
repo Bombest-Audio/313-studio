@@ -7,7 +7,19 @@ describe('liveBoxHint', () => {
   });
 
   it('asks for presses on the picture when the pretend box is connected', () => {
-    expect(liveBoxHint(true, true)).toBe('Press the pads and keys here, and drag a knob up or down.');
+    expect(liveBoxHint(true, true)).toMatch(/^Press the pads and keys here, and drag a knob up or down\. /);
+  });
+
+  it('names the letter keys only where they work', () => {
+    for (const connected of [true, false]) expect(liveBoxHint(connected, true)).toMatch(/Z X C V is the bottom row/);
+    expect(liveBoxHint(true, false)).not.toMatch(/Z X C V/);
+    expect(liveBoxHint(false, false)).not.toMatch(/Z X C V/);
+  });
+
+  it('keeps every sentence under 25 words', () => {
+    for (const [connected, pressable] of [[true, true], [true, false], [false, true]]) {
+      for (const sentence of liveBoxHint(connected, pressable).split(/(?<=\.)\s+/)) expect(sentence.split(/\s+/).length).toBeLessThan(25);
+    }
   });
 
   it('points at the real box when one is plugged in', () => {

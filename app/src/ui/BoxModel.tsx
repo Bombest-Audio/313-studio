@@ -1,27 +1,29 @@
-import { useRef } from 'preact/hooks';
+import { useEffect, useRef } from 'preact/hooks';
 import type { Project } from '../project/types';
 import type { Hand } from '../serial/link';
 import {
   dragKnob, FACE_KEYS, KNOBS, MIC, OLED_MODULE, OLED_SCREEN, OUTLINE, PADS, PICTURE, POWER_LED, SENSE_WINDOW,
   SHOULDER_KEYS, stepKnob,
 } from './boxLayout';
+import { KNOB_IDS, knobLabel, knobWords } from './knobLabel';
 import type { Live } from './live';
 import { Oled } from './Oled';
 import { idleScreen } from './oledView';
+import { PAD_LETTERS, PadKeys } from './padKeys';
 
 const KNOB_SWEEP_DEGREES = 270;
 
-/**
- * Props that make an element press like a finger: down on press, up on release, and up again if the press is lost.
- * `held` remembers what is down between renders, so a release always matches its press.
- */
+/** Press or let go of one part, once. `held` remembers what is down between renders, so a release always matches its press. */
+function hold(held: Set<string>, id: string, on: boolean, send: (on: boolean) => void) {
+  if (on === held.has(id)) return;
+  if (on) held.add(id);
+  else held.delete(id);
+  send(on);
+}
+
+/** Props that make an element press like a finger: down on press, up on release, and up again if the press is lost. */
 function pressable(held: Set<string>, id: string, send: (on: boolean) => void) {
-  const set = (on: boolean) => {
-    if (on === held.has(id)) return;
-    if (on) held.add(id);
-    else held.delete(id);
-    send(on);
-  };
+  const set = (on: boolean) => hold(held, id, on, send);
   return {
     onPointerDown: (e: PointerEvent) => {
       (e.currentTarget as Element).setPointerCapture?.(e.pointerId);
@@ -42,15 +44,42 @@ function pressable(held: Set<string>, id: string, send: (on: boolean) => void) {
   };
 }
 
+/** While the picture can be pressed, the letter keys press its pads (padKeys.ts). */
+function usePadKeys(held: Set<string>, onHand: ((hand: Hand) => void) | undefined) {
+  const send = useRef(onHand);
+  send.current = onHand;
+  const playable = !!onHand;
+  useEffect(() => {
+    if (!playable) return;
+    const keys = new PadKeys((n, on) => hold(held, 'pad ' + n, on, () => send.current?.({ pad: n, on })));
+    const down = (e: KeyboardEvent) => keys.keyDown(e);
+    const up = (e: KeyboardEvent) => keys.keyUp(e);
+    const letGo = () => keys.releaseAll();
+    addEventListener('keydown', down);
+    addEventListener('keyup', up);
+    addEventListener('blur', letGo);
+    document.addEventListener('visibilitychange', letGo);
+    return () => {
+      letGo();
+      removeEventListener('keydown', down);
+      removeEventListener('keyup', up);
+      removeEventListener('blur', letGo);
+      document.removeEventListener('visibilitychange', letGo);
+    };
+  }, [playable]);
+}
+
 /**
  * The 313 Box drawn in lines: the outline of the board and every part where it sits (boxLayout.ts), the screen inside.
  * Pads and keys fill amber while they are pressed on the box.
- * With `onHand` (the pretend box) pads, keys and knobs can be pressed and turned here; without it a pad click plays its sound.
+ * With `onHand` (the pretend box) pads, keys and knobs can be pressed and turned here, and the letter keys play the pads.
+ * Without it a pad click plays its sound.
  */
 export function BoxModel(props: { project: Project; live: Live; onPad: (n: number) => void; onHand?: (hand: Hand) => void }) {
   const { project, live, onHand } = props;
   const keyDown = (name: string) => live.keys.includes(name);
   const held = useRef(new Set<string>());
+  usePadKeys(held.current, onHand);
   const drag = useRef<{ knob: number; startY: number; startValue: number } | null>(null);
 
   function keyHandlers(name: string) {
@@ -116,15 +145,18 @@ export function BoxModel(props: { project: Project; live: Live; onPad: (n: numbe
         const value = live.knobs[i];
         const turn = -KNOB_SWEEP_DEGREES / 2 + value * KNOB_SWEEP_DEGREES;
         const percent = Math.round(value * 100);
+        const mapping = project.knobs?.[KNOB_IDS[i]];
+        const words = knobWords(i, mapping);
+        // The label keeps the name printed on the board; the number and the job are said with the value.
         const turnable = onHand
-          ? { role: 'slider' as const, tabindex: 0, 'aria-valuemin': 0, 'aria-valuemax': 100, 'aria-valuenow': percent, 'aria-label': `${k.name} knob`, class: 'bm-touch bm-turn' }
-          : { role: 'img' as const, 'aria-label': `${k.name} knob ${percent}%` };
+          ? { role: 'slider' as const, tabindex: 0, 'aria-valuemin': 0, 'aria-valuemax': 100, 'aria-valuenow': percent, 'aria-valuetext': `${words}, ${percent}%`, 'aria-label': `${k.name} knob`, class: 'bm-touch bm-turn' }
+          : { role: 'img' as const, 'aria-label': `${k.name} knob ${percent}%, ${words}` };
         return (
           <g key={k.name} {...turnable} {...knobHandlers(i)}>
             <circle cx={k.x} cy={k.y} r="8" class="bm-hit" />
             <circle cx={k.x} cy={k.y} r="6.5" class="bm-line" />
             <line x1={k.x} y1={k.y} x2={k.x} y2={k.y - 5.5} transform={`rotate(${turn} ${k.x} ${k.y})`} class="bm-pointer" />
-            <text x={k.x} y={k.y + 10.5} class="bm-label">{k.name}</text>
+            <text x={k.x} y={k.y + 10.5} class="bm-label">{knobLabel(i, mapping)}</text>
           </g>
         );
       })}
@@ -147,6 +179,7 @@ export function BoxModel(props: { project: Project; live: Live; onPad: (n: numbe
             <title>{label}</title>
             <rect x={spot.x - 4.6} y={spot.y - 3.8} width="9.2" height="7.6" class="bm-hit" />
             <rect x={spot.x - 4.1} y={spot.y - 3.3} width="8.2" height="6.6" rx="1" class={lit ? 'bm-line bm-lit' : 'bm-line'} />
+            {onHand && <text x={spot.x} y={spot.y + 0.9} class="bm-label" aria-hidden="true" style={lit ? { fill: 'var(--ink)' } : undefined}>{PAD_LETTERS[n]}</text>}
           </g>
         );
       })}
