@@ -2,9 +2,10 @@ import { describe, expect, it } from 'vitest';
 import {
   afterLoad, CLIP_LIMIT_BYTES, ClipKeeper, CLIPS_KEY, keepNote, keepUsed, readStoredClips, type ClipBackend,
 } from '../src/state/clipStore';
+import { BOX_RATE, decodeWav, encodeWav } from '../src/audio/wav';
 import type { Clips } from '../src/project/projectFile';
 
-const wav = (n: number, fill = 1) => new Uint8Array(n).fill(fill);
+const wav = (n: number, fill = 1) => encodeWav(new Float32Array(n).fill(fill / 100), BOX_RATE);
 
 /** IndexedDB stand-in: a Map, with structured cloning like the real thing. */
 function memoryBackend(start: Record<string, unknown> = {}, fail: { read?: boolean; write?: boolean } = {}) {
@@ -80,7 +81,7 @@ describe('recorded clips kept on this Chromebook', () => {
     const clips = { my_recording: wav(100) };
     expect(await keeper.save(clips)).toBe('not-kept');
     expect(writes).toEqual([]);
-    expect(clips.my_recording.length).toBe(100);
+    expect(clips.my_recording).toEqual(wav(100));
     expect(keepNote('not-kept', 1)).toMatch(/before you reload/);
     expect(keepNote('not-kept', 0)).toMatch(/could not save/);
   });
@@ -146,6 +147,21 @@ describe('recorded clips kept on this Chromebook', () => {
     expect(readStoredClips([1, 2])).toEqual({});
     const read = readStoredClips({ ok_name: wav(4), 'bad/name': wav(4), text: 'not bytes' });
     expect(Object.keys(read)).toEqual(['ok_name']);
+  });
+
+  it('leaves out a recording it cannot read, or one that would grow too big, and keeps the rest', () => {
+    const slow = encodeWav(new Float32Array(90_000).fill(0.2), 4000);             // 180 KB that says it is 22 seconds long
+    const wrong = encodeWav(new Float32Array(100).fill(0.2), 8);
+    for (const bad of [slow, wrong, new Uint8Array(100).fill(7), new Uint8Array(0), new Uint8Array(300_000)]) {
+      expect(readStoredClips({ bad, good: wav(50) })).toEqual({ good: wav(50) });
+    }
+  });
+
+  it('converts recordings kept at the old 16 kHz rate', () => {
+    const old = encodeWav(new Float32Array(1600).fill(0.2), 16000);
+    const read = readStoredClips({ old });
+    expect(decodeWav(read.old)).toMatchObject({ rate: BOX_RATE, plain: true });
+    expect(readStoredClips(read).old).toBe(read.old);
   });
 
   it('notes are short and plain for students', () => {

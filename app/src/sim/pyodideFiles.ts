@@ -1,7 +1,7 @@
 // Where the pretend box's Python lives, and keeping a copy on this Chromebook so it opens with no Wi-Fi. It has its own
 // cache: it is big (12 MB) and changes rarely, so a new version of the app must not download it again, and a bad
 // download must not stop the app itself from updating.
-export const PYODIDE_BASE = `/pyodide/${__PYODIDE_VERSION__}/`;
+export const PYODIDE_BASE = `pyodide/${__PYODIDE_VERSION__}/`;
 export const PYODIDE_CACHE = `313-pyodide-${__PYODIDE_VERSION__}`;
 const FILES = ['pyodide.js', 'pyodide.asm.js', 'pyodide.asm.wasm', 'python_stdlib.zip', 'pyodide-lock.json'];
 export const PYODIDE_URLS = FILES.map((f) => PYODIDE_BASE + f);

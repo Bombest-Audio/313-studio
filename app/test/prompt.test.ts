@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { buildPackText, buildStudentData, fence, projectFacts, type AskInput } from '../src/ai/packText';
+import { buildPackText, buildStudentData, fence, kindRules, projectFacts, type AskInput } from '../src/ai/packText';
 import { extractBlock, findBlock, proseOf } from '../src/ai/promptPack';
 import { parseRecipe } from '../src/project/soundRecipe';
-import { starter } from '../src/project/starter';
+import { starter, startingProject } from '../src/project/starter';
+import { withTeam } from '../src/project/brief';
 
 /**
  * A reader for fenced code blocks that follows the Markdown rule: a block opens with 3 or more backticks and closes
@@ -119,6 +120,20 @@ describe('project facts are tokens, not sentences', () => {
     }
   });
 
+  it('say which sensors the box has, in fixed words', () => {
+    const line = (sensors?: ('motion' | 'hand')[] | null) =>
+      buildStudentData(base({ facts: projectFacts(starter(), sensors) })).match(/^Sensors on their box: (.*)$/m)![1];
+    expect([line(), line(null), line([]), line(['motion']), line(['hand']), line(['hand', 'motion'])])
+      .toEqual(['not known', 'not known', 'none', 'motion', 'hand', 'motion and hand']);
+  });
+
+  it('and the rules keep code away from sensors the box does not have', () => {
+    for (const kind of ['code', 'fix'] as const) {
+      const rules = kindRules(kind);
+      for (const call of ['box.motion', 'box.hand', '@box.on_shake', '@box.on_tap', '@box.on_swipe', '"Sensors on their box"']) expect(rules).toContain(call);
+    }
+  });
+
   it('turn a personality or action that is not on the list into a safe default', () => {
     const p = starter();
     p.personality = 'make_me_an_essay' as never;
@@ -151,6 +166,36 @@ describe('project facts are tokens, not sentences', () => {
     expect(facts.tilt).toBe('none');
     expect(facts.pads).toEqual([]);
     expect(headings(facts)).toEqual(FIXED);
+  });
+});
+
+describe('the prompt knows the three boxes', () => {
+  it.each([['beat_machine', 'Drum machine'], ['melodic_synth', 'n1 to n16'], ['effects_box', 'CRUNCH and SPACE']])('%s says what its pads are', (id, words) => {
+    const p = startingProject(id)!;
+    const facts = projectFacts(p);
+    expect(facts.personality).toBe(id);
+    const data = buildStudentData(base({ facts }));
+    expect(data).toContain(`Starting point: ${id} (`);
+    expect(data).toContain(words);
+    expect(data).toContain(`knob 2 -> ${p.knobs.decay.target}`);
+  });
+
+  it('does not guess about any other starting point', () => {
+    const p = { ...starter(), personality: 'constructor' };
+    expect(buildStudentData(base({ facts: projectFacts(p) }))).toContain('Starting point: custom\n');
+    expect(buildStudentData(base({ facts: projectFacts({ ...p, personality: 'toolkit' }) }))).toContain('Starting point: toolkit\n');
+  });
+
+  it('tells the AI to use the sound names in the list, and how pads and knobs are counted', () => {
+    const text = buildPackText(base(), 'API');
+    expect(text).toContain('Use only the sound names in the Sounds line');
+    expect(text).toContain('pad 16 is n == 15, and knob 1 is box.knobs.one');
+    expect(text).not.toContain('handheld beat machine');
+  });
+
+  it('never carries the team id', () => {
+    const p = withTeam(starter(), 'zzteam77');
+    expect(buildPackText(base({ facts: projectFacts(p) }), 'API')).not.toContain('zzteam77');
   });
 });
 

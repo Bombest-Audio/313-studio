@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BOX_FILES, boxFiles } from '../scripts/pretendBox';
 import { precacheList } from '../scripts/stampSw';
@@ -122,6 +123,19 @@ describe('playing what the pretend box played', () => {
     expect(hit).toMatchObject({ volume: 0.5, echo: { mix: 0.2, seconds: 0.25, feedback: 0.3 }, clip: wav });
     expect(hitOf({ ...heard, volume: null, echo: {} }, 0, {})).toMatchObject({ volume: 1, echo: { mix: 0 } });
   });
+  it('carries drive and lo-fi, and takes an older message without them as off', () => {
+    expect(hitOf({ ...heard, dirt: { drive: 0.6, crush: 0.2 } }, 0, {}).dirt).toEqual({ drive: 0.6, crush: 0.2 });
+    expect(hitOf(heard, 0, {}).dirt).toEqual({ drive: 0, crush: 0 });
+    expect(hitOf({ ...heard, dirt: {} }, 0, {}).dirt).toEqual({ drive: 0, crush: 0 });
+  });
+});
+
+describe('chords on the pretend box', () => {
+  it('turns off the thumb rule through a name the simulator still reads', () => {
+    const read = (path: string) => new TextDecoder().decode(readFileSync(new URL(path, import.meta.url)));
+    expect(read('../src/sim/boxWorker.ts')).toContain('fake.ROLL_OFF_MS = 0');
+    expect(read('../../firmware/sim/fake_hardware.py')).toMatch(/RollOff\(LEFT_PADS, RIGHT_PADS, ROLL_OFF_MS\)/);
+  });
 });
 
 describe('the files the pretend box needs', () => {
@@ -132,7 +146,7 @@ describe('the files the pretend box needs', () => {
   });
   it('are precached with the app, but Pyodide is not', () => {
     const urls = precacheList([BOX_FILES, 'pyodide/0.1/pyodide.asm.wasm', 'index.html']);
-    expect(urls).toContain('/' + BOX_FILES);
+    expect(urls).toContain('./' + BOX_FILES);
     expect(urls.join()).not.toContain('pyodide/');
   });
   it('keeps Pyodide once, fetches only what is missing, and drops an old one', async () => {

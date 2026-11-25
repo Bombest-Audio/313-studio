@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { PART_WORDS, SPARKS } from '../src/ideas/sparks';
+import { BOXES } from '../src/project/boxes';
+import { startingProject } from '../src/project/starter';
+import { PART_WORDS, SPARKS, sparksFor } from '../src/ideas/sparks';
 
 const sentences = (t: string) => t.split(/(?<=[.!?])\s+/).filter(Boolean);
 const words = (t: string) => t.split(/\s+/).filter(Boolean).length;
@@ -28,10 +30,35 @@ describe('idea sparks', () => {
 
   it('says what to change first when a new box already uses that part', () => {
     const byName = (n: string) => SPARKS.find((s) => s.name.startsWith(n))!;
-    expect(byName('DJ effects').first).toMatch(/Shake to "none" in Controls, then Moves/);
-    expect(byName('Hype box').first).toMatch(/Shake to "none" in Controls, then Moves/);
+    expect(byName('Air instrument').first).toMatch(/hand sensor/);
     expect(byName('Beat battle').first).toMatch(/second pattern/);
     expect(byName('Looper').first).toMatch(/Sounds page/);
+  });
+
+  it('a box with no sensors gets only sparks it can do, and an older box gets them all', () => {
+    expect(sparksFor(null)).toEqual(SPARKS);
+    expect(sparksFor(['hand']).map((s) => s.name)).toContain('Air instrument');
+    const shown = sparksFor([]);
+    expect(shown).toHaveLength(11);
+    expect(JSON.stringify(shown)).not.toMatch(/tilt|shake|swipe|sensor|\bhand\b|batter/i);
+  });
+
+  it('the DJ effects and hype box sparks need no sensor', () => {
+    for (const name of ['DJ effects box', 'Hype box']) {
+      const spark = SPARKS.find((s) => s.name === name)!;
+      expect(spark.parts).not.toContain('motion');
+      expect(spark.parts).not.toContain('hand');
+      expect(spark.ask).not.toMatch(/tilt|shake|hand/i);
+    }
+    expect(SPARKS.find((s) => s.name === 'DJ effects box')!.ask).toContain('box.effects');
+  });
+
+  it('names no sound that only one box has, and knobs by number', () => {
+    const names = BOXES.flatMap(({ id }) => Object.keys(startingProject(id)!.sounds));
+    for (const s of SPARKS) {
+      for (const name of names) expect(s.ask, name).not.toMatch(new RegExp(`\\b${name}( sound| pitch)`, 'i'));
+      expect(s.ask).not.toMatch(/(tone|decay|fx) knob/i);
+    }
   });
 
   it('recorded sounds play at the pitch they were recorded, so no recording spark asks to change pitch', () => {

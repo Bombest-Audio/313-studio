@@ -76,7 +76,7 @@ Pad priority: **LOCK > SHIFT held > LIVE held > mode > HOME.**
 | SHIFT + STEP | Clears the selected sound in this pattern (undoable). | "CLR KICK" |
 | SHIFT + PATTERN | Copies to a new pattern and switches (undoable). | "COPY>PAT 2" / "PATS FULL" |
 | SHIFT + MUTE | Turns all sounds back on. | "ALL ON" |
-| SHIFT + SOUND | Restores the selected sound to its last loaded or saved recipe (`_saved_sounds`). Re-arms pickup. | "RESET KICK" |
+| SHIFT + SOUND | Restores the selected sound to its last loaded or saved recipe (`_saved_sounds`), from before `on_start` ran. If team code tuned it (melodic synth), Run tunes it again. Re-arms pickup. | "RESET KICK" |
 | SHIFT + TEMPO | Restores tempo and swing to the last loaded or saved values. | "RESET 120" |
 | SHIFT + LIVE | Undo. Pressing it again is redo (one slot that swaps). | "UNDO" / "REDO" / "NO UNDO" |
 | SHIFT held 400 ms with nothing used | Help sheet (B6). Disappears when anything is used or on release. | |
@@ -96,12 +96,17 @@ Pad priority: **LOCK > SHIFT held > LIVE held > mode > HOME.**
 | SHIFT held | pitch bend +/-24 semitones, relative | selected sound level | box volume |
 | DEMO | nothing (`box.knobs.*` still reads in team code) | nothing | nothing |
 
+Lessons, cards and the app call them knob 1, 2 and 3 from the left: TONE, DECAY and FX on the board. Team code has
+`box.knobs.one`, `.two` and `.three`, and the old names still work.
+
 - **Catch pickup** (replaces "move 3% then jump"):
-  - Re-arms on: a layer change, a selected-pad change, project load, unlock, SHIFT+SOUND, undo.
+  - Re-arms on: a layer change, a selected-pad change, project load, unlock, SHIFT+SOUND, undo, and `box.effects` in team code, for the knobs that drive an effect it changed (so a resting knob can't undo a preset, and a moving effect leaves the other knobs alone).
   - An armed knob does nothing until raw is within 0.03 of `mapping.inverse(current)` or crosses it between readings.
   - The knob's line shows the current value and `<` or `>` in column 13 until it catches.
   - Bend needs no catch.
 - **TONE OFF:** on a `tone_hz` target, raw 1.0 (after `steady()`, so smoothed 0.99 or more) means `tone_hz = 0`, shown as "TONE OFF" (filter open). `inverse(0) = 1.0`. No data change.
+- **`all.*` targets** (`all.tone_hz`, `all.decay_ms`, `all.attack_ms`) set every sound the synth makes. They catch, show and go to TONE OFF like one sound's setting, reading the selected sound if it is a note you can hear, else the first pad's that is. Recordings are left alone.
+- **No echo** set by team code (a stored mix of 0.006) shows as `ECHO 0%`.
 
 ### A5. Sensors
 
@@ -405,7 +410,7 @@ any change to `display.py`, `view.py` or the screen bus.
 | Pads | Pad 1 is bottom left. Pads count left to right, then up a row. In code, pad 1 is n = 0. |
 | SOUND | Tap a pad to pick its sound and hear it. The knobs change the sound you picked. |
 | PATTERN | Tap a pad to jump to that pattern. The pad with a plus starts a new empty pattern. Hold PATTERN and tap two or more patterns and they play in that order, round and round. Tap one pattern to go back to just that one. |
-| TEMPO | Tap any pad in time to set the speed. TONE also sets the speed and DECAY adds swing. |
+| TEMPO | Tap any pad in time to set the speed. Knob 1 also sets the speed and knob 2 adds swing. |
 | STEP | The pads become the 16 steps of your sound. Pad 1 is step 1. Tap to turn a step on or off. |
 | MUTE | Tap a pad to silence its sound. Tap it again to bring it back. |
 | PLAY | Starts and stops the beat. It works in every mode. |
@@ -420,7 +425,7 @@ any change to `display.py`, `view.py` or the screen bus.
 | SHIFT + TEMPO | Put the speed and swing back the way they were saved. |
 | SHIFT + LIVE | Undo the last big change, like a clear or a recording. Press it again to bring it back. |
 | SHIFT + pad | Pick that pad's sound without playing it. |
-| SHIFT + knobs | TONE bends the pitch (PITCH), DECAY sets how loud the sound is (LEVEL), and FX sets the box volume (VOL). |
+| SHIFT + knobs | Knob 1 bends the pitch (PITCH), knob 2 sets how loud the sound is (LEVEL), and knob 3 sets the box volume (VOL). |
 | Knobs | After you pick a new sound, a knob waits until it reaches that sound's setting. The arrow shows which way to turn. With MIDI on, each knob also sends a controller message as you turn it. |
 | Demo lock | Only the pads and PLAY work. Your code keeps running. |
 | Your code | on_pad runs when a pad plays a sound. It does not run while a key like STEP is on. |

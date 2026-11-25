@@ -6,7 +6,7 @@ import { ShowCode } from './ShowCode';
 export const KEYS: [string, string][] = [
   ['SOUND', 'Tap a pad to pick its sound and hear it. The knobs change the sound you picked.'],
   ['PATTERN', 'Tap a pad to jump to that pattern. The pad with a plus starts a new empty pattern. Hold PATTERN and tap two or more patterns and they play in that order, round and round. Tap one pattern to go back to just that one.'],
-  ['TEMPO', 'Tap any pad in time to set the speed. TONE also sets the speed and DECAY adds swing.'],
+  ['TEMPO', 'Tap any pad in time to set the speed. Knob 1 also sets the speed and knob 2 adds swing.'],
   ['STEP', 'The pads become the 16 steps of your sound. Pad 1 is step 1. Tap to turn a step on or off.'],
   ['MUTE', 'Tap a pad to silence its sound. Tap it again to bring it back.'],
   ['PLAY', 'Starts and stops the beat. It works in every mode.'],
@@ -33,7 +33,7 @@ export const SHIFT_COMBOS: [string, string][] = [
   ['SHIFT + TEMPO', 'Put the speed and swing back the way they were saved.'],
   ['SHIFT + LIVE', 'Undo the last big change, like a clear or a recording. Press it again to bring it back.'],
   ['SHIFT + pad', 'Pick that pad\'s sound without playing it.'],
-  ['SHIFT + knobs', 'TONE bends the pitch (PITCH), DECAY sets how loud the sound is (LEVEL), and FX sets the box volume (VOL).'],
+  ['SHIFT + knobs', 'Knob 1 bends the pitch (PITCH), knob 2 sets how loud the sound is (LEVEL), and knob 3 sets the box volume (VOL).'],
 ];
 
 export const MORE: [string, string][] = [

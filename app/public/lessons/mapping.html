@@ -23,10 +23,10 @@
   <header>
     <div class="eyebrow">Workshop 2 · mission 4</div>
     <h1>Make it move</h1>
-    <p class="lede">A knob or a tilt gives the box a number. A mapping turns that number into a sound setting. It says: this input moves that setting between these two values.</p>
+    <p class="lede">A knob gives the box a number. A mapping turns that number into a sound setting. It says: this knob moves that setting between these two values.</p>
   </header>
 
-  <section class="stage" aria-label="The inputs">
+  <section class="stage" aria-label="The knob">
     <div class="inputs">
       <div>
         <div class="knob" id="knobwrap">
@@ -36,33 +36,28 @@
             <circle id="knob-body" cx="75" cy="75" r="46"></circle>
             <line id="knob-mark" x1="75" y1="75" x2="75" y2="38" stroke-width="5" stroke-linecap="round"></line>
           </svg>
-          <input autocomplete="off" id="knob" type="range" min="0" max="1" step="0.01" value="0.5" aria-label="TONE knob">
+          <input autocomplete="off" id="knob" type="range" min="0" max="1" step="0.01" value="0.5" aria-label="Knob">
         </div>
-        <p class="note" style="text-align:center;margin:6px auto 0">TONE knob: <span class="num" id="knobv">0.50</span><br>Drag up or down, or use the arrow keys.</p>
+        <p class="note" style="text-align:center;margin:6px auto 0"><span id="knobname">TONE knob</span>: <span class="num" id="knobv">0.50</span><br>Drag up or down, or use the arrow keys.</p>
       </div>
       <div class="group">
-        <label class="cap" for="tilt">Tilt left and right: <span class="num" id="tiltv">0.00</span></label>
-        <input autocomplete="off" id="tilt" type="range" min="-1" max="1" step="0.01" value="0">
-        <canvas id="boxcv" role="img" aria-label="The box seen from the front, tilted by the amount you set."></canvas>
+        <span>Which knob</span>
+        <div class="seg">
+          <input autocomplete="off" type="radio" name="src" id="stone" value="tone" checked><label for="stone">TONE</label>
+          <input autocomplete="off" type="radio" name="src" id="sdecay" value="decay"><label for="sdecay">DECAY</label>
+          <input autocomplete="off" type="radio" name="src" id="sfx" value="fx"><label for="sfx">FX</label>
+        </div>
+        <span>Its job: the setting it changes</span>
+        <div class="seg">
+          <input autocomplete="off" type="radio" name="dst" id="dtone" value="tone" checked><label for="dtone">Brightness</label>
+          <input autocomplete="off" type="radio" name="dst" id="dpitch" value="pitch"><label for="dpitch">Pitch</label>
+          <input autocomplete="off" type="radio" name="dst" id="ddecay" value="decay"><label for="ddecay">Length</label>
+        </div>
       </div>
     </div>
   </section>
 
   <section class="controls" aria-label="The mapping">
-    <div class="group">
-      <span>Which input moves the setting</span>
-      <div class="seg">
-        <input autocomplete="off" type="radio" name="src" id="sknob" value="knob" checked><label for="sknob">TONE knob</label>
-        <input autocomplete="off" type="radio" name="src" id="stilt" value="tilt"><label for="stilt">Tilt</label>
-      </div>
-    </div>
-    <div class="group">
-      <span>Which setting it changes</span>
-      <div class="seg">
-        <input autocomplete="off" type="radio" name="dst" id="dtone" value="tone" checked><label for="dtone">Brightness</label>
-        <input autocomplete="off" type="radio" name="dst" id="dpitch" value="pitch"><label for="dpitch">Pitch</label>
-      </div>
-    </div>
     <div class="group">
       <label class="cap" for="lo">Lowest: <span class="num" id="lov"></span></label>
       <input autocomplete="off" id="lo" type="range">
@@ -74,10 +69,10 @@
   </section>
 
   <section class="stage" aria-label="The mapping as a line">
-    <canvas id="cv" role="img" aria-label="A line from the input on the bottom axis to the setting on the side axis. A dot shows where the input is now."></canvas>
+    <canvas id="cv" role="img" aria-label="A line from the knob on the bottom axis to the setting on the side axis. A dot shows where the knob is now."></canvas>
     <div class="row" style="padding:10px 4px 2px;justify-content:space-between">
       <span class="big" id="readout" aria-live="polite"></span>
-      <span><span class="note" id="oledwhy">The box screen shows </span><span class="screen" id="oled"></span></span>
+      <span><span class="note">The box screen shows </span><span class="screen" id="oled"></span></span>
     </div>
     <label class="check" style="padding:0 4px"><input autocomplete="off" id="sound" type="checkbox" checked> Play a short sound as it changes</label>
   </section>
@@ -88,16 +83,14 @@
       <ol>
         <li>A knob reads from 0.0 (all the way left) to 1.0 (all the way right).</li>
         <li>The setting is lowest + (highest - lowest) x knob. Knob 0.25 between 200 and 600 gives 300.</li>
-        <li>Tilt reads from -1.0 to 1.0, so the box first turns it into 0 to 1: (tilt + 1) / 2. Flat is the middle.</li>
-        <li>Tilt on a pitch counts in semitones around where the pitch started. 12 semitones up is double the pitch.</li>
-        <li>Set Lowest above Highest and the input works backwards.</li>
-        <li>On a brightness, the very top of the knob turns the filter off. The screen says TONE OFF.</li>
+        <li>Set Lowest above Highest and the knob works backwards.</li>
+        <li>When the job is brightness, the very top of the knob turns the filter off. The screen says TONE OFF.</li>
       </ol>
     </div>
     <div>
       <h2>Two ways to set it</h2>
-      <p class="note">No code: on the Controls page, open Knobs or Moves. Pick what it Changes, then its Lowest and Highest. On a new box the TONE knob already changes the brightness of the selected sound, from 400 to 9000 Hz.</p>
-      <p class="note" style="margin-top:8px">With code: <code>box.knobs.tone</code> gives the knob from 0.0 to 1.0, and <code>box.motion.tilt_x()</code> gives the tilt from -1.0 to 1.0. You do the mapping yourself:</p>
+      <p class="note">No code: on the Controls page, open Knobs. Pick what a knob Changes, then its Lowest and Highest. On a new box the TONE knob already changes the brightness of the selected sound, from 400 to 9000 Hz.</p>
+      <p class="note" style="margin-top:8px">With code: <code>box.knobs.tone</code>, <code>.decay</code> and <code>.fx</code> give the knobs from 0.0 to 1.0. You do the mapping yourself:</p>
       <pre id="code" style="margin-top:8px"></pre>
       <p class="note" style="margin-top:8px">If the Controls page also maps that knob, both change the sound. Pick one.</p>
     </div>
@@ -106,8 +99,8 @@
   <div class="try">
     <h3>Try this</h3>
     <ol>
-      <li>Mission 4: turn a knob and move a sensor so they change a sound. On the Controls page, pick what a tilt or your hand changes.</li>
-      <li>A new box only reads tilt while you hold LIVE. In Moves you can switch it to Always.</li>
+      <li>Mission 4: give a knob a new job. Open Controls, then Knobs, and pick a sound setting that knob did not change before.</li>
+      <li>Turn that knob on the box all the way down, then all the way up. Play a pad and listen.</li>
       <li>Make the knob work backwards. Where would that feel better than forwards?</li>
       <li>Pick a small range, like pitch 200 to 260. Now the knob gives fine control. What would you use that for?</li>
     </ol>
@@ -118,51 +111,41 @@
 <script>
 // ---------- the model: lib/box/mapping.py ----------
 var TONE_OFF_AT = 0.99;           // a TONE knob at its top end switches the filter off
-var BASE_PITCH = 220;             // where the pitch starts before a tilt bends it (Hz)
 // the ranges the app's Controls page offers (app/src/project/options.ts)
-var RANGES = { tone: { min: 400, max: 9000, unit: 'Hz' }, pitch: { min: 55, max: 880, unit: 'Hz' }, semis: { min: -12, max: 12, unit: 'semitones' } };
+var RANGES = { tone: { min: 400, max: 9000, unit: 'Hz' }, pitch: { min: 55, max: 880, unit: 'Hz' }, decay: { min: 20, max: 1500, unit: 'ms' } };
 function scale(x, lo, hi) { return lo + (hi - lo) * x; }                       // x is 0..1
 function knobSetting(raw, spec, isTone) {                                      // the knob from 0 to 1
   if (isTone && raw >= TONE_OFF_AT) return 0;                                  // 0 means the filter is off
   return scale(raw, spec.min, spec.max);
 }
-function tiltValue(tilt, spec, base) {                                         // tilt from -1 to 1
-  var offset = scale((tilt + 1) / 2, spec.min, spec.max);
-  return base == null ? offset : base * Math.pow(2, offset / 12);              // with a base: offset is semitones
-}
 function screenText(kind, value) {                                             // what the box screen shows for a knob
+  if (kind === 'decay') return 'DECAY ' + Math.round(value) + 'MS';
   if (kind === 'tone') return value <= 0 ? 'TONE OFF' : 'TONE ' + Math.round(value) + 'HZ';
   return 'PITCH ' + Math.round(value) + 'HZ';
 }
 
 if (typeof document !== 'undefined') (function () {
-  var el = Lab.el, S = { src: 'knob', dst: 'tone', knob: 0.5, tilt: 0 };
-  var specs = { knob_tone: { min: 400, max: 9000 }, knob_pitch: { min: 110, max: 440 }, tilt_tone: { min: 400, max: 9000 }, tilt_pitch: { min: -12, max: 12 } };
-  function key() { return S.src + '_' + S.dst; }
-  function range() { return S.src === 'tilt' && S.dst === 'pitch' ? RANGES.semis : RANGES[S.dst]; }
-  function input01() { return S.src === 'knob' ? S.knob : (S.tilt + 1) / 2; }
-  // the setting right now, the offset in semitones (tilt on a pitch only), and the value on the line
-  function now() {
-    var spec = specs[key()];
-    if (S.src === 'knob') { var v = knobSetting(S.knob, spec, S.dst === 'tone'); return { value: v, line: scale(S.knob, spec.min, spec.max), semis: null }; }
-    if (S.dst === 'pitch') { var off = tiltValue(S.tilt, spec); return { value: tiltValue(S.tilt, spec, BASE_PITCH), line: off, semis: off }; }
-    var t = tiltValue(S.tilt, spec); return { value: t, line: t, semis: null };
-  }
-  function fmt(v) { var r = range(); return (r.unit === 'semitones' ? (v > 0 ? '+' : '') + Math.round(v) : Math.round(v)) + ' ' + r.unit; }
+  var el = Lab.el, S = { src: 'tone', dst: 'tone', knob: 0.5 };
+  var specs = { tone: { min: 400, max: 9000 }, pitch: { min: 110, max: 440 }, decay: { min: 50, max: 1000 } };
+  var WORDS = { tone: 'brightness', pitch: 'pitch', decay: 'length' };
+  function now() { return knobSetting(S.knob, specs[S.dst], S.dst === 'tone'); }       // the setting right now
+  function fmt(v) { return Math.round(v) + ' ' + RANGES[S.dst].unit; }
 
   // ---------- sound: a short note through a filter ----------
-  var actx = null, lastBeep = 0;
+  var actx = null, lastBeep = 0, lastNote = null;
   function beep() {
     if (!el('sound').checked) return;
     var t = performance.now(); if (t - lastBeep < 110) return; lastBeep = t;
     try {
       actx = actx || new (window.AudioContext || window.webkitAudioContext)();
       if (actx.state === 'suspended') actx.resume();
-      var n = now(), at = actx.currentTime + 0.01, o = actx.createOscillator(), f = actx.createBiquadFilter(), g = actx.createGain();
-      o.type = 'sawtooth'; o.frequency.value = S.dst === 'pitch' ? n.value : 110;
-      f.type = 'lowpass'; f.frequency.value = S.dst === 'tone' ? (n.value <= 0 ? 20000 : n.value) : 3000;
-      g.gain.setValueAtTime(0.0001, at); g.gain.exponentialRampToValueAtTime(0.25, at + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, at + 0.18);
-      o.connect(f); f.connect(g); g.connect(actx.destination); o.start(at); o.stop(at + 0.2);
+      var v = now(), len = S.dst === 'decay' ? v / 1000 : 0.18, at = actx.currentTime + 0.01, o = actx.createOscillator(), f = actx.createBiquadFilter(), g = actx.createGain();
+      o.type = 'sawtooth'; o.frequency.value = S.dst === 'pitch' ? v : 110;
+      f.type = 'lowpass'; f.frequency.value = S.dst === 'tone' ? (v <= 0 ? 20000 : v) : 3000;
+      g.gain.setValueAtTime(0.0001, at); g.gain.exponentialRampToValueAtTime(0.25, at + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, at + 0.01 + len);
+      o.connect(f); f.connect(g); g.connect(actx.destination); o.start(at); o.stop(at + 0.03 + len);
+      if (lastNote) lastNote.gain.setTargetAtTime(0, at, 0.005);      // a new note cuts a long one short
+      lastNote = g;
     } catch (e) { el('sound').checked = false; el('sound').disabled = true; }
   }
 
@@ -171,16 +154,16 @@ if (typeof document !== 'undefined') (function () {
   function polar(a, r) { var t = (a - 90) * Math.PI / 180; return [75 + r * Math.cos(t), 75 + r * Math.sin(t)]; }
   function arc(a, b, r) { var p = polar(a, r), q = polar(b, r); return 'M' + p[0] + ' ' + p[1] + ' A' + r + ' ' + r + ' 0 ' + (b - a > 180 ? 1 : 0) + ' 1 ' + q[0] + ' ' + q[1]; }
   function drawKnob(C) {
-    var a = A0 + (A1 - A0) * S.knob, m = polar(a, 36), on = S.src === 'knob';
+    var a = A0 + (A1 - A0) * S.knob, m = polar(a, 36);
     el('arc-bg').setAttribute('d', arc(A0, A1, 64)); el('arc-bg').setAttribute('stroke', C.line);
-    el('arc-on').setAttribute('d', S.knob > 0.005 ? arc(A0, a, 64) : ''); el('arc-on').setAttribute('stroke', on ? C.amber : C.muted);
-    el('knob-body').setAttribute('fill', C.bg); el('knob-body').setAttribute('stroke', on ? C.amber : C.line); el('knob-body').setAttribute('stroke-width', 2);
+    el('arc-on').setAttribute('d', S.knob > 0.005 ? arc(A0, a, 64) : ''); el('arc-on').setAttribute('stroke', C.amber);
+    el('knob-body').setAttribute('fill', C.bg); el('knob-body').setAttribute('stroke', C.amber); el('knob-body').setAttribute('stroke-width', 2);
     el('knob-mark').setAttribute('x2', m[0]); el('knob-mark').setAttribute('y2', m[1]); el('knob-mark').setAttribute('stroke', C.fg);
   }
   function setKnob(v, fromUser) {
     S.knob = Math.round(Math.max(0, Math.min(1, v)) * 100) / 100;
     el('knob').value = S.knob; el('knobv').textContent = S.knob.toFixed(2);
-    if (fromUser && S.src === 'knob') beep();
+    if (fromUser) beep();
     update();
   }
   var drag = null, wrap = el('knobwrap');
@@ -193,69 +176,43 @@ if (typeof document !== 'undefined') (function () {
   wrap.addEventListener('pointerup', end); wrap.addEventListener('pointercancel', end);
   el('knob').addEventListener('input', function () { setKnob(+this.value, true); });
 
-  el('tilt').addEventListener('input', function () {
-    S.tilt = +this.value; el('tiltv').textContent = S.tilt.toFixed(2); if (S.src === 'tilt') beep(); update();
-  });
   function handles() {                              // the Lowest and Highest sliders follow the setting picked
-    var r = range(), spec = specs[key()], step = r.max - r.min > 20 ? 1 : 0.01;
-    ['lo', 'hi'].forEach(function (id) { var i = el(id); i.min = r.min; i.max = r.max; i.step = step; i.value = id === 'lo' ? spec.min : spec.max; });
+    var r = RANGES[S.dst], spec = specs[S.dst];
+    ['lo', 'hi'].forEach(function (id) { var i = el(id); i.min = r.min; i.max = r.max; i.step = 1; i.value = id === 'lo' ? spec.min : spec.max; });
     update();
   }
-  el('lo').addEventListener('input', function () { specs[key()].min = +this.value; beep(); update(); });
-  el('hi').addEventListener('input', function () { specs[key()].max = +this.value; beep(); update(); });
+  el('lo').addEventListener('input', function () { specs[S.dst].min = +this.value; beep(); update(); });
+  el('hi').addEventListener('input', function () { specs[S.dst].max = +this.value; beep(); update(); });
   Array.prototype.forEach.call(document.querySelectorAll('input[name=src], input[name=dst]'), function (r) {
     r.addEventListener('change', function () { S[r.name] = r.value; handles(); });
   });
 
   function update() {
-    var spec = specs[key()], n = now();
+    var spec = specs[S.dst], v = now(), name = S.src.toUpperCase() + ' knob';
     el('lov').textContent = fmt(spec.min); el('hiv').textContent = fmt(spec.max);
-    var inName = S.src === 'knob' ? 'knob ' + S.knob.toFixed(2) : 'tilt ' + S.tilt.toFixed(2);
-    var what = S.dst === 'tone' ? 'brightness ' : 'pitch ';
-    el('readout').textContent = inName + ' gives ' + what + (S.dst === 'tone' && n.value <= 0 ? 'off (filter open)' : Math.round(n.value) + ' Hz');
-    el('oled').textContent = S.src === 'knob' ? screenText(S.dst, n.value) : 'nothing';
-    el('oledwhy').textContent = S.src === 'knob' ? 'The box screen shows ' : 'A tilt puts no message on the screen: ';
-    var reads = S.src === 'knob' ? 'box.knobs.tone' : '(box.motion.tilt_x() + 1) / 2', who = 'box.sounds["bass"]';
-    var lines = ['@box.every(0.05)', 'def follow():'];
-    if (S.src === 'tilt' && S.dst === 'pitch') {
-      lines.push('    semis = ' + spec.min + ' + ' + (spec.max - spec.min) + ' * ' + reads);
-      lines.push('    ' + who + '.pitch = ' + BASE_PITCH + ' * 2 ** (semis / 12)');
-    } else {
-      lines.push('    ' + who + '.' + S.dst + ' = ' + spec.min + ' + ' + (spec.max - spec.min) + ' * ' + reads);
-    }
+    el('knobname').textContent = name; el('knob').setAttribute('aria-label', name);
+    el('readout').textContent = name + ' ' + S.knob.toFixed(2) + ' gives ' + WORDS[S.dst] + ' ' + (S.dst === 'tone' && v <= 0 ? 'off (filter open)' : fmt(v));
+    el('oled').textContent = screenText(S.dst, v);
+    var per = S.dst === 'decay' ? 1000 : 1;                   // code sets a length in seconds
+    var lines = ['@box.every(0.05)', 'def follow():',
+      '    box.sounds["bass"].' + S.dst + ' = ' + spec.min / per + ' + ' + (spec.max - spec.min) / per + ' * box.knobs.' + S.src];
     el('code').textContent = lines.join('\n');
   }
 
-  // the box, tilting
-  Lab.stage(el('boxcv'), {
-    ownButton: true,
-    height: function () { return 96; },
-    draw: function (ctx, W, H, C) {
-      drawKnob(C);
-      ctx.save(); ctx.translate(W / 2, H / 2 + 6); ctx.rotate(S.tilt * 0.6);
-      Lab.rr(ctx, -70, -22, 140, 44, 6); ctx.fillStyle = C.bg; ctx.fill(); ctx.lineWidth = S.src === 'tilt' ? 2 : 1;
-      ctx.strokeStyle = S.src === 'tilt' ? C.amber : C.line; ctx.stroke();
-      for (var i = 0; i < 4; i++) { ctx.fillStyle = C.dim; ctx.fillRect(-54 + i * 28, -8, 20, 20); }
-      ctx.restore();
-      ctx.strokeStyle = C.line; ctx.beginPath(); ctx.moveTo(W / 2 - 90, H - 4); ctx.lineTo(W / 2 + 90, H - 4); ctx.stroke();
-    }
-  });
   // the mapping as a line
   Lab.stage(el('cv'), {
     ownButton: true,
     height: function (W) { return W < 620 ? 250 : 280; },
     draw: function (ctx, W, H, C) {
-      var F = Lab.F, r = range(), spec = specs[key()], n = now(), L = 48, R = W - 16, T = 18, B = H - 44;
+      drawKnob(C);
+      var F = Lab.F, r = RANGES[S.dst], spec = specs[S.dst], L = 48, R = W - 16, T = 18, B = H - 44;
       var X = function (u) { return L + (R - L) * u; }, Y = function (v) { return B - (B - T) * (v - r.min) / (r.max - r.min); };
       ctx.strokeStyle = C.line; ctx.lineWidth = 1; ctx.strokeRect(L + 0.5, T + 0.5, R - L, B - T);
-      var num = function (v) { return (r.unit === 'semitones' && v > 0 ? '+' : '') + v; };
-      Lab.text(ctx, num(r.max), L - 6, T + 6, C.muted, F.small, 'right');
-      Lab.text(ctx, num(r.min), L - 6, B - 6, C.muted, F.small, 'right');
-      var left = S.src === 'knob' ? '0.0' : '-1.0', right = S.src === 'knob' ? '1.0' : '1.0';
-      Lab.text(ctx, left, L, B + 14, C.muted, F.small, 'left');
-      Lab.text(ctx, right, R, B + 14, C.muted, F.small, 'right');
-      if (S.src === 'tilt') Lab.text(ctx, '0.0', X(0.5), B + 14, C.muted, F.small, 'center');
-      Lab.text(ctx, S.src === 'knob' ? 'TONE KNOB' : 'TILT', X(0.5), B + 32, C.fg, F.head, 'center');
+      Lab.text(ctx, r.max, L - 6, T + 6, C.muted, F.small, 'right');
+      Lab.text(ctx, r.min, L - 6, B - 6, C.muted, F.small, 'right');
+      Lab.text(ctx, '0.0', L, B + 14, C.muted, F.small, 'left');
+      Lab.text(ctx, '1.0', R, B + 14, C.muted, F.small, 'right');
+      Lab.text(ctx, S.src.toUpperCase() + ' KNOB', X(0.5), B + 32, C.fg, F.head, 'center');
       // the line, and its two ends: Lowest and Highest
       ctx.strokeStyle = C.amber; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(X(0), Y(spec.min)); ctx.lineTo(X(1), Y(spec.max)); ctx.stroke();
       [[0, spec.min, 'lowest'], [1, spec.max, 'highest']].forEach(function (h) {
@@ -263,13 +220,13 @@ if (typeof document !== 'undefined') (function () {
         ctx.beginPath(); ctx.arc(X(h[0]), Y(h[1]), 7, 0, 6.3); ctx.fill(); ctx.stroke();
         Lab.text(ctx, h[2], X(h[0]) + (h[0] ? -12 : 12), Y(h[1]) + (Y(h[1]) < T + 20 ? 14 : -14), C.amber, F.small, h[0] ? 'right' : 'left');
       });
-      // where the input is now
-      var u = input01(), px = X(u), py = Y(n.line);
+      // where the knob is now
+      var px = X(S.knob), py = Y(scale(S.knob, spec.min, spec.max));
       ctx.setLineDash([4, 4]); ctx.strokeStyle = C.teal; ctx.lineWidth = 1;
       ctx.beginPath(); ctx.moveTo(px, B); ctx.lineTo(px, py); ctx.lineTo(L, py); ctx.stroke(); ctx.setLineDash([]);
       ctx.fillStyle = C.teal; ctx.beginPath(); ctx.arc(px, py, 7, 0, 6.3); ctx.fill();
-      if (S.src === 'knob' && S.dst === 'tone' && S.knob >= TONE_OFF_AT) Lab.text(ctx, 'TONE OFF', px - 10, py + 18, C.red, F.tiny, 'right');
-      Lab.text(ctx, S.dst === 'tone' ? 'BRIGHTNESS (HZ)' : S.src === 'tilt' ? 'PITCH (SEMITONES)' : 'PITCH (HZ)', L + 8, T + 12, C.fg, F.head);
+      if (S.dst === 'tone' && S.knob >= TONE_OFF_AT) Lab.text(ctx, 'TONE OFF', px - 10, py + 18, C.red, F.tiny, 'right');
+      Lab.text(ctx, WORDS[S.dst].toUpperCase() + ' (' + r.unit.toUpperCase() + ')', L + 8, T + 12, C.fg, F.head);
     }
   });
   handles(); setKnob(0.5, false);

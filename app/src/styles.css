@@ -129,7 +129,7 @@ textarea { width: 100%; resize: vertical; border-radius: 10px; border: 1px solid
 /* box panel */
 .choice { text-align: left; display: flex; flex-direction: column; gap: 4px; color: var(--text); }
 .choice { border: 1px solid var(--line); border-radius: 8px; padding: 12px; background: transparent; }
-.choice[aria-checked='true'] { border-color: var(--amber); }
+.choice[aria-pressed='true'] { border-color: var(--amber); }
 input[type='text'], input[type='number'], select { min-height: 44px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--line-strong); background: var(--ink); }
 
 /* missions rail */

@@ -2,7 +2,7 @@
 // file the box plays (made by firmware/tools/make_splash.py), so the picture and the real screen cannot drift apart.
 // Layout of the file: see that script. Timing: lib/box/bootanim.py.
 
-import { pixelPath } from './oledRender';
+import { pixelPath, teamCard } from './oledRender';
 
 export const SPLASH_WIDTH = 128;
 export const SPLASH_HEIGHT = 64;
@@ -34,6 +34,24 @@ export function parseSplash(bytes: Uint8Array): Splash | null {
 export function splashFrameAt(splash: Splash, ms: number): number {
   if (ms <= 0) return 0;
   return Math.min(splash.count - 1, Math.floor(ms / splash.msPerFrame));
+}
+
+export const CARD_TOTAL_MS = 3800;         // with a team card, the box shows it until here (bootanim.py)
+const CARD_ROWS = 51;                      // the card's part of the screen; the rule and tagline under it stay
+
+/** The last frame of the animation with the team's card in place of 313, or null when there is no card. */
+export function cardFrame(splash: Splash, bootText: string, logo: readonly number[] | null | undefined): Uint8Array | null {
+  const card = teamCard(bootText, logo);
+  if (!card) return null;
+  const frame = splash.frames[splash.count - 1].slice();
+  for (let y = 0; y < CARD_ROWS; y++) {
+    for (let b = 0; b < SPLASH_WIDTH / 8; b++) {
+      let byte = 0;
+      for (let i = 0; i < 8; i++) byte = (byte << 1) | card[y][b * 8 + i];
+      frame[y * (SPLASH_WIDTH / 8) + b] = byte;
+    }
+  }
+  return frame;
 }
 
 /** The lit pixels of one frame as a single path, one rectangle per run along a row. The leftmost pixel is the top bit. */

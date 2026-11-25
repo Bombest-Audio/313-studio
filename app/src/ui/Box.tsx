@@ -1,6 +1,8 @@
 import { useRef, useState } from 'preact/hooks';
 import type { Project } from '../project/types';
-import { STARTING_CODE } from '../project/starter';
+import { hasNoSensors, type Sensor } from '../project/sensors';
+import { starterCodeFor } from '../project/starter';
+import { BOXES, MORE_POINTS, shownName, type StartingPoint } from '../project/boxes';
 import { ShowCode } from './ShowCode';
 import { checkedOf, textOf } from './fromEvent';
 import { briefOf, type Brief } from '../project/brief';
@@ -11,41 +13,51 @@ import { PitchHelp } from './PitchHelp';
 import { outsideEntry } from '../ai/aiLog';
 import type { AiLogEntry } from '../ai/promptPack';
 
-export const STARTING_POINTS = [
-  ['beat_machine', 'Beat machine', 'Ships on the box. Pads, beat, knobs.'],
-  ['pocket_synth', 'Pocket synth', 'Play a scale with the pads and bend notes with tilt.'],
-  ['midi_controller', 'MIDI controller', 'Play other instruments from the box.'],
-  ['rhythm_game', 'Rhythm game', 'Hit the pad the screen shows before the bar ends.'],
-  ['addon_mod', 'Add-on mods', 'The screen says which sensor is plugged in. The library opens at 3:30.'],
-] as const;
+interface BoxParts {
+  sensors?: Sensor[] | null;       // built-in sensors the box reported; null when not known
+  pluggedAddons?: string[];
+}
 
-/** The current beat machine counts as picked without replacing the work already there. */
+/** The add-on card stays away on a box with no sensors, unless one is plugged in or the team already picked it. */
+export function pointsFor(project: Project, { sensors = null, pluggedAddons = [] }: BoxParts) {
+  const addons = !hasNoSensors(sensors) || pluggedAddons.length > 0;
+  return MORE_POINTS.filter(({ id }) => id !== 'addon_mod' || addons || project.personality === id);
+}
+
+/** One group of starting point cards. Clicking the card a team already has keeps its work and counts as picked. Plain
+ *  buttons, not radio buttons: an arrow key must never switch boxes. No card is marked until the team picks one. */
 export function StartingPoints(props: {
+  label: string;
+  points: readonly StartingPoint[];
+  columns: number;
   project: Project;
   onBrief: (brief: Brief) => void;
   onStartFrom: (id: string) => void;
 }) {
   const brief = briefOf(props.project);
   function pick(id: string) {
-    if (id !== 'beat_machine' || props.project.personality !== id) {
+    if (props.project.personality !== id) {
       props.onStartFrom(id);
       return;
     }
-    if (!brief.picked) props.onBrief({ ...brief, picked: true });   // mission 6, even when it stays the beat machine
+    if (!brief.picked) props.onBrief({ ...brief, picked: true });   // mission 6, even when it stays the same box
   }
   return (
-    <div class="grid2" role="radiogroup" aria-label="Starting point">
-      {STARTING_POINTS.map(([id, title, text]) => (
-        <button
-          key={id}
-          class="card choice"
-          role="radio"
-          aria-checked={props.project.personality === id}
-          onClick={() => pick(id)}
-        >
-          <b>{title}</b><span class="hint">{text}</span>
-        </button>
-      ))}
+    <div
+      class="grid2" role="group" aria-label={props.label}
+      style={{ gridTemplateColumns: `repeat(${props.columns}, minmax(0, 1fr))` }}
+    >
+      {props.points.map(({ id, title, text, sign }) => {
+        const picked = brief.picked && props.project.personality === id;
+        return (
+          <button key={id} class="card choice" aria-pressed={picked} onClick={() => pick(id)}>
+            <b>{title}</b>
+            <span class="hint">{text}</span>
+            {sign && <span class="hint">Table sign {sign}</span>}
+            {picked && <b>Picked</b>}
+          </button>
+        );
+      })}
     </div>
   );
 }
@@ -53,7 +65,7 @@ export function StartingPoints(props: {
 /** Missions a team finishes before it may wipe the starter the workshops teach with. */
 const UNLOCK_AFTER = [1, 2, 3, 4, 5];
 
-/** The sixth starting point. It replaces the project, so it opens only after mission 5. */
+/** The last starting point. It replaces the project, so it opens only after mission 5. */
 export function StartFromNothing(props: { earned: number[]; onStart: () => void }) {
   const open = UNLOCK_AFTER.every((id) => props.earned.includes(id));
   if (!open) {
@@ -70,7 +82,7 @@ export function StartFromNothing(props: { earned: number[]; onStart: () => void 
   );
 }
 
-export function Box(props: {
+export function Box(props: BoxParts & {
   project: Project;
   aiCount: number;
   onChange: (path: string, value: unknown) => void;
@@ -117,12 +129,33 @@ export function Box(props: {
   return (
     <>
       <h1>Box</h1>
+      <h2>Pick your box</h2>
+      <p class="hint">Click your own box any time: it keeps your work. Another box replaces your sounds, pads and code. It asks first if you changed something.</p>
+      <StartingPoints label="Pick your box" points={BOXES} columns={3} project={project} onBrief={props.onBrief} onStartFrom={props.onStartFrom} />
+      <details>
+        <summary style={{ minHeight: '44px', padding: '12px 0', cursor: 'pointer' }}>More starting points</summary>
+        <div style={{ display: 'grid', gap: '12px' }}>
+          <StartingPoints label="More starting points" points={pointsFor(project, props)} columns={2} project={project} onBrief={props.onBrief} onStartFrom={props.onStartFrom} />
+          <div class="grid2">
+            <StartFromNothing earned={props.earned} onStart={() => props.onStartFrom('toolkit')} />
+          </div>
+        </div>
+      </details>
+      <div class="row">
+        <button class="btn" onClick={() => props.onLoadCode(starterCodeFor(project))}>
+          Load the my_box.py this box started with
+        </button>
+        <span class="hint">
+          This replaces the code on the Code page. Your last working version stays in "Back to last working".
+        </span>
+      </div>
+
       <label class="slider" style={{ maxWidth: '320px' }}>
         <span>Team or product name</span>
         <input
           type="text"
           maxLength={30}
-          value={project.name}
+          value={shownName(project)}
           onInput={(e) => props.onChange('name', textOf(e))}
         />
       </label>
@@ -137,27 +170,12 @@ export function Box(props: {
           onInput={(e) => props.onChange('volume', Number(textOf(e)))}
         />
       </label>
-      <p class="hint">On batteries the box plays at half of this volume at most.</p>
+      {!hasNoSensors(props.sensors ?? null) && <p class="hint">On batteries the box plays at half of this volume at most.</p>}
 
       <BriefFields brief={brief} onBrief={props.onBrief} />
       <PitchHelp project={project} onAddToLog={startLogEntry} />
 
-      <h2>Starting point</h2>
-      <p class="hint">Switching to a new starting point replaces sounds, pads and code after you confirm.</p>
-      <StartingPoints project={project} onBrief={props.onBrief} onStartFrom={props.onStartFrom} />
-      <div class="grid2">
-        <StartFromNothing earned={props.earned} onStart={() => props.onStartFrom('toolkit')} />
-      </div>
-      <div class="row">
-        <button class="btn" onClick={() => props.onLoadCode(STARTING_CODE[project.personality] ?? STARTING_CODE.beat_machine)}>
-          Load the my_box.py for this starting point
-        </button>
-        <span class="hint">
-          This replaces the code on the Code page. Your last working version stays in "Back to last working".
-        </span>
-      </div>
-
-      <Sparks />
+      <Sparks sensors={props.sensors ?? null} />
 
       <label class="row">
         <input

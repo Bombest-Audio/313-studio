@@ -1,0 +1,12 @@
+// bom.best/313-studio, on the Cloudflare account that has the bom.best zone. This route is more specific than the
+// home page Worker's "bom.best/*", so Cloudflare sends these paths here.
+{
+  "name": "313-studio",
+  "main": "worker.js",
+  "compatibility_date": "2026-09-01",
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [{ "pattern": "bom.best/313-studio*", "zone_name": "bom.best" }],
+  "vars": { "ORIGIN": "https://313-studio.vercel.app" },
+  "observability": { "enabled": false }
+}

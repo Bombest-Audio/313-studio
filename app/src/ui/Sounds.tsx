@@ -4,6 +4,8 @@ import { buildPack, proseOf, type AiLogEntry } from '../ai/promptPack';
 import { LIMITS, projectFacts, type AskInput } from '../ai/packText';
 import { copyChatPrompt, type ChatDraft, type PatchDraft } from '../ai/chatDraft';
 import { freshName, parseRecipe } from '../project/soundRecipe';
+import { latestSoundNames } from '../state/useClips';
+import { PrintPanel } from './PrintPanel';
 import { PromptCopy } from './PromptCopy';
 import { Recorder } from './Recorder';
 
@@ -43,14 +45,18 @@ export function Sounds(props: {
   draft: ChatDraft;                                    // lives in app.tsx, so it survives opening another panel
   onDraft: PatchDraft<ChatDraft>;
   code: string;
-  onRecordOnBox: (name: string) => void;
+  onRecordOnBox?: (name: string) => void;              // not set on a box with no mic
   boxNote: string;
+  busy: string | null;
+  onBoxProject?: () => Promise<unknown>;
 }) {
   const names = Object.keys(props.project.sounds);
+  const effectsBox = props.project.personality === 'effects_box';
   const [sel, setSel] = useState(names[0]);
   const [showCode, setShowCode] = useState(true);
   const { request: idea, pasted } = props.draft;
   const setIdea = (request: string) => props.onDraft({ request });
+  const { onRecordOnBox } = props;
   const s = props.project.sounds[sel];
   if (!s) return null;
   const set = (key: string, v: unknown) => props.onChange(`sounds.${sel}.${key}`, v);
@@ -82,6 +88,7 @@ export function Sounds(props: {
       <div class="row">
         <h1>{sel.replace(/_/g, ' ')}</h1>
         <span class="spacer" />
+        <button class="btn" onClick={() => addSound(freshName(names), { ...s })}>New sound from this one</button>
         {props.connected && <button class="btn primary" onClick={() => props.onPlay(sel, 'box')}>Play on box</button>}
         <button class="btn" onClick={() => props.onPlay(sel, 'here')}>Play here</button>
       </div>
@@ -126,14 +133,17 @@ export function Sounds(props: {
           <pre class="code">{`box.sounds["${sel}"].decay = ${((s.decay_ms ?? 0) / 1000).toFixed(2)}`}</pre>
         </>
       )}
-      <div class="row">
-        <button class="btn" onClick={() => addSound(freshName(names), { ...s })}>New sound from this one</button>
-      </div>
+      {effectsBox && (
+        <PrintPanel
+          project={props.project} busy={props.busy} onChange={props.onChange} onAddSound={props.onAddSound} onClip={props.onClip}
+          onBoxProject={props.onBoxProject}
+        />
+      )}
       <div class="grid2">
-        <Recorder boxNote={props.boxNote}
-          onRecordOnBox={props.connected ? () => props.onRecordOnBox(freshName(names, 'box_recording')) : undefined}
+        <Recorder boxNote={props.boxNote} playsDry={effectsBox}
+          onRecordOnBox={props.connected && onRecordOnBox ? () => onRecordOnBox(freshName(names, 'box_recording')) : undefined}
           onClip={(wav) => {
-          const name = freshName(names, 'my_recording');
+          const name = freshName(latestSoundNames(), 'my_recording');       // two seconds on, `names` can be old
           const clipId = `mic_${crypto.randomUUID().replaceAll('-', '')}`;
           props.onClip(clipId, wav);
           addSound(name, { wave: 'clip', pitch: 220, decay_ms: 1000, volume: 0.8, clip: `${clipId}.wav` });
