@@ -22,8 +22,8 @@ SCALE = [0, 3, 5, 7, 10]            # steps up from ROOT. 12 steps up is the sam
 # To get the first notes back, put the lines back and press Save to box.
 @box.on_start
 def tune_pads():
-    new_wave = WAVE != "triangle"
-    new_notes = ROOT != 110 or SCALE != [0, 3, 5, 7, 10]
+    new_wave = WAVE != 'triangle'                                 # leave this line as it is
+    new_notes = ROOT != 110 or tuple(SCALE) != (0, 3, 5, 7, 10)   # leave this line as it is
     for pad in range(16):
         name = "n%d" % (pad + 1)
         if name in box.sounds and new_wave:
