@@ -28,3 +28,6 @@ img { max-width: 100%; border: 1px solid var(--line); }
   .sheet { border: 0; padding: 0; margin: 0; break-after: page; break-inside: avoid; } .sheet:last-child { break-after: auto; }
   h1 { font-size: 26px; } h2 { font-size: 17px; margin-top: 12px; } .two { grid-template-columns: 1fr 1fr; }
 }
+figure { margin: 0 0 12px; } figcaption { color: var(--muted); font-size: .9em; } img { height: auto; }
+@media print { figure { max-width: 150mm; } }
+@media print { h1 .sign { background: none; color: var(--ink); border: 3px solid var(--ink); } }
