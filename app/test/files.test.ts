@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { upgradeProject } from '../src/project/upgrade';
 import { describe, expect, it } from 'vitest';
 import { acceptedCount, exportAiLog } from '../src/ai/aiLog';
@@ -7,7 +8,7 @@ import { exportProject, fileNameFor, importProject, missingClips, toBase64 } fro
 import { lastWorking, MAX_VERSIONS, remember } from '../src/project/history';
 import { freshName, parseRecipe } from '../src/project/soundRecipe';
 import { findTarget, isMapped, mappingFor } from '../src/project/options';
-import { encodeWav, normalise, prepareClip, resample, trimSilence } from '../src/audio/wav';
+import { bakeVolume, BOX_RATE, clipsForBox, decodeWav, encodeWav, normalise, prepareClip, resample, toBoxRate, trimSilence } from '../src/audio/wav';
 import { parentFolders, writeFileScripts } from '../src/serial/rawRepl';
 import { starter, STARTER_MY_BOX } from '../src/project/starter';
 import { encode, LinkParser } from '../src/serial/link';
@@ -121,6 +122,16 @@ describe('project file', () => {
     };
     const result = importProject(JSON.stringify(file));
     expect(result.ok && Object.keys(result.clips)).toEqual(['ok_one']);
+  });
+
+  it('converts a 16 kHz clip from an older file to the rate the box plays', () => {
+    const old = encodeWav(Float32Array.from({ length: 16000 }, (_, i) => Math.sin(i / 20) * 0.5), 16000);
+    const file = JSON.parse(exportProject(starter(), '', []));
+    file.clips = { old: toBase64(old) };
+    const result = importProject(JSON.stringify(file));
+    const clip = result.ok ? decodeWav(result.clips.old)! : null;
+    expect(clip).toMatchObject({ rate: BOX_RATE, plain: true });
+    expect(clip!.samples).toHaveLength(BOX_RATE);                      // one second is still one second
   });
 
   it('reads an older file that has no clips', () => {
@@ -264,7 +275,61 @@ describe('recording to WAV', () => {
 
   it('caps a long recording at two seconds', () => {
     const wav = prepareClip(tone(48000 * 5), 48000);
-    expect(wav.length).toBe(44 + 16000 * 2 * 2);
+    expect(wav.length).toBe(44 + 22050 * 2 * 2);
+  });
+});
+
+describe('recordings for the box', () => {
+  const tone = (n: number) => Float32Array.from({ length: n }, (_, i) => Math.sin(i / 9) * 0.8);
+
+  it('runs at the rate of the box mixer', () => {
+    const py = readFileSync(new URL('../../firmware/CIRCUITPY/lib/box/audiobudget.py', import.meta.url), 'utf8');
+    expect(py).toMatch(new RegExp(`^RATE = ${BOX_RATE}\\b`, 'm'));
+  });
+
+  it('reads back what it wrote', () => {
+    const back = decodeWav(encodeWav(tone(300)))!;
+    expect(back).toMatchObject({ rate: BOX_RATE, plain: true });
+    back.samples.forEach((s, i) => expect(Math.abs(s - tone(300)[i])).toBeLessThan(1 / 16000));
+  });
+
+  it('reads a stereo file, a file with extra parts and an odd view, and refuses the rest', () => {
+    const mono = encodeWav(new Float32Array([0.5, -0.5, 0.25, 0.25]), 44100);
+    const stereo = mono.slice();
+    new DataView(stereo.buffer).setUint16(22, 2, true);
+    expect([...decodeWav(stereo)!.samples].map((s) => Math.round(s * 100) + 0)).toEqual([0, 25]);
+    const extra = new Uint8Array([...mono.slice(0, 36), ...'LIST'.split('').map((c) => c.charCodeAt(0)), 2, 0, 0, 0, 1, 2, ...mono.slice(36)]);
+    expect(decodeWav(extra)!.samples).toHaveLength(4);
+    const shifted = new Uint8Array([9, ...mono]).subarray(1);
+    expect(decodeWav(shifted)!.samples).toHaveLength(4);
+    const float = mono.slice();
+    new DataView(float.buffer).setUint16(20, 3, true);
+    for (const bad of [float, new Uint8Array(10), new Uint8Array(100), mono.slice(0, 30)]) expect(decodeWav(bad)).toBeNull();
+  });
+
+  it('converts another rate once and leaves the right one alone', () => {
+    const right = encodeWav(tone(100));
+    expect(toBoxRate(right)).toBe(right);
+    const old = toBoxRate(encodeWav(tone(16000), 16000));
+    expect(decodeWav(old)!.samples).toHaveLength(BOX_RATE);
+    expect(toBoxRate(old)).toBe(old);
+    const notOurs = new Uint8Array(60).fill(7);
+    expect(toBoxRate(notOurs)).toBe(notOurs);
+  });
+
+  it('puts the volume of the sound into the file, because the box plays a file as loud as it is', () => {
+    const wav = encodeWav(tone(400));
+    expect(bakeVolume(wav, 1)).toBe(wav);
+    const peak = (w: Uint8Array) => Math.max(...decodeWav(w)!.samples.map(Math.abs));
+    expect(peak(bakeVolume(wav, 0.5))).toBeCloseTo(peak(wav) / 2, 3);
+    expect(bakeVolume(wav, 0.5).length).toBe(wav.length);
+    const clip = (name: string, volume: number) => ({ wave: 'clip' as const, pitch: 220, decay_ms: 1000, volume, clip: `${name}.wav` });
+    const clips = { a: wav, b: wav, spare: wav };
+    const out = clipsForBox({ one: clip('a', 0.25), two: clip('a', 0.5), three: clip('b', 1), kick: starter().sounds.kick }, clips);
+    expect(peak(out.a)).toBeCloseTo(peak(wav) / 2, 3);                 // shared by two sounds: the louder one
+    expect(out.b).toBe(wav);
+    expect(out.spare).toBe(wav);
+    expect(clips.a).toBe(wav);                                         // ours are not changed
   });
 });
 

@@ -1,5 +1,6 @@
 // Export and import of a whole team project as one file, so work can move between Chromebooks.
 import type { AiLogEntry } from '../ai/promptPack';
+import { toBoxRate } from '../audio/wav';
 import { readAiLog } from '../ai/aiLog';
 import type { Project } from './types';
 import { shownName } from './boxes';
@@ -23,7 +24,7 @@ export type ImportResult =
   | { ok: true; file: ProjectFile; clips: Clips }
   | { ok: false; message: string };
 
-const MAX_CLIP_BYTES = 200_000;          // the app records at most 2 s of 16 kHz mono 16-bit, about 64 KB
+const MAX_CLIP_BYTES = 200_000;          // the app makes at most 3 s at 22,050 Hz mono 16-bit, about 132 KB
 export const CLIP_NAME = /^[A-Za-z0-9_-]{1,40}$/;
 
 export function toBase64(bytes: Uint8Array): string {
@@ -81,16 +82,19 @@ function looksLikeProject(p: unknown): p is Project {
   return isObject(p.fx) && isObject(p.fx.echo) && isObject(p.screen) && isObject(p.midi);
 }
 
-/** Decode the clips in a file. Anything that is not a small WAV with a safe name is left out. */
+/** Decode the clips in a file. Anything that is not a small WAV with a safe name is left out. A clip from before
+ *  22,050 Hz is converted, so the box can play it. */
 function readClips(packed: unknown): Clips {
   const out: Clips = Object.create(null);
   if (!isObject(packed)) return out;
   for (const [name, text] of Object.entries(packed)) {
     if (!CLIP_NAME.test(name) || typeof text !== 'string') continue;
     try {
-      const wav = fromBase64(text);
-      const riff = String.fromCharCode(...wav.subarray(0, 4));
-      if (wav.length > 44 && wav.length <= MAX_CLIP_BYTES && riff === 'RIFF') out[name] = wav;
+      const packedWav = fromBase64(text);
+      const riff = String.fromCharCode(...packedWav.subarray(0, 4));
+      if (packedWav.length <= 44 || packedWav.length > MAX_CLIP_BYTES || riff !== 'RIFF') continue;
+      const wav = toBoxRate(packedWav);
+      if (wav.length <= MAX_CLIP_BYTES) out[name] = wav;
     } catch {
       /* not base64: leave this clip out */
     }
