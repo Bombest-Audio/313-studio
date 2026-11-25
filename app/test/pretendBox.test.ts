@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BOX_FILES, boxFiles } from '../scripts/pretendBox';
 import { precacheList } from '../scripts/stampSw';
@@ -126,6 +127,14 @@ describe('playing what the pretend box played', () => {
     expect(hitOf({ ...heard, dirt: { drive: 0.6, crush: 0.2 } }, 0, {}).dirt).toEqual({ drive: 0.6, crush: 0.2 });
     expect(hitOf(heard, 0, {}).dirt).toEqual({ drive: 0, crush: 0 });
     expect(hitOf({ ...heard, dirt: {} }, 0, {}).dirt).toEqual({ drive: 0, crush: 0 });
+  });
+});
+
+describe('chords on the pretend box', () => {
+  it('turns off the thumb rule through a name the simulator still reads', () => {
+    const read = (path: string) => new TextDecoder().decode(readFileSync(new URL(path, import.meta.url)));
+    expect(read('../src/sim/boxWorker.ts')).toContain('fake.ROLL_OFF_MS = 0');
+    expect(read('../../firmware/sim/fake_hardware.py')).toMatch(/RollOff\(LEFT_PADS, RIGHT_PADS, ROLL_OFF_MS\)/);
   });
 });
 

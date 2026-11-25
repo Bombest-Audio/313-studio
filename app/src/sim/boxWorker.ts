@@ -47,6 +47,9 @@ async function start(files: Extract<ToWorker, { start: unknown }>['start']['file
   py.setStdout(print);
   py.setStderr(print);
   py.runPython('import sys\nsys.path.insert(0, "/firmware")\nfrom sim.web import WebBox, guard_imports');
+  // The real pads ignore a second pad a thumb brushes within 25 ms of the first (lib/box/rolloff.py). Nothing brushes the
+  // keys or the mouse, and there that rule would eat the notes of a chord.
+  py.runPython('import sim.fake_hardware as fake\nfake.ROLL_OFF_MS = 0');
   const make = py.runPython('lambda files: WebBox({k: bytes(v) for k, v in files.items()})') as (files: unknown) => WebBox;
   py.runPython('guard_imports()');
   box = make(py.toPy(files));
