@@ -11,13 +11,13 @@ const arg = (name) => {
   const i = process.argv.indexOf(name);
   return i < 0 ? null : process.argv[i + 1];
 };
-const PORT = 8795;
+const PORT = Number(process.env.STUDIO_TEST_PORT ?? 8795);
 const URL_ = `http://127.0.0.1:${PORT}/`;
 const shots = arg('--shots');
 const slow = Number(arg('--slow') ?? 1);
 if (shots) mkdirSync(shots, { recursive: true });
 
-const server = spawn('npx', ['vite', 'preview', '--port', String(PORT), '--strictPort', '--host', '127.0.0.1'], { stdio: 'pipe' });
+const server = spawn(process.execPath, ['node_modules/vite/bin/vite.js', 'preview', '--port', String(PORT), '--strictPort', '--host', '127.0.0.1'], { stdio: ['ignore', 'pipe', 'inherit'] });
 await new Promise((resolve, reject) => {
   server.stdout.on('data', (d) => String(d).includes(String(PORT)) && resolve());
   server.on('exit', () => reject(new Error('the preview server did not start')));

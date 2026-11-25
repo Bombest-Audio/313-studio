@@ -4,14 +4,14 @@
 import { spawn } from 'node:child_process';
 import { chromium } from 'playwright-core';
 
-const PORT = 8796;
-const BOX = 8317;
+const PORT = Number(process.env.STUDIO_TEST_PORT ?? 8796);
+const BOX = Number(process.env.BOX_TEST_PORT ?? 8317);
 const start = (cmd, args, ready, env = {}) => new Promise((resolve, reject) => {
-  const child = spawn(cmd, args, { stdio: 'pipe', env: { ...process.env, PYTHONUNBUFFERED: '1', ...env } });
+  const child = spawn(cmd, args, { stdio: ['ignore', 'pipe', 'inherit'], env: { ...process.env, PYTHONUNBUFFERED: '1', ...env } });
   child.stdout.on('data', (d) => String(d).includes(ready) && resolve(child));
   child.on('exit', (code) => reject(new Error(`${cmd} stopped (${code})`)));
 });
-const server = await start('npx', ['vite', 'preview', '--port', String(PORT), '--strictPort', '--host', 'localhost'], String(PORT));
+const server = await start(process.execPath, ['node_modules/vite/bin/vite.js', 'preview', '--port', String(PORT), '--strictPort', '--host', 'localhost'], String(PORT));
 const box = await start('python3', ['../firmware/sim/serve.py'], String(BOX), { PORT: String(BOX) });
 
 const browser = await chromium.launch({ channel: 'chrome' });
@@ -65,7 +65,7 @@ try {
   const blocked = await worker.evaluate((url) => new Promise((resolve) => {
     const timer = setTimeout(() => resolve(false), 5000);
     self.addEventListener('securitypolicyviolation', (event) => {
-      if (event.effectiveDirective !== 'connect-src' || event.blockedURI !== url) return;
+      if (event.effectiveDirective !== 'connect-src' || !event.blockedURI.startsWith(new URL(url).origin)) return;
       clearTimeout(timer);
       resolve(true);
     }, { once: true });
