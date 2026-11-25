@@ -72,7 +72,9 @@ not test the lower bound, so an OTP address is accepted. Measured on box 1 on No
 match `microcontroller.cpu.uid` and the error correction in `box_serial.py`, the five serial rows are blank, and the engine
 started again. No firmware patch is needed. A newer CircuitPython may close this: check it again after any upgrade.
 
-Still not tested on a board: reading and burning with `picotool` in boot mode, and a box showing a burned serial.
+Also measured on box 1: in boot mode the USB serial number is the chip ID, so `picotool --ser` picks that chip, and
+`picotool otp dump -r` read all 16384 bytes. Page 48 is blank and unlocked. Still not tested on a board: a burn, and a
+box showing a burned serial.
 
 ## Order and dates
 
