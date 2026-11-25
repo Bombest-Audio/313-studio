@@ -27,6 +27,7 @@ Code: `firmware/CIRCUITPY/lib/box/link.py` (box) and `app/src/serial/link.ts` (a
 | `{"project":{...}}` | Reply to `dump`: the live project including beat edits made on the box |
 | `{"saved":bool}` | Reply to `save` |
 | `{"recorded":name,"ok":bool,"error":str|null}` | Reply to `record`: 2 s from the box mic is in `/sounds/<name>.wav` |
+| `{"heard":{"sound","recipe","beat","at","volume","echo"}}` | Only from the pretend box in the page (`firmware/sim/web.py`): a sound it just played, for the page to play. A real box never sends it |
 
 ### Built-in sensors
 

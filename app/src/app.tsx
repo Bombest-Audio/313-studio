@@ -17,7 +17,7 @@ import { EMPTY_CHAT, EMPTY_CODE_CHAT, type ChatDraft, type CodeChatDraft } from 
 import { MissionsRail } from './ui/MissionsRail';
 import { asView } from './ui/oledView';
 import type { AiLogEntry } from './ai/promptPack';
-import { adoptFromBox, withBoxBeat } from './project/adopt';
+import { adoptFromBox, keepNewRows, waitsForSave, withBoxBeat } from './project/adopt';
 import { acceptedCount, exportAiLog, markUsed, readAiLog, type UsedAnswer } from './ai/aiLog';
 import { upgradeProject } from './project/upgrade';
 import { exportProject, fileNameFor, importProject, missingClips } from './project/projectFile';
@@ -28,6 +28,10 @@ import { useBootSplash } from './state/useBootSplash';
 import { useStored, useStoredBig } from './state/useStored';
 import { useClips } from './state/useClips';
 import { load, store } from './storage';
+import { hitOf } from './sim/heard';
+import type { BoxDisk } from './sim/messages';
+import { openPretendBox, PRETEND_WORKS } from './sim/pretendBox';
+import { STUCK_MS } from './sim/workerWire';
 
 const RUN_CHECK_MS = 3000;     // a run counts as "worked" if no error shows up this long after the restart
 
@@ -35,7 +39,9 @@ const virtualBox = new VirtualBox();
 
 export function App() {
   const [conn, setConn] = useState<BoxConnection | null>(null);
-  const [virtual, setVirtual] = useState(false);
+  const [virtual, setVirtual] = useState(false);           // the simple virtual box, for when the pretend one can't load
+  const [virtualNote, setVirtualNote] = useState('');
+  const [starting, setStarting] = useState(false);         // the pretend box is loading
   const [hello, setHello] = useState<{ engine: string; project: string; addons: string[]; sensors: Sensor[] | null } | null>(null);
   const [project, setProject] = useStored<Project>('project', starter, upgradeProject);
   const [code, setCode] = useStored<string>('my_box', () => STARTER_MY_BOX);
@@ -60,6 +66,8 @@ export function App() {
   const [history, setHistory] = useStoredBig<Version[]>('history', []);
   const { clips, loaded: clipsLoaded, addClip, replaceClips, note: clipNote } = useClips(project.sounds);   // kept in IndexedDB
   const [seen, setSeen] = useState({ pads: [] as number[], knobTargets: {} as MissionState['knobTargets'], sensor: false, saved: false });
+  const clipsRef = useRef(clips);
+  clipsRef.current = clips;
   const projectRef = useRef(project);
   projectRef.current = project;
   const errorCount = useRef(0);
@@ -67,7 +75,10 @@ export function App() {
   const sentSets = useRef<Record<string, number>>({});       // paths this page sent that the box has not answered yet; an ack for anything else is ignored
   const dumpWaiter = useRef<((boxProject: unknown) => void) | null>(null);   // Save to box waits here for the box's project
   const refusedPaths = useRef<string[]>([]);               // sets the box refused, waiting for its project to copy the real values from
+  const boxSounds = useRef<string[] | null>(null);          // the sounds the box says it has: null until it says
   const [boxNote, setBoxNote] = useState('');
+  const [carried, setCarried] = useState(() => load<unknown>('pretend_work', false) === true);   // work made with no real box: the next real box needs all of it
+  const pretendBase = useRef<{ project: Project; code: string } | null>(null);      // what the pretend box started with
   const playBoot = useBootSplash((frame) => setLive((live) => ({ ...live, splash: frame })));
 
   const addLog = (entry: AiLogEntry) => setAiLog((log) => [...log, entry]);
@@ -155,6 +166,7 @@ export function App() {
 
   function onMessage(m: BoxMessage) {
     if ('hello' in m) {
+      boxSounds.current = Array.isArray(m.hello.sounds) ? m.hello.sounds : null;
       setHello({ engine: m.hello.engine, project: m.hello.project, addons: m.hello.addons, sensors: helloSensors(m.hello) });
       playBoot();
     }
@@ -167,19 +179,24 @@ export function App() {
     else if ('project' in m) onBoxProject(m.project);
     else if ('s' in m) onSensors(m.s);
     else if ('step' in m) setLive((live) => ({ ...live, step: m.step }));
+    else if ('heard' in m) { if (connRef.current?.simulated) virtualBox.play(m.heard.recipe, hitOf(m.heard, performance.timeOrigin + performance.now(), clipsRef.current)); }
     else if ('screen' in m) setLive((live) => ({ ...live, screen: asView((m.screen as { view?: unknown } | null)?.view) ?? live.screen }));
     else if ('err' in m) onBoxError(m.err.text);
-    else if ('log' in m) setConsoleText((t) => t + m.log + '\n');
+    else if ('log' in m) setConsoleText((t) => (t + m.log + '\n').slice(-20000));
   }
 
   const simulatorUrl = simUrl(location.search);
 
-  async function connect(open: () => Promise<BoxConnection> = BoxConnection.request) {
+  async function connect(open: () => Promise<BoxConnection> = BoxConnection.request, onFail = (e: Error) => alert(e.message)) {
     try {
       const c = await open();
-      c.onMessage = onMessage;
-      c.onConsole = (text) => setConsoleText((t) => (t + text).slice(-20000));
+      const old = connRef.current;
+      connRef.current = null;
+      void old?.close();
+      c.onMessage = (message) => { if (connRef.current === c) onMessage(message); };
+      c.onConsole = (text) => { if (connRef.current === c) setConsoleText((t) => (t + text).slice(-20000)); };
       c.onClose = () => {
+        if (connRef.current !== c) return;       // this box was already swapped for another
         connRef.current = null;
         refusedPaths.current = [];
         sentSets.current = {};
@@ -192,15 +209,65 @@ export function App() {
         setLive((live) => ({ ...live, screen: null, step: -1 }));   // the box is gone: drop its last screen
       };
       connRef.current = c;
+      boxSounds.current = null;
       mark({ knobTargets: {}, sensor: false });
+      setConsoleText('');
+      setError(null);
+      setVerifiedCode(null);
+      setLastSavedDemo(null);
+      if (c.simulated) {
+        if (replacedProject.current) keepForRealBox(true);
+        setReplacement(false);                    // it starts with this project on its disk
+        pretendBase.current = { project: projectRef.current, code };
+      } else if (load<unknown>('pretend_work', false) === true) setReplacement(true);
       setConn(c);
       setVirtual(false);
       await c.send({ cmd: 'hello' });
       await c.send({ cmd: 'watch', on: true });
     } catch (e) {
-      if ((e as Error).name !== 'NotFoundError') alert((e as Error).message);   // NotFoundError = picker cancelled
+      if ((e as Error).name !== 'NotFoundError') onFail(e as Error);   // NotFoundError = picker cancelled
     }
   }
+
+  /** Remember that work was made with no real box, so Save to box writes all of it to the next one. */
+  function keepForRealBox(yes: boolean) {
+    store('pretend_work', yes);
+    setCarried(yes);
+  }
+
+  /** The pretend box's disk: this project, its recordings, and the last code that worked here. */
+  function pretendDisk(safe: boolean): BoxDisk {
+    const text = new TextEncoder();
+    const working = safe ? undefined : lastWorking(history)?.code;
+    return {
+      '/project.json': text.encode(JSON.stringify(projectRef.current)),
+      '/my_box.py': text.encode(working ?? STARTER_MY_BOX),
+      ...Object.fromEntries(Object.entries(clipsRef.current).map(([name, wav]) => [`/sounds/${name}.wav`, wav])),
+    };
+  }
+
+  /** No box here: run the real engine in the page. If it can't load, the simple virtual box still plays the pads. */
+  async function startVirtual() {
+    if (starting) return;
+    const simple = (error?: Error) => {
+      setVirtualNote(error ? `The full virtual box could not start: ${error.message}` : 'The full virtual box needs WebAssembly and workers.');
+      setVirtual(true);
+      setLive((live) => ({ ...live, knobs: [0.5, 0.5, 0.5] }));
+    };
+    virtualBox.unlock();
+    if (!PRETEND_WORKS) return simple();
+    setStarting(true);
+    await connect(() => openPretendBox(pretendDisk), simple);
+    setStarting(false);
+  }
+
+  // Work made with no real box must reach the next real one, so a save there writes the whole project.
+  useEffect(() => {
+    if (!virtual && !conn?.simulated) return;
+    pretendBase.current ??= { project, code };
+    const base = pretendBase.current;
+    if (project !== base.project || code !== base.code) keepForRealBox(true);
+  }, [project, code, conn, virtual]);
 
   function change(path: string, value: unknown) {
     if (writing.current) {
@@ -209,7 +276,7 @@ export function App() {
     }
     try {
       setProject((p) => setPath(p, path, value));
-      if (replacedProject.current) return;
+      if (replacedProject.current || waitsForSave(path, value, boxSounds.current)) return;
       if (conn) sentSets.current[path] = (sentSets.current[path] ?? 0) + 1;
       conn?.send({ set: path, v: value });
     } catch (e) {
@@ -248,8 +315,9 @@ export function App() {
   }
 
   function playSound(name: string, where: 'box' | 'here' = conn ? 'box' : 'here') {
-    if (where === 'box' && conn) conn.send({ cmd: 'play', sound: name });
-    else virtualBox.play(project.sounds[name]);
+    const onBox = !boxSounds.current || boxSounds.current.includes(name);     // a new sound plays here until it is saved
+    if (where === 'box' && conn && onBox) conn.send({ cmd: 'play', sound: name });
+    else virtualBox.play(project.sounds[name], { name, clip: clipsRef.current[project.sounds[name]?.clip?.replace(/\.wav$/, "") ?? ""] });
   }
 
   async function writeToBox(label: string, prepare: (active: BoxConnection) => Promise<BoxFile[]> | BoxFile[], onSaved?: () => void) {
@@ -274,7 +342,7 @@ export function App() {
           setVerifiedCode(code);
           setHistory((h) => remember(h, code, new Date().toISOString()));
         }
-      }, RUN_CHECK_MS);
+      }, active.simulated ? STUCK_MS + RUN_CHECK_MS : RUN_CHECK_MS);
     } catch (e) {
       const message = (e as Error).message;
       setWriteError(`${label} failed: ${message}`);
@@ -320,11 +388,13 @@ export function App() {
         if (projectRef.current !== before) throw new Error('The project changed while reading the box. Press Save to box again.');
         saved = withBoxBeat(before, reply, false);
         if (saved === before) throw new Error('The box did not send its beat. Press Save to box again.');
+        saved = keepNewRows(before, saved, boxSounds.current);
       }
       setProject((current) => current === before ? saved : current);
       return [...clipFiles(), { path: '/project.json', data: JSON.stringify(saved, null, 1) }, { path: '/my_box.py', data: code }];
     }, () => {
       setReplacement(false);
+      if (!connRef.current?.simulated) keepForRealBox(false);
       setLastSavedDemo(demoDetails(saved));
       mark({ saved: true });
     });
@@ -390,7 +460,7 @@ export function App() {
   if (!conn && !virtual) {
     return (
       <Connect
-        supported={serialSupported()} onConnect={() => connect()} onVirtual={() => { setVirtual(true); setLive((live) => ({ ...live, knobs: [0.5, 0.5, 0.5] })); }}
+        supported={serialSupported()} starting={starting} onConnect={() => connect()} onVirtual={() => void startVirtual()}
         onSimulator={simulatorUrl ? () => connect(() => BoxConnection.simulated(simulatorUrl)) : undefined}
       />
     );
@@ -405,7 +475,7 @@ export function App() {
         <div class="brand"><span class="mark"><i /><i /><i /><i /></span>313 STUDIO</div>
         <strong>{project.name}</strong>
         <span class="spacer" />
-        {conn ? (
+        {conn && !conn.simulated ? (
           <span class="pill ok"><span class="dot" />Box connected{hello ? ` · engine ${hello.engine}` : ''}</span>
         ) : (
           <button class="pill off" onClick={() => connect()}><span class="dot" />Virtual box · connect a real one</button>
@@ -421,6 +491,10 @@ export function App() {
           <MissionsRail state={missionState} earned={earnedNow} />
         </nav>
         <main>
+          {carried && conn && !conn.simulated && (
+            <p class="hint" role="status"><b>Your virtual box work is here.</b> Press Save to box to put it on this box.</p>
+          )}
+          {virtual && <p class="hint" role="status">{virtualNote} You can still play the pads.</p>}
           {writeError && <div class="errcard" role="alert">{writeError}</div>}
           {clipNote && <p class="hint" role="alert">{clipNote}</p>}
           <PanelView
