@@ -4,8 +4,9 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
+export const BOX_WORKER = 'pretend/box-worker.js';
 export const BOX_FILES = 'pretend/box-files.json';
-export const PYODIDE_FILES = ['pyodide.mjs', 'pyodide.asm.js', 'pyodide.asm.wasm', 'python_stdlib.zip', 'pyodide-lock.json'];
+export const PYODIDE_FILES = ['pyodide.js', 'pyodide.asm.js', 'pyodide.asm.wasm', 'python_stdlib.zip', 'pyodide-lock.json'];
 
 /** The folder in the build that holds Pyodide. The version is in it, so a new Pyodide is a new address. */
 export const pyodideFolder = (version: string) => `pyodide/${version}`;

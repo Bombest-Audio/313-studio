@@ -3,8 +3,13 @@
 /** The pretend box's disk when it starts: "/project.json", "/my_box.py", "/sounds/clap.wav". */
 export type BoxDisk = Record<string, Uint8Array>;
 
+export interface RuntimeAssets {
+  firmware: Record<string, string>;
+  pyodide: Record<string, ArrayBuffer>;
+}
+
 export type ToWorker =
-  | { start: { pyodide: string; boxFiles: string; files: BoxDisk } }
+  | { start: { files: BoxDisk } }
   | { write: string };
 
 export type FromWorker =

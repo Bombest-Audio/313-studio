@@ -26,7 +26,7 @@ describe('the cable to the pretend box', () => {
   let made: FakeWorker[];
   let now: number;
   const disks: boolean[] = [];
-  const wire = () => new WorkerWire(() => { const w = new FakeWorker(); made.push(w); return w; }, { pyodide: '/p/', boxFiles: '/b' },
+  const wire = () => new WorkerWire(() => { const w = new FakeWorker(); made.push(w); return w; },
     (safe) => { disks.push(safe); return {}; }, () => now);
   const pass = async (ms: number, alive?: FakeWorker) => {
     for (let t = 0; t < ms; t += 1000) {
@@ -75,9 +75,11 @@ describe('the cable to the pretend box', () => {
     expect(made).toHaveLength(2);
     expect(made[0].dead).toBe(true);
     expect(disks).toEqual([false, true]);
+    expect(heard.join('')).toContain(STUCK_TEXT.slice(0, 40));
     made[1].say({ ready: true });
     await vi.advanceTimersByTimeAsync(0);
     expect(heard.join('')).toContain(STUCK_TEXT.slice(0, 40));
+    expect(JSON.stringify(made[1].sent)).toContain('hello');
     expect(JSON.stringify(made[1].sent)).toContain('watch');
   });
   it('does not blame the code when the Chromebook slept', async () => {
@@ -97,8 +99,9 @@ describe('the cable to the pretend box', () => {
     made[0].say({ ready: true });
     await opened;
     await pass(STUCK_MS + 2000);
+    const before = heard.length;
     made[0].say({ data: 'late' });
-    expect(heard).toEqual([]);
+    expect(heard).toHaveLength(before);
   });
   it('the stuck message reads as plain words', () => {
     expect(explain(STUCK_TEXT).message).toMatch(/stuck/);

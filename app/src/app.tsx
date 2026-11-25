@@ -31,6 +31,7 @@ import { load, store } from './storage';
 import { hitOf } from './sim/heard';
 import type { BoxDisk } from './sim/messages';
 import { openPretendBox, PRETEND_WORKS } from './sim/pretendBox';
+import { STUCK_MS } from './sim/workerWire';
 
 const RUN_CHECK_MS = 3000;     // a run counts as "worked" if no error shows up this long after the restart
 
@@ -39,6 +40,7 @@ const virtualBox = new VirtualBox();
 export function App() {
   const [conn, setConn] = useState<BoxConnection | null>(null);
   const [virtual, setVirtual] = useState(false);           // the simple virtual box, for when the pretend one can't load
+  const [virtualNote, setVirtualNote] = useState('');
   const [starting, setStarting] = useState(false);         // the pretend box is loading
   const [hello, setHello] = useState<{ engine: string; project: string; addons: string[]; sensors: Sensor[] | null } | null>(null);
   const [project, setProject] = useStored<Project>('project', starter, upgradeProject);
@@ -180,7 +182,7 @@ export function App() {
     else if ('heard' in m) { if (connRef.current?.simulated) virtualBox.play(m.heard.recipe, hitOf(m.heard, performance.timeOrigin + performance.now(), clipsRef.current)); }
     else if ('screen' in m) setLive((live) => ({ ...live, screen: asView((m.screen as { view?: unknown } | null)?.view) ?? live.screen }));
     else if ('err' in m) onBoxError(m.err.text);
-    else if ('log' in m) setConsoleText((t) => t + m.log + '\n');
+    else if ('log' in m) setConsoleText((t) => (t + m.log + '\n').slice(-20000));
   }
 
   const simulatorUrl = simUrl(location.search);
@@ -191,8 +193,8 @@ export function App() {
       const old = connRef.current;
       connRef.current = null;
       void old?.close();
-      c.onMessage = onMessage;
-      c.onConsole = (text) => setConsoleText((t) => (t + text).slice(-20000));
+      c.onMessage = (message) => { if (connRef.current === c) onMessage(message); };
+      c.onConsole = (text) => { if (connRef.current === c) setConsoleText((t) => (t + text).slice(-20000)); };
       c.onClose = () => {
         if (connRef.current !== c) return;       // this box was already swapped for another
         connRef.current = null;
@@ -247,7 +249,8 @@ export function App() {
   /** No box here: run the real engine in the page. If it can't load, the simple virtual box still plays the pads. */
   async function startVirtual() {
     if (starting) return;
-    const simple = () => {
+    const simple = (error?: Error) => {
+      setVirtualNote(error ? `The full virtual box could not start: ${error.message}` : 'The full virtual box needs WebAssembly and workers.');
       setVirtual(true);
       setLive((live) => ({ ...live, knobs: [0.5, 0.5, 0.5] }));
     };
@@ -339,7 +342,7 @@ export function App() {
           setVerifiedCode(code);
           setHistory((h) => remember(h, code, new Date().toISOString()));
         }
-      }, RUN_CHECK_MS);
+      }, active.simulated ? STUCK_MS + RUN_CHECK_MS : RUN_CHECK_MS);
     } catch (e) {
       const message = (e as Error).message;
       setWriteError(`${label} failed: ${message}`);
@@ -491,6 +494,7 @@ export function App() {
           {carried && conn && !conn.simulated && (
             <p class="hint" role="status"><b>Your virtual box work is here.</b> Press Save to box to put it on this box.</p>
           )}
+          {virtual && <p class="hint" role="status">{virtualNote} You can still play the pads.</p>}
           {writeError && <div class="errcard" role="alert">{writeError}</div>}
           {clipNote && <p class="hint" role="alert">{clipNote}</p>}
           <PanelView

@@ -3,7 +3,7 @@
 // download must not stop the app itself from updating.
 export const PYODIDE_BASE = `/pyodide/${__PYODIDE_VERSION__}/`;
 export const PYODIDE_CACHE = `313-pyodide-${__PYODIDE_VERSION__}`;
-const FILES = ['pyodide.mjs', 'pyodide.asm.js', 'pyodide.asm.wasm', 'python_stdlib.zip', 'pyodide-lock.json'];
+const FILES = ['pyodide.js', 'pyodide.asm.js', 'pyodide.asm.wasm', 'python_stdlib.zip', 'pyodide-lock.json'];
 export const PYODIDE_URLS = FILES.map((f) => PYODIDE_BASE + f);
 
 /** Keep every file here. Safe to call again: it only fetches what is missing. True when all of them are kept. */

@@ -2,10 +2,10 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { defineConfig, type Plugin } from 'vite';
+import { defineConfig, transformWithEsbuild, type Plugin } from 'vite';
 import preact from '@preact/preset-vite';
 import { buildId, precacheList, readBuild, stampSw } from './scripts/stampSw';
-import { BOX_FILES, boxFiles, PYODIDE_FILES, pyodideFolder } from './scripts/pretendBox';
+import { BOX_FILES, BOX_WORKER, boxFiles, PYODIDE_FILES, pyodideFolder } from './scripts/pretendBox';
 
 // Fills in the cache name and the precache list in dist/sw.js (see scripts/stampSw.ts). It reads the finished output
 // folder, not just the emitted bundle, so files copied from public/ are in the hash and the list too.
@@ -23,6 +23,7 @@ function stampServiceWorker(): Plugin {
 }
 
 const PYODIDE = fileURLToPath(new URL('./node_modules/pyodide/', import.meta.url));
+const WORKER_SOURCE = fileURLToPath(new URL('./src/sim/boxWorker.ts', import.meta.url));
 const FIRMWARE = fileURLToPath(new URL('../firmware', import.meta.url));
 const PYODIDE_VERSION = (JSON.parse(readFileSync(join(PYODIDE, 'package.json'), 'utf8')) as { version: string }).version;
 const TYPES: Record<string, string> = { mjs: 'text/javascript', js: 'text/javascript', wasm: 'application/wasm', json: 'application/json' };
@@ -30,19 +31,29 @@ const TYPES: Record<string, string> = { mjs: 'text/javascript', js: 'text/javasc
 // The pretend box's files (scripts/pretendBox.ts): written into the build, and served from where they are in dev.
 function pretendBox(): Plugin {
   const folder = pyodideFolder(PYODIDE_VERSION);
+  const worker = async () => (await transformWithEsbuild(readFileSync(WORKER_SOURCE, 'utf8'), WORKER_SOURCE, {
+    format: 'iife', target: 'es2022', minify: true, sourcemap: false,
+  })).code;
   return {
     name: 'pretend-box',
-    generateBundle() {
+    async generateBundle() {
+      this.emitFile({ type: 'asset', fileName: BOX_WORKER, source: await worker() });
       for (const name of PYODIDE_FILES) this.emitFile({ type: 'asset', fileName: `${folder}/${name}`, source: readFileSync(join(PYODIDE, name)) });
       this.emitFile({ type: 'asset', fileName: BOX_FILES, source: JSON.stringify(boxFiles(FIRMWARE)) });
     },
     configureServer(server) {
-      server.middlewares.use((req, res, next) => {
+      server.middlewares.use(async (req, res, next) => {
         const path = (req.url ?? '').split('?')[0];
         const name = PYODIDE_FILES.find((f) => path === `/${folder}/${f}`);
-        if (!name && path !== `/${BOX_FILES}`) return next();
+        if (!name && path !== `/${BOX_FILES}` && path !== `/${BOX_WORKER}`) return next();
         res.setHeader('Content-Type', TYPES[path.split('.').pop()!] ?? 'application/octet-stream');
-        res.end(name ? readFileSync(join(PYODIDE, name)) : JSON.stringify(boxFiles(FIRMWARE)));
+        try {
+          if (name) res.end(readFileSync(join(PYODIDE, name)));
+          else if (path === `/${BOX_FILES}`) res.end(JSON.stringify(boxFiles(FIRMWARE)));
+          else res.end(await worker());
+        } catch (error) {
+          next(error);
+        }
       });
     },
   };
@@ -53,7 +64,6 @@ function pretendBox(): Plugin {
 export default defineConfig({
   plugins: [preact(), pretendBox(), stampServiceWorker()],
   define: { __PYODIDE_VERSION__: JSON.stringify(PYODIDE_VERSION) },
-  worker: { format: 'es' },
   server: { fs: { allow: ['..'] } },
   build: {
     rollupOptions: { output: { manualChunks: { editor: ['codemirror', '@codemirror/lang-python', '@codemirror/state'] } } },

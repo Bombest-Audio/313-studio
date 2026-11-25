@@ -10,7 +10,7 @@ from .simbox import SimBox, TICK
 
 TICK_MS = TICK * 1000
 MAX_LATE_MS = 250          # a page that slept (a closed lid) loses that time instead of playing every missed step
-# What the real box does not have. Team code that asks for one gets the same answer it would get there.
+# Match the device when student code imports browser-only modules. The browser frame enforces isolation.
 NOT_ON_THE_BOX = ("js", "pyodide", "pyodide_js", "_pyodide", "_pyodide_core", "micropip", "urllib", "http", "socket",
                   "subprocess", "ctypes", "webbrowser")
 

@@ -23,6 +23,7 @@ export class WorkerWire implements Wire {
   onData: (text: string) => void = () => {};
   onClose: () => void = () => {};
   private worker: BoxWorker | null = null;
+  private cancelStart: (() => void) | undefined;
   private lastSeen = 0;
   private lastCheck = 0;
   private timer: ReturnType<typeof setInterval> | undefined;
@@ -32,7 +33,6 @@ export class WorkerWire implements Wire {
    */
   constructor(
     private make: () => BoxWorker,
-    private where: { pyodide: string; boxFiles: string },
     private disk: (safe: boolean) => BoxDisk,
     private now: () => number = () => performance.now(),
   ) {}
@@ -47,26 +47,30 @@ export class WorkerWire implements Wire {
     const worker = this.make();
     this.worker = worker;
     return new Promise((resolve, reject) => {
-      const give = (message: string) => {
+      const finish = (error?: Error) => {
         clearTimeout(timeout);
+        this.cancelStart = undefined;
+        if (!error) return resolve();
         worker.terminate();
         if (this.worker === worker) this.worker = null;
-        reject(new Error(message));
+        reject(error);
       };
-      const timeout = setTimeout(() => give('it took too long to start'), START_TIMEOUT_MS);
-      worker.onerror = (e) => give(e.message || 'it could not load');
+      const fail = (message: string) => finish(new Error(message));
+      const timeout = setTimeout(() => fail('it took too long to start'), START_TIMEOUT_MS);
+      this.cancelStart = () => fail('the virtual box was closed');
+      worker.onerror = (e) => fail(e.message || 'it could not load');
       worker.onmessage = ({ data }) => {
         if (this.worker !== worker) return;
         this.lastSeen = this.now();
         if ('data' in data) this.onData(data.data);
-        else if ('failed' in data) give(data.failed);
-        else if ('ready' in data) {
-          clearTimeout(timeout);
-          worker.onerror = null;
-          resolve();
+        else if ('failed' in data && this.cancelStart) fail(data.failed);
+        else if ('failed' in data) void this.restart();
+        else if ('ready' in data && this.cancelStart) {
+          worker.onerror = () => void this.restart();
+          finish();
         }
       };
-      worker.postMessage({ start: { ...this.where, files: this.disk(safe) } });
+      worker.postMessage({ start: { files: this.disk(safe) } });
     });
   }
 
@@ -75,18 +79,20 @@ export class WorkerWire implements Wire {
     const late = now - this.lastCheck;
     this.lastCheck = now;
     if (late > SLEPT_MS) this.lastSeen = now;
-    else if (this.worker && now - this.lastSeen > STUCK_MS) void this.restart();
+    else if (this.worker && !this.cancelStart && now - this.lastSeen > STUCK_MS) void this.restart();
   }
 
   /** Throw the stuck worker away and start again without the team's code. */
   private async restart() {
     this.worker?.terminate();
     this.worker = null;
-    this.lastSeen = this.now() + START_TIMEOUT_MS;      // no second restart while this one loads
+    this.onData(`${TAG}${JSON.stringify({ err: { hook: 'my_box.py', line: null, text: STUCK_TEXT } })}\r\n`);
     try {
       await this.begin(true);
-      this.worker!.postMessage({ write: encode({ cmd: 'watch', on: true }) });
-      this.onData(`${TAG}${JSON.stringify({ err: { hook: 'my_box.py', line: null, text: STUCK_TEXT } })}\r\n`);
+      if (this.worker) {
+        await this.write(encode({ cmd: 'hello' }));
+        await this.write(encode({ cmd: 'watch', on: true }));
+      }
     } catch {
       this.finish();
       this.onClose();
@@ -99,6 +105,7 @@ export class WorkerWire implements Wire {
 
   private finish() {
     clearInterval(this.timer);
+    this.cancelStart?.();
     this.worker?.terminate();
     this.worker = null;
   }

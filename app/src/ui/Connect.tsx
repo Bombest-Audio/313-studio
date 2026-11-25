@@ -9,11 +9,11 @@ export function Connect(props: { supported: boolean; starting?: boolean; onConne
         <li>Press <b>Connect my box</b>, pick <b>313 Box</b> in Chrome's list, then <b>Connect</b>.</li>
       </ol>
       {props.supported ? (
-        <button class="btn primary" style={{ height: '56px', fontSize: '18px' }} onClick={props.onConnect}>Connect my box</button>
+        <button class="btn primary" style={{ height: '56px', fontSize: '18px' }} disabled={props.starting} onClick={props.onConnect}>Connect my box</button>
       ) : (
         <p class="hint">This browser can't talk to the box. Open 313 Studio in Chrome on the Chromebook.</p>
       )}
-      {props.onSimulator && <button class="btn" onClick={props.onSimulator}>Connect to the pretend box (developer)</button>}
+      {props.onSimulator && <button class="btn" disabled={props.starting} onClick={props.onSimulator}>Connect to the pretend box (developer)</button>}
       <button class="btn" disabled={props.starting} onClick={props.onVirtual}>
         {props.starting ? 'Starting the virtual box...' : 'No box right now? Use the virtual box'}
       </button>

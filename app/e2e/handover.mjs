@@ -60,6 +60,20 @@ try {
   await page.goto(`http://localhost:${PORT}/`);
   await button('No box right now? Use the virtual box').click();
   await page.locator('.shell').waitFor({ timeout: 60_000 });
+  const worker = page.workers().find((entry) => entry.url().startsWith('blob:null/'));
+  check(!!worker, 'the virtual box runs in a worker with an opaque origin');
+  const blocked = await worker.evaluate((url) => new Promise((resolve) => {
+    const timer = setTimeout(() => resolve(false), 5000);
+    self.addEventListener('securitypolicyviolation', (event) => {
+      if (event.effectiveDirective !== 'connect-src' || event.blockedURI !== url) return;
+      clearTimeout(timer);
+      resolve(true);
+    }, { once: true });
+    const request = new XMLHttpRequest();
+    request.open('GET', url);
+    request.send();
+  }), `http://localhost:${PORT}/sw.js`);
+  check(blocked, 'the browser blocks worker network requests while online');
   await page.waitForTimeout(3500);
 
   await open('Code');
