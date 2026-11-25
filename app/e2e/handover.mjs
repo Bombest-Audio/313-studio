@@ -14,7 +14,7 @@ const start = (cmd, args, ready, env = {}) => new Promise((resolve, reject) => {
 const server = await start(process.execPath, ['node_modules/vite/bin/vite.js', 'preview', '--port', String(PORT), '--strictPort', '--host', 'localhost'], String(PORT));
 const box = await start('python3', ['../firmware/sim/serve.py'], String(BOX), { PORT: String(BOX) });
 
-const browser = await chromium.launch({ channel: 'chrome' });
+const browser = await chromium.launch({ channel: 'chrome', args: ['--disable-crashpad-for-testing'] });
 const page = await (await browser.newContext({ viewport: { width: 1366, height: 768 } })).newPage();
 const problems = [];
 page.on('pageerror', (e) => problems.push(e.message));
@@ -137,7 +137,7 @@ try {
   await page.screenshot({ path: process.env.SHOT ?? 'handover-failed.png' });
   process.exitCode = 1;
 } finally {
-  await browser.close();
   server.kill();
   box.kill();
+  await browser.close();
 }

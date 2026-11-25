@@ -23,7 +23,7 @@ await new Promise((resolve, reject) => {
   server.on('exit', () => reject(new Error('the preview server did not start')));
 });
 
-const browser = await chromium.launch({ channel: 'chrome' });
+const browser = await chromium.launch({ channel: 'chrome', args: ['--disable-crashpad-for-testing'] });
 const context = await browser.newContext({ viewport: { width: 1366, height: 768 } });
 await context.grantPermissions(['clipboard-read', 'clipboard-write']);
 const page = await context.newPage();
@@ -140,6 +140,6 @@ try {
   if (problems.length) console.error(problems);
   process.exitCode = 1;
 } finally {
-  await browser.close();
   server.kill();
+  await browser.close();
 }
