@@ -334,7 +334,7 @@ describe('lessons', () => {
   it('opens the lesson index from the page menu without replacing the studio tab', () => {
     const shell = readFileSync(new URL('../src/app.tsx', import.meta.url), 'utf8');
     const menu = shell.match(/<nav class="nav"[^>]*>([\s\S]*?)<\/nav>/)?.[1];
-    const link = menu?.match(/<a\b[^>]*href="\/lessons\/index\.html"[^>]*>/)?.[0];
+    const link = menu?.match(/<a\b[^>]*href="lessons\/index\.html"[^>]*>/)?.[0];
     expect(link).toContain('target="_blank"');
     expect(link).toMatch(/\brel="[^"]*\bnoopener\b/);
     expect(pages).toContain('index.html');

@@ -99,6 +99,6 @@ Run both test suites before calling any change done. `.claude/commands/check.md`
 ## Status and plan
 
 `docs/build-plan.md` has the weekly gates (Nov 15: works on a fleet Chromebook; Nov 22: missions 1-5 end to end;
-freeze Dec 3; event Dec 5). Open question: app web address (for Chromebook admin policy). Settled: the organizers give each
+freeze Dec 3; event Dec 5). Web address: `bom.best/313-studio` (`cloudflare/README.md`), which passes to the Vercel deploy; keep every address in `app/` relative. Chromebook admin policy must allow it. Settled: the organizers give each
 team its own AI chat account on the day. Every AI prompt (code, sound, pitch) is copied by the team into it. Settled on the first board: the OLED is an SH1106 (`colstart=2`), and the RP2350-Plus
 build has `audiodelays`, `audiofilters`, `synthio` and `ulab`.

@@ -18,7 +18,7 @@ export function Connect(props: { supported: boolean; starting?: boolean; onConne
         {props.starting ? 'Starting the virtual box...' : 'No box right now? Use the virtual box'}
       </button>
       {props.starting && <p class="hint" role="status">The first time can take up to a minute.</p>}
-      <p><a href="/lessons/index.html" target="_blank" rel="noopener">Lessons (opens a new tab)</a></p>
+      <p><a href="lessons/index.html" target="_blank" rel="noopener">Lessons (opens a new tab)</a></p>
       <p class="hint">Chrome asks before it connects. Nothing to install, no account.</p>
     </div>
   );

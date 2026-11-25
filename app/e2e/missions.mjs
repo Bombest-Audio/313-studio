@@ -16,7 +16,7 @@ const arg = (name) => {
   return i < 0 ? null : process.argv[i + 1];
 };
 const PORT = Number(process.env.STUDIO_TEST_PORT ?? 8795);
-const URL_ = `http://127.0.0.1:${PORT}/`;
+const URL_ = process.env.STUDIO_URL ?? `http://127.0.0.1:${PORT}/`;      // STUDIO_URL: the same build behind cloudflare/worker.js
 const shots = arg('--shots');
 const slow = Number(arg('--slow') ?? 1);
 const BOXES = {

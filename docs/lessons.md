@@ -1,6 +1,6 @@
 # D-Hack lesson plan
 
-Open [313 Box Lab](../app/public/lessons/index.html) from **Lessons** in Studio, or send teams to `/lessons/index.html` on the event site. It works as a separate tab while teams build in Studio. Everyone uses the main track. The optional audio lab is for sound leads, tech leads, and anyone who wants to go deeper.
+Open [313 Box Lab](../app/public/lessons/index.html) from **Lessons** in Studio, or send teams to `bom.best/313-studio/lessons/index.html`. It works as a separate tab while teams build in Studio. Everyone uses the main track. The optional audio lab is for sound leads, tech leads, and anyone who wants to go deeper.
 
 ## Event schedule
 
