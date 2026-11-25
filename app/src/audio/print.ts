@@ -1,7 +1,7 @@
 // Print: play a dry sound through the project's drive, lo-fi and echo, and keep what comes out as a new recording.
 // The box plays recordings dry, so this is how a recording gets the team's effects. Same sums as the box (effects.ts).
 import type { Project } from '../project/types';
-import { dirtSettings, dirtWord, echoGains, EchoLine } from './effects';
+import { between, dirtSettings, dirtWord, EchoLine } from './effects';
 import { BOX_RATE, encodeWav } from './wav';
 
 export const PRINT_SECONDS = 3;
@@ -11,16 +11,33 @@ const FADE = Math.round(BOX_RATE * 0.02);
 
 type Fx = Project['fx'];
 
-/** True when the effects would leave a sound as it is. */
+// An echo turned off in code keeps a mix of 0.006, so the box's echo buffer empties (ECHO_QUIET in mapping.py). It is
+// about 38 dB down: off, to an ear.
+const ECHO_OFF = 0.006;
+
+/** True when the effects would leave a sound as it is, or so near that nobody could hear it. */
 export function effectsAreOff(fx: Fx): boolean {
   const { drive, lofi } = dirtSettings(fx);
-  return drive === 0 && lofi === 0 && echoGains(fx.echo.mix).wet === 0;
+  return drive === 0 && lofi === 0 && fx.echo.mix <= ECHO_OFF;
+}
+
+/** The effects in the project a box sent (its knobs and code change them there), or null when it sent none we can use. */
+export function fxFromBox(boxProject: unknown): Fx | null {
+  const fx = (boxProject as { fx?: Record<string, unknown> } | null | undefined)?.fx;
+  const echo = fx?.echo as Record<string, unknown> | null | undefined;
+  const numbers = [fx?.drive, fx?.crush, echo?.mix, echo?.time_ms, echo?.feedback];
+  if (!numbers.every((n): n is number => typeof n === 'number' && Number.isFinite(n))) return null;
+  const [drive, crush, mix, time_ms, feedback] = numbers;
+  return {
+    drive: between(drive, 0, 1), crush: between(crush, 0, 1),
+    echo: { mix: between(mix, 0, 1), time_ms: between(time_ms, 20, 500), feedback: between(feedback, 0, 0.95) },
+  };
 }
 
 /** "Drive 40%, lo-fi 0%, echo 30%" */
 export function effectWords(fx: Fx): string {
   const percent = (v: number) => `${Math.round(v * 100)}%`;
-  return `Drive ${percent(fx.drive)}, lo-fi ${percent(fx.crush)}, echo ${percent(fx.echo.mix)}`;
+  return `Drive ${percent(fx.drive)}, lo-fi ${percent(fx.crush)}, echo ${percent(fx.echo.mix <= ECHO_OFF ? 0 : fx.echo.mix)}`;
 }
 
 /** A dry sound (at the box's rate) through drive, lo-fi and echo. The echo may ring on, to 3 seconds in all. */
