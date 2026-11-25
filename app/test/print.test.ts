@@ -201,6 +201,18 @@ describe('putting a print on two pads', () => {
     expect(state.project.pads[9]).toBe('wet_10_2');
     expect(printName(state.project, 'wet', 9)).toBe('wet_10_2');
   });
+  it('never writes a print over the sound it was made from', () => {
+    const state = { project: { ...starter(), sounds: { ...starter().sounds, wet_10: { wave: 'clip', pitch: 220, decay_ms: 1000, volume: 0.8, clip: 'wet_10.wav' } } } as Project };
+    state.project.pads[9] = 'wet_10';
+    const made: string[] = [];
+    const note = putOnPads({
+      project: state.project, busy: null, onChange: (path, value) => { state.project = setPath(state.project, path, value); },
+      onAddSound: () => {}, onClip: (name) => made.push(name),
+    }, 'mine wet_10', tone(0.2), 8, fx({ drive: 0.5 }));
+    expect(note).toContain('Pad 9 is dry.');
+    expect(state.project.pads.slice(8, 10)).toEqual(['wet_10', 'wet_10_2']);
+    expect(made).toEqual(['wet_10_2']);
+  });
   it('keeps a recording as its own dry sound', () => {
     const { state, press, prints } = page();
     state.project.sounds.my_recording = { wave: 'clip', pitch: 220, decay_ms: 1000, volume: 0.4, clip: 'mic_1.wav' };

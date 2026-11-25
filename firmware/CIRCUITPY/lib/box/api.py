@@ -288,6 +288,9 @@ class Effects:
         if len(names) == 1:           # _repeats and nothing else
             return None
         wrong = [name for name in names if name != "_repeats"]
+        if not wrong:                 # code deleted _repeats itself
+            self._repeats = 0.4
+            return None
         for name in wrong:
             delattr(self, name)
         try:
@@ -339,5 +342,6 @@ class Effects:
         elif "echo" in values:
             fx["fx.echo.feedback"] = self._repeats
         changed = settings.set_fx(fx)
+        settings.parked = self._repeats if self._echo_off() else None
         if changed:
             _engine.knobs.rearm(changed)      # a knob that is resting on one of these must not undo it

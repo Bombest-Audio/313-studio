@@ -115,6 +115,13 @@ def format_exc(e):
     return "%s: %s" % (type(e).__name__, e)
 
 
+def _typo():
+    try:
+        return typo_check() if typo_check else None
+    except Exception as e:  # what it looks at is in the team's hands
+        return format_exc(e)
+
+
 def safe_call(fn, *args):
     if id(fn) in _disabled:
         return
@@ -123,7 +130,7 @@ def safe_call(fn, *args):
         fn(*args)
     except Exception as e:  # team code: never let it stop the engine
         text = format_exc(e)
-    typo = typo_check() if typo_check else None      # asked after a crash too, so the next hook is not blamed for it
+    typo = _typo()      # asked after a crash too, so the next hook is not blamed for it
     text = text or typo
     if text:
         _disabled.add(id(fn))
@@ -170,7 +177,7 @@ def fire_tap():
 
 
 def fire_start():
-    typo = typo_check() if typo_check else None      # from a line outside every hook, so no hook is paused for it
+    typo = _typo()      # from a line outside every hook, so no hook is paused for it
     if typo:
         errors.append(("my_box.py", None, typo))
     for fn in _start:

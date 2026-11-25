@@ -19,7 +19,7 @@
       audio.currentTime = 0;
       playing = { audio, button };
       button.setAttribute('aria-pressed', 'true');
-      audio.play().catch(stop);
+      audio.play().catch(() => { if (playing?.audio === audio) stop(); });      // another clip may be on by now
     });
   }
 })();
