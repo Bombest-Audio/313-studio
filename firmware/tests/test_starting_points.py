@@ -159,6 +159,37 @@ class MelodyGameTest(unittest.TestCase):
             self.assertEqual(shown(self.box), "")
             self.assertEqual(self.box.engine._flash, {pad})
 
+    def test_the_player_pattern_sounds_from_its_first_step(self):
+        self.beat.set_step("n16", 0, pattern=1)
+        self.run_to(0, 15)
+        self.run_to(1, 0)
+        self.assertIn(15, self.box.engine._flash)
+        self.run_to(0, 0)
+        self.assertNotIn(15, self.box.engine._flash)
+
+    def test_timer_missing_a_melody_step_does_not_change_the_score(self):
+        self.run_to(0, 3)
+        with mock.patch.object(hooks, "run_timers"):
+            self.run_to(0, 5)
+        self.assertEqual(self.play_back(self.MELODY), "5 OF 5")
+
+    def test_the_count_in_clears_before_the_first_note_at_max_tempo(self):
+        self.beat.tempo = projectmod.TEMPO_MAX
+        self.run_to(1, 0)
+        self.run_to(0, 0)
+        self.run_to(0, 4)
+        self.assertEqual(shown(self.box), "")
+        self.assertIn(4, self.box.engine._flash)
+
+    def test_one_pattern_still_allows_a_player_turn(self):
+        project = json.loads(read("rhythm_game_project.json"))
+        project["beat"]["patterns"].pop()
+        self.box.disk(json.dumps(project), "project.json")
+        self.box.reboot()
+        self.beat = self.box.engine.beat
+        self.run_to(1, 0)
+        self.assertEqual(shown(self.box), "YOUR TURN")
+
     def test_playing_it_back_scores_every_note(self):
         self.assertEqual(self.play_back(self.MELODY), "5 OF 5")
 
