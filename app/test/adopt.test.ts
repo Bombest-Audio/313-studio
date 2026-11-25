@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { adoptFromBox, withBoxBeat, withNewPatterns } from '../src/project/adopt';
+import { adoptFromBox, takeBoxBeat, withBoxBeat } from '../src/project/adopt';
 import { briefOf, withTeam } from '../src/project/brief';
-import { setPath, starter } from '../src/project/starter';
+import { setPath, starter, startingProject } from '../src/project/starter';
+import type { Project } from '../src/project/types';
 
 describe('adopting what the box holds after it refuses a change', () => {
   it('copies the box value for the refused path and touches nothing else', () => {
@@ -40,18 +41,37 @@ describe('adopting what the box holds after it refuses a change', () => {
   });
 });
 
-describe('a pattern made on the box', () => {
-  it('goes after ours, and ours stay as they are', () => {
-    const mine = setPath(starter(), 'beat.patterns.0.kick', 'x...............');
-    const box = { beat: { ...starter().beat, current: 1, patterns: [...starter().beat.patterns, { clap: '....x...........' }] } };
-    const out = withNewPatterns(mine, box);
-    expect(out.beat.patterns).toEqual([mine.beat.patterns[0], { clap: '....x...........' }]);
-    expect(out.beat.current).toBe(mine.beat.current);
+describe('the beat the page takes from its own box', () => {
+  const boxWith = (beat: Partial<Project['beat']>) => ({ beat: { ...starter().beat, ...beat } });
+
+  it('is the box beat: tempo, recorded rows and patterns made there', () => {
+    const box = boxWith({ tempo: 133, current: 1, patterns: [{ kick: 'xxxx............' }, { clap: '....x...........' }] });
+    const out = takeBoxBeat(starter(), box, null)!;
+    expect(out.beat).toEqual(box.beat);
+    expect(out.sounds).toEqual(starter().sounds);
   });
 
-  it('changes nothing when the box has no more patterns than we do, or sent nothing usable', () => {
+  it('is the same object when nothing differs, however the rows are written', () => {
     const mine = starter();
-    for (const box of [null, 'x', {}, { beat: {} }, { beat: starter().beat }]) expect(withNewPatterns(mine, box)).toBe(mine);
+    const patterns = [{ ...mine.beat.patterns[0], clap: '................' }];
+    expect(takeBoxBeat(mine, boxWith({ patterns }), null)).toBe(mine);
+  });
+
+  it('leaves out rows of sounds this project does not have', () => {
+    const synth = startingProject('melodic_synth')!;
+    const out = takeBoxBeat(synth, boxWith({ patterns: [{ kick: 'x...............', n1: 'x...............', constructor: 'x' }] }), null)!;
+    expect(out.beat.patterns).toEqual([{ n1: 'x...............' }]);
+  });
+
+  it('keeps the rows of sounds the box does not have yet', () => {
+    const base = setPath(starter(), 'sounds.mine', { wave: 'saw', pitch: 100, decay_ms: 100, volume: 1 });
+    const mine = setPath(base, 'beat.patterns.0.mine', 'x.x.............');
+    const out = takeBoxBeat(mine, boxWith({ patterns: [{ kick: 'xx..............' }] }), Object.keys(starter().sounds))!;
+    expect(out.beat.patterns).toEqual([{ kick: 'xx..............', mine: 'x.x.............' }]);
+  });
+
+  it('is nothing when the box sent no beat', () => {
+    for (const box of [null, 'x', {}, { beat: {} }]) expect(takeBoxBeat(starter(), box, null)).toBeNull();
   });
 });
 
@@ -59,9 +79,9 @@ describe('the team id', () => {
   const mine = () => withTeam(starter(), 'ours1234');
   const box = { ...withTeam(starter(), 'them5678'), beat: { ...starter().beat, tempo: 150 } };
 
-  it('survives taking the box beat, a refused change and a new pattern', () => {
+  it('survives taking the box beat and a refused change', () => {
     expect(briefOf(withBoxBeat(mine(), box, false)).team).toBe('ours1234');
-    expect(briefOf(withNewPatterns(mine(), box)).team).toBe('ours1234');
+    expect(briefOf(takeBoxBeat(mine(), box, null)!).team).toBe('ours1234');
     for (const path of ['beat.tempo', 'nope.x', 'sounds.kick.pitch']) expect(briefOf(adoptFromBox(mine(), path, box)).team).toBe('ours1234');
   });
 

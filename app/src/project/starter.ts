@@ -114,17 +114,19 @@ export const REPLACE_QUESTION =
   'This replaces your project and code on this Chromebook. Export your project first to keep a copy. Continue?';
 
 /** Switch to a starting point: the new project and code, or null when nothing should change. Picking the box the team
- *  already has keeps its work. It asks first only if the team made something (isUntouched). The card, the pitch lines
- *  and the team id stay, and so does a name the team typed. The brief counts the card as picked (mission 6). */
+ *  already has keeps its work. It asks first only if the team made something: here (isUntouched), or on the box since
+ *  the page last heard its beat (newOnBox). The card, the pitch lines and the team id stay, and so does a name the team
+ *  typed. The brief counts the card as picked (mission 6). */
 export function chooseStartingPoint(
   id: string,
   current: Project,
   code: string,
   ask: (question: string) => boolean,
+  newOnBox = false,
 ): { project: Project; code: string } | null {
   if (id === current.personality && id !== 'toolkit') return null;      // "Start from nothing" is asked for again by name
   const fresh = startingProject(id);
-  if (!fresh || (!isUntouched(current, code) && !ask(REPLACE_QUESTION))) return null;
+  if (!fresh || ((newOnBox || !isUntouched(current, code)) && !ask(REPLACE_QUESTION))) return null;
   const named = Object.keys(STARTING_JSON).some((key) => startingProject(key)!.name === current.name) ? fresh.name : current.name;
   return {
     project: { ...fresh, name: named, brief: { ...briefOf(current), picked: true } },
