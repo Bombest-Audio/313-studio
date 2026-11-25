@@ -3,6 +3,7 @@
 // stay data: they cannot end a fence and write rules of their own. No Vite or DOM imports here: the cheat sheet comes in
 // as an argument (promptPack.ts passes docs/box-api.md).
 import type { Project } from '../project/types';
+import type { Sensor } from '../project/sensors';
 
 export type AskKind = 'code' | 'explain' | 'sound' | 'fix';
 
@@ -18,6 +19,7 @@ export interface ProjectFacts {
   tilt: string;
   shake: string;
   swipes: { up: string; down: string; left: string; right: string };
+  sensors: string;           // the built-in sensors the box said it has: one of SENSOR_WORDS
 }
 
 export interface AskInput {
@@ -51,11 +53,20 @@ const isTarget = (x: unknown): x is string => typeof x === 'string' && x.length 
 const isAction = (x: unknown): x is string => typeof x === 'string' && (ACTIONS as readonly string[]).includes(x);
 const isPersonality = (x: unknown): x is string => typeof x === 'string' && (PERSONALITIES as readonly string[]).includes(x);
 
+/** The built-in sensors in fixed words. A box that did not say is not known. */
+export const SENSOR_WORDS = ['not known', 'none', 'motion', 'hand', 'motion and hand'] as const;
+function sensorWords(sensors: readonly Sensor[] | null | undefined): (typeof SENSOR_WORDS)[number] {
+  if (!sensors) return 'not known';
+  const motion = sensors.includes('motion');
+  const hand = sensors.includes('hand');
+  return motion && hand ? 'motion and hand' : motion ? 'motion' : hand ? 'hand' : 'none';
+}
+
 /**
  * Build the facts from a project. Reads defensively: an imported project that lacks a section must not stop a prompt
  * from being built, and a value that is not a plain token becomes "custom", "none" or a safe default instead.
  */
-export function projectFacts(p: Project): ProjectFacts {
+export function projectFacts(p: Project, sensors?: readonly Sensor[] | null): ProjectFacts {
   const soundNames = Object.keys(p.sounds ?? {}).filter(isSoundName).slice(0, LIMITS.sounds);
   const pads = Array.isArray(p.pads) ? p.pads.slice(0, 16).map((n) => (isSoundName(n) ? n : null)) : [];
   const tempo = Number(p.beat?.tempo);
@@ -75,6 +86,7 @@ export function projectFacts(p: Project): ProjectFacts {
       up: action(p.hand?.swipe_up), down: action(p.hand?.swipe_down),
       left: action(p.hand?.swipe_left), right: action(p.hand?.swipe_right),
     },
+    sensors: sensorWords(sensors),
   };
 }
 
@@ -95,6 +107,7 @@ function summary(f: ProjectFacts): string {
     `Tempo ${f.tempo} BPM, ${f.patterns} pattern(s)`,
     `Knobs from the left: knob 1 -> ${f.knobs.tone}, knob 2 -> ${f.knobs.decay}, knob 3 -> ${f.knobs.fx}`,
     `Tilt left/right -> ${f.tilt}; shake -> ${f.shake}; swipes -> up ${f.swipes.up}, down ${f.swipes.down}, left ${f.swipes.left}, right ${f.swipes.right}`,
+    `Sensors on their box: ${f.sensors}`,
   ].join('\n');
 }
 
@@ -125,7 +138,9 @@ export function kindRules(kind: AskKind): string {
       '3. After the code, give at most three short bullets saying what you changed, in words a 15-year-old would use.\n' +
       '4. Use only the sound names in the Sounds line of "Their project", spelled the same way. Never make up a sound name.\n' +
       '5. The team counts pads from 1 and knobs from the left. In code pad 1 is n == 0, pad 16 is n == 15, and knob 1 is box.knobs.one.\n' +
-      '6. Keep every hook they have. Put a new job in its own hook, so one mistake pauses only that job.'
+      '6. Keep every hook they have. Put a new job in its own hook, so one mistake pauses only that job.\n' +
+      '7. Most boxes have no motion or hand sensor. Use box.motion, @box.on_shake and @box.on_tap only if the "Sensors on their box" line says motion, ' +
+      'and box.hand and @box.on_swipe only if it says hand. If not, use a pad, a key or a knob and say so.'
     );
   }
   if (kind === 'explain') return 'Explain the selected lines to a high schooler in 3-5 short sentences. Do not rewrite the code.';

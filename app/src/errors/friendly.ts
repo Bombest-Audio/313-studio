@@ -77,8 +77,19 @@ export function explain(traceback: string): FriendlyError {
         fix: guess ? { from: attr, to: guess } : undefined,
       };
     }
-    const custom = rest.match(/has no setting called (\w+)/);
-    if (custom) return { line, kind, raw, message: `${at}${rest}` };
+    // The box's own words (lib/box/api.py): "effects has no setting called ehco. Try one of: set, drive, lofi"
+    const custom = rest.match(/^(a )?(\w+) has no setting called (\w+)\. Try one of: (.+)$/);
+    if (custom) {
+      const [, one, thing, attr, names] = custom;
+      const who = one ? `A ${thing} has` : `The ${thing} ${thing.endsWith('s') ? 'have' : 'has'}`;
+      const guess = closest(attr, names.split(', '));
+      return {
+        line, kind, raw,
+        message: `${at}${who} no setting called ${attr}. ${guess ? `Did you mean ${guess}?` : `Try one of: ${names}`}`,
+        fix: guess ? { from: attr, to: guess } : undefined,
+      };
+    }
+    if (/has no setting called \w+/.test(rest)) return { line, kind, raw, message: `${at}${rest}` };
   }
   if (kind === 'NameError') {
     const m = rest.match(/name '(\w+)'/);

@@ -2,6 +2,7 @@
 import type { AiLogEntry } from '../ai/promptPack';
 import { readAiLog } from '../ai/aiLog';
 import type { Project } from './types';
+import { shownName } from './boxes';
 import { upgradeProject } from './upgrade';
 
 export const FILE_KIND = '313-studio-project';
@@ -122,6 +123,6 @@ export function importProject(text: string): ImportResult {
 
 /** File name for a download: "Team Rhythm" -> "team-rhythm.313.json". */
 export function fileNameFor(project: Project): string {
-  const slug = project.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'my-box';
+  const slug = shownName(project).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'my-box';
   return `${slug}.313.json`;
 }

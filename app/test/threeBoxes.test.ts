@@ -9,8 +9,8 @@ import { setPath, starterCodeFor, starterFor, startingProject, STARTER_MY_BOX } 
 import type { Project } from '../src/project/types';
 import { freshState } from './helpers';
 
-/** The job each box's knob 2 gets in mission 4. */
-const MISSION_4: Record<string, string> = { beat_machine: 'selected.pitch', melodic_synth: 'selected.pitch', effects_box: 'fx.echo.feedback' };
+/** The job knob 2 gets in mission 4: the same click on every box, and one you can hear on every box. */
+const MISSION_4 = 'selected.pitch';
 const PAD_12 = 11;
 const mission = (id: number) => MISSIONS[id - 1];
 const firstLines = (code: string) => code.split('\n').filter((_, i, all) => i >= all.indexOf('import box')).slice(0, 7);
@@ -37,7 +37,7 @@ describe.each(BOXES.map(({ id, title }) => [title, id] as const))('%s', (_title,
     expect(firstLines(starterCodeFor(p))).toEqual(firstLines(STARTER_MY_BOX));
     expect(p.knobs.fx.target).toBe('fx.echo.mix');
     expect(p.knobs.decay.target).not.toMatch(/pitch$/);
-    expect(p.knobs.decay.target).not.toBe(MISSION_4[id]);
+    expect(p.knobs.decay.target).not.toBe(MISSION_4);
   });
 
   it('its knob jobs are ones the app can show', () => {
@@ -71,9 +71,9 @@ describe.each(BOXES.map(({ id, title }) => [title, id] as const))('%s', (_title,
   it('mission 4: knob 2 gets its new job and is turned', () => {
     const start = box();
     expect(mission(4).done(state({ knobTargets: { tone: start.knobs.tone.target, decay: start.knobs.decay.target } }))).toBe(false);
-    const project = setPath(start, 'knobs.decay', mappingFor(MISSION_4[id])) as Project;
+    const project = setPath(start, 'knobs.decay', mappingFor(MISSION_4)) as Project;
     expect(mission(4).done(state({ project }))).toBe(false);
-    expect(mission(4).done(state({ project, knobTargets: { decay: MISSION_4[id] } }))).toBe(true);
+    expect(mission(4).done(state({ project, knobTargets: { decay: MISSION_4 } }))).toBe(true);
   });
 
   it('mission 5: its own starter code is not a change', () => {

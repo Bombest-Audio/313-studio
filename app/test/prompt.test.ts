@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildPackText, buildStudentData, fence, projectFacts, type AskInput } from '../src/ai/packText';
+import { buildPackText, buildStudentData, fence, kindRules, projectFacts, type AskInput } from '../src/ai/packText';
 import { extractBlock, findBlock, proseOf } from '../src/ai/promptPack';
 import { parseRecipe } from '../src/project/soundRecipe';
 import { starter, startingProject } from '../src/project/starter';
@@ -117,6 +117,20 @@ describe('project facts are tokens, not sentences', () => {
       for (const t of tokens(facts)) expect(t).toMatch(/^[A-Za-z0-9_.-]+$/);
       expect(facts.sounds).not.toContain(value);
       expect(headings(facts)).toEqual(FIXED);
+    }
+  });
+
+  it('say which sensors the box has, in fixed words', () => {
+    const line = (sensors?: ('motion' | 'hand')[] | null) =>
+      buildStudentData(base({ facts: projectFacts(starter(), sensors) })).match(/^Sensors on their box: (.*)$/m)![1];
+    expect([line(), line(null), line([]), line(['motion']), line(['hand']), line(['hand', 'motion'])])
+      .toEqual(['not known', 'not known', 'none', 'motion', 'hand', 'motion and hand']);
+  });
+
+  it('and the rules keep code away from sensors the box does not have', () => {
+    for (const kind of ['code', 'fix'] as const) {
+      const rules = kindRules(kind);
+      for (const call of ['box.motion', 'box.hand', '@box.on_shake', '@box.on_tap', '@box.on_swipe', '"Sensors on their box"']) expect(rules).toContain(call);
     }
   });
 

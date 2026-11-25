@@ -6,7 +6,7 @@ import {
   STARTING_CODE, STARTER_MY_BOX,
 } from '../src/project/starter';
 import { BOXES, MORE_POINTS, shownBox, shownName, STARTING_POINTS } from '../src/project/boxes';
-import { exportProject, importProject } from '../src/project/projectFile';
+import { exportProject, fileNameFor, importProject } from '../src/project/projectFile';
 import { StartingPoints } from '../src/ui/Box';
 import type { Project } from '../src/project/types';
 import type { Brief } from '../src/project/brief';
@@ -102,6 +102,12 @@ describe('choosing a starting point', () => {
     expect(isUntouched({ ...p, personality: 'never_heard_of_it' }, code)).toBe(false);
   });
 
+  it('asks when the box has a beat the page has not heard yet', () => {
+    const asked: string[] = [];
+    chooseStartingPoint('melodic_synth', starter(), STARTER_MY_BOX, (q) => { asked.push(q); return false; }, true);
+    expect(asked).toEqual([REPLACE_QUESTION]);
+  });
+
   it('changes nothing when the team says no', () => {
     expect(chooseStartingPoint('pocket_synth', changed(team()), STARTER_MY_BOX, () => false)).toBeNull();
   });
@@ -152,6 +158,10 @@ describe('the name at the top of the app', () => {
     expect([shownName(team()), shownBox(team())]).toEqual(['Bass Bus', 'Drum machine']);
     expect(shownBox({ ...team(), personality: 'toolkit' })).toBeNull();
   });
+
+  it('is the name in the file a team exports', () => {
+    expect([starter(), startingProject('melodic_synth')!, team()].map(fileNameFor)).toEqual(['drum-machine.313.json', 'melodic-synth.313.json', 'bass-bus.313.json']);
+  });
 });
 
 describe('the starting point cards', () => {
@@ -171,11 +181,19 @@ describe('the starting point cards', () => {
   it('shows three boxes, each with its table sign, and the rest apart', () => {
     expect(BOXES.map((b) => [b.title, b.sign])).toEqual([['Drum machine', 'D'], ['Melodic synth', 'S'], ['Effects processor', 'E']]);
     const { buttons, card, tree } = cards(starter(), BOXES);
-    expect(buttons.map((b) => b.props.role)).toEqual(['radio', 'radio', 'radio']);
-    expect(card('Drum machine').props['aria-checked']).toBe(true);
-    expect(card('Melodic synth').props['aria-checked']).toBe(false);
-    expect(tree.find((e) => e.props.role === 'radiogroup')!.props['aria-label']).toBe('Pick your box');
+    expect(buttons.map((b) => b.props.role)).toEqual([undefined, undefined, undefined]);      // plain buttons: no arrow keys to expect
+    expect(tree.find((e) => e.props.role === 'group')!.props['aria-label']).toBe('Pick your box');
+    expect(card('Drum machine').type).toBe('button');
     expect(MORE_POINTS.map((p) => p.id)).toEqual(['pocket_synth', 'midi_controller', 'rhythm_game', 'addon_mod']);
+  });
+
+  it('marks a card only once the team picked it, and says so', () => {
+    const before = cards(team(), BOXES);
+    expect(before.buttons.map((b) => b.props['aria-pressed'])).toEqual([false, false, false]);
+    expect(before.buttons.some((b) => textIn(b.props.children).includes('Picked'))).toBe(false);
+    const after = cards({ ...team(), brief: { ...team().brief!, picked: true } }, BOXES);
+    expect(after.buttons.map((b) => b.props['aria-pressed'])).toEqual([true, false, false]);
+    expect(after.buttons.map((b) => textIn(b.props.children).endsWith('Picked'))).toEqual([true, false, false]);
   });
 
   it('another box hands over to the load, and sets nothing itself', () => {

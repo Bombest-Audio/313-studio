@@ -137,10 +137,10 @@ export const MISSIONS: Mission[] = [
   {
     id: 6,
     title: 'Your product',
-    goal: "Fill in who it's for and pick a starting point.",
+    goal: "Fill in who it's for and pick your box.",
     // picked, not "personality changed": a team that stays on the drum machine finishes by clicking it
     done: (s) => cardFilled(s.project) && briefOf(s.project).picked,
-    hint: (s) => (!cardFilled(s.project) ? "Fill in who it's for on the Box page." : 'Pick a starting point on the Box page.'),
+    hint: (s) => (!cardFilled(s.project) ? "Fill in who it's for on the Box page." : 'On the Box page, click your box under Pick your box.'),
   },
   {
     id: 7,

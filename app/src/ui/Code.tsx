@@ -1,5 +1,6 @@
 import { useState } from 'preact/hooks';
 import type { Project } from '../project/types';
+import type { Sensor } from '../project/sensors';
 import type { FriendlyError } from '../errors/friendly';
 import { buildPack, type AiLogEntry } from '../ai/promptPack';
 import { LIMITS, projectFacts, type AskInput } from '../ai/packText';
@@ -12,6 +13,7 @@ const COPY_ID = 'ai-chat-copy';
 
 export function Code(props: {
   project: Project;
+  sensors?: Sensor[] | null;                           // built-in sensors the box reported; null when not known
   code: string;
   onCode: (c: string) => void;
   onRun: () => void;
@@ -40,7 +42,7 @@ export function Code(props: {
       kind,
       request,
       code: props.code,
-      facts: projectFacts(props.project),
+      facts: projectFacts(props.project, props.sensors),
       selection: kind === 'explain' ? selection : undefined,
       error: kind === 'fix' && props.error
         ? { message: props.error.message, traceback: props.error.traceback, line: props.error.line }
@@ -133,7 +135,7 @@ export function Code(props: {
             <span>What do you want?</span>
             <textarea rows={3} maxLength={LIMITS.request} value={request}
               onInput={(e) => onDraft({ request: (e.target as HTMLTextAreaElement).value })}
-              placeholder={mode === 'code' ? 'When I shake the box, stop the beat and show STOP on the screen.' : 'Optional: say more about what you need.'} />
+              placeholder={mode === 'code' ? 'When I hit pad 8, stop the beat and show STOP on the screen.' : 'Optional: say more about what you need.'} />
           </label>
           <button id={COPY_ID} class="btn primary" disabled={!ready || copied?.copied === null} onClick={copyPrompt}>Copy prompt for your team's AI chat</button>
           {!ready && why && <span class="hint">{why}</span>}

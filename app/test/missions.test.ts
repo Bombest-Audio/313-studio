@@ -125,7 +125,7 @@ describe('missions', () => {
     expect(byId(6).hint({ ...s, project: pickedOnly })).toBe("Fill in who it's for on the Box page.");
     const cardOnly = setPath(s.project, 'brief', card);
     expect(byId(6).done({ ...s, project: cardOnly })).toBe(false);
-    expect(byId(6).hint({ ...s, project: cardOnly })).toBe('Pick a starting point on the Box page.');
+    expect(byId(6).hint({ ...s, project: cardOnly })).toBe('On the Box page, click your box under Pick your box.');
     // staying on the drum machine counts once the team clicks it
     const both = setPath(s.project, 'brief', { ...card, picked: true });
     expect(both.personality).toBe('beat_machine');
