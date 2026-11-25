@@ -13,7 +13,7 @@ from box import view  # noqa: E402
 from box.undo import Undo  # noqa: E402
 
 BOX_DIR = pathlib.Path(box.__file__).resolve().parent
-API_NAMES = ("beat", "sounds", "pads", "knobs", "motion", "hand", "screen", "midi", "addons")
+API_NAMES = ("beat", "sounds", "pads", "knobs", "motion", "hand", "screen", "midi", "addons", "effects")
 
 
 class ModuleNames(unittest.TestCase):

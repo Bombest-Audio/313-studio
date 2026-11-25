@@ -4,6 +4,7 @@ import type { FriendlyError } from '../errors/friendly';
 import type { AiLogEntry } from '../ai/promptPack';
 import type { Project, SoundRecipe } from '../project/types';
 import type { Brief } from '../project/brief';
+import type { Click } from '../project/pattern';
 import type { Hand as HandAction } from '../serial/link';
 import { hasNoSensors, type Sensor } from '../project/sensors';
 import { Beat } from './Beat';
@@ -26,6 +27,7 @@ export interface PanelViewProps {
   panel: Panel;
   project: Project;
   live: Live;
+  boxPattern: number | null;       // the pattern the box says it is on; null until it says
   code: string;
   connected: boolean;
   pluggedAddons: string[];
@@ -39,6 +41,8 @@ export interface PanelViewProps {
   soundDraft: ChatDraft;
   canGoBack: boolean;
   onChange: (path: string, value: unknown) => void;
+  /** One square clicked on the Beat page. */
+  onClickStep: (click: Click) => void;
   onBrief: (brief: Brief) => void;
   onPlay: (name: string) => void;
   onCode: (code: string) => void;
@@ -51,6 +55,8 @@ export interface PanelViewProps {
   /** An answer from the team's AI chat was accepted: mark its AI log entry used. */
   onUsed: MarkUsed;
   onRecordOnBox: (name: string) => void;
+  /** Ask the connected box for its project as it is now. Not set when there is no box, or it holds other work. */
+  onBoxProject?: () => Promise<unknown>;
   onAddSound: (name: string, recipe: SoundRecipe) => void;
   onClip: (name: string, wav: Uint8Array) => void;
   onBeatTransport: (action: 'play' | 'stop') => void;
@@ -75,12 +81,18 @@ export function PanelView(p: PanelViewProps) {
       return (
         <Sounds
           project={project} onChange={onChange} onPlay={p.onPlay} connected={p.connected} code={p.code}
-          boxNote={p.boxNote} onRecordOnBox={hasNoSensors(p.sensors ?? null) ? undefined : p.onRecordOnBox} onAddSound={p.onAddSound}
+          boxNote={p.boxNote} busy={p.busy} onBoxProject={p.onBoxProject}
+          onRecordOnBox={hasNoSensors(p.sensors ?? null) ? undefined : p.onRecordOnBox} onAddSound={p.onAddSound}
           onClip={p.onClip} onLog={p.onLog} onUsed={p.onUsed} draft={p.soundDraft} onDraft={p.onSoundDraft}
         />
       );
     case 'beat':
-      return <Beat project={project} step={p.live.step} onChange={onChange} onTransport={p.onBeatTransport} />;
+      return (
+        <Beat
+          project={project} step={p.live.step} boxPattern={p.boxPattern} onChange={onChange} onClickStep={p.onClickStep}
+          onTransport={p.onBeatTransport}
+        />
+      );
     case 'controls':
       return (
         <Controls
@@ -91,7 +103,7 @@ export function PanelView(p: PanelViewProps) {
     case 'code':
       return (
         <Code
-          project={project} code={p.code} onCode={p.onCode} onRun={p.onRun} busy={p.busy}
+          project={project} sensors={p.sensors} code={p.code} onCode={p.onCode} onRun={p.onRun} busy={p.busy}
           connected={p.connected} consoleText={p.consoleText} error={p.error} onClearError={p.onClearError}
           log={p.aiLog} onLog={p.onLog} onUsed={p.onUsed} canGoBack={p.canGoBack} onGoBack={p.onGoBack}
           draft={p.aiDraft} onDraft={p.onAiDraft}

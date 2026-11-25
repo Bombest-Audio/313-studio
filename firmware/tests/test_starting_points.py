@@ -17,7 +17,8 @@ from box import hooks  # noqa: E402
 from box import project as projectmod  # noqa: E402
 
 EXAMPLES = os.path.join(ROOT, "examples")
-STARTING_POINTS = ("addon_mod", "midi_controller", "pocket_synth", "rhythm_game", "toolkit")
+STARTING_POINTS = ("addon_mod", "effects_box", "melodic_synth", "midi_controller", "pocket_synth", "rhythm_game",
+                   "toolkit")
 SCALE = (0, 2, 3, 5, 7, 8, 10)              # pocket_synth.py's minor scale
 
 
@@ -192,7 +193,8 @@ class MidiControllerTest(unittest.TestCase):
 
 class ExampleTextTest(unittest.TestCase):
     def test_no_dashes_or_company_names(self):
-        for f in os.listdir(EXAMPLES):
+        fallback = [os.path.join("fallback", f) for f in os.listdir(os.path.join(EXAMPLES, "fallback"))]
+        for f in [f for f in os.listdir(EXAMPLES) if f != "fallback"] + fallback:
             text = read(f)
             with self.subTest(file=f):
                 self.assertNotIn("—", text)

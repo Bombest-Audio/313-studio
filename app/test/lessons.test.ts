@@ -2,6 +2,11 @@
 // the list of lessons, the files and the writing rules (CLAUDE.md) in step.
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { BOXES } from '../src/project/boxes';
+import { startingProject, STARTING_CODE } from '../src/project/starter';
+import { briefOf } from '../src/project/brief';
+import { importProject } from '../src/project/projectFile';
+import { doneIds, MISSIONS, teamSoundOnPad } from '../src/missions/missions';
 
 const read = (name: string) => new TextDecoder().decode(readFileSync(new URL(`../public/lessons/${name}`, import.meta.url)));
 const kit = read('lesson.js');
@@ -90,7 +95,7 @@ describe('lessons', () => {
   // Every "label" in what to do is copied from the app, so a rename there fails here.
   const appText = [...['Beat', 'Box', 'BriefFields', 'Code', 'Connect', 'Controls', 'Knobs', 'LogEntryForm', 'MappingEditor', 'Pads',
     'PanelView', 'PitchHelp', 'Screen', 'Sounds', 'Sparks', 'MissionsRail'].map((f) => `ui/${f}.tsx`), 'app.tsx', 'project/options.ts',
-    'missions/missions.ts'].map((f) => new TextDecoder().decode(readFileSync(new URL(`../src/${f}`, import.meta.url)))).join('\n');
+    'missions/missions.ts', 'project/boxes.ts'].map((f) => new TextDecoder().decode(readFileSync(new URL(`../src/${f}`, import.meta.url)))).join('\n');
 
   it.each(timed)('deck %s: the buttons and boxes it names are in the app', (name) => {
     for (const slide of coreOf(name)) {
@@ -248,6 +253,76 @@ describe('lessons', () => {
     runAgain(box);
     expect(pass(box, [{ n: 4 }], false, false).hooks[0]).toEqual({ hook: 'hit', n: 4, result: 'ran' });
     expect(box.kick).toBe(80);
+  });
+
+  const hostPages = ['index.html', 'fix-it.html', 'answers.html', 'cards.html', 'helper.html', 'reset.html', 'community-card.html'];
+
+  it.each(hostPages)('host page %s follows the writing rules and links to pages that exist', (name) => {
+    const page = read(`host/${name}`);
+    expect(page).toContain('<link rel="stylesheet" href="host.css">');
+    expect(page).not.toMatch(/[–—]/);
+    expect(page).not.toMatch(/Bombest|Raspberry|Adafruit|Waveshare|Anthropic|Google|OpenAI|Gemini|Claude|ChatGPT|\bThomas\b/i);
+    expect(page.replace(/<b>11<\/b>shaker/, '')).not.toMatch(NOT_HERE);     // the shaker is a drum
+    for (const [, href] of page.matchAll(/href="([a-z-]+\.html)(?:#[a-z]+)?"/g)) expect(hostPages).toContain(href);
+    for (const [, href] of page.matchAll(/href="\.\.\/decks\/([a-z0-9-]+\.html)"/g)) expect(decks).toContain(href);
+    for (const [, file] of page.matchAll(/(?:src|href)="((?:key|files)\/[^"]+)"/g)) expect(() => readFileSync(new URL(`../public/lessons/host/${file}`, import.meta.url))).not.toThrow();
+  });
+
+  it('the box cards name the sounds each box really has on its pads', () => {
+    const cards = read('host/cards.html').split('<section class="sheet">').slice(1);
+    expect(cards).toHaveLength(6);                                       // a front and a back for each box
+    BOXES.forEach((box, i) => {
+      const pads = [...cards[2 * i].matchAll(/<td[^>]*><b>(\d+)<\/b>([^<]+)<\/td>/g)].map(([, n, name]) => [Number(n), name] as const);
+      expect(pads.map(([n]) => n)).toEqual([13, 14, 15, 16, 9, 10, 11, 12, 5, 6, 7, 8, 1, 2, 3, 4]);
+      for (const [n, name] of pads) expect(name.toLowerCase()).toMatch(new RegExp(`^${startingProject(box.id)!.pads[n - 1]!.replace(/_/g, ' ')}\\b`));
+      expect(cards[2 * i]).toContain(`<span class="sign">${box.sign}</span>${box.title}`);
+    });
+  });
+
+  it('the answer key has every mission, and its buttons are in the app', () => {
+    const key = read('host/answers.html');
+    for (const mission of MISSIONS) expect(key).toContain(`<span class="sign">${mission.id}</span>${mission.title}`);
+    for (const label of ['No box right now? Use the virtual box', 'Pick your box', 'New sound from this one', 'Play here', 'Pitch of the selected sound', 'Play on box',
+      "Copy prompt for your team's AI chat", 'Paste the answer here', 'Show the changes', 'Accept changes', 'Run on box', 'One person in it', 'Boot text', 'Pixel logo',
+      'Demo lock', 'Save to box', 'Export project file', 'Export AI log']) {
+      expect(key).toContain(label);
+      expect(appText).toContain(label);
+    }
+    expect(appText).toContain('Import project file');                    // named on the run-the-day page
+  });
+
+  it('run the day has the same slots as the decks', () => {
+    const day = read('host/index.html');
+    const times: Record<string, string> = { 'kickoff.html': '9:30-9:40', 'workshop-1.html': '11:30-11:55', 'workshop-2.html': '11:55-12:15',
+      'workshop-3.html': '12:15-12:35', 'sprint.html': '2:00-2:10', 'pitch.html': '5:15-5:30' };
+    for (const [deck, time] of Object.entries(times)) expect(day).toContain(`<td>${time}</td><td><a href="../decks/${deck}">`);
+  });
+
+  it.each(['drum', 'synth', 'effects'].flatMap((box, i) => [1, 2, 3].map((n) => [box, n, BOXES[i].id] as const)))('catch-up file %s after workshop %i loads, and gives no team id, AI log or tick', (box, n, id) => {
+    const result = importProject(read(`host/files/${box}-after-workshop-${n}.313.json`));
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    const { project, code, aiLog } = result.file;
+    const fresh = startingProject(id)!;
+    expect(project.personality).toBe(id);
+    expect(briefOf(project).team).toBe('');
+    expect(briefOf(project).picked).toBe(true);                          // its card is marked, so mission 6 needs only the card lines
+    expect(aiLog).toEqual([]);
+    expect(teamSoundOnPad(project, fresh)).toBe(true);
+    expect(project.pads[11]).toBe('my_sound');
+    expect(project.pads.filter((pad, i) => i !== 11 && pad !== fresh.pads[i])).toEqual([]);
+    expect(project.knobs.decay.target).toBe(n > 1 ? 'selected.pitch' : fresh.knobs.decay.target);
+    expect(JSON.stringify(project.beat) !== JSON.stringify(fresh.beat)).toBe(n > 1);
+    expect(code).toBe(n > 2 ? STARTING_CODE[id].replace('DROP!', 'HELLO') : STARTING_CODE[id]);
+    const missions = { project, starter: fresh, code, starterCode: STARTING_CODE[id], padsSeen: [], knobTargets: {}, sensorMoved: false, sensors: [],
+      soundSaved: false, hookRan: false, demoSaved: false, aiAnswersUsed: 0 };
+    expect(doneIds(missions)).toEqual(n > 1 ? [3] : []);                  // the beat is there to hear, so mission 3 counts it
+  });
+
+  it('the kickoff clips are there', () => {
+    const clips = [...read('decks/kickoff.html').matchAll(/data-clip="([a-z]+)"/g)].map((m) => m[1]);
+    expect(clips).toEqual(['drum', 'synth', 'effects']);
+    for (const clip of clips) expect(readFileSync(new URL(`../public/lessons/audio/${clip}.mp3`, import.meta.url)).length).toBeGreaterThan(50_000);
   });
 
   it('only links to lessons that exist', () => {

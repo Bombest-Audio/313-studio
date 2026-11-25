@@ -1,6 +1,8 @@
 import { useEffect, useRef } from 'preact/hooks';
 import { basicSetup, EditorView } from 'codemirror';
 import { python } from '@codemirror/lang-python';
+import { HighlightStyle, syntaxHighlighting } from '@codemirror/language';
+import { tags } from '@lezer/highlight';
 import { EditorState, StateEffect, StateField } from '@codemirror/state';
 import { Decoration, type DecorationSet } from '@codemirror/view';
 import { autocompletion, type CompletionContext } from '@codemirror/autocomplete';
@@ -17,6 +19,17 @@ const theme = EditorView.theme(
   },
   { dark: true },
 );
+
+// The default colors are for a white page. These are all 4.5:1 or better on #0e1013.
+const colors = HighlightStyle.define([
+  { tag: [tags.keyword, tags.operatorKeyword, tags.controlKeyword, tags.definitionKeyword, tags.moduleKeyword], color: '#f2a93b' },
+  { tag: [tags.function(tags.definition(tags.variableName)), tags.definition(tags.variableName)], color: '#7fb2e5' },
+  { tag: [tags.string, tags.special(tags.string)], color: '#8fce9b' },
+  { tag: [tags.number, tags.bool, tags.null], color: '#e0b0f0' },
+  { tag: tags.comment, color: '#9aa1ac' },
+  { tag: tags.meta, color: '#9aa1ac' },
+  { tag: tags.invalid, color: '#ff8a7a' },
+]);
 
 // Red background on the line where the box said the code crashed.
 const setErrorLine = StateEffect.define<number | null>();
@@ -62,6 +75,7 @@ export function Editor(props: {
           basicSetup,
           python(),
           theme,
+          syntaxHighlighting(colors),
           errorLineField,
           autocompletion({ override: [boxCompletions] }),
           EditorState.tabSize.of(4),

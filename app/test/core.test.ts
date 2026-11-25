@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { encode, LinkParser } from '../src/serial/link';
 import { base64Chunks, parseRawReply, writeFileScripts } from '../src/serial/rawRepl';
-import { closest, errorLine, explain } from '../src/errors/friendly';
+import { suggest } from '../src/errors/completions';
+import { closest, errorLine, explain, KNOWN } from '../src/errors/friendly';
 import { buildPack, extractBlock, lineDiff } from '../src/ai/promptPack';
 import { projectFacts } from '../src/ai/packText';
 import { planVoices } from '../src/audio/virtualBox';
@@ -76,6 +77,29 @@ describe('friendly errors', () => {
   it('handles NameError and SyntaxError', () => {
     expect(explain('  File "my_box.py", line 3\nNameError: name \'bx\' is not defined').message).toContain('Did you mean box?');
     expect(explain('  File "my_box.py", line 7\nSyntaxError: invalid syntax').message).toContain('missing colon');
+  });
+
+  it('knows the effects and the knobs by number', () => {
+    expect(explain("AttributeError: 'Effects' object has no attribute 'ecko'").message).toBe('The effects have no setting called ecko. Did you mean echo?');
+    expect(KNOWN.Knobs).toEqual(expect.arrayContaining(['one', 'two', 'three', 'tone', 'decay', 'fx']));
+    expect(KNOWN.Sound).toContain('wave');
+    expect(KNOWN.module).toContain('effects');
+    expect(suggest('box.effects.')?.names).toEqual(['set', 'drive', 'lofi', 'echo', 'repeats', 'time']);
+    expect(suggest('box.knobs.t')?.names).toEqual(['two', 'three', 'tone']);
+  });
+
+  it("turns the box's own words for a wrong setting into the same help", () => {
+    // the exact text of lib/box/api.py (_no_setting)
+    const said = (text: string) => explain(`  File "my_box.py", line 5, in crunch\nAttributeError: ${text}`);
+    const ehco = said('effects has no setting called ehco. Try one of: set, drive, lofi, echo, repeats, time');
+    expect(ehco.message).toBe('Line 5: The effects have no setting called ehco. Did you mean echo?');
+    expect(ehco.fix).toEqual({ from: 'ehco', to: 'echo' });
+    const sound = said('a sound has no setting called ptich. Try one of: pitch, decay, attack, tone, volume, fx');
+    expect(sound.message).toBe('Line 5: A sound has no setting called ptich. Did you mean pitch?');
+    expect(sound.fix).toEqual({ from: 'ptich', to: 'pitch' });
+    const far = said('effects has no setting called wobblemaker. Try one of: set, drive, lofi');
+    expect(far.message).toBe('Line 5: The effects have no setting called wobblemaker. Try one of: set, drive, lofi');
+    expect(far.fix).toBeUndefined();
   });
 
   it('does not guess wildly', () => {

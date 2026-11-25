@@ -3,6 +3,7 @@
 // stay data: they cannot end a fence and write rules of their own. No Vite or DOM imports here: the cheat sheet comes in
 // as an argument (promptPack.ts passes docs/box-api.md).
 import type { Project } from '../project/types';
+import type { Sensor } from '../project/sensors';
 
 export type AskKind = 'code' | 'explain' | 'sound' | 'fix';
 
@@ -18,6 +19,7 @@ export interface ProjectFacts {
   tilt: string;
   shake: string;
   swipes: { up: string; down: string; left: string; right: string };
+  sensors: string;           // the built-in sensors the box said it has: one of SENSOR_WORDS
 }
 
 export interface AskInput {
@@ -42,7 +44,7 @@ export const LIMITS = {
 
 // The only values a fact may take. A name or target is one token: letters, digits, "_", "-" and (targets) ".".
 // No spaces, no newlines, no backticks, so a fact can never start a new line or a new section of the prompt.
-export const PERSONALITIES = ['beat_machine', 'pocket_synth', 'midi_controller', 'rhythm_game', 'addon_mod', 'custom'] as const;
+export const PERSONALITIES = ['beat_machine', 'melodic_synth', 'effects_box', 'pocket_synth', 'midi_controller', 'rhythm_game', 'addon_mod', 'toolkit', 'custom'] as const;
 export const ACTIONS = ['none', 'tempo_up', 'tempo_down', 'next_pattern', 'prev_pattern', 'randomize', 'clear', 'toggle_play'] as const;
 const SOUND_NAME = /^[A-Za-z0-9_-]+$/;
 const TARGET = /^[a-z][A-Za-z0-9_-]*(\.[A-Za-z0-9_-]+){0,3}$/;
@@ -51,11 +53,20 @@ const isTarget = (x: unknown): x is string => typeof x === 'string' && x.length 
 const isAction = (x: unknown): x is string => typeof x === 'string' && (ACTIONS as readonly string[]).includes(x);
 const isPersonality = (x: unknown): x is string => typeof x === 'string' && (PERSONALITIES as readonly string[]).includes(x);
 
+/** The built-in sensors in fixed words. A box that did not say is not known. */
+export const SENSOR_WORDS = ['not known', 'none', 'motion', 'hand', 'motion and hand'] as const;
+function sensorWords(sensors: readonly Sensor[] | null | undefined): (typeof SENSOR_WORDS)[number] {
+  if (!sensors) return 'not known';
+  const motion = sensors.includes('motion');
+  const hand = sensors.includes('hand');
+  return motion && hand ? 'motion and hand' : motion ? 'motion' : hand ? 'hand' : 'none';
+}
+
 /**
  * Build the facts from a project. Reads defensively: an imported project that lacks a section must not stop a prompt
  * from being built, and a value that is not a plain token becomes "custom", "none" or a safe default instead.
  */
-export function projectFacts(p: Project): ProjectFacts {
+export function projectFacts(p: Project, sensors?: readonly Sensor[] | null): ProjectFacts {
   const soundNames = Object.keys(p.sounds ?? {}).filter(isSoundName).slice(0, LIMITS.sounds);
   const pads = Array.isArray(p.pads) ? p.pads.slice(0, 16).map((n) => (isSoundName(n) ? n : null)) : [];
   const tempo = Number(p.beat?.tempo);
@@ -75,18 +86,28 @@ export function projectFacts(p: Project): ProjectFacts {
       up: action(p.hand?.swipe_up), down: action(p.hand?.swipe_down),
       left: action(p.hand?.swipe_left), right: action(p.hand?.swipe_right),
     },
+    sensors: sensorWords(sensors),
   };
 }
 
+/** What each of the three boxes starts as, so an answer builds on it. Written here, never read from a project. */
+const ABOUT: Record<string, string> = {
+  beat_machine: 'Drum machine: each pad plays its own drum.',
+  melodic_synth: 'Melodic synth: the pads play notes n1 to n16, low to high. WAVE, ROOT and SCALE at the top of my_box.py set them.',
+  effects_box: 'Effects processor: pads 1 to 12 play dry sounds. Pads 13, 14 and 15 switch the effects to DRY, CRUNCH and SPACE in my_box.py.',
+};
+
 function summary(f: ProjectFacts): string {
+  const about = Object.hasOwn(ABOUT, f.personality) ? ` (${ABOUT[f.personality]})` : '';
   const pads = f.pads.map((s, i) => `${i}:${s ?? '-'}`).join(' ');
   return [
-    `Starting point: ${f.personality}`,
+    `Starting point: ${f.personality}${about}`,
     `Sounds: ${f.sounds.join(', ')}`,
     `Pads (0-15, 0 = bottom left): ${pads}`,
     `Tempo ${f.tempo} BPM, ${f.patterns} pattern(s)`,
-    `Knobs: TONE -> ${f.knobs.tone}, DECAY -> ${f.knobs.decay}, FX -> ${f.knobs.fx}`,
+    `Knobs from the left: knob 1 -> ${f.knobs.tone}, knob 2 -> ${f.knobs.decay}, knob 3 -> ${f.knobs.fx}`,
     `Tilt left/right -> ${f.tilt}; shake -> ${f.shake}; swipes -> up ${f.swipes.up}, down ${f.swipes.down}, left ${f.swipes.left}, right ${f.swipes.right}`,
+    `Sensors on their box: ${f.sensors}`,
   ].join('\n');
 }
 
@@ -103,7 +124,8 @@ export function fence(body: string, lang = ''): string {
 }
 
 export const INTRO =
-  'You are helping a high school team at D-Hack program their 313 Box, a handheld beat machine that runs CircuitPython. ' +
+  'You are helping a high school team at D-Hack program their 313 Box, a handheld music box with 16 pads, 3 knobs and a small screen that runs CircuitPython. ' +
+  'Each team made its box a drum machine, a melodic synth or an effects processor. ' +
   'The box already runs an engine that plays pads, the beat and the knobs. The team adds behaviour in one file, my_box.py, using only the `box` API below.';
 
 /** What the AI chat must reply with, per kind of ask. It sits above the student data, never inside a fence. */
@@ -113,7 +135,12 @@ export function kindRules(kind: AskKind): string {
       'Rules for your answer:\n' +
       '1. Reply with ONE complete my_box.py in a single ```python code block (keep everything that already works).\n' +
       '2. Use only the box API described below and plain Python. No other imports, no while True loops, no time.sleep.\n' +
-      '3. After the code, give at most three short bullets saying what you changed, in words a 15-year-old would use.'
+      '3. After the code, give at most three short bullets saying what you changed, in words a 15-year-old would use.\n' +
+      '4. Use only the sound names in the Sounds line of "Their project", spelled the same way. Never make up a sound name.\n' +
+      '5. The team counts pads from 1 and knobs from the left. In code pad 1 is n == 0, pad 16 is n == 15, and knob 1 is box.knobs.one. Steps count from 1 too: step 1 is 0 in code and step 16 is 15.\n' +
+      '6. Keep every hook they have. Put a new job in its own hook, so one mistake pauses only that job.\n' +
+      '7. Most boxes have no motion or hand sensor. Use box.motion, @box.on_shake and @box.on_tap only if the "Sensors on their box" line says motion, ' +
+      'and box.hand and @box.on_swipe only if it says hand. If not, use a pad, a key or a knob and say so.'
     );
   }
   if (kind === 'explain') return 'Explain the selected lines to a high schooler in 3-5 short sentences. Do not rewrite the code.';

@@ -26,13 +26,16 @@ class KnobPickup:
         self._layer = "normal"
         self._selected = 0
 
-    def rearm(self):
+    def rearm(self, paths=None):
         """Every knob must catch its setting again before it changes anything. Call whenever a knob's job or the
-        setting under it changes: a new layer, a new selected sound, an unlock, a reset, an undo."""
-        self.caught = [False] * COUNT
-        self.arrow = [""] * COUNT
-        self._prev = [None] * COUNT
-        self._applied = [None] * COUNT
+        setting under it changes: a new layer, a new selected sound, an unlock, a reset, an undo. With paths (some
+        settings that changed), only the knobs that drive one of them: a moving effect leaves the others alone."""
+        for i in range(COUNT):
+            if paths is None or self._settings.path(self._spec(i).get("target", "none")) in paths:
+                self.caught[i] = False
+                self.arrow[i] = ""
+                self._prev[i] = None
+                self._applied[i] = None
 
     def forget_bend(self, sound):
         """The sound's pitch was reset: the next bend starts from the new pitch."""

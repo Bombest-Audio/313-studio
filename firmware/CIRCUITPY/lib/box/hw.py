@@ -269,7 +269,7 @@ class Hardware:
             import audiocore
             self._clip_file = open(path, "rb")
             self.mixer.voice[1].play(audiocore.WaveFile(self._clip_file))
-        except OSError as e:
+        except (OSError, ValueError, RuntimeError, MemoryError) as e:    # ValueError: not a WAV, or not the mixer's rate
             self.log("clip %s: %s" % (path, e))
 
     # ---------- pads, keys, knobs ----------

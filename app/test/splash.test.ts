@@ -1,6 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { framePath, parseSplash, splashFrameAt, SPLASH_TOTAL_MS } from '../src/ui/splash';
+import { teamCard } from '../src/ui/oledRender';
+import cards from './fixtures/team-card.json';
+import { cardFrame, framePath, parseSplash, splashFrameAt, SPLASH_TOTAL_MS } from '../src/ui/splash';
 
 const file = new Uint8Array(readFileSync(new URL('../../firmware/CIRCUITPY/splash.bin', import.meta.url)));
 
@@ -11,6 +13,22 @@ describe('boot animation file', () => {
     expect(splash.count).toBe(30);
     expect(splash.msPerFrame).toBe(50);
     expect(splash.frames).toHaveLength(30);
+  });
+
+  it('draws the team card pixel for pixel like the box (softscreen.py and bootanim.card_layout)', () => {
+    for (const c of cards) {
+      const card = teamCard(c.text, c.logo)!;
+      expect(card.map((row) => Array.from(row).join('')), c.text).toEqual(c.rows);
+    }
+  });
+
+  it('shows the card over the last frame, and nothing for a team with no name', () => {
+    const frame = cardFrame(splash, 'BOOMBOX', null)!;
+    const last = splash.frames[29];
+    expect(framePath(frame)).not.toBe(framePath(last));
+    expect(frame.slice(51 * 16)).toEqual(last.slice(51 * 16));             // the rule and the tagline stay
+    for (const [text, logo] of [['313 READY', null], ['', null], ['313 READY', Array(32).fill(0)]] as const) expect(cardFrame(splash, text, logo)).toBeNull();
+    expect(cardFrame(splash, '', [1])).not.toBeNull();
   });
 
   it('rejects bytes that are not a splash file', () => {
