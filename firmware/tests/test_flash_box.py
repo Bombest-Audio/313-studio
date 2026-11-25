@@ -496,7 +496,12 @@ class OneBoxCase(TempCase):
         self.release = self.load()
 
     def go(self, rows=(), shoulder_keys=False, box=7, with_serial=True):
-        return flash_box.do_box(self.mac, self.release, box, list(rows), shoulder_keys, lambda: TheLog.WHEN, with_serial)
+        self.recorded = []
+        return flash_box.do_box(self.mac, self.release, box, list(rows), shoulder_keys, lambda: TheLog.WHEN,
+                                self.record if with_serial else None)
+
+    def record(self, row):
+        self.recorded.append((row, list(self.mac.calls)))
 
     def fails_at(self, step, words, **how):
         row = self.go(**how)
@@ -826,6 +831,37 @@ class BurningOneBox(OneBoxCase):
         self.assertEqual(self.go(rows=[dict(zip(flash_box.LOG_COLUMNS, row))])[3], "PASS")
         self.assertEqual(self.mac.calls[:4], BURNS[2:] + ["remount"])
 
+    def test_a_row_is_in_the_log_before_the_first_burn(self):
+        self.go()
+        row = ["7", COMMIT[:12], "2026-11-28T09:30:00+00:00", "BURNING", "serial number", "burning", UID, "313-007"]
+        self.assertEqual(self.recorded, [(row, [])], "written before anything was burned")
+        rows = [dict(zip(flash_box.LOG_COLUMNS, row))]
+        self.assertEqual(flash_box.serial_taken(rows, "313-007", "FFFF"), UID)
+        self.assertFalse(flash_box.already_passed(rows, 7))
+
+    def test_nothing_is_burned_if_the_log_cannot_be_written(self):
+        self.record = mock.Mock(side_effect=OSError("disk full"))
+        row = self.fails_at("serial number", "disk full")
+        self.assertEqual((self.mac.calls, self.mac.otp, row[7]), ([], make_otp(), ""))
+
+    def test_a_cut_off_burn_is_never_finished_with_another_number(self):
+        # 313-007 and 313-008 share their first rows: nothing in the chip says which one was begun, only the log
+        self.mac.otp = make_otp(rows=burned("313-008", 3))
+        row = flash_box.log_row(8, COMMIT, TheLog.WHEN, ("serial number", "burning"), UID, "313-008")
+        self.fails_at("serial number", "This board is 313-008 for good", rows=[dict(zip(flash_box.LOG_COLUMNS, row))])
+        self.assertEqual(self.mac.calls, [])
+
+    def test_the_rows_burned_are_those_missing_after_the_number_is_typed(self):
+        real = self.mac.ask
+
+        def more(question):
+            if "Type the box number again" in question:
+                self.mac.otp = make_otp(rows=burned("313-007", 2))
+            return real(question)
+        self.mac.ask = more
+        self.assertEqual(self.go()[3], "PASS")
+        self.assertEqual(self.mac.calls[:4], BURNS[2:] + ["remount"])
+
     def test_a_row_that_burns_wrong_is_seen_at_the_read_back(self):
         def wrong(chip, row, value):
             self.mac.otp[4 * row] = 0xFF
@@ -981,8 +1017,9 @@ class TheCommand(TempCase):
             return passed(mac, release, box, *rest)
         with mock.patch.object(flash_box, "do_box", each):
             self.assertEqual(self.main(), 0)
-        self.assertEqual([(r["box"], r["result"]) for r in flash_box.read_log(self.log)],
-                         [("1", "PASS"), ("2", "PASS")])
+        self.assertEqual([(r["box"], r["result"], r["serial"]) for r in flash_box.read_log(self.log)],
+                         [("1", "BURNING", "313-001"), ("1", "PASS", "313-001"),
+                          ("2", "BURNING", "313-002"), ("2", "PASS", "313-002")])
 
     def test_a_log_append_failure_stops_the_batch(self):
         self.mac.ask = mock.Mock(side_effect=["1", EOFError()])

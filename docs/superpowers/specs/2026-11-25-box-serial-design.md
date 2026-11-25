@@ -49,8 +49,9 @@ touched (`picotool` is never given its force-reboot flag).
    - Anything else: FAIL, burn nothing, put the box aside.
 3. Refuse to burn a number that a different board already has in the log.
 
-The rows are constants, checked by a test. The log gets a `serial` column, written as soon as the read-back matches,
-even if a later step fails. Unlike a box number, a burned serial claims its number for good, not only after a PASS.
+The rows are constants, checked by a test. The log gets a `serial` column and a BURNING row, written before
+the first burn, so a killed program or a pulled cable still claims the number. A chip with a claim can only be finished
+with that number: serials share rows, so a half-burned one does not say which it is. Unlike a box number, a burned serial claims its number for good, not only after a PASS.
 The last check asks the running box for its serial and compares. `--dry-run` shows the step and burns nothing.
 `--no-serial` skips it.
 

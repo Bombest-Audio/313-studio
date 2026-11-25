@@ -483,6 +483,15 @@ def serial_taken(rows: list[dict[str, str]], serial: str, board_id: str) -> str 
     return None
 
 
+def other_serial(rows: list[dict[str, str]], serial: str, board_id: str) -> str | None:
+    """Another serial this very board has, or may have part of. Two serials share rows, so a burn that was cut off must
+    be finished with its own number: 313-007 could be burned over the first half of 313-008 without a clash."""
+    for row in rows:
+        if row["board_id"] == board_id and row["serial"] and row["serial"] != serial:
+            return row["serial"]
+    return None
+
+
 def read_log(path: str) -> list[dict[str, str]]:
     if not os.path.exists(path) or os.path.getsize(path) == 0:
         return []
@@ -822,7 +831,7 @@ def check_board(rows: list[dict[str, str]], box: int, serial: str, dump: bytes, 
     taken = serial_taken(rows, serial, chip)
     if taken:
         raise Stop("%s is already burned into another board (%s)" % (serial, taken), "Use another number for this box.")
-    held = box_serial.held(dump)
+    held = box_serial.held(dump) or other_serial(rows, serial, chip)
     if held and held != serial:
         raise Stop("This board is %s for good" % held, "Use number %d for it." % int(held[4:]))
     try:
@@ -831,10 +840,9 @@ def check_board(rows: list[dict[str, str]], box: int, serial: str, dump: bytes, 
         raise Stop(str(problem), "Put this box aside. Nothing was burned.") from problem
 
 
-def burn_serial(mac: Mac, box: int, serial: str, chip: str, to_burn: list[tuple[int, int]],
-                claim: Callable[[], None]) -> None:
+def burn_serial(mac: Mac, box: int, serial: str, chip: str, claim: Callable[[], None]) -> None:
     """Burn the missing rows, after the person has typed the number again, and prove it. claim() is called before the
-    first burn: from then on the number may be in this chip, whatever goes wrong."""
+    first burn and puts a row in the log: from then on the number may be in this chip, even if this program is killed."""
     mac.say()
     mac.say("BURNING %s INTO THIS CHIP. THIS CANNOT BE UNDONE. Check the number on the label." % serial)
     if mac.ask("Type the box number again to burn it, or just Enter to stop:") != str(box):
@@ -842,9 +850,16 @@ def burn_serial(mac: Mac, box: int, serial: str, chip: str, to_burn: list[tuple[
     dump, now_in = read_board(mac)
     if now_in != chip:
         raise Stop("The box changed while waiting for you", "Start over with the box you were working on. Nothing was burned.")
+    try:
+        to_burn = box_serial.missing(dump, serial)
+    except box_serial.Wrong as problem:
+        raise Stop(str(problem), "Put this box aside. Nothing was burned.") from problem
+    try:
+        claim()
+    except OSError as problem:
+        raise Stop("The log could not be written: %s" % problem, "Fix that first. Nothing was burned.") from problem
     mac.say("Burning. Do not touch the cable.")
     trouble = ""
-    claim()
     try:
         for row, value in to_burn:
             mac.burn_row(chip, row, value)
@@ -1040,8 +1055,9 @@ def check_box(mac: Mac, release: Release, port: Port, mark: Callable[[str], None
 
 
 def do_box(mac: Mac, release: Release, box: int, rows: list[dict[str, str]], shoulder_keys: bool,
-           now: Callable[[], datetime.datetime], with_serial: bool = True) -> list[str]:
-    """Take one box from start to finish. Returns its row for the log."""
+           now: Callable[[], datetime.datetime], record: Callable[[list[str]], None] | None) -> list[str]:
+    """Take one box from start to finish. Returns its row for the log. record writes a row in the log at once, for the
+    moment before a burn; None is --no-serial."""
     at, board_id, failed, next_step = ["start"], None, None, ""
     burned = None                               # the serial the chip holds, or may hold after a burn that went wrong
 
@@ -1050,6 +1066,10 @@ def do_box(mac: Mac, release: Release, box: int, rows: list[dict[str, str]], sho
 
     def claim() -> None:
         nonlocal burned
+        row = log_row(box, release.manifest.commit, now(), ("serial number", "burning"), board_id,
+                      box_serial.serialno.name(box))
+        row[3] = "BURNING"
+        record(row)
         burned = box_serial.serialno.name(box)
     try:
         mark("boot drive")
@@ -1058,14 +1078,13 @@ def do_box(mac: Mac, release: Release, box: int, rows: list[dict[str, str]], sho
         if before:
             raise Stop("This board is already box %s in the log" % before,
                        "Use number %s for it, or fix the log by hand if that is wrong." % before)
-        if with_serial:
+        if record:
             mark("serial number")
             wanted = box_serial.serialno.name(box)
             dump, chip = read_board(mac)
             board_id, burned = chip, box_serial.held(dump)
-            to_burn = check_board(rows, box, wanted, dump, chip, serial)
-            if to_burn:
-                burn_serial(mac, box, wanted, chip, to_burn, claim)
+            if check_board(rows, box, wanted, dump, chip, serial):
+                burn_serial(mac, box, wanted, chip, claim)
             burned, serial = wanted, chip       # from here on, only this chip will do
             mac.say("This chip is %s." % burned)
             boot = wait_for(mac, lambda: find_drive(mac.volumes(), mac.ports(), BOOT), 20)
@@ -1245,7 +1264,7 @@ def main(argv: list[str] | None = None, mac: Mac | None = None) -> int:
             mac.say("STOP: %s\nNEXT: %s" % (stop.what, stop.next_step))
             return 1
         row = do_box(mac, release, box, rows, args.shoulder_keys, lambda: datetime.datetime.now().astimezone(),
-                     not args.no_serial)
+                     None if args.no_serial else lambda burning: add_row(log, burning))
         try:
             add_row(log, row)
         except OSError as problem:

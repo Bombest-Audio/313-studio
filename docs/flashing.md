@@ -83,7 +83,8 @@ number the second time. Just Enter stops, and burns nothing.
 
 - A box that already has the right number is not asked and not burned again.
 - A box that has another number stops, and says which number to use.
-- A burn that was cut off is finished when you start the box over.
+- A burn that was cut off is finished when you start the box over, with the same number. Before each burn the log gets a
+  BURNING row, so keep that log: it is how the tool knows the number is used.
 - A number that is in the log for another board is refused, also after a FAIL.
 - If the tool says to put the box aside, do not try again: something else is in that memory.
 
