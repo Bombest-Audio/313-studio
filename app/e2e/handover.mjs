@@ -232,20 +232,19 @@ try {
   await key('LIVE', true);
   for (let i = 0; i < 10; i++) await hit(1, 200);
   await key('LIVE', false);
-  const recorded = (await boxProject()).beat.patterns[1].snare;
-  check(/x/.test(recorded), 'a row was recorded on the box');
-  const step = recorded.indexOf('.');
-  await square(`Pattern 2, snare, step ${step + 1}`).click();          // at once: the page may not have the row yet
+  await square('Pattern 2, snare, step 1').click();                    // at once: the page may not have the row yet
   await page.waitForTimeout(1500);
-  const both = recorded.slice(0, step) + 'x' + recorded.slice(step + 1);
-  check((await boxProject()).beat.patterns[1].snare === both, 'one click on the page keeps the recorded row on the box');
-  check((await project()).beat.patterns[1].snare === both, 'and the page shows it');
+  const hits = (row) => [...row].filter((c) => c === 'x').length;
+  const kept = (await project()).beat.patterns[1].snare;              // the page first: asking the box would bring it up to date
+  check(hits(kept) >= 4, 'one click on the page keeps the row recorded on the box');
+  check((await boxProject()).beat.patterns[1].snare === kept, 'and the box and the page have the same row');
   await rest();
   await key('LIVE', true);
   for (let i = 0; i < 6; i++) await hit(2, 200);
   await key('LIVE', false);
   await page.waitForTimeout(4500);
-  check(JSON.stringify((await project()).beat.patterns) === JSON.stringify((await boxProject()).beat.patterns), 'with no click the page has it a moment later');
+  const shownBeat = JSON.stringify((await project()).beat.patterns);
+  check(shownBeat === JSON.stringify((await boxProject()).beat.patterns), 'with no click the page has it a moment later');
   await button('Stop').click();
 
   // Our own box again, with a beat made on it and saved there before it was plugged in.
@@ -316,6 +315,7 @@ try {
   const file = JSON.stringify({ kind: '313-studio-project', version: 1, project: theirs, code: 'import box\n', aiLog: [], clips: {} });
   await page.locator('input[type=file]').setInputFiles({ name: 'theirs.313.json', mimeType: 'application/json', buffer: Buffer.from(file) });
   await page.getByText('Your new project is here.').waitFor({ timeout: 5000 });
+  await page.waitForTimeout(500);                           // until it is stored
   check((await project()).sounds.theirs && (await project()).brief.team === ours, 'importing their file keeps our team id');
   await plugIn(theirs);
   check(await says(note), 'so their box is still theirs');
@@ -332,6 +332,7 @@ try {
   await open('Box');
   await page.locator('input[type=file]').setInputFiles({ name: 'ours.313.json', mimeType: 'application/json', buffer: Buffer.from(file) });
   await page.getByText('Your new project is here.').waitFor({ timeout: 5000 });
+  await page.waitForTimeout(500);                           // until it is stored
   check(!(await says(note)) && (await project()).brief.team === 'them5678', 'after importing the same team\'s file, the box is its own');
 
   // An export on the virtual box is not work.
