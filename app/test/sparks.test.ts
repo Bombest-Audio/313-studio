@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { PART_WORDS, SPARKS } from '../src/ideas/sparks';
+import { PART_WORDS, SPARKS, sparksFor } from '../src/ideas/sparks';
 
 const sentences = (t: string) => t.split(/(?<=[.!?])\s+/).filter(Boolean);
 const words = (t: string) => t.split(/\s+/).filter(Boolean).length;
@@ -28,10 +28,17 @@ describe('idea sparks', () => {
 
   it('says what to change first when a new box already uses that part', () => {
     const byName = (n: string) => SPARKS.find((s) => s.name.startsWith(n))!;
-    expect(byName('DJ effects').first).toMatch(/Shake to "none" in Controls, then Moves/);
-    expect(byName('Hype box').first).toMatch(/Shake to "none" in Controls, then Moves/);
+    expect(byName('Air instrument').first).toMatch(/hand sensor/);
     expect(byName('Beat battle').first).toMatch(/second pattern/);
     expect(byName('Looper').first).toMatch(/Sounds page/);
+  });
+
+  it('a box with no sensors gets only sparks it can do, and an older box gets them all', () => {
+    expect(sparksFor(null)).toEqual(SPARKS);
+    expect(sparksFor(['hand']).map((s) => s.name)).toContain('Air instrument');
+    const shown = sparksFor([]);
+    expect(shown).toHaveLength(11);
+    expect(JSON.stringify(shown)).not.toMatch(/tilt|shake|swipe|sensor|\bhand\b|batter/i);
   });
 
   it('recorded sounds play at the pitch they were recorded, so no recording spark asks to change pitch', () => {

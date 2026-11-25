@@ -5,7 +5,7 @@ import {
   chooseStartingPoint, REPLACE_QUESTION, starter, startingProject, STARTING_CODE, STARTER_MY_BOX,
 } from '../src/project/starter';
 import { exportProject, importProject } from '../src/project/projectFile';
-import { STARTING_POINTS, StartingPoints } from '../src/ui/Box';
+import { pointsFor, STARTING_POINTS, StartingPoints } from '../src/ui/Box';
 import type { Project } from '../src/project/types';
 import type { Brief } from '../src/project/brief';
 import { elements } from './helpers';
@@ -111,6 +111,16 @@ describe('the starting point cards', () => {
     click('Beat machine');
     expect(calls.starts).toEqual([]);
     expect(calls.briefs.map((b) => b.picked)).toEqual([true]);
+  });
+
+  it('leaves out add-on mods on a box with no sensors, unless one is plugged in or already picked', () => {
+    const ids = (...args: Parameters<typeof pointsFor>) => pointsFor(...args).map(([id]) => id);
+    const all = STARTING_POINTS.map(([id]) => id);
+    expect(ids(team(), {})).toEqual(all);                                      // an older box: not known
+    expect(ids(team(), { sensors: ['motion'] })).toEqual(all);
+    expect(ids(team(), { sensors: [] })).toEqual(all.filter((id) => id !== 'addon_mod'));
+    expect(ids(team(), { sensors: [], pluggedAddons: ['touch'] })).toEqual(all);
+    expect(ids(startingProject('addon_mod')!, { sensors: [] })).toEqual(all);
   });
 
   it('the starter code is still the beat machine code', () => {

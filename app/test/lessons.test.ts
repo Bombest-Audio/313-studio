@@ -213,15 +213,20 @@ describe('lessons', () => {
     expect(missionDone({ kick: 'x.x.x.x.........', snare: '................', hat_closed: '................' })).toBe(false);
   });
 
-  it('maps a knob and a tilt like lib/box/mapping.py', () => {
-    const { scale, knobSetting, tiltValue, screenText } = model('mapping.html', 'scale, knobSetting, tiltValue, screenText');
+  it.each(['mapping.html', 'hooks.html', 'make-it-yours.html'])('demo %s: nothing on it needs a part this event does not have', (name) => {
+    expect(read(name)).not.toMatch(NOT_HERE);
+    expect(read(name)).not.toMatch(/box\.(motion|hand|addons)|on_(swipe|shake|tap)\b|add-on|my hand|room light/i);
+  });
+
+  it('maps a knob like lib/box/mapping.py', () => {
+    const { scale, knobSetting, screenText } = model('mapping.html', 'scale, knobSetting, screenText');
     expect(scale(0.25, 200, 600)).toBe(300);
     expect(scale(0.25, 600, 200)).toBe(500);                 // lowest above highest: backwards
     expect(knobSetting(0.5, { min: 400, max: 9000 }, true)).toBe(4700);
     expect(knobSetting(1, { min: 400, max: 9000 }, true)).toBe(0);   // the top of a TONE knob: filter off
     expect(knobSetting(1, { min: 110, max: 440 }, false)).toBe(440);
-    expect(tiltValue(0, { min: 400, max: 9000 })).toBe(4700);         // flat is the middle
-    expect(tiltValue(1, { min: -12, max: 12 }, 220)).toBeCloseTo(440);  // 12 semitones up doubles the pitch
+    expect(screenText('decay', 350)).toBe('DECAY 350MS');
+    expect(screenText('pitch', 220)).toBe('PITCH 220HZ');
     expect(screenText('tone', 0)).toBe('TONE OFF');
     expect(screenText('tone', 2550)).toBe('TONE 2550HZ');
   });
@@ -229,18 +234,19 @@ describe('lessons', () => {
   it('pauses only the hook that crashed, and the beat and other hooks keep going', () => {
     const { newBox, pass, runAgain } = model('hooks.html', 'newBox, pass, runAgain');
     const box = newBox();
-    const first = pass(box, [{ kind: 'pad', n: 4 }], true, true);
-    expect(first.hooks).toEqual([{ hook: 'hit', result: 'crashed' }]);
+    const first = pass(box, [{ n: 4 }], true, true);
+    expect(first.hooks).toEqual([{ hook: 'hit', n: 4, result: 'crashed' }, { hook: 'faster', n: 4, result: 'ran' }]);
+    expect(box.tempo).toBe(120);                             // faster ran, but its if line passed over pad 5
     expect(first.screen.text).toBe('ERR L6');
     expect(first.screen.paused).toBe(true);
-    const next = pass(box, [{ kind: 'pad', n: 4 }, { kind: 'shake' }], true, true);
-    expect(next.hooks).toEqual([{ hook: 'hit', result: 'paused' }, { hook: 'shaken', result: 'ran' }]);
+    const next = pass(box, [{ n: 5 }], true, true);
+    expect(next.hooks).toEqual([{ hook: 'hit', n: 5, result: 'paused' }, { hook: 'faster', n: 5, result: 'ran' }]);
     expect(box.step).toBe(1);                                // the beat played a step on both trips
     expect(box.tempo).toBe(125);
     pass(box, [], true, true); pass(box, [], true, true);
     expect(pass(box, [], true, true).timers).toBe('ran');    // every 0.5 s: the fourth trip after the first run
     runAgain(box);
-    expect(pass(box, [{ kind: 'pad', n: 4 }], false, false).hooks).toEqual([{ hook: 'hit', result: 'ran' }]);
+    expect(pass(box, [{ n: 4 }], false, false).hooks[0]).toEqual({ hook: 'hit', n: 4, result: 'ran' });
     expect(box.kick).toBe(80);
   });
 

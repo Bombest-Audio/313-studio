@@ -5,7 +5,7 @@ import type { AiLogEntry } from '../ai/promptPack';
 import type { Project, SoundRecipe } from '../project/types';
 import type { Brief } from '../project/brief';
 import type { Hand as HandAction } from '../serial/link';
-import type { Sensor } from '../project/sensors';
+import { hasNoSensors, type Sensor } from '../project/sensors';
 import { Beat } from './Beat';
 import { Box } from './Box';
 import type { ChatDraft, CodeChatDraft, PatchDraft } from '../ai/chatDraft';
@@ -68,14 +68,14 @@ export function PanelView(p: PanelViewProps) {
   switch (p.panel) {
     case 'play':
       return <LiveBox
-          project={project} live={p.live} connected={p.connected} onHand={p.onHand}
+          project={project} live={p.live} connected={p.connected} sensors={p.sensors ?? null} onHand={p.onHand}
           onPad={(n) => project.pads[n] && p.onPlay(project.pads[n]!)}
         />;
     case 'sounds':
       return (
         <Sounds
           project={project} onChange={onChange} onPlay={p.onPlay} connected={p.connected} code={p.code}
-          boxNote={p.boxNote} onRecordOnBox={p.onRecordOnBox} onAddSound={p.onAddSound}
+          boxNote={p.boxNote} onRecordOnBox={hasNoSensors(p.sensors ?? null) ? undefined : p.onRecordOnBox} onAddSound={p.onAddSound}
           onClip={p.onClip} onLog={p.onLog} onUsed={p.onUsed} draft={p.soundDraft} onDraft={p.onSoundDraft}
         />
       );
@@ -102,7 +102,7 @@ export function PanelView(p: PanelViewProps) {
         <Box
           project={project} aiCount={p.aiLog.length} onChange={onChange} onBrief={p.onBrief} onExport={p.onExportProject}
           onImport={p.onImportProject} onLoadCode={p.onCode} onExportAiLog={p.onExportAiLog} onLog={p.onLog}
-          earned={p.earned} onStartFrom={p.onStartFrom}
+          earned={p.earned} onStartFrom={p.onStartFrom} sensors={p.sensors} pluggedAddons={p.pluggedAddons}
         />
       );
   }

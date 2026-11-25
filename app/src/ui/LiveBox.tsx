@@ -1,6 +1,7 @@
 import type { Project } from '../project/types';
 import type { Hand } from '../serial/link';
 import { BoxModel } from './BoxModel';
+import { lacksSensor, type Sensor } from '../project/sensors';
 import type { Live } from './live';
 
 /** The line above the picture. With no box nothing drives the picture's screen, so it stays still: say so. */
@@ -15,6 +16,7 @@ export function LiveBox(props: {
   project: Project;
   live: Live;
   connected: boolean;
+  sensors: Sensor[] | null;         // what the box says it has, null when it has not said
   onPad: (n: number) => void;
   onHand?: (hand: Hand) => void;
 }) {
@@ -37,18 +39,22 @@ export function LiveBox(props: {
               <div class="meter"><i style={{ width: `${live.knobs[i] * 100}%` }} /></div>
             </div>
           ))}
-          <div class="card">
-            <b>Tilt</b>
-            <div class="hint">Right {live.tilt[0].toFixed(2)} · Forward {live.tilt[1].toFixed(2)}</div>
-          </div>
-          <div class="card">
-            <b>Hand distance</b>
-            <div class="row" style={{ justifyContent: 'space-between' }}>
-              <span class="hint">Near</span>
-              <span class="hint">{Math.round(live.prox * 100)}%</span>
+          {!lacksSensor(props.sensors, 'motion') && (
+            <div class="card">
+              <b>Tilt</b>
+              <div class="hint">Right {live.tilt[0].toFixed(2)} · Forward {live.tilt[1].toFixed(2)}</div>
             </div>
-            <div class="meter"><i style={{ width: `${live.prox * 100}%` }} /></div>
-          </div>
+          )}
+          {!lacksSensor(props.sensors, 'hand') && (
+            <div class="card">
+              <b>Hand distance</b>
+              <div class="row" style={{ justifyContent: 'space-between' }}>
+                <span class="hint">Near</span>
+                <span class="hint">{Math.round(live.prox * 100)}%</span>
+              </div>
+              <div class="meter"><i style={{ width: `${live.prox * 100}%` }} /></div>
+            </div>
+          )}
           <div class="card">
             <span class="hint">Last thing you did</span>
             <div style={{ fontWeight: 700 }}>{live.last || '-'}</div>

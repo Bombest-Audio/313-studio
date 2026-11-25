@@ -133,7 +133,7 @@ export function Code(props: {
             <span>What do you want?</span>
             <textarea rows={3} maxLength={LIMITS.request} value={request}
               onInput={(e) => onDraft({ request: (e.target as HTMLTextAreaElement).value })}
-              placeholder={mode === 'code' ? 'When I shake the box, stop the beat and show STOP on the screen.' : 'Optional: say more about what you need.'} />
+              placeholder={mode === 'code' ? 'When I hit pad 8, stop the beat and show STOP on the screen.' : 'Optional: say more about what you need.'} />
           </label>
           <button id={COPY_ID} class="btn primary" disabled={!ready || copied?.copied === null} onClick={copyPrompt}>Copy prompt for your team's AI chat</button>
           {!ready && why && <span class="hint">{why}</span>}
