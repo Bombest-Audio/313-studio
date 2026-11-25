@@ -33,7 +33,7 @@ landmark.
 
 | # | Deck | Slot | Core slides | Core path |
 |---|---|---|---|---|
-| 0 | Kickoff: Music Impact Community | 9:30, 10 min | 4 | Welcome, four leads, community card, hear three boxes and circle one |
+| 0 | Kickoff: Music Impact Community | 9:30, 10 min | 4 | Welcome, four leads, community card, hear four boxes and circle one |
 | 1 | Hardware: Connect and sound | 11:30, 25 min | 7 | Plug in or virtual box and 16 pads, pick your box, make a sound, put it on a pad, save, test |
 | 2 | Hardware: Beat and knob | 11:55, 20 min | 7 | A beat is a grid, change it, a mapping, give knob 2 a new job, save |
 | 3 | Hardware: Code | 12:15, 20 min | 8 | Read the starter code, a small ask, copy, paste back, accept and run, errors |
@@ -42,7 +42,7 @@ landmark.
 | 6 | Advanced: audio lab (optional) | Proposed after the 3:30 check, 25 min | 16 in all | `pops.html`, `memory.html`, `timing.html`, `shorter-cleanup.html` |
 
 ### 0. Kickoff
-Core: welcome and theme (1), pick four leads (2), community card (5), hear the three boxes, circle one and write the first thing it will do (2). Extra: the
+Core: welcome and theme (1), pick four leads (2), community card (5), hear the four boxes, circle one and write the first thing it will do (2). Extra: the
 theme, the box, the app, the day, seven missions, AI today, the AI log, room rules.
 
 ### 1. Hardware workshop, connect and sound (missions 1 and 2)

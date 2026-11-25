@@ -35,6 +35,7 @@ STARTERS = {
     "beat_machine": DRUM,
     "melodic_synth": pair(EXAMPLES, "melodic_synth"),
     "effects_box": pair(EXAMPLES, "effects_box"),
+    "rhythm_game": pair(EXAMPLES, "rhythm_game"),
 }
 FALLBACKS = {
     "melodic_synth": pair(FALLBACK, "melodic_synth"),
@@ -44,7 +45,8 @@ DRUM_SHA256 = {
     "project.json": "5e067ec2cb63ff44de5e3c798e9d5ee9a2fd4866006beac661de981e6798e6fa",
     "my_box.py": "184002a0a4ab6fa374be0e94d48014f1a7c0a7972337964274ee2903b974312d",
 }
-MISSION_4_JOB = {"beat_machine": "selected.pitch", "melodic_synth": "selected.pitch", "effects_box": "fx.echo.feedback"}
+MISSION_4_JOB = {"beat_machine": "selected.pitch", "melodic_synth": "selected.pitch", "effects_box": "fx.echo.feedback",
+                 "rhythm_game": "selected.pitch"}
 SCALE_HZ = [110, 130.81, 146.83, 164.81, 196, 220, 261.63, 293.66, 329.63, 392, 440, 523.25, 587.33, 659.26, 783.99, 880]
 HOOK_LINES = 8                         # import box, two blank lines, and the pad 16 hook
 
@@ -115,6 +117,7 @@ class SameClicks:
     them. The numbers in the test names are the design's."""
     NAME = PATHS = None                    # set by the classes below
     OLD = False                            # run on an engine without the new parts
+    BEAT_HITS = 100                        # the least the beat plays in the half minute below
 
     def setUp(self):
         if self.OLD:
@@ -233,7 +236,7 @@ class SameClicks:
         self.assertGreaterEqual(b.now - start, 30)
         self.assertEqual(problems(b), [])
         self.assertFalse(hooks.paused())
-        self.assertGreater(len(b.hw.played), 64 + 100)    # every pad press, and the beat under it
+        self.assertGreater(len(b.hw.played), 64 + self.BEAT_HITS)    # every pad press, and the beat under it
 
 
 class DrumMachine(SameClicks, unittest.TestCase):
@@ -248,6 +251,11 @@ class EffectsProcessor(SameClicks, unittest.TestCase):
     NAME, PATHS = "effects_box", STARTERS["effects_box"]
 
 
+class MelodyGame(SameClicks, unittest.TestCase):
+    NAME, PATHS = "rhythm_game", STARTERS["rhythm_game"]
+    BEAT_HITS = 50                         # every other bar is the player's, with only the count-in
+
+
 class FallbackSynth(SameClicks, unittest.TestCase):
     NAME, PATHS, OLD = "melodic_synth", FALLBACKS["melodic_synth"], True
 
@@ -259,7 +267,7 @@ class FallbackEffects(SameClicks, unittest.TestCase):
 class ProjectNameTest(unittest.TestCase):
     def test_project_names(self):
         names = [json.loads(read(paths[0]))["name"] for paths in STARTERS.values()]
-        self.assertEqual(names, ["Starter beat machine", "Melodic synth", "Effects processor"])
+        self.assertEqual(names, ["Starter beat machine", "Melodic synth", "Effects processor", "Melody game"])
 
 
 class MelodicSynthTest(unittest.TestCase):
