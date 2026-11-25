@@ -4,7 +4,7 @@ import { countSteps, patternKey } from '../project/pattern';
 import type { Project } from '../project/types';
 import { isBlank } from '../project/logo';
 import { findTarget, isMapped } from '../project/options';
-import { lacksSensor, type Sensor } from '../project/sensors';
+import { hasNoSensors, lacksSensor, type Sensor } from '../project/sensors';
 import { briefOf, pitchWho } from '../project/brief';
 
 const PAD_COUNT = 16;
@@ -75,7 +75,7 @@ const sensorMapped = ({ project: p, sensors = null }: MissionState) =>
   (!lacksSensor(sensors, 'hand') && isMapped(p.hand.distance));
 
 // A box that said it has neither built-in sensor. Not known (an older box) keeps the sensor rule.
-const noSensors = (s: MissionState) => lacksSensor(s.sensors ?? null, 'motion') && lacksSensor(s.sensors ?? null, 'hand');
+const noSensors = (s: MissionState) => hasNoSensors(s.sensors ?? null);
 
 // Without sensors a team makes it move by changing what a knob does: a knob set to a sound setting (not the beat)
 // that is not the one it had in the starter.

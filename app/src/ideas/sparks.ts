@@ -1,3 +1,5 @@
+import { lacksSensor, type Sensor } from '../project/sensors';
+
 // Twelve music product ideas for the 2:00 sprint, shown on the Box page under "Idea sparks". Inspiration only:
 // picking one changes nothing in the project. Every ask works with docs/box-api.md on all three boxes, so it names pads and
 // knobs by number, never a sound only one box has. `first` says what to do before it works.
@@ -49,3 +51,8 @@ export const SPARKS: Spark[] = [
     ask: 'Count hits for player 1 on pads 1 to 8 and player 2 on pads 9 to 16. Show both scores on the screen.',
     first: 'A new box has one pattern. Make a second pattern first, one for each player: tap PATTERN, hit pad 2, tap PATTERN.' },
 ];
+
+/** The sparks this box can do: one that needs a sensor the box said it lacks is left out. */
+export function sparksFor(sensors: readonly Sensor[] | null): Spark[] {
+  return SPARKS.filter(({ parts }) => !parts.some((p) => (p === 'motion' || p === 'hand') && lacksSensor(sensors, p)));
+}

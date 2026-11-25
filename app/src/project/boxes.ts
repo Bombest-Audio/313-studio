@@ -17,10 +17,10 @@ export const BOXES: readonly StartingPoint[] = [
 
 /** Shown closed, under the three boxes. */
 export const MORE_POINTS: readonly StartingPoint[] = [
-  { id: 'pocket_synth', title: 'Pocket synth', text: 'Play a scale with the pads and bend notes with tilt.' },
+  { id: 'pocket_synth', title: 'Pocket synth', text: 'Play a scale with the pads and shape the notes with the knobs.' },
   { id: 'midi_controller', title: 'MIDI controller', text: 'Play other instruments from the box.' },
   { id: 'rhythm_game', title: 'Rhythm game', text: 'Hit the pad the screen shows before the bar ends.' },
-  { id: 'addon_mod', title: 'Add-on mods', text: 'The screen says which sensor is plugged in. The library opens at 3:30.' },
+  { id: 'addon_mod', title: 'Add-on mods', text: 'The screen says which sensor is plugged in.' },
 ];
 
 export const STARTING_POINTS: readonly StartingPoint[] = [...BOXES, ...MORE_POINTS];

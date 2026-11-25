@@ -45,7 +45,7 @@ export function Sounds(props: {
   draft: ChatDraft;                                    // lives in app.tsx, so it survives opening another panel
   onDraft: PatchDraft<ChatDraft>;
   code: string;
-  onRecordOnBox: (name: string) => void;
+  onRecordOnBox?: (name: string) => void;              // not set on a box with no mic
   boxNote: string;
   busy: string | null;
   onBoxProject?: () => Promise<unknown>;
@@ -56,6 +56,7 @@ export function Sounds(props: {
   const [showCode, setShowCode] = useState(true);
   const { request: idea, pasted } = props.draft;
   const setIdea = (request: string) => props.onDraft({ request });
+  const { onRecordOnBox } = props;
   const s = props.project.sounds[sel];
   if (!s) return null;
   const set = (key: string, v: unknown) => props.onChange(`sounds.${sel}.${key}`, v);
@@ -140,7 +141,7 @@ export function Sounds(props: {
       )}
       <div class="grid2">
         <Recorder boxNote={props.boxNote} playsDry={effectsBox}
-          onRecordOnBox={props.connected ? () => props.onRecordOnBox(freshName(names, 'box_recording')) : undefined}
+          onRecordOnBox={props.connected && onRecordOnBox ? () => onRecordOnBox(freshName(names, 'box_recording')) : undefined}
           onClip={(wav) => {
           const name = freshName(latestSoundNames(), 'my_recording');       // two seconds on, `names` can be old
           const clipId = `mic_${crypto.randomUUID().replaceAll('-', '')}`;

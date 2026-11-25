@@ -6,7 +6,7 @@ type Stage = 'ready' | 'recording' | 'working';
 /** Record from the Chromebook mic. Gives back a small WAV the box can play (audio/wav.ts). */
 export function Recorder(props: {
   onClip: (wav: Uint8Array) => void;
-  onRecordOnBox?: () => void;      // set when a real box is connected
+  onRecordOnBox?: () => void;      // set when a box with a mic is connected
   boxNote?: string;
   playsDry?: boolean;              // the effects box: say that its effects do not reach a recording
 }) {

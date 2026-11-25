@@ -7,7 +7,7 @@ import {
 } from '../src/project/starter';
 import { BOXES, MORE_POINTS, shownBox, shownName, STARTING_POINTS } from '../src/project/boxes';
 import { exportProject, fileNameFor, importProject } from '../src/project/projectFile';
-import { StartingPoints } from '../src/ui/Box';
+import { pointsFor, StartingPoints } from '../src/ui/Box';
 import type { Project } from '../src/project/types';
 import type { Brief } from '../src/project/brief';
 import { elements, textIn } from './helpers';
@@ -213,6 +213,16 @@ describe('the starting point cards', () => {
     const second = cards(synth);
     second.click('Melodic synth');
     expect(second.calls).toEqual({ briefs: [], starts: [] });
+  });
+
+  it('leaves out add-on mods on a box with no sensors, unless one is plugged in or already picked', () => {
+    const ids = (...args: Parameters<typeof pointsFor>) => pointsFor(...args).map(({ id }) => id);
+    const all = MORE_POINTS.map(({ id }) => id);
+    expect(ids(team(), {})).toEqual(all);                                      // an older box: not known
+    expect(ids(team(), { sensors: ['motion'] })).toEqual(all);
+    expect(ids(team(), { sensors: [] })).toEqual(all.filter((id) => id !== 'addon_mod'));
+    expect(ids(team(), { sensors: [], pluggedAddons: ['touch'] })).toEqual(all);
+    expect(ids(startingProject('addon_mod')!, { sensors: [] })).toEqual(all);
   });
 
   it('follows the writing rules', () => {

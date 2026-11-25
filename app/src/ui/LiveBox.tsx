@@ -1,7 +1,7 @@
 import type { Project } from '../project/types';
 import type { Hand } from '../serial/link';
 import { BoxModel } from './BoxModel';
-import type { Sensor } from '../project/sensors';
+import { lacksSensor, type Sensor } from '../project/sensors';
 import { KNOB_IDS, knobLabel } from './knobLabel';
 import type { Live } from './live';
 
@@ -40,13 +40,13 @@ export function LiveBox(props: {
               <div class="meter"><i style={{ width: `${live.knobs[i] * 100}%` }} /></div>
             </div>
           ))}
-          {(!props.sensors || props.sensors.includes('motion')) && (
+          {!lacksSensor(props.sensors, 'motion') && (
             <div class="card">
               <b>Tilt</b>
               <div class="hint">Right {live.tilt[0].toFixed(2)} · Forward {live.tilt[1].toFixed(2)}</div>
             </div>
           )}
-          {(!props.sensors || props.sensors.includes('hand')) && (
+          {!lacksSensor(props.sensors, 'hand') && (
             <div class="card">
               <b>Hand distance</b>
               <div class="row" style={{ justifyContent: 'space-between' }}>

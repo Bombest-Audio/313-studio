@@ -1,5 +1,6 @@
 import { useRef, useState } from 'preact/hooks';
 import type { Project } from '../project/types';
+import { hasNoSensors, type Sensor } from '../project/sensors';
 import { starterCodeFor } from '../project/starter';
 import { BOXES, MORE_POINTS, shownName, type StartingPoint } from '../project/boxes';
 import { ShowCode } from './ShowCode';
@@ -11,6 +12,17 @@ import { KEPT_FIELD_ID, LogEntryForm } from './LogEntryForm';
 import { PitchHelp } from './PitchHelp';
 import { outsideEntry } from '../ai/aiLog';
 import type { AiLogEntry } from '../ai/promptPack';
+
+interface BoxParts {
+  sensors?: Sensor[] | null;       // built-in sensors the box reported; null when not known
+  pluggedAddons?: string[];
+}
+
+/** The add-on card stays away on a box with no sensors, unless one is plugged in or the team already picked it. */
+export function pointsFor(project: Project, { sensors = null, pluggedAddons = [] }: BoxParts) {
+  const addons = !hasNoSensors(sensors) || pluggedAddons.length > 0;
+  return MORE_POINTS.filter(({ id }) => id !== 'addon_mod' || addons || project.personality === id);
+}
 
 /** One group of starting point cards. Clicking the card a team already has keeps its work and counts as picked. Plain
  *  buttons, not radio buttons: an arrow key must never switch boxes. No card is marked until the team picks one. */
@@ -70,7 +82,7 @@ export function StartFromNothing(props: { earned: number[]; onStart: () => void 
   );
 }
 
-export function Box(props: {
+export function Box(props: BoxParts & {
   project: Project;
   aiCount: number;
   onChange: (path: string, value: unknown) => void;
@@ -123,7 +135,7 @@ export function Box(props: {
       <details>
         <summary style={{ minHeight: '44px', padding: '12px 0', cursor: 'pointer' }}>More starting points</summary>
         <div style={{ display: 'grid', gap: '12px' }}>
-          <StartingPoints label="More starting points" points={MORE_POINTS} columns={2} project={project} onBrief={props.onBrief} onStartFrom={props.onStartFrom} />
+          <StartingPoints label="More starting points" points={pointsFor(project, props)} columns={2} project={project} onBrief={props.onBrief} onStartFrom={props.onStartFrom} />
           <div class="grid2">
             <StartFromNothing earned={props.earned} onStart={() => props.onStartFrom('toolkit')} />
           </div>
@@ -158,12 +170,12 @@ export function Box(props: {
           onInput={(e) => props.onChange('volume', Number(textOf(e)))}
         />
       </label>
-      <p class="hint">On batteries the box plays at half of this volume at most.</p>
+      {!hasNoSensors(props.sensors ?? null) && <p class="hint">On batteries the box plays at half of this volume at most.</p>}
 
       <BriefFields brief={brief} onBrief={props.onBrief} />
       <PitchHelp project={project} onAddToLog={startLogEntry} />
 
-      <Sparks />
+      <Sparks sensors={props.sensors ?? null} />
 
       <label class="row">
         <input

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { BOXES } from '../src/project/boxes';
 import { startingProject } from '../src/project/starter';
-import { PART_WORDS, SPARKS } from '../src/ideas/sparks';
+import { PART_WORDS, SPARKS, sparksFor } from '../src/ideas/sparks';
 
 const sentences = (t: string) => t.split(/(?<=[.!?])\s+/).filter(Boolean);
 const words = (t: string) => t.split(/\s+/).filter(Boolean).length;
@@ -33,6 +33,14 @@ describe('idea sparks', () => {
     expect(byName('Air instrument').first).toMatch(/hand sensor/);
     expect(byName('Beat battle').first).toMatch(/second pattern/);
     expect(byName('Looper').first).toMatch(/Sounds page/);
+  });
+
+  it('a box with no sensors gets only sparks it can do, and an older box gets them all', () => {
+    expect(sparksFor(null)).toEqual(SPARKS);
+    expect(sparksFor(['hand']).map((s) => s.name)).toContain('Air instrument');
+    const shown = sparksFor([]);
+    expect(shown).toHaveLength(11);
+    expect(JSON.stringify(shown)).not.toMatch(/tilt|shake|swipe|sensor|\bhand\b|batter/i);
   });
 
   it('the DJ effects and hype box sparks need no sensor', () => {
