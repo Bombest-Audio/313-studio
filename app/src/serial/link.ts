@@ -6,7 +6,7 @@ import type { SoundRecipe } from '../project/types';
 export const TAG = '@313 ';
 
 export type BoxMessage =
-  | { hello: { engine: string; format: number; project: string; sounds: string[]; hooks: string[]; usb_power: boolean; addons: string[]; sensors?: unknown } }
+  | { hello: { engine: string; format: number; project: string; sounds: string[]; hooks: string[]; usb_power: boolean; addons: string[]; sensors?: unknown; serial?: unknown } }
   | { ev: 'pad'; n: number; on: boolean }
   | { ev: 'key'; name: string; on: boolean }
   | { ev: 'knob'; k: 'tone' | 'decay' | 'fx'; v: number }
@@ -36,6 +36,11 @@ export interface Heard {
   echo: { mix?: number | null; time_ms?: number | null; feedback?: number | null };
   /** Drive and lo-fi, 0..1. Missing from an engine before 0.2.0: both off. */
   dirt?: { drive?: number | null; crush?: number | null };
+}
+
+/** The serial number burned into the box, like 313-007, or null when it has none or is an older box. */
+export function helloSerial(hello: { serial?: unknown }): string | null {
+  return typeof hello.serial === 'string' && /^313-\d{3}$/.test(hello.serial) ? hello.serial : null;
 }
 
 /** The built-in sensors a hello names, or null when it does not say (a box from before the field): null is "not known".

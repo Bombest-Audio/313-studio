@@ -35,7 +35,7 @@ Use the same release for every box. The flash tool writes the commit in its log.
    Copy that box's `lib` folder to your computer and delete `box` from the copy if it is there. That saved `lib`
    folder is what goes onto every box. No internet is needed after this. Keep every library, the sensor ones too:
    the flash tool asks for all of `firmware/requirements.txt`. The sensors are not fitted, and the box runs without.
-4. Install what the tool needs: `pip install pyserial`.
+4. Install what the tool needs: `pip install pyserial` and `brew install picotool`.
 
 ## Flash the boxes with the tool (Mac)
 
@@ -60,6 +60,7 @@ Type the box number from its label. Then do what each line says:
 | --- | --- |
 | A box is running. May I restart it? | `y` if this is the box to flash. Everything the release has on that box is replaced, `my_box.py` and `project.json` too. |
 | The boot drive | Unplug, hold BOOT on the board, plug in, let go when you see RP2350. |
+| The box number again | Type the number on the label again. This burns the serial number into the chip **for good**. See below. |
 | The hidden drive | Unplug, hold MUTE, plug in, let go when you see CIRCUITPY. Only boxes that already ran our files need this. |
 | A replug | Unplug, count to three, plug in. Touch no key. (The boxes have no power switch.) |
 | Your hands | Press each pad and key, hold the three-pad groups, turn each knob. About two minutes. |
@@ -74,6 +75,24 @@ Each run adds a row to `box-log.csv` beside the release: box, commit, time, resu
 the board's own number. The newest row for a box is the one that counts. `--log` picks another file. Only PASS boxes
 ship.
 
+### The serial number
+
+Each box gets a serial number that matches its label: box 7 is `313-007`. The tool writes it into the chip's one-time
+memory, in boot mode, before the firmware. **It cannot be changed or erased, ever.** Check the label before you type the
+number the second time. Just Enter stops, and burns nothing.
+
+- A box that already has the right number is not asked and not burned again.
+- A box that has another number stops, and says which number to use.
+- A burn that was cut off is finished when you start the box over.
+- A number that is in the log for another board is refused, also after a FAIL.
+- If the tool says to put the box aside, do not try again: something else is in that memory.
+
+The box shows its number for a second after the boot animation, and 313 Studio shows it on the Box page.
+`--no-serial` leaves the serial number alone. Use it for a release from before serial numbers. A `box-log.csv` from before
+serial numbers is refused: move it away, or give another file with `--log`.
+
+**The burn has not run on a real board yet** (written Nov 25). Do one board first and check it before the rest.
+
 What the tool checks:
 
 - The UF2, and every drive file, against the manifest, before it looks for a box.
@@ -87,6 +106,7 @@ What the tool checks:
 - That the box starts the normal way with the drive hidden, runs the box code inside the firmware, uses 2048-byte sound
   blocks, and passes `box_check.py` and `box_check.py --hands`. The chip number must also match after remounting and
   after the replug. A mismatch or missing number stops the run.
+- That the running box reads the serial number that was burned into it.
 
 If boxes do have SHIFT and LIVE keys, add `--shoulder-keys`, so a missing one fails the box.
 

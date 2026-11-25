@@ -338,6 +338,8 @@ Rules:
 - The card is shown only if `boot_text` is not "" or "313 READY", or a logo is set. With no card, the hand-off starts at 2000 and the screen is ready at about 2.7 s.
 - Any pad or key during boot jumps straight to the home screen (one full redraw), and the input is still handled.
 - Queued messages (on_start text, load errors) start their timers when the boot ends.
+- Then the box shows its serial number, like `313-007`, for 1 second, at event priority. Any other message at the end of
+  the boot takes its place. A box with no serial number shows nothing.
 
 ### B10. Screen states to mock
 

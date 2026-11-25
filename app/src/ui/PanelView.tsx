@@ -32,6 +32,7 @@ export interface PanelViewProps {
   connected: boolean;
   pluggedAddons: string[];
   sensors?: Sensor[] | null;       // built-in sensors the box reported; null when not known
+  serial?: string | null;          // the serial number burned into the connected box; null when there is none
   boxNote: string;
   consoleText: string;
   error: (FriendlyError & { traceback: string }) | null;
@@ -114,7 +115,7 @@ export function PanelView(p: PanelViewProps) {
         <Box
           project={project} aiCount={p.aiLog.length} onChange={onChange} onBrief={p.onBrief} onExport={p.onExportProject}
           onImport={p.onImportProject} onLoadCode={p.onCode} onExportAiLog={p.onExportAiLog} onLog={p.onLog}
-          earned={p.earned} onStartFrom={p.onStartFrom} sensors={p.sensors} pluggedAddons={p.pluggedAddons}
+          earned={p.earned} onStartFrom={p.onStartFrom} sensors={p.sensors} pluggedAddons={p.pluggedAddons} serial={p.serial}
         />
       );
   }
