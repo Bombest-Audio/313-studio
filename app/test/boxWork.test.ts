@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  boxWork, COPY_NOTE, engineIsOld, NONE_NOTE, OLD_ENGINE_NOTE, OTHER_TEAM_NOTE, pressAgain, readSaves, saveNote, saveOn, teamOn, withSave,
+  boxWork, COPY_NOTE, engineIsOld, NONE_NOTE, OLD_ENGINE_NOTE, OTHER_TEAM_NOTE, pressAgain, readSaves, saveNote, saveOn, teamOn, withSave, withTry,
   type SaveState,
 } from '../src/project/boxWork';
 import { importedHere, withTeam } from '../src/project/brief';
@@ -50,6 +50,13 @@ describe('whose work a box holds', () => {
 
   it('a save that broke off may or may not have reached the box, so both count', () => {
     for (const save of ['save0003', 'save0002']) expect(work(ours, saved(ours, save), ['save0003', 'save0002'])).toBe('ours');
+  });
+
+  it('saves that keep breaking off never push out the one that reached a box', () => {
+    let saves = ['reached1'];
+    for (const save of ['broke001', 'broke002', 'broke003', 'broke004']) saves = withTry(saves, save);
+    expect(saves).toEqual(['broke004', 'broke003', 'reached1']);
+    expect(withTry([], 'broke001')).toEqual(['broke001']);
   });
 
   it('a Chromebook and a box that were never saved to are ours', () => {
