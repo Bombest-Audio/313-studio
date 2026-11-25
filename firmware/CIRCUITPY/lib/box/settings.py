@@ -7,8 +7,10 @@ from . import project as projectmod
 from . import validate
 
 
-# The effect settings team code can change (box.effects), with the ranges project.check_fx allows.
-FX_RANGES = {"fx.drive": (0, 1), "fx.crush": (0, 1), "fx.echo.mix": (0, 1), "fx.echo.feedback": (0, 0.95),
+# The effect settings team code can change (box.effects), with their ranges: the ones project.check_fx allows, except
+# the echo. At a mix of 0.5 the echo is as loud as the sound. Above that Echo.c turns the sound itself down, and at 1
+# a pad is silent until its echo comes.
+FX_RANGES = {"fx.drive": (0, 1), "fx.crush": (0, 1), "fx.echo.mix": (0, 0.5), "fx.echo.feedback": (0, 0.95),
              "fx.echo.time_ms": (20, 500)}
 CACHE_MAX = 48                # most results a memo keeps. When it fills it is emptied, so it can't grow without limit
 
@@ -102,14 +104,14 @@ class Settings:
 
     def set_fx(self, values):
         """Team code sets effects: {path: number}, for the paths in FX_RANGES. Numbers are pulled into range. The
-        hardware is told once, and only if something changed. Returns True if it did."""
-        changed = False
+        hardware is told once, and only if something changed. Returns the paths that changed."""
+        changed = []
         for path, value in values.items():
             lo, hi = FX_RANGES[path]
             value = projectmod.clamp(value, lo, hi)
             if value != self.get(path):
                 projectmod.set_path(self.project, path, value)
-                changed = True
+                changed.append(path)
         if changed:
             self.apply_fx()
         return changed

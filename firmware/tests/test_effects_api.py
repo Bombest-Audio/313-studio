@@ -9,7 +9,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from boxcase import BoxCase  # noqa: E402
 import box  # noqa: E402
-from box import api, mapping  # noqa: E402
+from box import api, hooks, mapping  # noqa: E402
 
 NOT_NUMBERS = ["loud", True, [1], {"a": 1}, float("nan"), float("inf")]
 NAMES = ("drive", "lofi", "echo", "repeats", "time")
@@ -59,9 +59,18 @@ class SetTests(EffectsCase):
     def test_out_of_range_is_pulled_into_range(self):
         box.effects.set(drive=5, lofi=-1, echo=9, repeats=2, time=60)
         self.assertEqual((self.fx["drive"], self.fx["crush"]), (1, 0))
-        self.assertEqual(self.fx["echo"], {"mix": 1, "time_ms": 500, "feedback": 0.95})
+        self.assertEqual(self.fx["echo"], {"mix": 0.5, "time_ms": 500, "feedback": 0.95})
         box.effects.time = 0
         self.assertEqual(self.fx["echo"]["time_ms"], 20)
+
+    def test_no_echo_setting_turns_the_sound_itself_down(self):
+        """Echo.c plays the sound itself at min(2 - 2 * mix, 1): above a mix of 0.5 it fades, and at 1 it is gone."""
+        for echo in (0.3, 0.5, 0.9, 1, 50):
+            box.effects.echo = echo
+            self.assertEqual(min(2 - 2 * self.fx["echo"]["mix"], 1), 1)
+            box.effects.set(echo=echo)
+            self.assertEqual(min(2 - 2 * self.fx["echo"]["mix"], 1), 1)
+        self.assertEqual(box.effects.echo, 0.5)
 
     def test_a_value_that_is_not_a_number_is_refused_and_nothing_changes(self):
         before = box.project.clone(self.fx)
@@ -113,6 +122,94 @@ class PropertyTests(EffectsCase):
         self.assertEqual(self.fx["echo"]["feedback"], 0)
 
 
+    def test_with_the_echo_off_repeats_reads_what_will_come_back(self):
+        box.effects.set(echo=0, repeats=0.5)
+        self.assertEqual((box.effects.repeats, self.fx["echo"]["feedback"]), (0.5, 0))
+        box.effects.echo = 0.3
+        self.assertEqual((box.effects.repeats, self.fx["echo"]["feedback"]), (0.5, 0.5))
+
+    def test_repeats_set_while_the_echo_is_off_wait_for_the_echo(self):
+        for value, stored in ((0.6, 0.6), (0, 0), (9, 0.95)):
+            box.effects.set(echo=0, repeats=0.2)
+            box.effects.repeats = value
+            self.assertEqual((box.effects.repeats, self.fx["echo"]["feedback"]), (stored, 0))
+            box.effects.echo = 0.3
+            self.assertEqual(self.fx["echo"]["feedback"], stored)
+
+    def test_repeats_is_pulled_into_range_before_it_waits(self):
+        box.effects.set(echo=0, repeats=2)
+        self.assertEqual(box.effects.repeats, 0.95)
+
+
+class TypoTests(EffectsCase):
+    """Team code that sets a name that is not there hears about it."""
+    MY_BOX = "import box\n"
+    NAMES_AT_END = "Try one of: set, drive, lofi, echo, repeats, time"
+
+    def run_hook(self, line):
+        """Run one line as a team hook. Returns the messages it left."""
+        hooks.reset()
+        del self.box.link.sent[:]
+        space = {"box": box}
+        exec("@box.on_tap\ndef hook():\n    %s\n" % line, space)
+        hooks.fire_tap()
+        errors = [text.strip().split("\n")[-1] for _, _, text in hooks.errors]
+        paused = hooks.paused()
+        hooks.reset()
+        return errors, paused
+
+    def test_the_names_the_project_uses_are_refused_by_name(self):
+        for name in ("crush", "feedback", "mix", "delay", "reverb", "distortion"):
+            for line in ("box.effects.%s = 0.5", "x = box.effects.%s"):
+                errors, paused = self.run_hook(line % name)
+                self.assertIn("effects has no setting called %s. %s" % (name, self.NAMES_AT_END), errors[0])
+                self.assertTrue(paused)
+
+    def test_any_other_wrong_name_stops_the_hook_that_set_it(self):
+        errors, paused = self.run_hook("box.effects.ehco = 0.5")
+        self.assertEqual(errors, ["AttributeError: effects has no setting called ehco. %s" % self.NAMES_AT_END])
+        self.assertTrue(paused)
+        with self.assertRaises(AttributeError):                         # it is gone again
+            box.effects.ehco
+        self.assertEqual(self.run_hook("box.effects.echo = 0.5"), ([], False))
+
+    def test_a_hook_that_crashed_is_not_blamed_on_the_next_one(self):
+        errors, _ = self.run_hook("box.effects.ehco = 0.5; 1 / 0")
+        self.assertEqual(len(errors), 1)
+        self.assertIn("ZeroDivisionError", errors[0])
+        self.assertEqual(self.run_hook("pass"), ([], False))
+
+    def test_set_itself_cannot_be_replaced(self):
+        errors, _ = self.run_hook("box.effects.set = 0.5")
+        self.assertIn("box.effects.set needs brackets", errors[0])
+        box.effects.set(drive=0.5)
+        self.assertEqual(self.fx["drive"], 0.5)
+
+    def test_a_wrong_name_inside_set_lists_the_real_ones(self):
+        for line in ("box.effects.set(eco=0.5)", "box.effects.set(drive=0.2, reverb=0.5)"):
+            errors, _ = self.run_hook(line)
+            self.assertIn("effects has no setting called", errors[0])
+            self.assertIn(self.NAMES_AT_END, errors[0])
+        self.assertEqual(self.fx["drive"], 0)
+
+    def test_the_likely_wrong_names_of_a_sounds_settings(self):
+        for name in ("waveform", "tone_hz", "decay_ms", "attack_ms", "frequency", "level"):
+            for line in ("box.sounds['kick'].%s = 1", "x = box.sounds['kick'].%s"):
+                errors, _ = self.run_hook(line % name)
+                self.assertIn("a sound has no setting called %s. Try one of: pitch, decay, attack, tone, volume, fx, wave"
+                              % name, errors[0])                        # CPython may add "Did you mean"
+
+
+class TopLevelTypoTests(BoxCase):
+    MY_BOX = "import box\n\nbox.effects.ehco = 0.5\n\n\n@box.on_pad\ndef hit(n):\n    box.screen.text('HI')\n"
+
+    def test_a_wrong_name_outside_a_hook_is_reported_and_no_hook_is_blamed(self):
+        errors = [m["err"] for m in self.box.link.messages("err")]
+        self.assertEqual([e["hook"] for e in errors], ["my_box.py"])
+        self.assertIn("effects has no setting called ehco", errors[0]["text"])
+        self.assertFalse(hooks.paused())
+
+
 class GhostEchoTests(EffectsCase):
     def test_no_echo_keeps_the_echo_buffer_filling_too_quiet_to_hear(self):
         for _ in range(2):
@@ -149,11 +246,54 @@ class RestingKnobTests(EffectsCase):
         self.assertAlmostEqual(self.fx["drive"], 0.76)
 
     def test_nothing_changed_means_no_rearm(self):
-        box.effects.set(drive=0.4)                                      # the echo part changes: a rearm
-        self.turn(0, 0.5)
+        box.effects.set(drive=0.4)                                      # only the echo part changes
         self.assertTrue(self.engine.knobs.caught[0])
         box.effects.set(drive=0.4)
         self.assertTrue(self.engine.knobs.caught[0])
+
+
+    def sweep(self, knob, start, end, seconds):
+        for i in range(1, int(seconds * 100) + 1):
+            self.hw.turn_knob(knob, start + (end - start) * i / (seconds * 100))
+            self.box.run(0.01)
+        self.box.run(0.05)
+
+    def test_a_moving_effect_leaves_the_other_knobs_alone(self):
+        self.engine.project["knobs"]["fx"] = {"target": "fx.echo.mix", "min": 0, "max": 0.5}
+        self.engine.project["knobs"]["decay"] = {"target": "all.decay_ms", "min": 80, "max": 1200}
+        self.count = 0
+
+        def wobble():
+            self.count += 1
+            box.effects.lofi = self.count % 25 / 50
+
+        for period in (0.02, 0.05, 0.25):
+            for seconds in (0.2, 0.5, 1.5):
+                with self.subTest(period=period, seconds=seconds):
+                    del hooks._timers[:]
+                    for knob in (1, 2):                                 # a slow sweep, so each has its setting
+                        self.sweep(knob, 0.0, 1.0, 0.5)
+                        self.sweep(knob, 1.0, 0.0, 0.5)
+                    self.assertEqual(self.fx["echo"]["mix"], 0)
+                    hooks.every(period)(wobble)
+                    self.sweep(2, 0.0, 1.0, seconds)
+                    self.assertAlmostEqual(self.fx["echo"]["mix"], 0.5, places=2)
+                    self.sweep(1, 0.0, 1.0, seconds)
+                    self.assertAlmostEqual(self.engine.project["sounds"]["kick"]["decay_ms"], 1200, delta=6)
+                    self.assertEqual(self.engine.knobs.arrow, [self.engine.knobs.arrow[0], "", ""])
+        self.assertGreater(self.count, 100)
+
+    def test_only_the_knob_that_drives_what_changed_must_catch_again(self):
+        self.engine.knobs.caught = [True, True, True]
+        box.effects.lofi = 0.3                                          # no knob drives it
+        self.assertEqual(self.engine.knobs.caught, [True, True, True])
+        box.effects.drive = 0.7
+        self.assertEqual(self.engine.knobs.caught, [False, True, True])
+
+    def test_rearm_with_nothing_to_go_by_is_every_knob(self):
+        self.engine.knobs.caught = [True, True, True]
+        self.engine.knobs.rearm()
+        self.assertEqual(self.engine.knobs.caught, [False, False, False])
 
 
 class KnobNameTests(BoxCase):
@@ -178,6 +318,13 @@ class WaveTests(BoxCase):
                     box.sounds["kick"].wave = bad
                 self.assertIn("sine, triangle, square, saw, noise", str(caught.exception))
         self.assertEqual(box.sounds["kick"].wave, "sine")
+
+    def test_a_recording_has_no_wave_to_change(self):
+        self.engine.project["sounds"]["ours"] = dict(self.engine.project["sounds"]["kick"], wave="clip", clip="a.wav")
+        with self.assertRaises(ValueError) as caught:
+            box.sounds["ours"].wave = "saw"
+        self.assertIn("ours is a recording", str(caught.exception))
+        self.assertEqual(box.sounds["ours"].wave, "clip")
 
     def test_a_typo_lists_wave_too(self):
         with self.assertRaises(AttributeError) as caught:

@@ -76,7 +76,7 @@ Pad priority: **LOCK > SHIFT held > LIVE held > mode > HOME.**
 | SHIFT + STEP | Clears the selected sound in this pattern (undoable). | "CLR KICK" |
 | SHIFT + PATTERN | Copies to a new pattern and switches (undoable). | "COPY>PAT 2" / "PATS FULL" |
 | SHIFT + MUTE | Turns all sounds back on. | "ALL ON" |
-| SHIFT + SOUND | Restores the selected sound to its last loaded or saved recipe (`_saved_sounds`). Re-arms pickup. | "RESET KICK" |
+| SHIFT + SOUND | Restores the selected sound to its last loaded or saved recipe (`_saved_sounds`), from before `on_start` ran. If team code tuned it (melodic synth), Run tunes it again. Re-arms pickup. | "RESET KICK" |
 | SHIFT + TEMPO | Restores tempo and swing to the last loaded or saved values. | "RESET 120" |
 | SHIFT + LIVE | Undo. Pressing it again is redo (one slot that swaps). | "UNDO" / "REDO" / "NO UNDO" |
 | SHIFT held 400 ms with nothing used | Help sheet (B6). Disappears when anything is used or on release. | |
@@ -100,7 +100,7 @@ Lessons, cards and the app call them knob 1, 2 and 3 from the left: TONE, DECAY 
 `box.knobs.one`, `.two` and `.three`, and the old names still work.
 
 - **Catch pickup** (replaces "move 3% then jump"):
-  - Re-arms on: a layer change, a selected-pad change, project load, unlock, SHIFT+SOUND, undo, and `box.effects` in team code when it changed something (so a resting knob can't undo a preset).
+  - Re-arms on: a layer change, a selected-pad change, project load, unlock, SHIFT+SOUND, undo, and `box.effects` in team code, for the knobs that drive an effect it changed (so a resting knob can't undo a preset, and a moving effect leaves the other knobs alone).
   - An armed knob does nothing until raw is within 0.03 of `mapping.inverse(current)` or crosses it between readings.
   - The knob's line shows the current value and `<` or `>` in column 13 until it catches.
   - Bend needs no catch.
