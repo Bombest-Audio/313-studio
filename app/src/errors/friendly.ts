@@ -12,20 +12,21 @@ export interface FriendlyError {
 export const KNOWN: Record<string, string[]> = {
   Beat: ['tempo', 'swing', 'playing', 'step', 'current', 'patterns', 'play', 'stop', 'toggle_play', 'next_pattern',
     'prev_pattern', 'select', 'toggle', 'set_step', 'is_on', 'clear', 'randomize'],
-  Sound: ['pitch', 'decay', 'attack', 'tone', 'volume', 'fx', 'play'],
+  Sound: ['pitch', 'decay', 'attack', 'tone', 'volume', 'fx', 'wave', 'play'],
   Screen: ['text', 'number', 'clear'],
   Motion: ['tilt_x', 'tilt_y', 'shaking'],
   Hand: ['distance', 'light', 'colour', 'color'],
-  Knobs: ['tone', 'decay', 'fx'],
+  Knobs: ['one', 'two', 'three', 'tone', 'decay', 'fx'],
+  Effects: ['set', 'drive', 'lofi', 'echo', 'repeats', 'time'],
   Pads: ['sound', 'assign', 'pressed'],
   Midi: ['note_on', 'note_off', 'cc'],
-  module: ['beat', 'sounds', 'pads', 'knobs', 'motion', 'hand', 'screen', 'midi', 'addons', 'on_pad', 'on_release',
+  module: ['beat', 'sounds', 'pads', 'knobs', 'effects', 'motion', 'hand', 'screen', 'midi', 'addons', 'on_pad', 'on_release',
     'on_key', 'on_swipe', 'on_shake', 'on_tap', 'on_start', 'every'],
 };
 
 const FRIENDLY_OBJECT: Record<string, string> = {
   Beat: 'the beat', Sound: 'a sound', Screen: 'the screen', Motion: 'the motion sensor', Hand: 'the hand sensor',
-  Knobs: 'the knobs', Pads: 'the pads', Midi: 'MIDI', module: 'box',
+  Knobs: 'the knobs', Effects: 'the effects', Pads: 'the pads', Midi: 'MIDI', module: 'box',
 };
 
 export function editDistance(a: string, b: string): number {
@@ -72,7 +73,7 @@ export function explain(traceback: string): FriendlyError {
       const who = FRIENDLY_OBJECT[type] ?? `a ${type}`;
       return {
         line, kind, raw,
-        message: `${at}${capital(who)} has no setting called ${attr}.` + (guess ? ` Did you mean ${guess}?` : ''),
+        message: `${at}${capital(who)} ${who.endsWith('s') ? 'have' : 'has'} no setting called ${attr}.` + (guess ? ` Did you mean ${guess}?` : ''),
         fix: guess ? { from: attr, to: guess } : undefined,
       };
     }

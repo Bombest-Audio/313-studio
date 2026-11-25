@@ -16,7 +16,7 @@ export function MappingEditor(props: {
   const unit = props.tilt && mapping.target.endsWith('.pitch') ? ' semitones' : '';
 
   return (
-    <div class="card" style={{ display: 'grid', gap: '10px' }}>
+    <div class="card" role="group" aria-label={props.title} style={{ display: 'grid', gap: '10px' }}>
       <h2>{props.title}</h2>
       <label class="slider">
         <span>Changes</span>
