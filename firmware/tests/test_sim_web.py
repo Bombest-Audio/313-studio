@@ -61,6 +61,15 @@ class WebBoxTest(unittest.TestCase):
         self.assertFalse(heard[0]["beat"])
         self.assertIn("pitch", heard[0]["recipe"])
 
+    def test_a_sound_is_heard_with_the_effects_it_goes_through(self):
+        self.start({"/my_box.py": b"import box\n\n\n@box.on_pad\ndef hit(n):\n    box.effects.set(drive=0.6, lofi=0.4, "
+                                  b"echo=0.3)\n"})
+        self.send(hand={"pad": 0, "on": True})
+        self.send(hand={"pad": 2, "on": True})          # under the other thumb, so it is not taken for a brush
+        heard = [m["heard"] for m in self.run_for(50) if "heard" in m]
+        self.assertEqual([h["dirt"] for h in heard], [{"drive": 0, "crush": 0}, {"drive": 0.6, "crush": 0.4}])
+        self.assertEqual([h["echo"]["mix"] for h in heard], [0, 0.3])
+
     def test_the_beat_is_heard_on_time_by_the_pages_clock(self):
         self.start()
         self.send(cmd="beat", action="play")
