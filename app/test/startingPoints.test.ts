@@ -94,9 +94,9 @@ describe('choosing a starting point', () => {
     expect(isUntouched(p, code)).toBe(true);
     expect(isUntouched({ ...p, volume: 0.9, name: 'Us' }, code)).toBe(true);
     expect(isUntouched(p, code + '# mine\n')).toBe(false);
-    for (const [path, value] of [['sounds.n1.decay_ms', 99], ['pads.11', 'n1'], ['beat.patterns.0.n1', 'x...............'],
+    for (const [path, value] of [['sounds.n1.decay_ms', 99], ['pads.11', 'n1'], ['beat.patterns.0.n1', 'xxxxxxxxxxxxxxxx'],
       ['beat.tempo', 101], ['knobs.decay.max', 1000], ['screen.boot_text', 'US'], ['fx.drive', 0.5], ['demo_lock', true],
-      ['moves.shake', 'none'], ['midi.enabled', true]] as const) {
+      ['moves.shake', 'tempo_down'], ['midi.channel', 9]] as const) {
       expect(isUntouched(setPath(p, path, value), code), path).toBe(false);
     }
     expect(isUntouched({ ...p, personality: 'never_heard_of_it' }, code)).toBe(false);
