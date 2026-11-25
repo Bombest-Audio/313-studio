@@ -62,6 +62,7 @@ function pretendBox(): Plugin {
 // The app imports the box's starter files (../firmware/CIRCUITPY) and the student API page (../docs/box-api.md)
 // directly, so there is one source of truth for each. fs.allow lets the dev server read outside app/.
 export default defineConfig({
+  base: './',       // every address is relative: the same build works at the top of a site and under /313-studio/
   plugins: [preact(), pretendBox(), stampServiceWorker()],
   define: { __PYODIDE_VERSION__: JSON.stringify(PYODIDE_VERSION) },
   server: { fs: { allow: ['..'] } },

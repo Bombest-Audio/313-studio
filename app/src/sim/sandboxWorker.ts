@@ -13,8 +13,8 @@ async function fetchAsset(url: string): Promise<Response> {
 
 async function loadRuntime(): Promise<{ source: string; runtime: RuntimeAssets }> {
   const [source, firmware, pyodide] = await Promise.all([
-    fetchAsset('/pretend/box-worker.js').then((response) => response.text()),
-    fetchAsset('/pretend/box-files.json').then((response) => response.json() as Promise<RuntimeAssets['firmware']>),
+    fetchAsset('pretend/box-worker.js').then((response) => response.text()),
+    fetchAsset('pretend/box-files.json').then((response) => response.json() as Promise<RuntimeAssets['firmware']>),
     Promise.all(PYODIDE_URLS.map(async (url) => {
       const response = await fetchAsset(url);
       return [url.slice(url.lastIndexOf('/') + 1), await response.arrayBuffer()] as const;

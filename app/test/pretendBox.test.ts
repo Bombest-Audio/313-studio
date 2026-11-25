@@ -146,7 +146,7 @@ describe('the files the pretend box needs', () => {
   });
   it('are precached with the app, but Pyodide is not', () => {
     const urls = precacheList([BOX_FILES, 'pyodide/0.1/pyodide.asm.wasm', 'index.html']);
-    expect(urls).toContain('/' + BOX_FILES);
+    expect(urls).toContain('./' + BOX_FILES);
     expect(urls.join()).not.toContain('pyodide/');
   });
   it('keeps Pyodide once, fetches only what is missing, and drops an old one', async () => {

@@ -24,3 +24,6 @@ app/*-failed.png
 
 # event firmware releases (firmware/cpfork/release.sh)
 firmware/cpfork/releases/
+
+# Cloudflare Worker local state
+cloudflare/.wrangler/

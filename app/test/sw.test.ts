@@ -29,7 +29,7 @@ describe('stamping the service worker', () => {
   });
   it('lists every built file except the worker and source maps, with the app address first', () => {
     const urls = precacheList(['sw.js', 'index.html', 'assets/app-1.js', 'assets/app-1.js.map', 'icon.svg', 'manifest.webmanifest', 'assets/app-1.js']);
-    expect(urls).toEqual(['/', '/assets/app-1.js', '/icon.svg', '/index.html', '/manifest.webmanifest']);
+    expect(urls).toEqual(['./', './assets/app-1.js', './icon.svg', './index.html', './manifest.webmanifest']);
   });
   it('gives a new cache name when any built file changes, a script or a file from public/', () => {
     const files = { 'index.html': '<html>', 'assets/app-1.js': 'a', 'icon.svg': '<svg>', 'manifest.webmanifest': '{}' };
@@ -40,10 +40,10 @@ describe('stamping the service worker', () => {
 });
 
 /** Runs a stamped worker against a fake cache and network, to follow an update and then the Wi-Fi going away. */
-function worker(build: { id: string; files: Record<string, string> }, network: { up: boolean; serve: Record<string, string> }, stores: Map<string, Map<string, string>>) {
+function worker(build: { id: string; files: Record<string, string> }, network: { up: boolean; serve: Record<string, string> }, stores: Map<string, Map<string, string>>, folder = '/') {
   const origin = 'https://studio.test';
   const handlers: Record<string, (event: unknown) => void> = {};
-  const key = (u: string) => new URL(u, origin).href;
+  const key = (u: string) => new URL(u, origin + folder).href;
   const fakeFetch = async (request: string | { url: string }) => {
     const url = key(typeof request === 'string' ? request : request.url);
     if (!network.up) throw new TypeError('Failed to fetch');
@@ -77,12 +77,12 @@ function worker(build: { id: string; files: Record<string, string> }, network: {
     },
   };
   const self = {
-    location: { origin },
+    location: { origin, href: `${origin}${folder}sw.js` },
     addEventListener: (type: string, fn: (event: unknown) => void) => { handlers[type] = fn; },
     skipWaiting() {},
     clients: { claim() {} },
   };
-  vm.runInNewContext(stampSw(SW, build.id, precacheList(Object.keys(build.files))), { self, caches, fetch: fakeFetch, URL, Promise });
+  vm.runInNewContext(stampSw(SW, build.id, precacheList(Object.keys(build.files))), { self, caches, fetch: fakeFetch, URL, Promise, Response: { redirect: (to: string) => ({ text: async () => `to ${to}` }) } });
 
   const lifecycle = async (type: 'install' | 'activate') => {
     const pending: Promise<unknown>[] = [];
@@ -123,6 +123,20 @@ describe('after an update, offline', () => {
     expect(await fresh.open('/assets/app-2.js')).toBe('new js');
     expect(await fresh.open('/assets/style-2.css')).toBe('new css');
     expect(await fresh.open('/icon.svg')).toBe('icon');
+  });
+
+  it('under a path: opens with and without the last slash, and leaves the rest of the site alone', async () => {
+    const stores = new Map([['beats-1', new Map<string, string>()], ['313-studio-old', new Map<string, string>()], ['313-pyodide-1', new Map<string, string>()]]);
+    const network = { up: true, serve: Object.fromEntries(Object.entries(asServed(v1)).map(([k, v]) => ['/313-studio' + k, v])) };
+    const ours = worker({ id: 'one', files: v1 }, network, stores, '/313-studio/');
+    await ours.install();
+    await ours.activate();
+    expect([...stores.keys()]).toEqual(['beats-1', '313-pyodide-1', '313-studio-one']);     // another app's cache stays
+    network.up = false;
+    expect(await ours.open('/313-studio/')).toBe('old app');
+    expect(await ours.open('/313-studio/assets/app-1.js')).toBe('old js');
+    expect(await ours.open('/313-studio')).toBe('to https://studio.test/313-studio/');
+    for (const other of ['/', '/beats/', '/313-studio-2/', '/313']) expect(await ours.open(other), other).toBeNull();
   });
 
   it('keeps the old app running if the update cannot be fully downloaded', async () => {
