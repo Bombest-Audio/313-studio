@@ -47,12 +47,13 @@ function layerPlan(l: Layer): VoicePlan {
   };
 }
 
-/** How a sound the pretend box played is heard: when, how loud, and through which effects. A setting that is left out
- *  stays as it was. */
+/** How a sound is heard: when, how loud, and through which effects. The pretend box always says its volume. A hit with
+ *  no volume is from the page itself (Play here): it plays on its own, at full volume, and leaves the box's settings be.
+ *  Effects that are left out stay as they were. */
 export interface Hit {
   name?: string;                       // a sound lets go of its own last hit, like on the box
   at?: number;                         // ms from now; a beat step arrives a little early and waits its turn
-  volume?: number;                     // the box volume, 0..1
+  volume?: number;                     // the box volume, 0..1. Missing: the page plays this sound, not the box
   echo?: EchoSetting;
   dirt?: Dirt;
   clip?: Uint8Array;                   // the WAV, for a recorded sound
@@ -96,11 +97,14 @@ export function noteToReplace<R extends Ring>(rings: R[], time: number): R | nul
   return best;
 }
 
-interface LiveRing extends Ring { name: string; choke: string | null; peak: number; env: GainNode; stop: (at: number) => void }
+interface LiveClip { start: number; end: number; src: AudioBufferSourceNode; gain: GainNode }
+
+interface LiveRing extends Ring { name: string; choke: string | null; env: GainNode; stop: (at: number) => void }
 
 // One full-volume note leaves the box at NOTE_PEAK of full scale, so drive and the mix-down get the level they get there.
 // The last gain brings the whole box to a comfortable level for a Chromebook speaker.
 const MASTER = 0.35 / NOTE_PEAK;
+const Q_MIN = 0.1;                     // the least resonance project.py lets into a project
 // Time constants, in seconds. Settings change fast, but without a click.
 const FADE = 0.004;
 const CUT = 0.002;
@@ -130,7 +134,8 @@ export class VirtualBox {
   private dirt: { key: string; fade: GainNode; shaper: WaveShaperNode } | null = null;
   private echo: EchoSetting = { mix: 0, seconds: 0.25, feedback: 0 };
   private volume = 1;
-  private clip: { src: AudioBufferSourceNode; gain: GainNode } | null = null;
+  private clips: LiveClip[] = [];      // the recording that plays, and a beat step's that waits its turn
+  private page: VirtualBox | null = null;
   private buffers = new WeakMap<Uint8Array, AudioBuffer>();
 
   constructor(private makeContext: () => AudioContext = () => new AudioContext()) {}
@@ -188,10 +193,15 @@ export class VirtualBox {
 
   play(recipe: SoundRecipe, hit: Hit = {}) {
     const { ctx } = this.ensure();
+    if (hit.volume === undefined) {
+      this.page ??= new VirtualBox(() => ctx);
+      this.page.play(recipe, { ...hit, volume: 1 });
+      return;
+    }
     if (ctx.state === 'suspended') void ctx.resume();
     // Settings take effect at once, in the order the box says them, and reach what is already ringing. A beat step waits
     // its turn, so if its settings waited too, an older step could undo a newer pad.
-    if (hit.volume !== undefined) this.setVolume(hit.volume);
+    this.setVolume(hit.volume);
     if (hit.dirt) this.setDirt(hit.dirt);
     if (hit.echo) this.setEcho(hit.echo);
     const t = ctx.currentTime + Math.max(0.005, (hit.at ?? 0) / 1000);
@@ -261,8 +271,7 @@ export class VirtualBox {
       const before = ring.fall;
       letGo(ring, t);
       if (ring.fall === before) continue;
-      ring.env.gain.cancelScheduledValues(t);
-      ring.env.gain.setValueAtTime(ring.fall!.level * ring.peak, t);
+      ring.env.gain.cancelAndHoldAtTime(t);        // keeps the part of the rise before t. cancelScheduledValues would drop it all
       ring.env.gain.linearRampToValueAtTime(0, ringEnd(ring));
     }
   }
@@ -272,12 +281,13 @@ export class VirtualBox {
     if (this.rings.length >= MAX_NOTES) {
       const old = noteToReplace(this.rings, t);
       if (!old) return;
-      old.env.gain.cancelScheduledValues(t);
+      old.env.gain.cancelAndHoldAtTime(t);
       old.env.gain.setTargetAtTime(0, t, CUT);
       old.stop(t + CUT * 8);
       this.rings = this.rings.filter((ring) => ring !== old);
     }
     const env = ctx.createGain();
+    env.gain.value = 0;                // or it is at 1 until t, and a note cut before t would be held there
     env.gain.setValueAtTime(0, t);
     env.gain.linearRampToValueAtTime(v.gain, t + v.attack);
     env.gain.linearRampToValueAtTime(0, t + v.attack + v.decay);
@@ -300,7 +310,7 @@ export class VirtualBox {
       const f = ctx.createBiquadFilter();
       f.type = 'lowpass';
       f.frequency.value = v.lowpassHz;
-      f.Q.value = v.q;
+      f.Q.value = 20 * Math.log10(Math.max(v.q, Q_MIN));   // Web Audio wants dB here, the box's Q is a plain ratio
       node.connect(f);
       node = f;
     }
@@ -310,7 +320,7 @@ export class VirtualBox {
     src.start(t);
     src.stop(t + v.attack + v.decay + 0.05);
     this.rings.push({
-      start: t, attack: v.attack, decay: v.decay, letGo: false, fall: null, name, choke, peak: v.gain, env, stop: (at) => src.stop(at),
+      start: t, attack: v.attack, decay: v.decay, letGo: false, fall: null, name, choke, env, stop: (at) => src.stop(at),
     });
   }
 
@@ -320,18 +330,23 @@ export class VirtualBox {
     const { ctx, volume: boxVolume } = this.parts!;
     const buffer = this.bufferOf(wav);
     if (!buffer) return;               // not a WAV the box can play
-    if (this.clip) {
-      this.clip.gain.gain.setTargetAtTime(0, t, CUT);
-      this.clip.src.stop(t + CUT * 8);
-    }
     const src = ctx.createBufferSource();
     const gain = ctx.createGain();
+    const mine: LiveClip = { start: t, end: Infinity, src, gain };
     gain.gain.value = volume;
     src.buffer = buffer;
     src.connect(gain).connect(boxVolume);
-    src.onended = () => gain.disconnect();
+    src.onended = () => {
+      gain.disconnect();
+      this.clips = this.clips.filter((clip) => clip !== mine);
+    };
     src.start(t);
-    this.clip = { src, gain };
+    // A beat step comes early and waits its turn. A pad hit in that time plays until the step does, as on the box.
+    for (const clip of this.clips) {
+      if (clip.start <= t) cutClip(clip, t);
+      else cutClip(mine, clip.start);
+    }
+    this.clips.push(mine);
   }
 
   private bufferOf(wav: Uint8Array): AudioBuffer | null {
@@ -344,6 +359,14 @@ export class VirtualBox {
     this.buffers.set(wav, buffer);
     return buffer;
   }
+}
+
+/** Cut a recording off at a time, without a click. A later cut never makes it longer. */
+function cutClip(clip: LiveClip, t: number) {
+  if (t >= clip.end) return;
+  clip.end = t;
+  clip.gain.gain.setTargetAtTime(0, t, CUT);
+  clip.src.stop(t + CUT * 8);
 }
 
 const loopSeconds = (ctx: AudioContext, seconds: number) => echoSamples(seconds) / BOX_RATE - BLOCK / ctx.sampleRate;
