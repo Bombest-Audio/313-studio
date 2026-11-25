@@ -33,7 +33,7 @@ def bend():
 
 | Name | What it does |
 | --- | --- |
-| `box.sounds["kick"]` | A sound by name. Settings: `.pitch` (Hz), `.decay` (seconds), `.attack` (seconds), `.tone` (Hz, 0 = off), `.volume` (0-1), `.fx` (0-1), `.wave` ("sine", "triangle", "square", "saw" or "noise"). `.play()` plays it. |
+| `box.sounds["kick"]` | A sound by name. Settings: `.pitch` (Hz), `.decay` (seconds), `.attack` (seconds), `.tone` (Hz, 0 = off), `.volume` (0-1), `.fx` (0-1), `.wave` ("sine", "triangle", "square", "saw" or "noise"; a recording reads "clip" and can't be changed). `.play()` plays it. |
 | `box.sounds.names()` | List of your sound names |
 | `box.pads.sound(n)` / `box.pads.assign(n, "snare")` / `box.pads.pressed(n)` | Which sound pad `n` plays, change it, is it held |
 | `box.beat.tempo` | Beats per minute, 60-180 (read or set, e.g. `box.beat.tempo += 5`) |
@@ -42,8 +42,8 @@ def bend():
 | `box.beat.step`, `box.beat.current` | Step playing now (0-15), pattern number (0-15) |
 | `box.beat.next_pattern()`, `.prev_pattern()`, `.select(n)` | Change pattern |
 | `box.beat.toggle(sound, step)`, `.set_step(sound, step, on)`, `.is_on(sound, step)`, `.clear()` | Edit the pattern |
-| `box.effects.set(drive=0.5, lofi=0.6, echo=0.3, repeats=0.5, time=0.45)` | Effects on every sound except recordings: recordings play dry. `time` is seconds (0.02-0.5), the rest 0-1. Left out: `drive`, `lofi` and `echo` go to 0, `repeats` to 0.4, `time` stays. |
-| `box.effects.drive`, `.lofi`, `.echo`, `.repeats`, `.time` | Read or set one effect, e.g. `box.effects.echo = 0.3` |
+| `box.effects.set(drive=0.5, lofi=0.6, echo=0.3, repeats=0.5, time=0.45)` | Effects on every sound except recordings: recordings play dry. `drive` and `lofi` are 0-1, `echo` 0-0.5, `repeats` 0-0.95, `time` 0.02-0.5 seconds. Left out: `drive`, `lofi` and `echo` go to 0, `repeats` to 0.4, `time` stays. |
+| `box.effects.drive`, `.lofi`, `.echo`, `.repeats`, `.time` | Read or set one effect, e.g. `box.effects.echo = 0.3`. With `echo` at 0, `repeats` waits until the echo is back. Another name stops the hook with an error. |
 | `box.knobs.one`, `.two`, `.three` | Knob positions from the left, 0.0-1.0. Same knobs: `.tone`, `.decay`, `.fx` |
 | `box.motion.tilt_x()`, `.tilt_y()` | Tilt, -1.0 to 1.0 (left/right, back/forward) |
 | `box.motion.shaking()` | True for a moment after a shake |
