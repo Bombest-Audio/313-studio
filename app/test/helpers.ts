@@ -12,7 +12,7 @@ export function freshState(over: Partial<MissionState> = {}): MissionState {
     knobTargets: {},
     sensorMoved: false,
     sensors: null,               // an older box: which sensors it has is not known
-    savedToBox: false, demoSaved: false,
+    soundSaved: false, demoSaved: false,
     hookRan: false,
     aiAnswersUsed: 0,
     ...over,

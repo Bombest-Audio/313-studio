@@ -24,16 +24,16 @@ describe('missions', () => {
   });
 
   it('2: needs a new sound on a pad AND a save', () => {
-    let s = freshState({ savedToBox: true });
+    let s = freshState({ soundSaved: true });
     expect(byId(2).done(s)).toBe(false);
     const project = setPath(setPath(s.project, 'sounds.mine', { wave: 'sine', pitch: 200, decay_ms: 100, volume: 1 }), 'pads.0', 'mine');
     s = { ...s, project };
     expect(byId(2).done(s)).toBe(true);
-    expect(byId(2).done({ ...s, savedToBox: false })).toBe(false);
+    expect(byId(2).done({ ...s, soundSaved: false })).toBe(false);
   });
 
   it('2: a new sound that is on no pad does not count', () => {
-    const s = freshState({ savedToBox: true });
+    const s = freshState({ soundSaved: true });
     const project = setPath(s.project, 'sounds.mine', { wave: 'sine', pitch: 200, decay_ms: 100, volume: 1 });
     expect(byId(2).done({ ...s, project })).toBe(false);
   });
@@ -126,7 +126,7 @@ describe('missions', () => {
     const cardOnly = setPath(s.project, 'brief', card);
     expect(byId(6).done({ ...s, project: cardOnly })).toBe(false);
     expect(byId(6).hint({ ...s, project: cardOnly })).toBe('Pick a starting point on the Box page.');
-    // staying on the beat machine counts once the team clicks it
+    // staying on the drum machine counts once the team clicks it
     const both = setPath(s.project, 'brief', { ...card, picked: true });
     expect(both.personality).toBe('beat_machine');
     expect(byId(6).done({ ...s, project: both })).toBe(true);

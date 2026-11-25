@@ -4,8 +4,9 @@ import { buildPitchPrompt } from '../src/ai/pitchPrompt';
 import { emptyBrief, type Brief } from '../src/project/brief';
 
 const PERSON = 'ZZ-PERSON-MARKER-7';
+const TEAM = 'zzteam77';
 const brief: Brief = {
-  community: 'kids on my block', person: PERSON, need: 'a loud toy to make music with', picked: true,
+  team: TEAM, community: 'kids on my block', person: PERSON, need: 'a loud toy to make music with', picked: true,
   pitch: { who: 'little kids', problem: 'no music room at school', sound: 'big drums and zaps' },
 };
 const input = { request: 'Give us names', brief, personality: 'beat_machine', bootName: 'BOOM BOX' };
@@ -28,6 +29,10 @@ describe('pitch prompt', () => {
   it('never holds the "one person" field, whatever else is filled', () => {
     expect(buildPitchPrompt(input)).not.toContain(PERSON);
     expect(buildPitchPrompt({ ...input, brief: { ...emptyBrief(), person: PERSON } })).not.toContain(PERSON);
+  });
+
+  it('never holds the team id', () => {
+    expect(buildPitchPrompt(input)).not.toContain(TEAM);
   });
 
   it('cuts the request to 1,000 characters', () => {
