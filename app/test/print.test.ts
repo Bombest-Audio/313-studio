@@ -30,6 +30,31 @@ describe('the dry sounds', () => {
   });
 });
 
+describe('a dry sound made of pieces', () => {
+  /** The biggest jump from one sample to the next in the 2 ms around a time, next to the most in the 25 ms before it. */
+  const jumps = (sound: Float32Array, time: number) => {
+    const at = Math.round(time * BOX_RATE);
+    const most = (from: number, to: number) => {
+      let jump = 0;
+      for (let i = from; i < to; i++) jump = Math.max(jump, Math.abs(sound[i] - sound[i - 1]));
+      return jump;
+    };
+    return { end: most(at - 22, at + 22), before: most(at - 570, at - 22) };
+  };
+  const drums = DRY_SAMPLES.find((s) => s.id === 'drums')!.make();
+
+  it.each([0.22, 1.18, 1.42])('has no click where a kick ends, at %s s, even with heavy drive', (time) => {
+    for (const sound of [drums, printThrough(drums, fx({ drive: 0.8 }))]) {
+      const { end, before } = jumps(sound, time);
+      expect(end).toBeLessThanOrEqual(before * 1.5);
+    }
+  });
+  it('has no click where a bell note ends on its own', () => {
+    const { end, before } = jumps(DRY_SAMPLES.find((s) => s.id === 'bell')!.make(), 1.3);
+    expect(end).toBeLessThanOrEqual(before);
+  });
+});
+
 describe('printing', () => {
   it('knows when the effects do nothing', () => {
     expect(effectsAreOff(fx())).toBe(true);

@@ -19,10 +19,17 @@ function noiseFrom(seed: number): () => number {
   };
 }
 
-/** Add a sound into another, starting at a time in seconds. What does not fit is left out. */
+/** The same sound with its last moment faded out. Drive makes a quiet end loud, so a cut there would be a snap. */
+function fadedOut(sound: Float32Array): Float32Array {
+  const fade = Math.min(samplesIn(END_FADE), sound.length);
+  return sound.map((s, i) => s * Math.min(1, (sound.length - 1 - i) / fade));
+}
+
+/** Add a sound into another, starting at a time in seconds, and fade out its end. What does not fit is left out. */
 function add(into: Float32Array, at: number, sound: Float32Array, gain = 1) {
   const start = samplesIn(at);
-  for (let i = 0; i < sound.length && start + i < into.length; i++) into[start + i] += sound[i] * gain;
+  const faded = fadedOut(sound);
+  for (let i = 0; i < faded.length && start + i < into.length; i++) into[start + i] += faded[i] * gain;
 }
 
 function make(seconds: number, at: (time: number, i: number) => number): Float32Array {
@@ -174,12 +181,7 @@ function talk(): Float32Array {
   return out;
 }
 
-function finish(sound: Float32Array): Float32Array {
-  const level = normalise(sound).map((s) => (s / PEAK_OF_NORMALISE) * LEVEL);
-  const fade = samplesIn(END_FADE);
-  for (let i = 0; i < fade; i++) level[level.length - 1 - i] *= i / fade;
-  return level;
-}
+const finish = (sound: Float32Array) => fadedOut(normalise(sound).map((s) => (s / PEAK_OF_NORMALISE) * LEVEL));
 
 export interface DrySample { id: string; label: string; make: () => Float32Array }
 
