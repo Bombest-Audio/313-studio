@@ -52,17 +52,26 @@ export function withTry(saves: readonly string[], save: string): string[] {
   return saves.length < MAX_SAVES ? [save, ...saves] : [save, ...saves.slice(0, MAX_SAVES - 2), saves[saves.length - 1]];
 }
 
-/** What a box holds, seen from this Chromebook. Only an 'ours' box gives its beat to the page and to Save to box. */
+/** What a box holds, seen from this Chromebook. Only an 'ours' box gives its beat to the page and to Save to box, and
+ *  only an 'ours' box hears changes as they are made. */
 export type BoxWork =
+  | 'unknown'   // it has not said yet
   | 'ours'      // the last save from here, or a box and a Chromebook that were never saved to
   | 'copy'      // our team's work, but not the last save from here: older, or from another Chromebook
   | 'none'      // no team's work: a spare, a new flash or a lost project.json
   | 'other';    // another team's work
 
+const isObject = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === 'object' && !Array.isArray(v);
+
+/** True when this is a whole project, as a box sends it. Anything less says nothing about whose work the box holds. */
+export function isBoxProject(v: unknown): boolean {
+  return isObject(v) && isObject(v.sounds) && Array.isArray(v.pads) && isObject(v.beat) && Array.isArray(v.beat.patterns);
+}
+
 /** saves is readSaves. The virtual box (simulated) started from this page's project, so it needs no save id. A box that
- *  sent nothing usable counts as 'ours': nothing is known against it, and Save to box asks it again. */
+ *  sent nothing usable has not said. */
 export function boxWork(project: Project, boxProject: unknown, saves: readonly string[], simulated: boolean): BoxWork {
-  if (boxProject === null || typeof boxProject !== 'object') return 'ours';
+  if (!isBoxProject(boxProject)) return 'unknown';
   const team = teamOn(boxProject);
   if (team !== '' && team !== briefOf(project).team) return 'other';
   const sameBox = ((boxProject as { personality?: unknown }).personality ?? project.personality) === project.personality;
@@ -72,10 +81,22 @@ export function boxWork(project: Project, boxProject: unknown, saves: readonly s
 }
 
 /** Words for a box that is not ours: what it holds, and what Save to box does about it. */
-const NOTES: Record<Exclude<BoxWork, 'ours'>, string> = { other: OTHER_TEAM_NOTE, copy: COPY_NOTE, none: NONE_NOTE };
+const NOTES: Record<Exclude<BoxWork, 'ours' | 'unknown'>, string> = { other: OTHER_TEAM_NOTE, copy: COPY_NOTE, none: NONE_NOTE };
+export const SILENT_NOTE = 'the box did not say whose work it has. Press Save to box again to put yours on it.';
+
+/** True when Save to box must say what the box holds before it writes over it. `shown` is what the page says already,
+ *  `replaced` is a pick, an import or virtual box work that the page says Save to box will write, and `silent` is true
+ *  when this box was asked once before and did not answer. */
+export function mustAsk(work: BoxWork, shown: BoxWork, replaced: boolean, silent: boolean): boolean {
+  if (work === 'ours') return false;
+  if (work === 'unknown') return !silent;
+  if (work === shown) return false;
+  return work === 'other' || !replaced;
+}
 
 /** The same, for a box that said so only when Save to box asked: nothing was written yet. */
 export function pressAgain(work: Exclude<BoxWork, 'ours'>): string {
+  if (work === 'unknown') return SILENT_NOTE;
   const note = NOTES[work].replace('Press Save to box', 'Press Save to box again');
   return note[0].toLowerCase() + note.slice(1);
 }
@@ -99,5 +120,5 @@ export function saveNote(s: SaveState): { lead: string; next: string } | null {
   if (s.holds === 'other') return twoParts(NOTES.other);
   if (s.carried && !s.simulated) return { lead: 'Your virtual box work is here.', next: 'Press Save to box to put it on this box.' };
   if (s.replaced) return { lead: 'Your new project is here.', next: 'Press Save to box to put it on your box.' };
-  return s.holds === 'ours' ? null : twoParts(NOTES[s.holds]);
+  return s.holds === 'ours' || s.holds === 'unknown' ? null : twoParts(NOTES[s.holds]);
 }

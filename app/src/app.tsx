@@ -7,10 +7,11 @@ import type { Sensor } from './project/sensors';
 import { saveFiles, type BoxFile } from './serial/rawRepl';
 import { chooseStartingPoint, setPath, starter, starterCodeFor, starterFor, STARTER_MY_BOX } from './project/starter';
 import { shownBox, shownName } from './project/boxes';
-import { boxWork, engineIsOld, OLD_ENGINE_NOTE, pressAgain, readSaves, saveNote, withSave, withTry, type BoxWork } from './project/boxWork';
+import { boxWork, engineIsOld, isBoxProject, mustAsk, OLD_ENGINE_NOTE, pressAgain, readSaves, saveNote, withSave, withTry, type BoxWork } from './project/boxWork';
 import type { Project, SoundRecipe } from './project/types';
 import { briefOf, importedHere, newTeamId, withTeam, type Brief } from './project/brief';
 import { VirtualBox } from './audio/virtualBox';
+import { clipFilesForBox } from './audio/wav';
 import { explain, type FriendlyError } from './errors/friendly';
 import { Connect } from './ui/Connect';
 import { IDLE_LIVE, withKey, withKnob, withPad, type Live } from './ui/live';
@@ -40,6 +41,7 @@ const RUN_CHECK_MS = 3000;     // a run counts as "worked" if no error shows up 
 const QUIET_MS = 400;          // the box's beat is fetched once nothing changed in it for this long
 const FETCH_GAP_MS = 3000;     // and not more often than this: sending the whole project takes a box a moment
 const FETCH_TRIES = 5;         // a set whose answer got lost (the box was restarting) holds up the fetch this many times at most
+const ASK_GAP_MS = 1500;       // a box that has not said whose work it holds is asked again this often at most
 const CLICK_WAIT_MS = 1500;    // a click on the Beat page waits this long at most for the box's newer beat
 
 const virtualBox = new VirtualBox();
@@ -67,6 +69,9 @@ export function App() {
   const [holds, setHolds] = useState<BoxWork>('ours');           // whose work the connected box holds
   const holdsRef = useRef<BoxWork>('ours');
   const boxSaid = useRef<unknown>(null);                         // the project this connection's box sent, once it did
+  const held = useRef(new Map<string, unknown>());               // changes made before the box said whose work it holds
+  const askedAt = useRef(-ASK_GAP_MS);
+  const silent = useRef(false);                                  // Save to box asked this box, and it did not answer
   const saves = useRef<string[] | null>(null);                   // ids of the last save from here (readSaves)
   saves.current ??= readSaves(load<unknown>('box_saves', []));
   const beatNews = useRef(false);                                // the box's beat changed and this page has not fetched it yet
@@ -94,7 +99,7 @@ export function App() {
   const errorCount = useRef(0);
   const connRef = useRef<BoxConnection | null>(null);      // box messages arrive through a handler made at connect time, so it reads the connection here
   const sentSets = useRef<Record<string, number>>({});       // paths this page sent that the box has not answered yet; an ack for anything else is ignored
-  const dumpWaiter = useRef<((boxProject: unknown) => void) | null>(null);   // Save to box waits here for the box's project
+  const dumpWaiters = useRef(new Set<(boxProject: unknown) => void>());      // Save to box and Print wait here for the box's project
   const refusedPaths = useRef<string[]>([]);               // sets the box refused, waiting for its project to copy the real values from
   const boxSounds = useRef<string[] | null>(null);          // the sounds the box says it has: null until it says
   const [boxNote, setBoxNote] = useState('');
@@ -107,6 +112,7 @@ export function App() {
 
   function recordOnBox(name: string) {
     if (writing.current) return;
+    if (holdsRef.current !== 'ours') return setBoxNote('This box does not have your work yet. Press Save to box, then record.');
     setBoxNote('Recording on the box for 2 seconds...');
     conn?.send({ cmd: 'record', name });
   }
@@ -178,13 +184,14 @@ export function App() {
   }
 
   function onBoxProject(boxProject: unknown) {
-    if (boxSaid.current === null) {
-      markHolds(workOn(projectRef.current, boxProject));
-      beatNews.current = !appWins();       // the beat may have changed on the box before it was plugged in
-    }
+    if (!isBoxProject(boxProject)) return;       // it says nothing: whoever waits for it gives up on time
+    const first = boxSaid.current === null;
     boxSaid.current = boxProject;
-    dumpWaiter.current?.(boxProject);
-    dumpWaiter.current = null;
+    markHolds(workOn(projectRef.current, boxProject));
+    if (first) beatNews.current = !appWins();    // the beat may have changed on the box before it was plugged in
+    if (!writing.current) sendHeld();            // a save under way puts them in itself
+    for (const take of dumpWaiters.current) take(boxProject);
+    dumpWaiters.current.clear();
     const paths = refusedPaths.current;
     refusedPaths.current = [];
     if (paths.length && !appWins()) setProject((p) => paths.reduce((next, path) => adoptFromBox(next, path, boxProject), p));
@@ -192,6 +199,20 @@ export function App() {
   }
 
   const workOn = (project: Project, boxProject: unknown) => boxWork(project, boxProject, saves.current!, !!connRef.current?.simulated);
+
+  /** Ask the box for its project, to learn whose work it holds. */
+  function askWhose() {
+    if (performance.now() - askedAt.current < ASK_GAP_MS) return;
+    askedAt.current = performance.now();
+    void connRef.current?.send({ cmd: 'dump' });
+  }
+
+  /** The box said whose work it holds: changes that waited for that go to a box that is ours, and to no other. */
+  function sendHeld() {
+    const changes = [...held.current];
+    held.current.clear();
+    for (const [path, value] of changes) sendChange(path, value);
+  }
 
   /** STEP, LIVE, a chain or the tempo changed the beat on the box: fetch it once the hands are still. */
   function onBeatChanged(field: string) {
@@ -235,10 +256,12 @@ export function App() {
    *  from an old copy it would wipe what was recorded on the box. */
   function clickStep(click: Click) {
     clicksWaiting.current.push(click);
-    if (!beatNews.current || !connRef.current || appWins() || writing.current) return applyClicks(projectRef.current);
+    const asking = holdsRef.current === 'unknown' && !replacedProject.current;      // its beat may be newer too
+    if (!connRef.current || writing.current || !(asking || (beatNews.current && !appWins()))) return applyClicks(projectRef.current);
     if (clicksWaiting.current.length > 1) return;
     clickTimer.current = setTimeout(() => applyClicks(projectRef.current), CLICK_WAIT_MS);
-    fetchBeat();
+    if (asking) askWhose();
+    else fetchBeat();
   }
 
   function applyClicks(project: Project) {
@@ -264,9 +287,13 @@ export function App() {
     if ('hello' in m) {
       boxSounds.current = Array.isArray(m.hello.sounds) ? m.hello.sounds : null;
       setHello({ engine: m.hello.engine, project: m.hello.project, addons: m.hello.addons, sensors: helloSensors(m.hello) });
+      setLive((live) => ({ ...live, lit: [], keys: [] }));       // a box that just started has nothing held down
       playBoot();
       // Whose work is on this box? Asked once per connection, when the engine says it is up, so a box that was still starting answers too.
-      if (boxSaid.current === null) connRef.current?.send({ cmd: 'dump' });
+      if (boxSaid.current === null) {
+        askedAt.current = performance.now();
+        void connRef.current?.send({ cmd: 'dump' });
+      }
     }
     else if ('ev' in m && m.ev === 'pad') onPad(m);
     else if ('ev' in m && m.ev === 'key') onKey(m);
@@ -299,8 +326,8 @@ export function App() {
         connRef.current = null;
         refusedPaths.current = [];
         sentSets.current = {};
-        dumpWaiter.current?.(null);
-        dumpWaiter.current = null;
+        for (const take of dumpWaiters.current) take(null);
+        dumpWaiters.current.clear();
         setVerifiedCode(null);
         setLastSavedDemo(null);
         setConn(null);
@@ -333,7 +360,10 @@ export function App() {
   /** The box on the other end may be a different one next time: what it said about its work does not carry over. */
   function forgetBox() {
     boxSaid.current = null;
-    markHolds('ours');
+    held.current.clear();
+    askedAt.current = -ASK_GAP_MS;
+    silent.current = false;
+    markHolds(connRef.current && !connRef.current.simulated ? 'unknown' : 'ours');     // the virtual box starts with this page's project
     forgetNews();
     forgetPattern();
   }
@@ -363,7 +393,8 @@ export function App() {
     store('box_saves', ids);
   }
 
-  /** True when Save to box writes this page's whole project: it was replaced here, or the box does not hold its last save. */
+  /** True when Save to box writes this page's whole project: it was replaced here, or the box does not hold its last save
+   *  (or has not said yet). Nothing on such a box is the page's, and it does not hear changes made here. */
   const appWins = () => replacedProject.current || holdsRef.current !== 'ours';
 
   /** The project with its team id, made here the first time a box or a file needs one. */
@@ -425,14 +456,24 @@ export function App() {
     }
     try {
       setProject((p) => setPath(p, path, value));
-      if (holdsRef.current !== 'ours' && path.startsWith('beat.')) setReplacement(true);     // this box never hears it, so no box's beat may replace it
-      if (appWins() || waitsForSave(path, value, boxSounds.current)) return;
-      const box = connRef.current;                         // not conn: clicks that waited come through the box's message handler
-      if (box) sentSets.current[path] = (sentSets.current[path] ?? 0) + 1;
-      void box?.send({ set: path, v: value });
+      sendChange(path, value);
     } catch (e) {
       console.warn(e);
     }
+  }
+
+  /** A change on this page, for the box. Until the box says whose work it holds, the change waits here. */
+  function sendChange(path: string, value: unknown) {
+    if (holdsRef.current === 'unknown') {
+      held.current.delete(path);                           // the newest change goes last
+      held.current.set(path, value);
+      return askWhose();
+    }
+    if (holdsRef.current !== 'ours' && path.startsWith('beat.')) setReplacement(true);     // this box never hears it, so no box's beat may replace it
+    if (appWins() || waitsForSave(path, value, boxSounds.current)) return;
+    const box = connRef.current;                           // not conn: clicks that waited come through the box's message handler
+    if (box) sentSets.current[path] = (sentSets.current[path] ?? 0) + 1;
+    void box?.send({ set: path, v: value });
   }
 
   /** The brief is app data, so it is not sent to the box on every key press: Save to box carries it. */
@@ -447,6 +488,7 @@ export function App() {
     store('project_replaced', pending);
     if (pending) {
       forgetNews();
+      held.current.clear();
       refusedPaths.current = [];
       sentSets.current = {};
     }
@@ -521,13 +563,12 @@ export function App() {
     }
   }
 
-  const clipFiles = (): BoxFile[] =>
-    Object.entries(clips).map(([name, wav]) => ({ path: `/sounds/${name}.wav`, data: wav }));
-
   async function requestBoxProject(active: BoxConnection): Promise<unknown> {
     let timer: ReturnType<typeof setTimeout> | undefined;
+    let take = (_boxProject: unknown) => {};
     const reply = new Promise<unknown>((resolve) => {
-      dumpWaiter.current = resolve;
+      take = resolve;
+      dumpWaiters.current.add(resolve);
       timer = setTimeout(() => resolve(null), 1500);
     });
     try {
@@ -535,7 +576,7 @@ export function App() {
       return await reply;
     } finally {
       clearTimeout(timer);
-      dumpWaiter.current = null;
+      dumpWaiters.current.delete(take);
     }
   }
 
@@ -546,24 +587,25 @@ export function App() {
     const save = newTeamId();
     return writeToBox(label, async (active) => {
       const before = ensureTeam();
-      if (appWins()) {
-        saved = before;
+      const shown = holdsRef.current;                      // what the page says the box holds, before it is asked again
+      const reply = await requestBoxProject(active);
+      const work = workOn(before, reply);
+      const ask = mustAsk(work, shown, replacedProject.current, silent.current);
+      silent.current = work === 'unknown';
+      if (ask && work !== 'ours') throw new Error(pressAgain(work));       // nothing is written yet
+      if (replacedProject.current || work !== 'ours') {
+        saved = projectRef.current;
       } else {
-        const reply = await requestBoxProject(active);
-        const work = workOn(before, reply);
-        if (work !== 'ours') {        // the box did not say so when it connected: warn before writing over it
-          markHolds(work);
-          throw new Error(pressAgain(work));
-        }
         if (projectRef.current !== before) throw new Error('The project changed while reading the box. Press Save to box again.');
         const taken = takeBoxBeat(before, reply, boxSounds.current);
         if (!taken) throw new Error('The box did not send its beat. Press Save to box again.');
-        saved = taken;
+        saved = [...held.current].reduce((p, [path, value]) => (path.startsWith('beat.') ? setPath(p, path, value) : p), taken);
       }
       setProject((current) => current === before ? saved : current);
+      held.current.clear();                                // they are in this save
       if (!active.simulated) rememberSaves(withTry(saves.current!, save));
       onBox = active.simulated ? saved : withSave(saved, save);
-      return [...clipFiles(), { path: '/project.json', data: JSON.stringify(onBox, null, 1) }, { path: '/my_box.py', data: code }];
+      return [...clipFilesForBox(saved.sounds, clips), { path: '/project.json', data: JSON.stringify(onBox, null, 1) }, { path: '/my_box.py', data: code }];
     }, () => {
       setReplacement(false);
       markHolds('ours');
@@ -693,6 +735,7 @@ export function App() {
             soundDraft={soundDraft}
             onSoundDraft={(change) => setSoundDraft((d) => ({ ...d, ...(typeof change === 'function' ? change(d) : change) }))}
             onAddSound={addSound} onClip={addClip}
+            onBoxProject={conn && !appWins() && !busy ? () => requestBoxProject(conn) : undefined}
             onUsed={markAnswerUsed}
             onBeatTransport={(action) => conn?.send({ cmd: 'beat', action })}
             onHand={conn ? (conn.simulated ? (hand) => conn.send({ hand }) : undefined) : virtualHand}

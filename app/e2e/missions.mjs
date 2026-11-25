@@ -83,8 +83,11 @@ const onBox = async () => {
 /** A field by the exact words above it. */
 const field = (words) => page.locator('main label').filter({ has: page.locator(`xpath=./span[normalize-space()="${words}"]`) }).locator('input, textarea, select');
 const save = async () => {
-  await button('Save to box').click();
-  await button('Save to box').waitFor({ timeout: 30_000 });
+  await page.getByRole('banner').getByRole('button', { name: 'Save to box', exact: true }).click();
+  await page.waitForFunction(() => {
+    const button = document.querySelector('header.top button.primary');
+    return button?.textContent === 'Save to box' && !button.disabled;
+  }, null, { timeout: 30_000 });
   await page.waitForTimeout(3500);          // the box restarts
 };
 const check = (ok, text) => {
@@ -186,18 +189,30 @@ try {
 
   await open('Code');
   check(!/shake|tilt|swipe/i.test(await field('What do you want?').getAttribute('placeholder')), 'the example on the Code page needs no sensor');
-  await field('What do you want?').fill('Show HELLO when I hit pad 1');
+  await field('What do you want?').fill('When I press pad 16, show READY on the screen. Keep what the pad already does.');
   await button("Copy prompt for your team's AI chat").click();
   const starterCode = firmware(box.code);
   check(await page.locator('.cm-content').evaluate((e, line) => e.innerText.includes(line), 'def pad_hit(n):'), 'the code page has the pad 16 hook');
-  const answer = starterCode.replace('    if n == 15:\n', '    if n == 0:\n        box.screen.text("HELLO")\n    if n == 15:\n');
-  check(answer !== starterCode, 'the same hook is there to add to');
+  const answer = starterCode.replace('box.screen.text("DROP!")', 'box.screen.text("READY")');
+  check(answer !== starterCode, 'the same hook is there to change');
   await field('Paste the answer here').fill('```python\n' + answer + '```');
   await button('Show the changes').click();
   await button('Accept changes').click();
   await button('Run on box').click();
   await page.waitForTimeout(6000);
   await ticked(5);
+  await open('Play');
+  check((await press(16)).screen.includes('READY'), 'pad 16 on the box shows READY');
+
+  await open('Code');
+  await page.locator('.cm-content').click();
+  await page.keyboard.press('ControlOrMeta+a');
+  await page.keyboard.insertText(answer.replace('def pad_hit(n):', 'def pad_hit(n)'));
+  await button('Run on box').click();
+  await page.getByText(/missing colon/i).first().waitFor({ timeout: 15_000 });
+  await button('Back to last working').click();
+  await page.waitForFunction(() => document.querySelector('.cm-content')?.textContent.includes('def pad_hit(n):'), null, { timeout: 15_000 });
+  await save();
 
   await open('Box');
   await field("Who it's for").fill('kids on my block');

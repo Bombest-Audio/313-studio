@@ -301,14 +301,47 @@ try {
   // The same, when the box never answers the question it is asked on connect: the save asks again, and warns first.
   await plugIn(theirs, true);
   check(!(await says(note)), 'a box that does not answer is not called another team');
+  const sentAny = (bit) => page.evaluate((b) => window.__sent.some((text) => text.includes(b)), bit);
+  await open('Beat');
+  await button('Faster').click();
+  await page.locator('button[aria-label$="snare, step 6"]').click();
+  await page.waitForTimeout(2000);
+  check(!(await sentAny('"set"')), 'a change waits while the box has not said whose work it holds');
+  await open('Code');
+  await button('Run on box').click();
+  await page.getByRole('alert').getByText('Run failed: the box did not say whose work it has.').waitFor({ timeout: 5000 });
+  check(!(await sentAny('\u0003')) && !(await sentAny('\u0001')), 'Run stops nothing and writes nothing on a box that has not said');
+  await plugIn(theirs, true);
   await save();
-  await page.getByText('The box did not send its beat. Press Save to box again.').waitFor({ timeout: 5000 });
-  check(true, 'with no answer Save to box says so, as before');
+  await page.getByRole('alert').getByText('the box did not say whose work it has. Press Save to box again to put yours on it.').waitFor({ timeout: 5000 });
+  check(!(await sentAny('\u0003')), 'with no answer Save to box says so, and writes nothing');
   await page.evaluate(() => localStorage.setItem('test:mute', 'no'));
   await save();
   check(await says(note) && (await boxProject()).brief.team === 'them5678', 'when it answers at last, the first press warns and writes nothing');
   await save();
   check(!(await says(note)), 'the second press puts ours on it');          // what it holds is checked below: asking it now would tell the page too
+
+  // A box of ours that is slow to say so: what was changed meanwhile reaches it once it does.
+  const slowBox = await boxProject();
+  await plugIn(slowBox, true);
+  await open('Beat');
+  await button('Faster').click();
+  await page.waitForTimeout(1700);
+  check(!(await sentAny('"set"')), 'a change waits for our own slow box too');
+  await page.evaluate(() => localStorage.setItem('test:mute', 'no'));
+  await button('Faster').click();
+  await page.waitForTimeout(1500);
+  const tempo = (await project()).beat.tempo;
+  check(tempo === slowBox.beat.tempo + 10 && (await boxProject()).beat.tempo === tempo, 'and reaches it when the box answers');
+  await plugIn(theirs);
+  await open('Code');
+  await button('Run on box').click();
+  await page.waitForTimeout(6000);
+  check((await boxProject()).brief.team === ours, 'Run on a box the page says is another team\'s puts our whole project on it');
+  await plugIn(theirs, true);
+  await page.evaluate(() => localStorage.setItem('test:mute', 'no'));
+  await save();
+  await save();
 
   // Their file on our Chromebook: we stay us.
   await open('Box');

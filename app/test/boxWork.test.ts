@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  boxWork, COPY_NOTE, engineIsOld, NONE_NOTE, OLD_ENGINE_NOTE, OTHER_TEAM_NOTE, pressAgain, readSaves, saveNote, saveOn, teamOn, withSave, withTry,
+  boxWork, COPY_NOTE, engineIsOld, isBoxProject, mustAsk, NONE_NOTE, OLD_ENGINE_NOTE, OTHER_TEAM_NOTE, pressAgain, readSaves, saveNote, SILENT_NOTE, saveOn, teamOn, withSave, withTry,
   type SaveState,
 } from '../src/project/boxWork';
 import { importedHere, withTeam } from '../src/project/brief';
@@ -75,8 +75,12 @@ describe('whose work a box holds', () => {
     expect(work(ours, starter(), ['save0002'], true)).toBe('ours');
   });
 
-  it('no answer is nothing against it', () => {
-    for (const box of [null, undefined, 'x', 7]) expect(work(ours, box, ['save0001'])).toBe('ours');
+  it('a box that sent no whole project has not said', () => {
+    for (const box of [null, undefined, 'x', 7, [], {}, { brief: { team: 'ours1234' } }, { ...ours, beat: null }, { ...ours, pads: {} }, { ...ours, sounds: [] }]) {
+      expect(isBoxProject(box)).toBe(false);
+      for (const simulated of [false, true]) expect(work(ours, box, ['save0001'], simulated)).toBe('unknown');
+    }
+    expect(isBoxProject(starter())).toBe(true);
   });
 
   it('the id goes through an export and an import, and the save id does not', () => {
@@ -89,6 +93,37 @@ describe('whose work a box holds', () => {
     expect(readSaves(['save0001', 'bad id!', 7, 'save0002'])).toEqual(['save0001', 'save0002']);
     expect(readSaves(['save0001', 'save0002', 'save0003', 'save0004'])).toHaveLength(3);
     for (const stored of [null, 'x', {}, 7]) expect(readSaves(stored)).toEqual([]);
+  });
+});
+
+describe('Save to box says what it will write over', () => {
+  it('never asks on a box that is ours', () => {
+    for (const replaced of [false, true]) expect(mustAsk('ours', 'unknown', replaced, false)).toBe(false);
+  });
+
+  it("asks before another team's work even when this page has a new project for the box", () => {
+    for (const replaced of [false, true]) {
+      expect(mustAsk('other', 'unknown', replaced, false)).toBe(true);
+      expect(mustAsk('other', 'ours', replaced, false)).toBe(true);
+      expect(mustAsk('other', 'other', replaced, false)).toBe(false);       // the page says so already: this press is the answer
+    }
+  });
+
+  it('asks before a copy or an empty box only when the page has not said it yet', () => {
+    for (const work of ['copy', 'none'] as const) {
+      expect(mustAsk(work, 'unknown', false, false)).toBe(true);
+      expect(mustAsk(work, work, false, false)).toBe(false);
+      expect(mustAsk(work, 'unknown', true, false)).toBe(false);            // the page says a new project is waiting
+    }
+  });
+
+  it('asks once about a box that does not answer', () => {
+    for (const replaced of [false, true]) {
+      expect(mustAsk('unknown', 'unknown', replaced, false)).toBe(true);
+      expect(mustAsk('unknown', 'unknown', replaced, true)).toBe(false);
+    }
+    expect(mustAsk('other', 'unknown', false, true)).toBe(true);            // it answers at last, and it is not ours
+    expect(pressAgain('unknown')).toBe(SILENT_NOTE);
   });
 });
 
@@ -132,6 +167,7 @@ describe('the line about saving', () => {
 
   it('says nothing when there is nothing to say, or no box', () => {
     expect(at()).toBeNull();
+    expect(at({ holds: 'unknown' })).toBeNull();
     expect(at({ connected: false, replaced: true, holds: 'other', carried: true })).toBeNull();
   });
 
