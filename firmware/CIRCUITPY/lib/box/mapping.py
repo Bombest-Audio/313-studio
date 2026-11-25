@@ -1,12 +1,14 @@
 # Turning knob and sensor readings into sound settings, and gestures into actions. Pure Python.
 # A target is a dotted path into project.json, with "selected" standing for the selected pad's sound:
-#   "selected.tone_hz", "sounds.bass.pitch", "fx.echo.mix", "beat.tempo", "beat.swing", "volume", or "none".
+#   "selected.tone_hz", "sounds.bass.pitch", "all.tone_hz" (every sound the synth makes), "fx.echo.mix",
+#   "beat.tempo", "beat.swing", "volume", or "none".
 
 ACTIONS = ("none", "tempo_up", "tempo_down", "next_pattern", "prev_pattern",
            "randomize", "clear", "toggle_play")
 
 # Settings a knob or sensor may drive. The app offers exactly these; anything else is refused.
 SOUND_PARAMS = ("pitch", "decay_ms", "attack_ms", "tone_hz", "volume", "fx")
+ALL_PARAMS = ("tone_hz", "decay_ms", "attack_ms")     # for "all.". No volume: a silent label sound must stay silent
 GLOBAL_TARGETS = ("fx.echo.mix", "fx.echo.feedback", "fx.crush", "fx.drive", "beat.tempo", "beat.swing", "volume")
 
 
@@ -19,7 +21,7 @@ def resolve(target, selected_sound):
         return None if selected_sound is None else "sounds.%s.%s" % (selected_sound, parts[1])
     if parts[0] == "sounds" and len(parts) == 3 and parts[2] in SOUND_PARAMS:
         return target
-    if target in GLOBAL_TARGETS:
+    if target in GLOBAL_TARGETS or (parts[0] == "all" and len(parts) == 2 and parts[1] in ALL_PARAMS):
         return target
     return None
 
@@ -142,6 +144,12 @@ DRIVE_MAX = 0.95
 CRUSH_MAX_BITS = 12
 FX_OFF = 0.01
 
+# The echo mix that box.effects stores for "no echo". Echo.c (10.3.2) doubles the mix setting, and when the result is
+# 0.01 or less (a setting of 0.005 or less) it copies its input and neither reads nor writes its delay buffer. The old
+# echo then stays in the buffer and plays the next time the mix goes up, however much later. 0.006 keeps the buffer
+# filling (with no repeats, so the old echo is gone after one echo time) and plays it at 0.012, about -38 dB.
+ECHO_QUIET = 0.006
+
 
 def dirt_settings(drive, crush):
     """fx.drive and fx.crush in, ((drive, mix), (drive, mix)) out: one pair for each Distortion stage."""
@@ -182,6 +190,8 @@ def _knob_parts(path, value, semitones):
         return "PITCH", "%+d" % round(semitones)
     if path == "beat.swing":
         return "SWING", "%d%%" % round(value * 100)
+    if path == "fx.echo.mix" and value <= ECHO_QUIET:
+        value = 0
     param = path.split(".")[-1]
     if path in _PARTS:
         label = _PARTS[path]

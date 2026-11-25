@@ -7,7 +7,15 @@ from . import project as projectmod
 from . import validate
 
 
+# The effect settings team code can change (box.effects), with the ranges project.check_fx allows.
+FX_RANGES = {"fx.drive": (0, 1), "fx.crush": (0, 1), "fx.echo.mix": (0, 1), "fx.echo.feedback": (0, 0.95),
+             "fx.echo.time_ms": (20, 500)}
 CACHE_MAX = 48                # most results a memo keeps. When it fills it is emptied, so it can't grow without limit
+
+
+def _is_note(sound):
+    """A sound the synth makes and you can hear: not a recording, not a silent label."""
+    return bool(sound) and sound["wave"] != "clip" and sound["volume"] > 0
 
 
 def clamp_swing(value):
@@ -41,12 +49,26 @@ class Settings:
             return self.beat.tempo
         if path == "beat.swing":
             return self.beat.swing
+        if path.startswith("all."):
+            return self._all_value(path[4:])
         node = self.project
         for part in path.split("."):
             if not isinstance(node, dict) or part not in node:
                 return None
             node = node[part]
         return node if isinstance(node, (int, float)) else None
+
+    def _all_value(self, param):
+        """What an "all." target reads: the selected sound if it is a note, else the first pad's that is (pads, because
+        a dict has no order on the box). None if no pad plays a note."""
+        sounds = self.project["sounds"]
+        picked = sounds.get(self.selected_sound())
+        if _is_note(picked):
+            return picked[param]
+        for name in self.project["pads"]:
+            if _is_note(sounds.get(name)):
+                return sounds[name][param]
+        return None
 
     def apply(self, target, value):
         """A knob or a sensor drives a mapping target (docs/project-format.md) to a value."""
@@ -57,6 +79,10 @@ class Settings:
             self.beat.tempo = value
         elif path == "beat.swing":
             self.beat.swing = clamp_swing(value)
+        elif path.startswith("all."):
+            for sound in self.project["sounds"].values():
+                if sound["wave"] != "clip":
+                    sound[path[4:]] = value
         else:
             projectmod.set_path(self.project, path, value)
             self._tell_hardware(path, value)
@@ -73,6 +99,20 @@ class Settings:
         if not err:
             self._tell_hardware(path, stored)
         return err
+
+    def set_fx(self, values):
+        """Team code sets effects: {path: number}, for the paths in FX_RANGES. Numbers are pulled into range. The
+        hardware is told once, and only if something changed. Returns True if it did."""
+        changed = False
+        for path, value in values.items():
+            lo, hi = FX_RANGES[path]
+            value = projectmod.clamp(value, lo, hi)
+            if value != self.get(path):
+                projectmod.set_path(self.project, path, value)
+                changed = True
+        if changed:
+            self.apply_fx()
+        return changed
 
     def apply_fx(self):
         """Send every effect setting to the hardware."""
