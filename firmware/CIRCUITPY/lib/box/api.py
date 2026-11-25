@@ -1,9 +1,10 @@
 # The objects a team's my_box.py talks to: box.sounds, box.pads, box.knobs, box.motion, box.hand, box.screen,
-# box.midi, box.addons. Each one forwards to the running engine (set in bind()). Without an engine (tests, the
+# box.midi, box.addons, box.effects. Each one forwards to the running engine (set in bind()). Without an engine (tests, the
 # app's code checker) they keep their values and do nothing, so importing my_box.py never needs hardware.
 # Documented for students in docs/box-api.md; keep the two in step (that page is also Gemini's cheat sheet).
 
-from .project import PAD_COUNT, need_number
+from .mapping import ECHO_QUIET
+from .project import PAD_COUNT, WAVES, need_number
 from .validate import is_index
 
 _engine = None
@@ -40,6 +41,9 @@ def _sound_property(attr):
     return property(get, put)
 
 
+SYNTH_WAVES = tuple(w for w in WAVES if w != "clip")      # a recording is not a wave the synth can make
+
+
 class Sound:
     def __init__(self, name):
         self.name = name
@@ -51,8 +55,20 @@ class Sound:
     volume = _sound_property("volume")
     fx = _sound_property("fx")
 
+    @property
+    def wave(self):
+        return _engine.project["sounds"][self.name]["wave"] if _engine else "sine"
+
+    @wave.setter
+    def wave(self, value):
+        if value not in SYNTH_WAVES:
+            raise ValueError("wave needs one of: %s. It got %r." % (", ".join(SYNTH_WAVES), value))
+        if _engine:
+            _engine.project["sounds"][self.name]["wave"] = value
+
     def __getattr__(self, attr):      # only called for names that don't exist: a friendly typo message
-        raise AttributeError("a sound has no setting called %s. Try one of: %s" % (attr, ", ".join(_SOUND_ATTRS)))
+        raise AttributeError("a sound has no setting called %s. Try one of: %s, wave"
+                             % (attr, ", ".join(_SOUND_ATTRS)))
 
     def play(self):
         if _engine:
@@ -88,7 +104,7 @@ class Pads:
 
 
 class Knobs:
-    """TONE, DECAY and FX as 0.0-1.0."""
+    """Knob 1, 2 and 3 from the left (TONE, DECAY and FX on the board) as 0.0-1.0."""
 
     @property
     def tone(self):
@@ -101,6 +117,8 @@ class Knobs:
     @property
     def fx(self):
         return _engine.hw.knob(2) if _engine else 0.0
+
+    one, two, three = tone, decay, fx
 
 
 class Motion:
@@ -179,3 +197,69 @@ class Addons:
 
     def names(self):
         return list(_engine.hw.addons) if _engine else []
+
+
+# box.effects name -> (project path, multiplier from friendly units to project units, an example value)
+_EFFECTS = {
+    "drive": ("fx.drive", 1, "0.5"),
+    "lofi": ("fx.crush", 1, "0.4"),
+    "echo": ("fx.echo.mix", 1, "0.3"),
+    "repeats": ("fx.echo.feedback", 1, "0.4"),
+    "time": ("fx.echo.time_ms", 1000, "0.25"),      # seconds in Python, ms in project.json
+}
+
+
+def _effect_property(name):
+    path, mult, _ = _EFFECTS[name]
+
+    def get(self):
+        value = _engine.settings.get(path) if _engine else 0
+        return 0 if name == "echo" and value <= ECHO_QUIET else value / mult
+
+    def put(self, value):
+        self._change({name: value})
+    return property(get, put)
+
+
+class Effects:
+    """Drive, lo-fi and echo on every sound the synth makes. A recording plays dry."""
+
+    def __init__(self):
+        self._repeats = 0.4           # what repeats goes back to when the echo comes back on
+
+    drive = _effect_property("drive")
+    lofi = _effect_property("lofi")
+    echo = _effect_property("echo")
+    repeats = _effect_property("repeats")
+    time = _effect_property("time")
+
+    def __getattr__(self, attr):
+        raise AttributeError("effects has no setting called %s. Try one of: set, %s" % (attr, ", ".join(_EFFECTS)))
+
+    def set(self, drive=0, lofi=0, echo=0, repeats=0.4, time=None):
+        """Set them all at once. time None keeps the echo time as it is."""
+        values = {"drive": drive, "lofi": lofi, "echo": echo, "repeats": repeats}
+        if time is not None:
+            values["time"] = time
+        self._change(values)
+
+    def _change(self, values):
+        for name in values:
+            need_number(name, values[name], _EFFECTS[name][2])       # every one is checked before anything changes
+        if not _engine:
+            return
+        fx = {}
+        for name in values:
+            path, mult, _ = _EFFECTS[name]
+            fx[path] = values[name] * mult
+        settings = _engine.settings
+        if "echo" in values:
+            stored = settings.get("fx.echo.feedback")
+            kept = stored or settings.get("fx.echo.mix") > ECHO_QUIET       # else the 0 is ours, from "no echo"
+            if values["echo"] <= ECHO_QUIET:
+                self._repeats = values.get("repeats", stored if kept else self._repeats)
+                fx["fx.echo.mix"], fx["fx.echo.feedback"] = ECHO_QUIET, 0   # why not a mix of 0: see mapping.ECHO_QUIET
+            elif "repeats" not in values and not kept:
+                fx["fx.echo.feedback"] = self._repeats
+        if settings.set_fx(fx):
+            _engine.knobs.rearm()      # a knob that is resting must not undo this
