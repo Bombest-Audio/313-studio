@@ -34,6 +34,8 @@ export interface Heard {
   at: number;
   volume: number | null;
   echo: { mix?: number | null; time_ms?: number | null; feedback?: number | null };
+  /** Drive and lo-fi, 0..1. Missing from an engine before 0.2.0: both off. */
+  dirt?: { drive?: number | null; crush?: number | null };
 }
 
 /** The built-in sensors a hello names, or null when it does not say (a box from before the field): null is "not known".

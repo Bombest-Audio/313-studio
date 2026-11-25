@@ -122,6 +122,11 @@ describe('playing what the pretend box played', () => {
     expect(hit).toMatchObject({ volume: 0.5, echo: { mix: 0.2, seconds: 0.25, feedback: 0.3 }, clip: wav });
     expect(hitOf({ ...heard, volume: null, echo: {} }, 0, {})).toMatchObject({ volume: 1, echo: { mix: 0 } });
   });
+  it('carries drive and lo-fi, and takes an older message without them as off', () => {
+    expect(hitOf({ ...heard, dirt: { drive: 0.6, crush: 0.2 } }, 0, {}).dirt).toEqual({ drive: 0.6, crush: 0.2 });
+    expect(hitOf(heard, 0, {}).dirt).toEqual({ drive: 0, crush: 0 });
+    expect(hitOf({ ...heard, dirt: {} }, 0, {}).dirt).toEqual({ drive: 0, crush: 0 });
+  });
 });
 
 describe('the files the pretend box needs', () => {
