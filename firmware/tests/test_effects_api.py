@@ -76,6 +76,11 @@ class SetTests(EffectsCase):
         self.assertEqual(self.fx, before)
         self.assertEqual(self.sends(), 0)
 
+    def test_a_time_in_seconds_is_stored_as_clean_ms(self):
+        for seconds, ms in ((0.45, 450), (0.29, 290), (0.333, 333)):
+            box.effects.time = seconds
+            self.assertEqual(self.fx["echo"]["time_ms"], ms)
+
     def test_a_typo_names_the_real_settings(self):
         with self.assertRaises(AttributeError) as caught:
             box.effects.crush
