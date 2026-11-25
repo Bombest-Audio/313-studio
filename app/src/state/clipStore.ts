@@ -1,12 +1,14 @@
 // Recordings made with the Chromebook mic, kept in IndexedDB so a reload does not lose them before Save to box or
 // Export. Pure logic with the storage passed in, so it is tested without a browser. The hook is useClips.ts.
+import { toBoxRate } from '../audio/wav';
 import { CLIP_NAME, type Clips } from '../project/projectFile';
 import { readBig, updateBig } from '../storage';
 import type { SoundRecipe } from '../project/types';
 
 export const CLIPS_KEY = 'clips';
-/** About 60 two-second recordings (16 kHz mono 16-bit is about 64 KB each). Past this, new ones are not kept. */
-export const CLIP_LIMIT_BYTES = 4_000_000;
+/** About 60 two-second recordings (22,050 Hz mono 16-bit is about 88 KB each). Past this, new ones are not kept. A store
+ *  that was full at the old 16 kHz rate still fits here after its recordings are converted. */
+export const CLIP_LIMIT_BYTES = 5_600_000;
 
 export interface ClipBackend {
   read(key: string): Promise<{ ok: true; value: unknown } | { ok: false }>;
@@ -25,11 +27,11 @@ export type KeepStatus = 'kept' | 'not-kept' | 'too-big' | 'waiting';
 
 export const clipBytes = (clips: Clips) => Object.values(clips).reduce((sum, wav) => sum + wav.length, 0);
 
-/** Clips in a stored value from any version: safe names and bytes only. */
+/** Clips in a stored value from any version: safe names and bytes only, at the box's rate (older ones were 16 kHz). */
 export function readStoredClips(value: unknown): Clips {
   const out: Clips = Object.create(null);
   if (!value || typeof value !== 'object' || Array.isArray(value)) return out;
-  for (const [name, wav] of Object.entries(value)) if (CLIP_NAME.test(name) && wav instanceof Uint8Array) out[name] = wav;
+  for (const [name, wav] of Object.entries(value)) if (CLIP_NAME.test(name) && wav instanceof Uint8Array) out[name] = toBoxRate(wav);
   return out;
 }
 

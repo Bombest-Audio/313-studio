@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   afterLoad, CLIP_LIMIT_BYTES, ClipKeeper, CLIPS_KEY, keepNote, keepUsed, readStoredClips, type ClipBackend,
 } from '../src/state/clipStore';
+import { BOX_RATE, decodeWav, encodeWav } from '../src/audio/wav';
 import type { Clips } from '../src/project/projectFile';
 
 const wav = (n: number, fill = 1) => new Uint8Array(n).fill(fill);
@@ -146,6 +147,13 @@ describe('recorded clips kept on this Chromebook', () => {
     expect(readStoredClips([1, 2])).toEqual({});
     const read = readStoredClips({ ok_name: wav(4), 'bad/name': wav(4), text: 'not bytes' });
     expect(Object.keys(read)).toEqual(['ok_name']);
+  });
+
+  it('converts recordings kept at the old 16 kHz rate', () => {
+    const old = encodeWav(new Float32Array(1600).fill(0.2), 16000);
+    const read = readStoredClips({ old });
+    expect(decodeWav(read.old)).toMatchObject({ rate: BOX_RATE, plain: true });
+    expect(readStoredClips(read).old).toBe(read.old);
   });
 
   it('notes are short and plain for students', () => {

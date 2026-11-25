@@ -1,5 +1,9 @@
-// Recording a sound: the Chromebook mic gives us audio, the box wants a small WAV (16 kHz mono 16-bit, docs/project-format.md).
-export const BOX_RATE = 16000;
+// Sound files for the box: the Chromebook mic gives us audio, the box wants a small WAV (22,050 Hz mono 16-bit). That is
+// the rate the box's own mixer runs at (firmware/CIRCUITPY/lib/box/audiobudget.py), and it refuses any other.
+// Two seconds is about 88 KB. At 16 kHz, the old rate, it was 64 KB, so saving a recording takes about a third longer.
+import type { SoundRecipe } from '../project/types';
+
+export const BOX_RATE = 22050;
 export const MAX_SECONDS = 2;
 
 /** Cut quiet audio from the start and the end, keeping a small cushion so the sound does not click. */
@@ -66,4 +70,67 @@ export function prepareClip(samples: Float32Array, fromRate: number): Uint8Array
   const trimmed = trimSilence(samples);
   const small = resample(trimmed, fromRate, BOX_RATE).slice(0, BOX_RATE * MAX_SECONDS);
   return encodeWav(normalise(small), BOX_RATE);
+}
+
+/** The sound inside a plain PCM WAV (8 or 16-bit), mixed down to one channel. Null when it is anything else. */
+export function decodeWav(wav: Uint8Array): { samples: Float32Array; rate: number; plain: boolean } | null {
+  const view = new DataView(wav.buffer, wav.byteOffset, wav.byteLength);
+  const tag = (at: number) => String.fromCharCode(...wav.subarray(at, at + 4));
+  if (wav.length < 44 || tag(0) !== 'RIFF' || tag(8) !== 'WAVE') return null;
+  let channels = 0, rate = 0, bits = 0;
+  for (let at = 12; at + 8 <= wav.length;) {
+    const size = view.getUint32(at + 4, true);
+    const body = at + 8;
+    if (tag(at) === 'fmt ' && body + 16 <= wav.length) {
+      if (view.getUint16(body, true) !== 1) return null;                     // not plain PCM
+      channels = view.getUint16(body + 2, true);
+      rate = view.getUint32(body + 4, true);
+      bits = view.getUint16(body + 14, true);
+    } else if (tag(at) === 'data') {
+      if (channels < 1 || rate < 1 || (bits !== 8 && bits !== 16)) return null;
+      const bytes = bits / 8;
+      const frames = Math.floor(Math.min(size, wav.length - body) / (bytes * channels));
+      const samples = new Float32Array(frames);
+      for (let i = 0; i < frames; i++) {
+        let sum = 0;
+        for (let c = 0; c < channels; c++) {
+          const spot = body + (i * channels + c) * bytes;
+          sum += bits === 16 ? view.getInt16(spot, true) / 32768 : (wav[spot] - 128) / 128;
+        }
+        samples[i] = sum / channels;
+      }
+      return { samples, rate, plain: channels === 1 && bits === 16 };
+    }
+    at = body + size + (size % 2);                                           // parts of a WAV start on even bytes
+  }
+  return null;
+}
+
+/** A WAV at the box's rate. One that already is comes back as the same object, and so does one we can't read. */
+export function toBoxRate(wav: Uint8Array): Uint8Array {
+  const sound = decodeWav(wav);
+  if (!sound || (sound.plain && sound.rate === BOX_RATE)) return wav;
+  return encodeWav(resample(sound.samples, sound.rate, BOX_RATE), BOX_RATE);
+}
+
+/** The same WAV, quieter. Volume 1 (or a WAV we can't read) comes back as the same object. */
+export function bakeVolume(wav: Uint8Array, volume: number): Uint8Array {
+  const level = Math.min(1, Math.max(0, volume));
+  const sound = level === 1 ? null : decodeWav(wav);
+  return sound ? encodeWav(sound.samples.map((s) => s * level), sound.rate) : wav;
+}
+
+/**
+ * The recordings as they are written to a box. The box plays a recording as loud as its file is: it has no volume of
+ * its own for one (play_clip in firmware/CIRCUITPY/lib/box/hw.py). So the sound's volume goes into the file here.
+ * If two sounds share a recording, the louder one wins. Export and the virtual box use the recordings as they were made.
+ */
+export function clipsForBox(sounds: Record<string, Partial<SoundRecipe>>, clips: Record<string, Uint8Array>): Record<string, Uint8Array> {
+  const volumes: Record<string, number> = {};
+  for (const sound of Object.values(sounds)) {
+    if (sound?.wave !== 'clip' || typeof sound.clip !== 'string') continue;
+    const name = sound.clip.replace(/\.wav$/i, '');
+    volumes[name] = Math.max(volumes[name] ?? 0, typeof sound.volume === 'number' ? sound.volume : 1);
+  }
+  return Object.fromEntries(Object.entries(clips).map(([name, wav]) => [name, bakeVolume(wav, volumes[name] ?? 1)]));
 }
