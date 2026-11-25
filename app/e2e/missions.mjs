@@ -154,6 +154,7 @@ try {
   await page.getByLabel('One person in it').fill('my cousin, 7, loves loud sounds');
   await page.getByLabel('What they need').fill('a loud toy that is easy');
   await ticked(6);                           // the card was picked in workshop 1
+  await page.waitForTimeout(500);            // the last letters typed reach storage
   const kept = await page.evaluate(() => localStorage.getItem('313studio:project'));
   await pickCard();
   check(questions === 0 && kept === await page.evaluate(() => localStorage.getItem('313studio:project')), 'picking the same box again keeps the work and asks nothing');
