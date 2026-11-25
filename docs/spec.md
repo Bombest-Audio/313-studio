@@ -19,7 +19,8 @@ theme M.I.C.: Music Impact Community) build a music product for a community they
   pastes the answer back, and the app shows the changes to accept. The Sounds page does the same for a sound recipe.
   The app itself makes no AI call and holds no key. An AI log records what was asked, accepted and changed (judging
   gives 15% to use of AI).
-- **Virtual box**: the same sounds through the Chromebook speaker, so teammates work without the hardware.
+- **Virtual box**: the box's own engine running in the page, with sound through the Chromebook. All seven missions work
+  on it with no hardware. Work made there goes to the next real box with Save to box.
 
 ## Missions (the app walks teams through these)
 
