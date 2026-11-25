@@ -47,14 +47,39 @@ describe('a ringing note', () => {
 function fakeContext() {
   const sources: FakeNode[] = [];
   const nodes: FakeNode[] = [];
+  type Event = { kind: 'set' | 'ramp' | 'target'; t: number; v: number; tc: number };
+  /** Keeps its calls, and works out its value at any time by the rules of Web Audio. */
   class FakeParam {
     calls: [string, ...number[]][] = [];
-    constructor(public value = 0) {}
-    setValueAtTime(v: number, t: number) { this.calls.push(['set', v, t]); this.value = v; }
-    linearRampToValueAtTime(v: number, t: number) { this.calls.push(['ramp', v, t]); }
+    private events: Event[] = [];
+    constructor(private first = 0) {}
+    set value(v: number) { this.add({ kind: 'set', t: context.currentTime, v, tc: 0 }); }
+    setValueAtTime(v: number, t: number) { this.calls.push(['set', v, t]); this.add({ kind: 'set', t, v, tc: 0 }); }
+    linearRampToValueAtTime(v: number, t: number) { this.calls.push(['ramp', v, t]); this.add({ kind: 'ramp', t, v, tc: 0 }); }
     exponentialRampToValueAtTime(v: number, t: number) { this.calls.push(['exp', v, t]); }
-    setTargetAtTime(v: number, t: number) { this.calls.push(['target', v, t]); this.value = v; }
-    cancelScheduledValues(t: number) { this.calls.push(['cancel', t]); }
+    setTargetAtTime(v: number, t: number, tc: number) { this.calls.push(['target', v, t]); this.add({ kind: 'target', t, v, tc }); }
+    cancelScheduledValues(t: number) { this.calls.push(['cancel', t]); this.events = this.events.filter((e) => e.t < t); }
+    cancelAndHoldAtTime(t: number) {
+      this.calls.push(['hold', t]);
+      const v = this.at(t);
+      const next = this.events.find((e) => e.t > t);
+      this.events = this.events.filter((e) => e.t <= t);
+      if (next?.kind === 'ramp') this.add({ ...next, t, v });
+      else if (this.events.at(-1)?.kind === 'target') this.add({ kind: 'set', t, v, tc: 0 });
+    }
+    private add(event: Event) { this.events = [...this.events, event].sort((a, b) => a.t - b.t); }
+    at(t: number): number {
+      let from = this.first, since = 0;
+      let target: Event | null = null;
+      const now = (time: number) => (target ? target.v + (from - target.v) * Math.exp(-(time - since) / target.tc) : from);
+      for (const e of this.events) {
+        if (e.t > t) return e.kind === 'ramp' ? from + ((e.v - from) * (t - since)) / (e.t - since) : now(t);
+        from = e.kind === 'target' ? now(e.t) : e.v;
+        target = e.kind === 'target' ? e : null;
+        since = e.t;
+      }
+      return now(t);
+    }
   }
   class FakeNode {
     gain = new FakeParam(1);
@@ -112,6 +137,39 @@ describe('the virtual box', () => {
     expect(sources).toHaveLength(MAX_NOTES + 1);
     expect(sources[0].stopped).toHaveLength(2);
   });
+  it('a note hit again in its attack keeps rising until it is let go, then falls from there', () => {
+    const { box, sources, context } = fakeContext();
+    const swell: SoundRecipe = { ...tone, attack_ms: 200, decay_ms: 600 };
+    box.play(swell, { name: 'a' });                            // starts at 0.005
+    context.currentTime = 0.1;
+    box.play(swell, { name: 'a', at: 40 });                    // so it is let go at 0.14
+    const level = (t: number) => sources[0].to[0].gain.at(t);
+    expect(level(0.1)).toBeCloseTo(0.8 * 0.475, 6);
+    expect(level(0.12)).toBeCloseTo(0.8 * 0.575, 6);           // no hole before the new hit
+    expect(level(0.14)).toBeCloseTo(0.8 * 0.675, 6);
+    expect(level(0.24)).toBeCloseTo(0.8 * (0.675 - 0.1 / 0.6), 6);
+    expect(level(0.14 + 0.675 * 0.6)).toBeCloseTo(0, 6);
+  });
+  it('a note that makes room for a new one fades from where it is', () => {
+    const { box, sources, context } = fakeContext();
+    for (let i = 0; i < MAX_NOTES; i++) box.play(tone, { name: 'a' });
+    context.currentTime = 0.3;
+    box.play(tone, { name: 'a', at: 40 });                     // all were let go and are as quiet as each other: the first makes room
+    const level = (t: number) => sources[0].to[0].gain.at(t);
+    const before = level(0.3);
+    expect(before).toBeGreaterThan(0.1);
+    for (let t = 0.3; t < 0.4; t += 0.001) expect(level(t)).toBeLessThanOrEqual(before + 1e-9);
+    expect(level(0.34)).toBeCloseTo(0.8 * (1 - 0.334 / 0.4), 6);
+    expect(level(0.356)).toBeLessThan(0.001);
+  });
+  it('a note that makes room before it ever starts stays silent', () => {
+    const { box, sources, context } = fakeContext();
+    for (let i = 0; i < MAX_NOTES; i++) box.play(tone, { name: 'a', at: 40 });
+    context.currentTime = 0.001;
+    box.play(tone, { name: 'a' });
+    const cut = sources.find((s) => s.stopped.length === 2)!;
+    for (let t = 0; t < 0.04; t += 0.001) expect(cut.to[0].gain.at(t)).toBe(0);
+  });
   it('sends notes through the effects, and recordings only through the volume', () => {
     const { box, sources, reaches } = fakeContext();
     box.play(tone, { name: 'a' });
@@ -130,6 +188,23 @@ describe('the virtual box', () => {
     expect(sources[0].stopped[0]).toBeLessThan(0.53);
     expect(sources[1].started).toBeCloseTo(0.505, 6);
     expect(sources[1].stopped).toEqual([]);
+  });
+  it('lets a beat step take over from a pad, when the pad comes while the step waits its turn', () => {
+    const { box, sources, context } = fakeContext();
+    box.play(clipSound, { name: 'a', clip: wav });
+    context.currentTime = 0.1;
+    box.play(clipSound, { name: 'beat', clip: wav, at: 40 });
+    context.currentTime = 0.108;
+    box.play(clipSound, { name: 'pad', clip: wav });
+    const [first, beat, pad] = sources;
+    expect(first.stopped.at(-1)).toBeLessThan(0.13);          // cut by the pad, not by the later step
+    expect(beat.stopped).toEqual([]);
+    expect(pad.started).toBeCloseTo(0.113, 6);
+    expect(pad.stopped.at(-1)).toBeCloseTo(0.156, 6);
+    context.currentTime = 0.15;
+    box.play(clipSound, { name: 'last', clip: wav });
+    expect(pad.stopped.at(-1)).toBeCloseTo(0.156, 6);         // already cut: a later cut does not stretch it
+    expect(beat.stopped.at(-1)).toBeLessThan(0.18);
   });
   it('plays nothing for a recording it can not read, and lets the last one ring', () => {
     const { box, sources } = fakeContext();
@@ -156,6 +231,27 @@ describe('the virtual box', () => {
     const jump = delay.delayTime.calls.at(-1)!;
     expect(jump[1]).toBeCloseTo(0.4 - 128 / 48000, 4);
     expect(jump[2]).toBeGreaterThan(1);                       // after the echo has gone quiet
+  });
+  it('gives the filter the same peak as the box, in the unit Web Audio wants', () => {
+    const { box, nodes } = fakeContext();
+    box.play({ ...tone, tone_hz: 2000, resonance: 5 }, { name: 'a' });
+    expect(nodes.find((n) => n.kind === 'filter')!.Q.at(0)).toBeCloseTo(13.98, 2);
+  });
+  it('plays a sound from the page at full volume with no effects, whatever the box was set to', () => {
+    const { box, sources, nodes, context, reaches } = fakeContext();
+    box.play(tone, { name: 'a', dirt: { drive: 0.5, crush: 0 }, echo: { mix: 0.4, seconds: 0.4, feedback: 0.3 }, volume: 0 });
+    const boxNodes = new Set(nodes);
+    context.currentTime = 1;
+    box.play(tone, { name: 'b' });
+    box.play(clipSound, { name: 'c', clip: wav });
+    for (const source of sources.slice(1)) {
+      let node = source.to[0];
+      const path = [];
+      for (; node.kind !== 'speaker'; node = node.to[0]) path.push(node);
+      expect(path.some((n) => boxNodes.has(n))).toBe(false);   // none of the box's own volume or effects is on the way
+      expect(path.slice(1).map((n) => n.gain.at(2)).every((v) => v > 0)).toBe(true);
+      expect(reaches(source, 'speaker')).toBe(true);
+    }
   });
   it('leaves settings alone when a sound is played from the page', () => {
     const { box, nodes } = fakeContext();
