@@ -16,7 +16,8 @@ export function trimSilence(samples: Float32Array, threshold = 0.02, cushion = 1
   return samples.slice(Math.max(0, first - cushion), Math.min(samples.length, last + 1 + cushion));
 }
 
-/** Change the sample rate with straight-line blending between neighbours. Good enough for a drum hit or a voice. */
+/** Change the sample rate. Going up, straight-line blending between neighbours is good enough for a drum hit or a voice.
+ *  Going down, sounds too high for the new rate are taken out first, or they would come back as wrong, lower tones. */
 export function resample(samples: Float32Array, fromRate: number, toRate: number): Float32Array {
   if (fromRate === toRate) return samples;
   const length = Math.floor((samples.length * toRate) / fromRate);
@@ -24,11 +25,31 @@ export function resample(samples: Float32Array, fromRate: number, toRate: number
   const step = fromRate / toRate;
   for (let i = 0; i < length; i++) {
     const pos = i * step;
+    if (step > 1) {
+      out[i] = lowPassed(samples, pos, step);
+      continue;
+    }
     const a = Math.floor(pos);
     const b = Math.min(a + 1, samples.length - 1);
     out[i] = samples[a] + (samples[b] - samples[a]) * (pos - a);
   }
   return out;
+}
+
+const REACH = 10;                         // how far the low-pass looks each way, in samples at the new rate
+const PASS = 0.92;                        // it starts a little under the highest tone the new rate can hold
+
+/** The sound at one place, through a windowed-sinc low-pass for a rate `step` times lower. */
+function lowPassed(samples: Float32Array, pos: number, step: number): number {
+  const reach = REACH * step;
+  let sum = 0, weights = 0;
+  for (let j = Math.max(0, Math.ceil(pos - reach)); j <= Math.min(samples.length - 1, pos + reach); j++) {
+    const x = (Math.PI * (j - pos) * PASS) / step;
+    const weight = (x === 0 ? 1 : Math.sin(x) / x) * (0.5 + 0.5 * Math.cos((Math.PI * (j - pos)) / reach));
+    sum += samples[j] * weight;
+    weights += weight;
+  }
+  return sum / weights;
 }
 
 /** Scale so the loudest part reaches 0.9 of full volume, so quiet recordings are still easy to hear. */
@@ -72,6 +93,9 @@ export function prepareClip(samples: Float32Array, fromRate: number): Uint8Array
   return encodeWav(normalise(small), BOX_RATE);
 }
 
+const SLOWEST = 4000;                     // a WAV that says it runs slower or faster than this is damaged
+const FASTEST = 192_000;
+
 /** The sound inside a plain PCM WAV (8 or 16-bit), mixed down to one channel. Null when it is anything else. */
 export function decodeWav(wav: Uint8Array): { samples: Float32Array; rate: number; plain: boolean } | null {
   const view = new DataView(wav.buffer, wav.byteOffset, wav.byteLength);
@@ -87,7 +111,7 @@ export function decodeWav(wav: Uint8Array): { samples: Float32Array; rate: numbe
       rate = view.getUint32(body + 4, true);
       bits = view.getUint16(body + 14, true);
     } else if (tag(at) === 'data') {
-      if (channels < 1 || rate < 1 || (bits !== 8 && bits !== 16)) return null;
+      if (channels < 1 || rate < SLOWEST || rate > FASTEST || (bits !== 8 && bits !== 16)) return null;
       const bytes = bits / 8;
       const frames = Math.floor(Math.min(size, wav.length - body) / (bytes * channels));
       const samples = new Float32Array(frames);
@@ -133,4 +157,11 @@ export function clipsForBox(sounds: Record<string, Partial<SoundRecipe>>, clips:
     volumes[name] = Math.max(volumes[name] ?? 0, typeof sound.volume === 'number' ? sound.volume : 1);
   }
   return Object.fromEntries(Object.entries(clips).map(([name, wav]) => [name, bakeVolume(wav, volumes[name] ?? 1)]));
+}
+
+/** The files Save to box writes for the recordings, with their volume in them. */
+export function clipFilesForBox(
+  sounds: Record<string, Partial<SoundRecipe>>, clips: Record<string, Uint8Array>,
+): { path: string; data: Uint8Array }[] {
+  return Object.entries(clipsForBox(sounds, clips)).map(([name, data]) => ({ path: `/sounds/${name}.wav`, data }));
 }

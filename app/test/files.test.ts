@@ -8,7 +8,7 @@ import { exportProject, fileNameFor, importProject, missingClips, toBase64 } fro
 import { lastWorking, MAX_VERSIONS, remember } from '../src/project/history';
 import { freshName, parseRecipe } from '../src/project/soundRecipe';
 import { findTarget, isMapped, mappingFor } from '../src/project/options';
-import { bakeVolume, BOX_RATE, clipsForBox, decodeWav, encodeWav, normalise, prepareClip, resample, toBoxRate, trimSilence } from '../src/audio/wav';
+import { bakeVolume, BOX_RATE, clipFilesForBox, clipsForBox, decodeWav, encodeWav, normalise, prepareClip, resample, toBoxRate, trimSilence } from '../src/audio/wav';
 import { parentFolders, writeFileScripts } from '../src/serial/rawRepl';
 import { starter, STARTER_MY_BOX } from '../src/project/starter';
 import { encode, LinkParser } from '../src/serial/link';
@@ -234,6 +234,16 @@ describe('recording to WAV', () => {
     expect(resample(same, 16000, 16000)).toBe(same);
   });
 
+  it('takes out what is too high for the new rate, so a hi-hat does not fold back as a whine', () => {
+    const level = (hz: number) => {
+      const out = resample(Float32Array.from({ length: 48000 }, (_, i) => Math.sin((2 * Math.PI * hz * i) / 48000)), 48000, BOX_RATE);
+      expect(out).toHaveLength(BOX_RATE);
+      return 10 * Math.log10((2 * out.reduce((sum, v) => sum + v * v, 0)) / out.length);
+    };
+    for (const hz of [100, 2000, 8000]) expect(Math.abs(level(hz))).toBeLessThan(0.5);
+    for (const hz of [13000, 15000, 18000]) expect(level(hz)).toBeLessThan(-30);
+  });
+
   it('levels the loudest sample to 0.9', () => {
     const out = normalise(tone(100, 0.1));
     expect(Math.max(...out.map(Math.abs))).toBeCloseTo(0.9, 5);
@@ -295,6 +305,11 @@ describe('recordings for the box', () => {
     expect(decodeWav(old)!.samples).toHaveLength(BOX_RATE);
     expect(toBoxRate(old)).toBe(old);
     const notOurs = new Uint8Array(60).fill(7);
+    for (const rate of [1, 500, 400_000]) {                            // a damaged header could ask for hours of sound
+      const damaged = encodeWav(tone(100), rate);
+      expect(decodeWav(damaged)).toBeNull();
+      expect(toBoxRate(damaged)).toBe(damaged);
+    }
     expect(toBoxRate(notOurs)).toBe(notOurs);
   });
 
@@ -311,6 +326,10 @@ describe('recordings for the box', () => {
     expect(out.b).toBe(wav);
     expect(out.spare).toBe(wav);
     expect(clips.a).toBe(wav);                                         // ours are not changed
+    const files = clipFilesForBox({ one: clip('a', 0.25) }, { a: wav, b: wav });
+    expect(files.map((f) => f.path)).toEqual(['/sounds/a.wav', '/sounds/b.wav']);
+    expect(peak(files[0].data)).toBeCloseTo(peak(wav) / 4, 3);
+    expect(files[1].data).toBe(wav);
   });
 });
 
