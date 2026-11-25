@@ -45,6 +45,7 @@ await page.addInitScript((port) => {
           this.writable = new WritableStream({ write(b) {
             const text = dec.decode(b);
             window.__sent.push(text);
+            if (text.includes('project.json') && localStorage.getItem('test:drop') === 'yes') return;
             if (text.includes('"cmd":"dump"') && localStorage.getItem('test:mute') === 'yes') return;
             ws.send(text);
           } });
@@ -274,6 +275,53 @@ try {
   const newer = await boxProject();
   check(newer.beat.patterns[0].snare === 'xxxxxxxxxxxxxxxx' && newer.brief.save !== own.brief.save, 'and Save to box keeps it');
 
+  // Our own box lost power, or restarted, before the beat was saved: it is older than the page, and the page keeps its beat.
+  const disk = await boxProject();
+  const clap = (b) => b.beat.patterns.map((p) => p.clap ?? '................').join();
+  await open('Beat');
+  for (const step of [2, 3, 6]) await page.locator(`button[aria-label$="clap, step ${step}"]`).first().click();
+  await button('Faster').click();
+  await page.waitForTimeout(1000);
+  const edited = (await project()).beat;
+  check(edited.tempo === disk.beat.tempo + 5 && clap({ beat: edited }) !== clap(disk), 'a beat edit that was not saved');
+  await plugIn(disk);
+  check((await project()).beat.tempo === edited.tempo && clap(await project()) === clap({ beat: edited }), 'plugging our own box in again keeps it on the page');
+  const again = await boxProject();
+  check(again.beat.tempo === edited.tempo && clap(again) === clap({ beat: edited }), 'and puts it back on the box');
+  await open('Beat');
+  await page.locator('button[aria-label$="clap, step 8"]').first().click();
+  await page.waitForTimeout(500);
+  const ran = (await project()).beat;
+  await open('Code');
+  await button('Run on box').click();
+  await page.waitForTimeout(7000);
+  check(clap(await boxProject()) === clap({ beat: ran }), 'Run keeps a beat that was not saved');
+  await save();
+  check(clap(await project()) === clap({ beat: ran }) && clap(await boxProject()) === clap({ beat: ran }), 'and so does Save to box after it');
+  await open('Beat');
+  await page.locator('button[aria-label$="clap, step 10"]').first().click();
+  await page.waitForTimeout(500);
+  const tried = (await project()).beat;
+  await page.evaluate(() => localStorage.setItem('test:drop', 'yes'));
+  await button('Save to box').click();
+  await page.getByText('Save to box failed').first().waitFor({ timeout: 40_000 });
+  await page.evaluate(() => localStorage.setItem('test:drop', 'no'));
+  await page.waitForTimeout(6000);
+  check(clap(await project()) === clap({ beat: tried }), 'a save that broke off leaves the page its beat');
+  await save();
+  check(clap(await project()) === clap({ beat: tried }) && clap(await boxProject()) === clap({ beat: tried }), 'and the next try writes it');
+  // Changed on both sides since the save: the page keeps its own and says so.
+  const both = await boxProject();
+  both.beat.tempo = 91;
+  await open('Beat');
+  await page.locator('button[aria-label$="clap, step 12"]').first().click();
+  await page.waitForTimeout(500);
+  const mine = (await project()).beat;
+  await plugIn(both);
+  check(clap(await project()) === clap({ beat: mine }) && await says('Your newest work is here.'), 'changed on both sides: the page keeps its beat and says to save');
+  await save();
+  check((await boxProject()).beat.tempo === mine.tempo, 'and Save to box writes it');
+
   // A spare, a box that lost its project, and our own older box: our work wins, and the page says so first.
   const NONE = 'This box does not have your work yet. Press Save to box to put it on.';
   const COPY = 'This box has a different copy of your work. Press Save to box to put this one on it.';
@@ -363,7 +411,7 @@ try {
   await open('Box');
   const file = JSON.stringify({ kind: '313-studio-project', version: 1, project: theirs, code: 'import box\n', aiLog: [], clips: {} });
   await page.locator('input[type=file]').setInputFiles({ name: 'theirs.313.json', mimeType: 'application/json', buffer: Buffer.from(file) });
-  await page.getByText('Your new project is here.').waitFor({ timeout: 5000 });
+  await page.getByText('Your newest work is here.').waitFor({ timeout: 5000 });
   await page.waitForTimeout(500);                           // until it is stored
   check((await project()).sounds.theirs && (await project()).brief.team === ours, 'importing their file keeps our team id');
   check(!(await says(note)), 'and the box we just saved to stays ours');
@@ -382,9 +430,20 @@ try {
   check(await says(note), 'a Chromebook with no id takes a box with work for another team');
   await open('Box');
   await page.locator('input[type=file]').setInputFiles({ name: 'ours.313.json', mimeType: 'application/json', buffer: Buffer.from(file) });
-  await page.getByText('Your new project is here.').waitFor({ timeout: 5000 });
+  await page.getByText('Your newest work is here.').waitFor({ timeout: 5000 });
   await page.waitForTimeout(500);                           // until it is stored
   check(!(await says(note)) && (await project()).brief.team === 'them5678', 'after importing the same team\'s file, the box is its own');
+
+  // A Chromebook that never saved: the box loses power, and the page keeps its beat.
+  await newChromebook();
+  await plugIn(null);
+  await open('Beat');
+  await page.locator('button[aria-label$="clap, step 2"]').first().click();
+  await page.waitForTimeout(500);
+  await plugIn(null);
+  check((await project()).beat.patterns[0].clap[1] === 'x' && (await boxProject()).beat.patterns[0].clap[1] === 'x', 'a beat made before the first save outlives a box that lost power');
+  await plugIn({ ...theirs, brief: undefined });
+  check((await project()).beat.tempo !== 77, 'and a box an older app saved to does not replace it');
 
   // An export on the virtual box is not work.
   await newChromebook();

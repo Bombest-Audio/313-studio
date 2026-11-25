@@ -9,7 +9,7 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "test": "vitest run",
-    "e2e": "node e2e/missions.mjs",
+    "e2e": "node e2e/missions.mjs && node e2e/handover.mjs",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

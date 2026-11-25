@@ -182,7 +182,7 @@ describe('the line about saving', () => {
     expect(at({ holds: 'copy' })).toBe('This box has a different copy of your work. Press Save to box to put this one on it.');
     for (const holds of ['none', 'copy'] as const) {
       expect(at({ holds, carried: true })).toContain('Your virtual box work is here.');
-      expect(at({ holds, replaced: true })).toContain('Your new project is here.');
+      expect(at({ holds, replaced: true })).toContain('Your newest work is here.');
     }
   });
 

@@ -19,5 +19,8 @@ dhack-313-archive.zip
 .env.*
 
 
+# a picture of where an e2e run broke
+app/*-failed.png
+
 # event firmware releases (firmware/cpfork/release.sh)
 firmware/cpfork/releases/
