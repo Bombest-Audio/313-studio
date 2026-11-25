@@ -324,7 +324,8 @@ class ExampleTests(unittest.TestCase):
 
     def test_every_example_runs(self):
         names = sorted(f[:-3] for f in os.listdir(EXAMPLES) if f.endswith(".py"))
-        self.assertEqual(names, ["addon_mod", "midi_controller", "pocket_synth", "rhythm_game", "toolkit"])
+        self.assertEqual(names, ["addon_mod", "effects_box", "melodic_synth", "midi_controller", "pocket_synth",
+                                 "rhythm_game", "toolkit"])
         for name in names:
             with self.subTest(example=name):
                 self.run_example(name)
@@ -339,7 +340,8 @@ class ExampleTests(unittest.TestCase):
                 self.assertEqual(p["personality"], name)
 
     def test_examples_only_import_box(self):
-        for f in os.listdir(EXAMPLES):
+        fallback = [os.path.join("fallback", f) for f in os.listdir(os.path.join(EXAMPLES, "fallback"))]
+        for f in [f for f in os.listdir(EXAMPLES) if f != "fallback"] + fallback:
             with open(os.path.join(EXAMPLES, f)) as handle:
                 text = handle.read()
             for line in text.splitlines():

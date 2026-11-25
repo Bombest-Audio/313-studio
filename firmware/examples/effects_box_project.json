@@ -1,0 +1,78 @@
+{
+  "format": 1,
+  "name": "Effects processor",
+  "personality": "effects_box",
+  "volume": 0.6,
+  "sounds": {
+    "pluck":  {"wave": "saw", "pitch": 220, "attack_ms": 2, "decay_ms": 240, "tone_hz": 3500, "resonance": 1.2, "volume": 0.7},
+    "stab":   {"wave": "saw", "pitch": 220, "attack_ms": 2, "decay_ms": 160, "tone_hz": 2500, "volume": 0.6,
+               "layer": {"wave": "triangle", "pitch": 330, "decay_ms": 200, "volume": 0.6}},
+    "bass":   {"wave": "saw", "pitch": 55, "attack_ms": 2, "decay_ms": 350, "tone_hz": 700, "resonance": 1.5, "volume": 0.8},
+    "keys":   {"wave": "triangle", "pitch": 440, "attack_ms": 2, "decay_ms": 500, "volume": 0.5,
+               "layer": {"wave": "sine", "pitch": 880, "decay_ms": 350, "volume": 0.3}},
+    "bell":   {"wave": "sine", "pitch": 880, "decay_ms": 900, "volume": 0.4,
+               "layer": {"wave": "sine", "pitch": 2430, "decay_ms": 500, "volume": 0.25}},
+    "kick":   {"wave": "sine", "pitch": 55, "drop": {"octaves": 2, "ms": 62}, "decay_ms": 300, "volume": 0.9},
+    "snare":  {"wave": "sine", "pitch": 180, "decay_ms": 80, "volume": 0.5,
+               "layer": {"wave": "noise", "pitch": 3000, "decay_ms": 150, "volume": 0.6}},
+    "hat":    {"wave": "noise", "pitch": 9000, "decay_ms": 40, "volume": 0.45},
+    "brass":  {"wave": "saw", "pitch": 165, "attack_ms": 40, "decay_ms": 450, "tone_hz": 2000, "volume": 0.7},
+    "blip":   {"wave": "square", "pitch": 660, "decay_ms": 70, "tone_hz": 5000, "volume": 0.4},
+    "tom":    {"wave": "sine", "pitch": 120, "drop": {"octaves": 0.6, "ms": 120}, "decay_ms": 280, "volume": 0.9},
+    "wind":   {"wave": "noise", "pitch": 4000, "attack_ms": 80, "decay_ms": 500, "tone_hz": 1800, "volume": 0.6},
+    "dry":    {"wave": "sine", "pitch": 220, "decay_ms": 5, "volume": 0},
+    "crunch": {"wave": "sine", "pitch": 220, "decay_ms": 5, "volume": 0},
+    "space":  {"wave": "sine", "pitch": 220, "decay_ms": 5, "volume": 0},
+    "zap":    {"wave": "sine", "pitch": 900, "drop": {"octaves": 3, "ms": 167}, "decay_ms": 250, "volume": 0.9}
+  },
+  "pads": ["pluck", "stab", "bass", "keys",
+           "bell", "kick", "snare", "hat",
+           "brass", "blip", "tom", "wind",
+           "dry", "crunch", "space", "zap"],
+  "beat": {
+    "tempo": 100,
+    "swing": 0,
+    "current": 0,
+    "chain": [],
+    "patterns": [
+      {"pluck": "..x...x.......x.", "stab": ".......x........", "bass": "x..x......x.....", "bell": "...........x....",
+       "kick": "x.......x.......", "snare": "....x.......x..."}
+    ]
+  },
+  "knobs": {
+    "tone":  {"target": "fx.drive", "min": 0, "max": 0.8},
+    "decay": {"target": "fx.crush", "min": 0, "max": 0.6},
+    "fx":    {"target": "fx.echo.mix", "min": 0, "max": 0.5}
+  },
+  "moves": {
+    "when": "live",
+    "tilt_x": {"target": "none", "min": -12, "max": 12},
+    "tilt_y": {"target": "none", "min": 0, "max": 1},
+    "shake": "none",
+    "tap": "none"
+  },
+  "hand": {
+    "swipe_up": "none",
+    "swipe_down": "none",
+    "swipe_left": "none",
+    "swipe_right": "none",
+    "distance": {"target": "none", "min": 0, "max": 1},
+    "colour": "none"
+  },
+  "fx": {
+    "echo": {"mix": 0, "time_ms": 450, "feedback": 0.4},
+    "crush": 0,
+    "drive": 0
+  },
+  "screen": {
+    "boot_text": "313 READY",
+    "logo": null,
+    "play_view": "grid"
+  },
+  "midi": {
+    "enabled": false,
+    "channel": 1,
+    "pad_notes": [36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51],
+    "knob_cc": [74, 71, 91]
+  }
+}
