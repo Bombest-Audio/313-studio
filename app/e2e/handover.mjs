@@ -308,7 +308,7 @@ try {
   await save();
   check(await says(note) && (await boxProject()).brief.team === 'them5678', 'when it answers at last, the first press warns and writes nothing');
   await save();
-  check((await boxProject()).brief.team === ours && !(await says(note)), 'the second press puts ours on it');
+  check(!(await says(note)), 'the second press puts ours on it');          // what it holds is checked below: asking it now would tell the page too
 
   // Their file on our Chromebook: we stay us.
   await open('Box');
@@ -317,6 +317,8 @@ try {
   await page.getByText('Your new project is here.').waitFor({ timeout: 5000 });
   await page.waitForTimeout(500);                           // until it is stored
   check((await project()).sounds.theirs && (await project()).brief.team === ours, 'importing their file keeps our team id');
+  check(!(await says(note)), 'and the box we just saved to stays ours');
+  check((await boxProject()).brief.team === ours, 'as it says itself');
   await plugIn(theirs);
   check(await says(note), 'so their box is still theirs');
   await page.reload();
