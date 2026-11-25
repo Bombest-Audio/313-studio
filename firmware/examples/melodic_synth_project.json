@@ -1,0 +1,254 @@
+{
+ "format": 1,
+ "name": "Melodic synth",
+ "personality": "melodic_synth",
+ "volume": 0.6,
+ "sounds": {
+  "n1": {
+   "wave": "triangle",
+   "pitch": 110,
+   "attack_ms": 4,
+   "decay_ms": 600,
+   "tone_hz": 3000,
+   "volume": 0.6
+  },
+  "n2": {
+   "wave": "triangle",
+   "pitch": 130.81,
+   "attack_ms": 4,
+   "decay_ms": 600,
+   "tone_hz": 3000,
+   "volume": 0.6
+  },
+  "n3": {
+   "wave": "triangle",
+   "pitch": 146.83,
+   "attack_ms": 4,
+   "decay_ms": 600,
+   "tone_hz": 3000,
+   "volume": 0.6
+  },
+  "n4": {
+   "wave": "triangle",
+   "pitch": 164.81,
+   "attack_ms": 4,
+   "decay_ms": 600,
+   "tone_hz": 3000,
+   "volume": 0.6
+  },
+  "n5": {
+   "wave": "triangle",
+   "pitch": 196,
+   "attack_ms": 4,
+   "decay_ms": 600,
+   "tone_hz": 3000,
+   "volume": 0.6
+  },
+  "n6": {
+   "wave": "triangle",
+   "pitch": 220,
+   "attack_ms": 4,
+   "decay_ms": 600,
+   "tone_hz": 3000,
+   "volume": 0.6
+  },
+  "n7": {
+   "wave": "triangle",
+   "pitch": 261.63,
+   "attack_ms": 4,
+   "decay_ms": 600,
+   "tone_hz": 3000,
+   "volume": 0.6
+  },
+  "n8": {
+   "wave": "triangle",
+   "pitch": 293.66,
+   "attack_ms": 4,
+   "decay_ms": 600,
+   "tone_hz": 3000,
+   "volume": 0.6
+  },
+  "n9": {
+   "wave": "triangle",
+   "pitch": 329.63,
+   "attack_ms": 4,
+   "decay_ms": 600,
+   "tone_hz": 3000,
+   "volume": 0.6
+  },
+  "n10": {
+   "wave": "triangle",
+   "pitch": 392,
+   "attack_ms": 4,
+   "decay_ms": 600,
+   "tone_hz": 3000,
+   "volume": 0.6
+  },
+  "n11": {
+   "wave": "triangle",
+   "pitch": 440,
+   "attack_ms": 4,
+   "decay_ms": 600,
+   "tone_hz": 3000,
+   "volume": 0.6
+  },
+  "n12": {
+   "wave": "triangle",
+   "pitch": 523.25,
+   "attack_ms": 4,
+   "decay_ms": 600,
+   "tone_hz": 3000,
+   "volume": 0.6
+  },
+  "n13": {
+   "wave": "triangle",
+   "pitch": 587.33,
+   "attack_ms": 4,
+   "decay_ms": 600,
+   "tone_hz": 3000,
+   "volume": 0.6
+  },
+  "n14": {
+   "wave": "triangle",
+   "pitch": 659.26,
+   "attack_ms": 4,
+   "decay_ms": 600,
+   "tone_hz": 3000,
+   "volume": 0.6
+  },
+  "n15": {
+   "wave": "triangle",
+   "pitch": 783.99,
+   "attack_ms": 4,
+   "decay_ms": 600,
+   "tone_hz": 3000,
+   "volume": 0.6
+  },
+  "n16": {
+   "wave": "triangle",
+   "pitch": 880,
+   "attack_ms": 4,
+   "decay_ms": 600,
+   "tone_hz": 3000,
+   "volume": 0.6
+  }
+ },
+ "pads": [
+  "n1",
+  "n2",
+  "n3",
+  "n4",
+  "n5",
+  "n6",
+  "n7",
+  "n8",
+  "n9",
+  "n10",
+  "n11",
+  "n12",
+  "n13",
+  "n14",
+  "n15",
+  "n16"
+ ],
+ "beat": {
+  "tempo": 100,
+  "swing": 0,
+  "current": 0,
+  "chain": [],
+  "patterns": [
+   {
+    "n1": "x.......x.......",
+    "n3": "..x...x.........",
+    "n5": "....x.......x...",
+    "n6": "..........x...x.",
+    "n8": "......x.....x..."
+   }
+  ]
+ },
+ "knobs": {
+  "tone": {
+   "target": "all.tone_hz",
+   "min": 400,
+   "max": 9000
+  },
+  "decay": {
+   "target": "all.decay_ms",
+   "min": 80,
+   "max": 1200
+  },
+  "fx": {
+   "target": "fx.echo.mix",
+   "min": 0,
+   "max": 0.5
+  }
+ },
+ "moves": {
+  "when": "live",
+  "tilt_x": {
+   "target": "none",
+   "min": -12,
+   "max": 12
+  },
+  "tilt_y": {
+   "target": "none",
+   "min": 0,
+   "max": 1
+  },
+  "shake": "randomize",
+  "tap": "none"
+ },
+ "hand": {
+  "swipe_up": "tempo_up",
+  "swipe_down": "tempo_down",
+  "swipe_left": "prev_pattern",
+  "swipe_right": "next_pattern",
+  "distance": {
+   "target": "none",
+   "min": 0,
+   "max": 1
+  },
+  "colour": "none"
+ },
+ "fx": {
+  "echo": {
+   "mix": 0,
+   "time_ms": 250,
+   "feedback": 0.3
+  },
+  "crush": 0,
+  "drive": 0
+ },
+ "screen": {
+  "boot_text": "313 READY",
+  "logo": null,
+  "play_view": "grid"
+ },
+ "midi": {
+  "enabled": false,
+  "channel": 1,
+  "pad_notes": [
+   36,
+   37,
+   38,
+   39,
+   40,
+   41,
+   42,
+   43,
+   44,
+   45,
+   46,
+   47,
+   48,
+   49,
+   50,
+   51
+  ],
+  "knob_cc": [
+   74,
+   71,
+   91
+  ]
+ }
+}
