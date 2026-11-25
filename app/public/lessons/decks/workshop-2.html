@@ -9,43 +9,139 @@
   <script src="deck-stage.js"></script>
 </head>
 <body>
-<deck-stage width="1920" height="1080">
+<deck-stage width="1920" height="1080" data-slot="20">
 
-  <section data-label="Title" class="title">
+  <section data-label="Title" data-min="1" class="title">
     <div class="words">
       <p class="kicker">Hardware workshop · Missions 3 and 4</p>
       <h1>Your beat.<br><span class="amber">Make it move.</span></h1>
-      <p class="sub">Build a beat, then let your hands change the sound.</p>
+      <p class="sub">Build a beat. Then make one knob do a new job.</p>
     </div>
     <div class="pic" style="background-image:url('../img/grid.webp')"></div>
-    <aside class="notes">Two wins this time. First, a beat your team changed. Then a sound that moves with a knob and a tilt or a wave.</aside>
+    <aside class="notes">
+      TIME: 1 min
+      SAY: Two more wins. First, a beat your team changed. Then a knob that does something new. Sound lead, you drive the beat. Someone new drives the knob.
+      DO: Press T to start the timer.
+      EXPECT: A new person has the Chromebook or the box.
+      IF NOT: Teams still on mission 2 keep working. A helper stays with them.
+      CUT: Say only the first three sentences.
+    </aside>
   </section>
 
-  <section data-label="A beat is a grid" class="statement">
+  <section data-label="A beat is a grid" data-min="2" class="statement">
     <p class="kicker">What is a beat?</p>
     <h2>A beat is a grid.</h2>
-    <p class="sub">16 steps across. One row for each sound. A lit cell plays.</p>
-    <aside class="notes">Clap the starter beat while you point at the grid: kick on 1, snare on 5, hats on every other step. The playhead walks left to right, then starts again.</aside>
+    <p class="sub">16 steps across. One row for each sound. A lit square plays.</p>
+    <aside class="notes">
+      TIME: 2 min
+      SAY: A beat is a grid. 16 steps go across. Each row is one sound. A lit square plays when the beat gets there. Then it starts again. Clap with me: kick on 1, 5, 9 and 12. Snare on 5 and 13.
+      DO: Press "Beat". Press "Play on box". Clap one bar with the room. Press "Stop".
+      EXPECT: The room hears the beat and sees the bright step move.
+      IF NOT: No sound? Press "Box" and turn up "Volume". Check the headphones. Still quiet? Count out loud and clap.
+      CUT: Skip the clapping.
+    </aside>
+  </section>
+
+  <section data-label="Change the beat" data-min="5" class="steps" style="--n:3">
+    <p class="kicker">On the Beat page</p>
+    <h2>Change the beat</h2>
+    <ol>
+      <li><b>Open</b>Open Beat. Each row is a sound.</li>
+      <li><b>Play</b>Press Play on box.</li>
+      <li><b>Click</b>Turn squares on and off while it plays.</li>
+    </ol>
+    <p>Change one thing. Listen to two rounds. Keep it or change it back.</p>
+    <aside class="notes">
+      TIME: 5 min
+      SAY: Open Beat and press Play on box. Click a square to turn it on. Click it again to turn it off. Change one thing, then listen to two rounds. Does your community like it? Keep it, or change it back.
+      DO: Press "Beat", then "Play on box". Click three empty squares. Click one lit square to turn it off.
+      EXPECT: The words at the top of the Beat page say Mission 3 done.
+      IF NOT: The words count your steps, like 3 of 8. Turn on more squares. Starter beat only? Change at least one square.
+      CUT: Each team adds one hit and moves on.
+    </aside>
+  </section>
+
+  <section data-label="Mission 3" data-min="2" class="mission">
+    <p class="kicker">Mission 3</p>
+    <div class="badge"><span class="num">3</span><h2>Your beat</h2></div>
+    <p class="done">Done when a pattern you changed has 8 or more steps on. Play it for the next table.</p>
+    <aside class="notes">
+      TIME: 2 min
+      SAY: Play your beat for the next table. Tell them one thing you changed. Then press Stop.
+      DO: Press "Stop" on the projector. Point at the tick next to Your beat.
+      EXPECT: Mission 3 has a tick.
+      IF NOT: Read the hint under "Missions". It says how many steps count so far.
+      CUT: Skip playing it for the next table.
+    </aside>
+  </section>
+
+  <section data-label="A mapping" data-min="2" class="statement amber-bg">
+    <p class="kicker">Make it move</p>
+    <h2>This knob moves that setting.</h2>
+    <p class="sub">A mapping joins one knob to one setting, from a lowest number to a highest number.</p>
+    <aside class="notes">
+      TIME: 2 min
+      SAY: The box has three knobs. Each one moves a setting, from a lowest number to a highest number. That link is called a mapping. FX starts out on echo. You are going to give it a new job.
+      DO: Press "Play" and point at the FX knob in the picture.
+      EXPECT: Teams can point at their own FX knob.
+      IF NOT: On the pretend box, the knobs are in the picture on the Play page. Drag a knob up or down.
+      CUT: Read the slide out loud and move on.
+    </aside>
+  </section>
+
+  <section data-label="Change what a knob does" data-min="5" class="steps" style="--n:4">
+    <p class="kicker">Controls, then Knobs</p>
+    <h2>Give FX a new job</h2>
+    <ol>
+      <li><b>Open</b>Open Controls, then Knobs.</li>
+      <li><b>Pick</b>Under FX knob, find Changes. Pick Pitch of the selected sound.</li>
+      <li><b>Turn</b>Turn FX all the way down, then slowly up.</li>
+      <li><b>Hit</b>Hit pad 1 while you turn. Hear it climb.</li>
+    </ol>
+    <aside class="notes">
+      TIME: 5 min
+      SAY: Open Controls, then Knobs. Find the FX knob. Under Changes, pick Pitch of the selected sound. Now turn FX all the way down, then slowly up. Hit pad 1 while you turn. What changed?
+      DO: Press "Controls", then "Knobs". Under "FX knob", open "Changes" and pick "Pitch of the selected sound". Press "Play" and turn FX down, then up.
+      EXPECT: Pad 1 gets higher as FX goes up. Mission 4 gets a tick.
+      IF NOT: Knob does nothing? Turn it all the way down, then all the way up. No tick? Read the hint. It does not name a knob? Reload, connect again and turn FX again.
+      CUT: Everyone uses the choice on the slide. No other settings yet.
+    </aside>
+  </section>
+
+  <section data-label="Check" data-min="3" class="list">
+    <p class="kicker">Check</p>
+    <h2>Four ticks now</h2>
+    <ul>
+      <li>1 · Plug in and play</li>
+      <li>2 · Your sound</li>
+      <li>3 · Your beat: 8 or more steps in a pattern you changed.</li>
+      <li>4 · Make it move: a knob with a new job changes a sound.</li>
+    </ul>
+    <p class="small">Press Save to box so your beat and your knob stay on the box.</p>
+    <aside class="notes">
+      TIME: 3 min
+      SAY: Press Save to box now, so the beat and the knob stay. While it saves, hold up fingers for your ticks. Four fingers? Tell your neighbor what your knob does.
+      DO: Press "Save to box". Count the hands. Send a helper to each team with fewer than four. Open the code deck.
+      EXPECT: Most teams hold up four fingers.
+      IF NOT: Save failed? Press "Save to box" again. Teams with three ticks move on and finish at 12:35.
+      CUT: Save, count hands, move on.
+    </aside>
+  </section>
+
+  <section data-label="Extra" data-extra class="statement">
+    <p class="kicker">The lesson ends here</p>
+    <h2>Extra slides</h2>
+    <p class="sub">Use these only if there is time, or to answer a question.</p>
+    <aside class="notes">Stop here. The slides after this one are extra. They have no place in the timing.</aside>
   </section>
 
   <section data-label="Beat grid" class="open">
     <p class="kicker">Open the animation</p>
     <h2>Play with a beat grid</h2>
-    <p class="sub">Click cells to turn them on. Drag tempo and swing and watch the timing change.</p>
+    <p class="sub">Click squares to turn them on. Drag tempo and swing and watch the timing change.</p>
     <a class="go" href="../beat-grid.html" target="_blank" rel="noopener">Open: the beat grid</a>
     <p class="path">lessons/beat-grid.html</p>
     <aside class="notes">Build a simple beat with the room calling out steps. Then drag the tempo and point at the step length in ms as it changes.</aside>
-  </section>
-
-  <section data-label="Edit the beat" class="steps" style="--n:3">
-    <p class="kicker">On the Beat page</p>
-    <h2>Change the beat in the app</h2>
-    <ol>
-      <li><b>Open</b>Open the Beat page. Each row is a sound.</li>
-      <li><b>Click</b>Click a cell to turn a step on or off.</li>
-      <li><b>Play</b>Press Play on box. Change cells while it plays.</li>
-    </ol>
-    <aside class="notes">The starter beat already has 14 steps, so the pill on the Beat page may say done early. The missions list only counts a pattern you changed.</aside>
   </section>
 
   <section data-label="Tempo and swing" class="list">
@@ -74,13 +170,6 @@
     <aside class="notes">Demo with the beat playing: press PLAY, pick the snare, tap STEP, then add snare hits with the pads. The box screen shows the grid for the sound you picked.</aside>
   </section>
 
-  <section data-label="Mission 3" class="mission">
-    <p class="kicker">Mission 3</p>
-    <div class="badge"><span class="num">3</span><h2>Your beat</h2></div>
-    <p class="done">Done when you change a pattern so it has 8 or more steps.</p>
-    <aside class="notes">Steps from every row add up. Changing the starter beat is enough, as long as the changed pattern still has 8 or more steps on.</aside>
-  </section>
-
   <section data-label="Patterns" class="list">
     <p class="kicker">More than one beat</p>
     <h2>Patterns and chains</h2>
@@ -93,23 +182,7 @@
     <aside class="notes">A chain plays each pattern for one bar, in the order you hit the pads, round and round. Try a verse pattern and a drop pattern.</aside>
   </section>
 
-  <section data-label="A mapping" class="statement amber-bg">
-    <p class="kicker">Make it move</p>
-    <h2>This moves that, from here to there.</h2>
-    <p class="sub">A mapping links one input to one setting, between a lowest and a highest number.</p>
-    <aside class="notes">Example: the TONE knob moves the brightness of a sound, from 400 Hz to 9000 Hz. Input, setting, lowest, highest. That is all a mapping is.</aside>
-  </section>
-
-  <section data-label="Mapping" class="open">
-    <p class="kicker">Open the animation</p>
-    <h2>Turn a knob, move a setting</h2>
-    <p class="sub">Drag the lowest and highest handles. Then turn the knob and listen.</p>
-    <a class="go" href="../mapping.html" target="_blank" rel="noopener">Open: mappings</a>
-    <p class="path">lessons/mapping.html</p>
-    <aside class="notes">Set the lowest above the highest and turn the knob. It runs backwards. Ask when that might be useful.</aside>
-  </section>
-
-  <section data-label="Knobs" class="list">
+  <section data-label="Three knobs" class="list">
     <p class="kicker">Controls, then Knobs</p>
     <h2>Three knobs</h2>
     <ul>
@@ -118,40 +191,14 @@
       <li><b>FX:</b> how much echo you hear.</li>
     </ul>
     <p class="small">That is how a new box starts. Pick anything else on the Knobs page.</p>
-    <aside class="notes">Turn TONE all the way up on a hi-hat while the beat plays. Then open Controls, Knobs and point FX at Drive instead of Echo amount.</aside>
+    <aside class="notes">The picked sound is the one you chose with SOUND and a pad. A new box starts with pad 1 picked.</aside>
   </section>
 
-  <section data-label="Map a sensor" class="steps" style="--n:4">
-    <p class="kicker">Tilt or hand</p>
-    <h2>Map a sensor</h2>
-    <ol>
-      <li><b>Open</b>Controls, then Moves or Hand.</li>
-      <li><b>Pick</b>Under Changes, pick a setting.</li>
-      <li><b>Range</b>Set Lowest and Highest.</li>
-      <li><b>Move</b>Tilt the box, or bring your hand close.</li>
-    </ol>
-    <p class="small">On Moves, pick Always, so tilt works without holding LIVE.</p>
-    <aside class="notes">A new box maps no sensor, so this step is needed for mission 4. Demo: set Tilt left and right to Pitch of the selected sound. Pick the bass with SOUND, then tilt while you play it.</aside>
-  </section>
-
-  <section data-label="Mission 4" class="mission">
-    <p class="kicker">Mission 4</p>
-    <div class="badge"><span class="num">4</span><h2>Make it move</h2></div>
-    <p class="done">Done when you use a knob and a sensor to change a sound.</p>
-    <aside class="notes">The hint under Missions says what is missing. It asks you to map a sensor, turn a knob, or move the box or your hand. Shake and swipes do not count here.</aside>
-  </section>
-
-  <section data-label="Check" class="list">
-    <p class="kicker">Check</p>
-    <h2>Four ticks now</h2>
-    <ul>
-      <li>1 · Plug in and play</li>
-      <li>2 · Your sound</li>
-      <li>3 · Your beat: 8 or more steps in a pattern you changed.</li>
-      <li>4 · Make it move: a knob and a sensor change a sound.</li>
-    </ul>
-    <p class="small">Press Save to box so your beat and mappings stay on the box.</p>
-    <aside class="notes">Fingers up again. Teams with four ticks can try a chain of two patterns while mentors help the rest.</aside>
+  <section data-label="Backwards" class="statement">
+    <p class="kicker">Try this</p>
+    <h2>Run a knob backwards</h2>
+    <p class="sub">Set Lowest above Highest. Turn the knob. What happened?</p>
+    <aside class="notes">The knob runs the other way round. Ask when that might be useful. Turn the knob end to end so it catches its setting.</aside>
   </section>
 
 </deck-stage>

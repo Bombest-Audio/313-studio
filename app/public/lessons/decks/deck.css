@@ -133,7 +133,13 @@ p code, li code { font-size: 0.9em; color: var(--amber); }
 .deck-nav button { min-width: 44px; min-height: 44px; background: transparent; color: var(--cream); border: 1px solid var(--line); font: inherit; cursor: pointer; padding: 0 14px; }
 .deck-nav button:hover, .deck-nav button:focus-visible { border-color: var(--amber); outline: 2px solid var(--amber); outline-offset: 2px; }
 .deck-nav button[aria-pressed="true"] { background: var(--amber); color: var(--ink); }
-.deck-notes { position: fixed; left: 16px; right: 16px; bottom: 64px; max-height: 32vh; overflow: auto; background: #0e1013; border: 1px solid var(--amber); color: var(--cream); font-size: 18px; line-height: 1.45; padding: 16px 20px; white-space: pre-wrap; }
+.deck-nav .deck-timer-btn.is-waiting { border-color: var(--amber); color: var(--amber); }
+.deck-nav .deck-timer { min-width: 22ch; white-space: nowrap; }
+.deck-nav .deck-timer.is-late { color: var(--amber); }
+.deck-notes { position: fixed; left: 16px; right: 16px; bottom: 64px; max-height: 60vh; overflow: auto; background: #0e1013; border: 1px solid var(--amber); color: var(--cream); font-size: 18px; line-height: 1.45; padding: 16px 20px; }
+.deck-notes[hidden] { display: none; }
+.deck-notes p { font-size: inherit; line-height: inherit; margin: 0 0 8px; }
+.deck-notes b { color: var(--amber); font-family: var(--mono); }
 
 @media print {
   @page { size: 1920px 1080px; margin: 0; }

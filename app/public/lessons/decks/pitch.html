@@ -9,19 +9,123 @@
   <script src="deck-stage.js"></script>
 </head>
 <body>
-<deck-stage width="1920" height="1080">
+<deck-stage width="1920" height="1080" data-slot="15">
 
-  <section data-label="Title" class="title">
+  <section data-label="Title" data-min="1" class="title">
     <div class="words">
-      <p class="kicker">Before 5:30 · Mission 7</p>
+      <p class="kicker">5:15 · Mission 7</p>
       <h1>Brand<br>and<br><span class="amber">pitch</span></h1>
-      <p class="sub">Give your product a name, a face and one minute on stage.</p>
+      <p class="sub">Fifteen minutes. Give your product a name, a face and one minute on stage.</p>
     </div>
     <div class="pic" style="background-image:url('../img/stage.webp')"></div>
-    <aside class="notes">Mission 7 is the last one. It turns a working box into a product people remember.</aside>
+    <aside class="notes">
+      TIME: 1 min
+      SAY: Stop building new things. In fifteen minutes your work freezes. You need a name, a logo, three pitch lines and one practice run. Story lead, you drive.
+      DO: Press T to start the timer. Ask every team to press "Save to box" now.
+      EXPECT: Every team has a saved box that plays.
+      IF NOT: Broken code? Press "Code", then "Back to last working", then "Run on box".
+      CUT: Say only the second sentence.
+    </aside>
   </section>
 
-  <section data-label="Your name" class="split pic-left">
+  <section data-label="Name and logo" data-min="4" class="split pic-left">
+    <div class="words">
+      <p class="kicker">Controls, then Screen</p>
+      <h2>Your name and your logo</h2>
+      <div class="list"><ul>
+        <li>Boot text: your name, up to 10 letters</li>
+        <li>Pixel logo: click squares to draw</li>
+        <li>One letter or one bold shape works best</li>
+      </ul></div>
+    </div>
+    <div class="pic" style="background-image:url('../img/box.webp')"></div>
+    <aside class="notes">
+      TIME: 4 min
+      SAY: Open Controls, then Screen. Type your product name in Boot text. Ten letters at most. Then click squares to draw a logo. One letter or one bold shape looks best. You have four minutes.
+      DO: Press "Controls", then "Screen". Type a name in "Boot text". Click a few squares under "Pixel logo".
+      EXPECT: The name is not 313 READY, and the logo has some squares on.
+      IF NOT: No name yet? Use the team name and change it later. Messy logo? Press "Clear logo" and draw one letter.
+      CUT: Draw one square letter. Two minutes in all.
+    </aside>
+  </section>
+
+  <section data-label="Three pitch lines" data-min="3" class="steps" style="--n:3">
+    <p class="kicker">Your pitch, on the Box page</p>
+    <h2>Three lines, one minute</h2>
+    <ol>
+      <li><b>Who it's for</b>It starts from your card. Change it if you like.</li>
+      <li><b>The problem</b>What it helps with.</li>
+      <li><b>What it sounds like</b>Describe the sound in a few words.</li>
+    </ol>
+    <aside class="notes">
+      TIME: 3 min
+      SAY: Open Box and find Your pitch. Write three short lines. Who is it for? What problem does it help with? What does it sound like? Use your own words.
+      DO: Press "Box". Point at "Who it's for (pitch)", "The problem" and "What it sounds like".
+      EXPECT: All three lines have words.
+      IF NOT: Stuck on the problem? Use the third line of the community card.
+      CUT: Write one word for the sound and move on.
+    </aside>
+  </section>
+
+  <section data-label="Lock and save" data-min="2" class="steps" style="--n:3">
+    <p class="kicker">On the Box page</p>
+    <h2>Lock it. Save it. Test it.</h2>
+    <ol>
+      <li><b>Lock</b>Tick Demo lock. Only the pads and PLAY work now.</li>
+      <li><b>Save</b>Press Save to box. Wait for your name.</li>
+      <li><b>Test</b>Press PLAY. Hit your best pads.</li>
+    </ol>
+    <aside class="notes">
+      TIME: 2 min
+      SAY: Tick Demo lock on the Box page. Now only the pads and PLAY work, so nothing changes by accident. Press Save to box. Watch your name come up. Then press PLAY and hit your pads.
+      DO: Press "Box". Tick "Demo lock". Press "Save to box". Wait for the pad grid.
+      EXPECT: The box starts with the team's name and logo. Mission 7 gets a tick.
+      IF NOT: No tick? Read the hint under "Missions". It names the first thing missing. Every change after a save needs "Save to box" again.
+      CUT: Lock and save. Test it in the practice run.
+    </aside>
+  </section>
+
+  <section data-label="Rehearse" data-min="3" class="timeline" style="--n:4">
+    <p class="kicker">Practice once, with a timer</p>
+    <h2>A 60 second pitch</h2>
+    <ol>
+      <li class="now"><span class="t">First</span><span class="what">Who</span><span class="small">The people you made it for</span></li>
+      <li><span class="t">Then</span><span class="what">Problem</span><span class="small">What it helps them with</span></li>
+      <li><span class="t">Then</span><span class="what">Play it</span><span class="small">Let the sound do the talking</span></li>
+      <li><span class="t">Last</span><span class="what">Your name</span><span class="small">Say it, show the boot screen</span></li>
+    </ol>
+    <aside class="notes">
+      TIME: 3 min
+      SAY: Practice now, with a timer. One person talks, one person plays. Say who it's for. Say the problem. Play it. Say your name. Sixty seconds. Too long? Cut words, not the sound. Ready? Go.
+      DO: Start a 60 second timer for the room. Call time. Run it twice.
+      EXPECT: Each team gets to its name before time is called.
+      IF NOT: Too quiet? Press "Box", turn up "Volume", then press "Save to box". Box not working? Pitch from the pretend box.
+      CUT: Run it once.
+    </aside>
+  </section>
+
+  <section data-label="Freeze" data-min="2" class="mission">
+    <p class="kicker">Mission 7</p>
+    <div class="badge"><span class="num">7</span><h2>Export, then freeze</h2></div>
+    <p class="done">On the Box page, press Export project file. Then press Export AI log. Hands off at 5:30.</p>
+    <aside class="notes">
+      TIME: 2 min
+      SAY: Two last clicks. On the Box page, press Export project file. Then press Export AI log. Put both files where the organizers asked. It is 5:30. Hands off. From now on you only practice your pitch.
+      DO: Press "Box". Press "Export project file". Press "Export AI log". Count the mission 7 ticks.
+      EXPECT: Two files are in Downloads on each Chromebook.
+      IF NOT: "Export AI log" is grey? The log is empty. Under "Add an entry", write what you asked, then press "Add to the AI log".
+      CUT: Export the project file first.
+    </aside>
+  </section>
+
+  <section data-label="Extra" data-extra class="statement">
+    <p class="kicker">The lesson ends here</p>
+    <h2>Extra slides</h2>
+    <p class="sub">Use these in the sprint, or to answer a question.</p>
+    <aside class="notes">Stop here. The slides after this one are extra. They have no place in the timing.</aside>
+  </section>
+
+  <section data-label="Boot screen" class="split pic-left">
     <div class="words">
       <p class="kicker">Controls, then Screen</p>
       <h2>Your name on the boot screen</h2>
@@ -39,7 +143,7 @@
     <p class="kicker">Controls, then Screen</p>
     <h2>Draw a 32&nbsp;x&nbsp;32 pixel logo.</h2>
     <p class="sub">Click squares to draw. It shows above your name when the box starts.</p>
-    <aside class="notes">The screen is tiny, so big, simple shapes work best. A letter or one bold symbol beats a detailed drawing. "Clear logo" starts again.</aside>
+    <aside class="notes">The screen is tiny, so big, simple shapes work best. A letter or one bold symbol beats a detailed drawing. Clear logo starts again.</aside>
   </section>
 
   <section data-label="Demo lock" class="split">
@@ -56,17 +160,6 @@
     <aside class="notes">The lock stops a judge or a nervous hand from changing modes by accident. A locked key shows LOCKED on the screen, unless your code has an on_key hook.</aside>
   </section>
 
-  <section data-label="Three pitch lines" class="steps" style="--n:3">
-    <p class="kicker">Your pitch, on the Box page</p>
-    <h2>Three lines, one minute</h2>
-    <ol>
-      <li><b>Who it's for</b>It starts from your card. Change it if you like.</li>
-      <li><b>The problem</b>What it helps with.</li>
-      <li><b>What it sounds like</b>Describe the sound in a few words.</li>
-    </ol>
-    <aside class="notes">Three lines make a 60 second pitch. Write them in your own words first, before you ask any AI for help.</aside>
-  </section>
-
   <section data-label="AI chat help" class="steps" style="--n:4">
     <p class="kicker">Get help with our name and pitch</p>
     <h2>Ask your team's AI chat</h2>
@@ -76,26 +169,14 @@
       <li><b>Paste</b>Into your team's AI chat, with Ctrl+V.</li>
       <li><b>Choose</b>Keep what sounds like you. Change the rest.</li>
     </ol>
-    <aside class="notes">The app sends nothing from this panel: you paste it yourself. The prompt tells the AI chat to suggest, not to write the pitch for you. The words on stage are yours.</aside>
+    <aside class="notes">The app sends nothing from this panel: you paste it yourself. The prompt tells the AI chat to suggest, not to write the pitch for you.</aside>
   </section>
 
   <section data-label="AI log" class="statement amber-bg">
     <p class="kicker">Judges give 15% to use of AI</p>
     <h2>Write it in the AI log.</h2>
     <p class="sub">After you copy, press "Write it in the AI log". Then say what you kept or changed.</p>
-    <aside class="notes">Code and sound prompts log themselves when you copy them. Pitch help counts only when you press "Write it in the AI log". Press "Export AI log" before the freeze.</aside>
-  </section>
-
-  <section data-label="A 60 second pitch" class="timeline" style="--n:4">
-    <p class="kicker">On stage</p>
-    <h2>A 60 second pitch</h2>
-    <ol>
-      <li class="now"><span class="t">First</span><span class="what">Who</span><span class="small">The people you made it for</span></li>
-      <li><span class="t">Then</span><span class="what">Problem</span><span class="small">What it helps them with</span></li>
-      <li><span class="t">Then</span><span class="what">Play it</span><span class="small">Let the sound do the talking</span></li>
-      <li><span class="t">Last</span><span class="what">Your name</span><span class="small">Say it, show the boot screen</span></li>
-    </ol>
-    <aside class="notes">Have each team run it twice with a phone timer. Most first tries run long. Cut words, not the sound.</aside>
+    <aside class="notes">Code and sound prompts log themselves when you copy them. Pitch help counts only when you press Write it in the AI log, and then Add to the AI log.</aside>
   </section>
 
   <section data-label="Demo tips" class="list">
@@ -104,17 +185,10 @@
     <ul>
       <li>Press Save to box after your last change.</li>
       <li>Turn on the demo lock before you walk up.</li>
-      <li>On batteries the box plays at half volume at most.</li>
+      <li>Keep the cable in. It is what powers the box.</li>
       <li>One teammate plays, one talks.</li>
     </ul>
-    <aside class="notes">Plug the box in if you can, so it plays at full volume. Practise starting the box from off, so the name card shows at the right moment.</aside>
-  </section>
-
-  <section data-label="Mission 7" class="mission">
-    <p class="kicker">Mission 7</p>
-    <div class="badge"><span class="num">7</span><h2>Brand and pitch</h2></div>
-    <p class="done">Done when your name and pixel logo are set, the demo lock is on, your three pitch lines are written, and you pressed Save to box.</p>
-    <aside class="notes">The hint names the first thing that is missing, in this order: name, logo, demo lock, pitch lines, then Save to box.</aside>
+    <aside class="notes">Practice plugging the box in, so the name card shows at the right moment.</aside>
   </section>
 
   <section data-label="Judging" class="split">
@@ -129,16 +203,6 @@
     </div>
     <div class="pic" style="background-image:url('../img/stage.webp')"></div>
     <aside class="notes">Read out the organizers' full judging list and the stage format here. The only number fixed in the app is the 15% for use of AI.</aside>
-  </section>
-
-  <section data-label="Go" class="title">
-    <div class="words">
-      <p class="kicker">Next step, before 5:30</p>
-      <h1>Name it.<br>Lock it.<br><span class="amber">Pitch it.</span></h1>
-      <p class="sub">After the freeze you only practise your demo.</p>
-    </div>
-    <div class="pic" style="background-image:url('../img/stage.webp')"></div>
-    <aside class="notes">The 5:30 freeze is firm. Remind teams to export the AI log and the project file before then.</aside>
   </section>
 
 </deck-stage>
