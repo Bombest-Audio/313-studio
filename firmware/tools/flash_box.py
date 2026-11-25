@@ -166,10 +166,15 @@ def plan_files(drive_files: dict[str, bytes], lib_files: dict[str, bytes]) -> di
     return plan
 
 
+def fail(problem: OSError) -> None:
+    """For os.walk, which otherwise skips a folder it cannot list and says nothing."""
+    raise problem
+
+
 def read_tree(folder: str) -> dict[str, bytes]:
     """Every file under a folder, by its path inside it. Mac clutter is left out. Links are refused."""
     found = {}
-    for here, folders, names in os.walk(folder):
+    for here, folders, names in os.walk(folder, onerror=fail):
         folders[:] = sorted(name for name in folders if name != "__pycache__" and not name.startswith("._"))
         for name in folders + sorted(names):
             full = os.path.join(here, name)
@@ -332,14 +337,12 @@ def boot_out_problem(text: str, release: Release) -> str | None:
 
 
 def stray_code(paths: list[str], plan: dict[str, bytes]) -> list[str]:
-    """Things on the drive that the release did not put there and that would change what the box runs. paths: every
-    file and folder on the drive, folders ending in "/". CircuitPython runs code.txt before code.py, looks for modules
-    at the top of the drive before the firmware's own, and takes x.py in lib before x.mpy. lib/box is left out: the
-    tool removes it. Other extra files, and extra libraries, change nothing and are left alone."""
-    def stem(name: str) -> str:
-        return os.path.splitext(name)[0]
+    """Things on the drive that the release did not put there and that could change what the box runs. paths: every
+    file and folder on the drive, folders ending in "/". Any .py or .mpy counts, in lib too: a library may try to
+    import a module that is normally absent (typing). So do the other startup files (CircuitPython runs code.txt before
+    code.py) and anything called `box` at the top. lib/box is left out: the tool removes it. Files that are not code
+    change nothing and are left alone."""
     planned = {path.lower() for path in plan}
-    libraries = {stem(path.split("/")[1]) for path in planned if path.startswith("lib/")}
     found = set()
     for path in paths:
         low = path.lower().rstrip("/")
@@ -347,13 +350,9 @@ def stray_code(paths: list[str], plan: dict[str, bytes]) -> list[str]:
         if low in planned or parts[:2] == ["lib", "box"] or any(part.startswith(".") for part in parts):
             continue
         code = not path.endswith("/") and low.endswith((".py", ".mpy"))
-        if parts[0] == "lib":
-            stray = code and len(parts) > 1 and stem(parts[1]) in libraries
-        else:
-            starts = low == "settings.toml" or (low.split(".")[0] in ("code", "main", "boot", "safemode")
-                                                and low.endswith((".py", ".txt")))
-            stray = code or starts or stem(parts[0]) == "box"
-        if stray:
+        starts = low == "settings.toml" or (low.split(".")[0] in ("code", "main", "boot", "safemode")
+                                            and low.endswith(".txt"))
+        if code or starts or os.path.splitext(parts[0])[0] == "box":
             found.add(path.rstrip("/"))
     return sorted(found)
 
@@ -504,9 +503,11 @@ def no_links(path: str, flags: int) -> int:
 
 def list_drive(top: str) -> list[str]:
     """Every file and folder under `top`, by its path inside it, folders ending in "/". Links are not followed.
-    An empty settings.toml is left out: CircuitPython puts one on every new board, and it sets nothing."""
+    An empty settings.toml is left out: CircuitPython puts one on every new board, and it sets nothing. So are folders
+    whose name starts with a dot: nothing in them can be imported, and the Mac will not let anyone list .Trashes."""
     found = []
-    for here, folders, names in os.walk(top):
+    for here, folders, names in os.walk(top, onerror=fail):
+        folders[:] = [name for name in folders if not name.startswith(".")]
         for name in folders + names:
             if here == top and name == "settings.toml" and os.lstat(os.path.join(here, name)).st_size == 0:
                 continue
@@ -782,7 +783,11 @@ def copy_files(mac: Mac, volume: Volume, plan: dict[str, bytes]) -> None:
 
 
 def stop_on_stray_code(top: str, plan: dict[str, bytes]) -> None:
-    stray = stray_code(list_drive(top), plan)
+    try:
+        stray = stray_code(list_drive(top), plan)
+    except OSError as problem:
+        raise Stop("Could not read all of CIRCUITPY: %s" % problem,
+                   "Unplug, hold MUTE while plugging in, and start this box over.") from problem
     if stray:
         raise Stop("CIRCUITPY has code that is not from this release: %s" % ", ".join(stray),
                    "Look at it, move it off the drive by hand, and start this box over.")
@@ -1034,7 +1039,10 @@ def main(argv: list[str] | None = None, mac: Mac | None = None) -> int:
     mac = mac or Mac()
     log = args.log or default_log(args.release)
     try:
-        release = load_release(args.release, args.lib)
+        try:
+            release = load_release(args.release, args.lib)
+        except OSError as problem:
+            raise Stop("The release or the lib folder cannot be read: %s" % problem, "Check both folders.") from problem
         if args.dry_run:
             return dry_run(mac, release, log, read_log(log))
         start_log(log)

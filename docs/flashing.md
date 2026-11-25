@@ -80,8 +80,8 @@ What the tool checks:
 - That the drive is `RP2350` with `INFO_UF2.TXT`, or `CIRCUITPY` with a `boot_out.txt` from a Waveshare RP2350-Plus, and
   a FAT drive on USB. It writes to nothing else. The only thing it removes is `lib/box` on CIRCUITPY.
 - That CIRCUITPY holds no links, and no code the release did not put there that would change what the box runs: a
-  `code.txt` or `main.py`, a `box` folder or any other `.py` at the top, a second copy of a library. The tool stops and
-  names it. Move it off by hand.
+  `code.txt` or `main.py`, a `box` folder at the top, any extra `.py` or `.mpy`, in `lib` too. The tool stops and names
+  it. Move it off by hand.
 - That the box came back on the firmware it just copied, by the version and build date.
 - Every copied file by size and sha256, read back from the box after unmounting and mounting the drive.
 - That the box starts the normal way with the drive hidden, runs the box code inside the firmware, uses 2048-byte sound

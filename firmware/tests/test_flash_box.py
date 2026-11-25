@@ -266,10 +266,11 @@ class WhatMayBeWrittenTo(TempCase):
     def test_code_that_would_change_what_the_box_runs(self):
         plan = {"code.py": b"", "my_box.py": b"", "lib/adafruit_a.mpy": b"", "lib/adafruit_b/x.mpy": b""}
         fine = ["code.py", "Code.py", "my_box.py", "lib/", "lib/adafruit_a.mpy", "lib/adafruit_b/", "boot_out.txt",
-                "lib/adafruit_b/x.mpy", "lib/box/", "lib/box/hw.py", "lib/other.py", "notes.txt", "sounds/",
+                "lib/adafruit_b/x.mpy", "lib/box/", "lib/box/hw.py", "lib/other.txt", "notes.txt", "sounds/",
                 "sounds/a.wav", "._code.py", ".Trashes/", ".Trashes/501/x.py", "boxer.txt"]
         self.assertEqual(flash_box.stray_code(fine, plan), [])
-        for path in ("code.txt", "main.py", "main.txt", "boot.py", "boot.txt", "code.py.txt", "safemode.py", "settings.toml",
+        for path in ("code.txt", "main.py", "main.txt", "boot.py", "boot.txt", "code.py.txt", "safemode.py",
+                     "settings.toml", "lib/typing.py", "lib/circuitpython_typing/__init__.mpy", "lib/other/box/y.py",
                      "CODE.TXT", "helper.py", "adafruit_a.mpy", "pack/__init__.py", "box/", "Box.py", "box.mpy",
                      "lib/adafruit_a.py", "lib/adafruit_a/__init__.py", "lib/adafruit_b/x.py"):
             self.assertEqual(flash_box.stray_code(fine + [path], plan), [path.rstrip("/")], path)
@@ -511,11 +512,11 @@ class OneBox(TempCase):
         self.assertNotIn("reboot", self.mac.calls)
 
     def test_lib_box_is_the_only_thing_removed(self):
-        put(self.mac.drive, {"lib/box/hw.py": b"old", "lib/box/deep/x.py": b"old", "lib/boxer.py": b"keep",
-                             "notes.txt": b"keep", "lib/other/box/y.py": b"keep"})
+        put(self.mac.drive, {"lib/box/hw.py": b"old", "lib/box/deep/x.py": b"old", "lib/boxer.txt": b"keep",
+                             "notes.txt": b"keep", "lib/other/box/y.txt": b"keep"})
         self.assertEqual(self.go()[3], "PASS")
         files = self.drive_files()
-        kept = {"lib/boxer.py": b"keep", "notes.txt": b"keep", "lib/other/box/y.py": b"keep"}
+        kept = {"lib/boxer.txt": b"keep", "notes.txt": b"keep", "lib/other/box/y.txt": b"keep"}
         self.assertEqual(files, {**self.release.files, **kept})
 
     def test_a_box_folder_at_the_top_of_the_drive_stops_before_any_copy(self):
@@ -531,6 +532,24 @@ class OneBox(TempCase):
     def test_a_stray_that_turns_up_during_the_copy_is_seen_at_the_read_back(self):
         self.mac.corrupts = "main.py"
         self.fails_at("check files", "main.py")
+
+    def test_a_folder_that_cannot_be_listed_is_not_taken_for_an_empty_one(self):
+        real = os.scandir
+
+        def scandir(path):
+            if str(path).endswith("sounds"):
+                raise OSError(5, "Input/output error")
+            return real(path)
+        put(self.mac.drive, {"sounds/x.wav": b""})
+        with mock.patch("os.scandir", scandir):
+            self.fails_at("copy files", "Could not read all of CIRCUITPY")
+        self.assertEqual(self.mac.writes, [os.path.join(BOOT, NAME + ".uf2")])
+
+    def test_a_dot_folder_the_mac_will_not_list_does_not_matter(self):
+        put(self.mac.drive, {".Trashes/x": b""})
+        os.chmod(os.path.join(self.mac.drive, ".Trashes"), 0)
+        self.addCleanup(os.chmod, os.path.join(self.mac.drive, ".Trashes"), 0o700)
+        self.assertEqual(self.go()[3], "PASS")
 
     def test_links_on_the_drive_are_never_followed(self):
         outside = os.path.join(self.temp, "outside")
