@@ -291,8 +291,8 @@ class MelodicSynthTest(unittest.TestCase):
         self.assertEqual(b.engine.project["sounds"], self.project["sounds"])
 
     def test_wave_root_and_scale_change_every_pad_and_a_team_sound_stays(self):
-        code = read(self.paths[1]).replace('"triangle"', '"saw"').replace("ROOT = 110", "ROOT = 220")
-        code = code.replace("[0, 3, 5, 7, 10]", "[0, 2, 4, 5, 7, 9, 11]")
+        code = read(self.paths[1]).replace('"triangle"', '"saw"', 1).replace("ROOT = 110", "ROOT = 220")
+        code = code.replace("[0, 3, 5, 7, 10]", "[0, 2, 4, 5, 7, 9, 11]", 1)
         raw = json.loads(read(self.paths[0]))
         raw["sounds"]["ours"] = {"wave": "square", "pitch": 333}
         raw["pads"][11] = "ours"
@@ -305,6 +305,41 @@ class MelodicSynthTest(unittest.TestCase):
         self.assertEqual(sounds["n16"]["wave"], "saw")
         self.assertEqual((sounds["ours"]["wave"], sounds["ours"]["pitch"]), ("square", 333))
         self.assertEqual(problems(b), [])
+
+    def test_root_moves_every_note_by_the_same_amount(self):
+        b = SimBox(project_text=read(self.paths[0]), my_box_text=read(self.paths[1]).replace("ROOT = 110", "ROOT = 220"))
+        self.addCleanup(b.close)
+        b.run(1.7)
+        for i, hz in enumerate(SCALE_HZ):
+            self.assertAlmostEqual(b.engine.project["sounds"]["n%d" % (i + 1)]["pitch"], 2 * hz, delta=0.02)
+
+    def test_an_edit_on_the_sounds_page_is_still_there_after_save_to_box(self):
+        b = boot(self.paths)
+        self.addCleanup(b.close)
+        for setting, v in (("pitch", 300), ("wave", "square"), ("decay_ms", 100)):
+            b.send(**{"set": "sounds.n1." + setting, "v": v})
+        b.send(cmd="save")
+        b.reboot()                                        # Save to box ends in a restart
+        b.run(1.7)
+        n1 = b.engine.project["sounds"]["n1"]
+        self.assertEqual((n1["pitch"], n1["wave"], n1["decay_ms"]), (300, "square", 100))
+        b.send(**{"set": "sounds.n1.pitch", "v": 400})
+        b.hw.press_key("SHIFT")
+        b.run(0.03)
+        key(b, "SOUND")                                   # puts the picked sound, n1, back as saved
+        b.hw.release_key("SHIFT")
+        b.run(0.03)
+        self.assertEqual((n1["pitch"], n1["wave"]), (300, "square"))
+
+    def test_a_new_root_keeps_waves_from_the_sounds_page_and_a_new_wave_keeps_pitches(self):
+        raw = json.loads(read(self.paths[0]))
+        raw["sounds"]["n5"].update(pitch=300, wave="square")
+        for old, new, want in (("ROOT = 110", "ROOT = 220", (392, "square")), ('"triangle"', '"saw"', (300, "saw"))):
+            b = SimBox(project_text=json.dumps(raw), my_box_text=read(self.paths[1]).replace(old, new, 1))
+            self.addCleanup(b.close)
+            b.run(1.7)
+            n5 = b.engine.project["sounds"]["n5"]
+            self.assertEqual((round(n5["pitch"]), n5["wave"]), want)
 
     def test_a_chord_rings(self):
         b = boot(self.paths)
@@ -351,6 +386,42 @@ class EffectsBoxTest(unittest.TestCase):
             tap(self.box, n)
             self.assertEqual(shown(self.box), word)
             self.assertEqual(self.played, [word.lower(), "bass"])
+
+    def test_a_recording_is_not_played_again_because_no_effect_reaches_it(self):
+        raw = json.loads(read(STARTERS["effects_box"][0]))
+        raw["sounds"]["ours"] = {"wave": "clip", "clip": "ours.wav"}
+        raw["pads"][11] = "ours"
+        self.box.close()
+        self.box = b = SimBox(project_text=json.dumps(raw), my_box_text=read(STARTERS["effects_box"][1]))
+        self.addCleanup(b.close)
+        b.run(1.7)
+        tap(b, 2)
+        tap(b, 11)
+        self.assertEqual(len(b.hw.clips), 1)
+        hits = len(b.hw.played)
+        for n in (12, 13, 14):
+            tap(b, n)
+        self.assertEqual(len(b.hw.clips), 1)
+        self.assertEqual(len(b.hw.played), hits + 6)      # each one: its silent label, and the bass again
+        self.assertEqual(problems(b), [])
+
+    def test_live_records_the_press_but_not_the_effect(self):
+        """The starter says so in a comment: the loop plays the label, which is silent, and leaves the effect alone."""
+        key(self.box, "PLAY")
+        self.box.hw.press_key("LIVE")
+        self.box.run(0.3)
+        tap(self.box, 13)
+        self.box.hw.release_key("LIVE")
+        self.box.run(0.03)
+        self.assertIn("x", self.box.engine.beat.pattern()["crunch"])
+        tap(self.box, 12)
+        dry = self.state()
+        del self.played[:]
+        for _ in range(100):
+            self.box.run(0.05)
+            self.assertEqual(self.state(), dry)
+        self.assertIn("crunch", self.played)
+        self.assertIn("LIVE records sounds, not effects.", read(STARTERS["effects_box"][1]))
 
     def test_before_any_dry_sound_it_plays_pad_1(self):
         tap(self.box, 13)
@@ -442,6 +513,37 @@ class FallbackTest(unittest.TestCase):
             b = boot(FALLBACKS["melodic_synth"])
             self.addCleanup(b.close)
             self.assertEqual([b.engine.project["sounds"]["n%d" % (i + 1)]["pitch"] for i in range(16)], SCALE_HZ)
+            b.close()
+
+    def test_the_synth_keeps_an_edit_from_the_sounds_page(self):
+        with OldEngine():
+            raw = json.loads(read(FALLBACKS["melodic_synth"][0]))
+            raw["sounds"]["n5"]["pitch"] = 300
+            b = SimBox(project_text=json.dumps(raw), my_box_text=read(FALLBACKS["melodic_synth"][1]))
+            self.addCleanup(b.close)
+            b.run(1.7)
+            self.assertEqual(b.engine.project["sounds"]["n5"]["pitch"], 300)
+            b.close()
+            code = read(FALLBACKS["melodic_synth"][1]).replace("ROOT = 110", "ROOT = 220")
+            b = SimBox(project_text=json.dumps(raw), my_box_text=code)
+            self.addCleanup(b.close)
+            b.run(1.7)
+            self.assertEqual(b.engine.project["sounds"]["n5"]["pitch"], 392)
+            b.close()
+
+    def test_a_save_while_chop_is_on_is_not_for_ever(self):
+        with OldEngine():
+            b = boot(FALLBACKS["effects_box"])
+            self.addCleanup(b.close)
+            tap(b, 13)
+            b.send(cmd="save")
+            b.reboot()
+            b.run(1.7)
+            sounds = b.engine.project["sounds"]
+            self.assertEqual((sounds["bass"]["decay_ms"], sounds["hat"]["decay_ms"]), (60, 40))
+            tap(b, 12)
+            self.assertGreaterEqual(sounds["bass"]["decay_ms"], 200)
+            self.assertEqual(sounds["hat"]["decay_ms"], 40)
             b.close()
 
     def test_the_effects_buttons(self):

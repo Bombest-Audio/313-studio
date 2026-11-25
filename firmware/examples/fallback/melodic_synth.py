@@ -14,11 +14,17 @@ ROOT = 110                          # the note on pad 1, in Hz. 110 is a low A
 SCALE = [0, 3, 5, 7, 10]            # steps up from ROOT. 12 steps up is the same note, higher
 
 
+# When the box starts, this sets n1 to n16 from the lines you changed above.
+# Nothing changed above? It leaves every sound as the Sounds page made it.
+# Once you change a line, use New sound from this one to make a note your own.
+# SHIFT + SOUND gives the saved note, and Run tunes it again.
+# To get the first notes back, put the lines back and press Save to box.
 @box.on_start
-def tune_pads():                    # runs once, when the box starts. Your own sounds stay as they are
+def tune_pads():
+    new_notes = ROOT != 110 or SCALE != [0, 3, 5, 7, 10]
     for pad in range(16):
         name = "n%d" % (pad + 1)
-        if name in box.sounds:
+        if name in box.sounds and new_notes:
             octave, place = divmod(pad, len(SCALE))
             steps = SCALE[place] + 12 * octave
             box.sounds[name].pitch = round(ROOT * 2 ** (steps / 12), 2)
