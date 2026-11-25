@@ -45,11 +45,12 @@ function isOwnPrint(project: Project, name: string, pad: number): boolean {
 }
 
 /** The sound a print goes into. Printing to the same pad again uses the same sound and the same file, so Save to box does
- *  not get slower with every print. A sound and its recording have the same name. */
-export function printName(project: Project, kind: 'dry' | 'wet', pad: number): string {
+ *  not get slower with every print. The sound being printed (source) is never reused. A sound and its recording have the
+ *  same name. */
+export function printName(project: Project, kind: 'dry' | 'wet', pad: number, source: string | null = null): string {
   const base = `${kind}_${pad + 1}`;
   const there = project.pads[pad] ?? '';
-  const reuse = [there, base].find((name) => (name === base || name.startsWith(`${base}_`)) && isOwnPrint(project, name, pad));
+  const reuse = [there, base].find((name) => name !== source && (name === base || name.startsWith(`${base}_`)) && isOwnPrint(project, name, pad));
   const clips = Object.values(project.sounds).map((sound) => clipNameOf(sound) ?? '');
   return reuse ?? freshName([...Object.keys(project.sounds), ...clips], base);
 }
@@ -80,7 +81,7 @@ export function putOnPads(props: PrintProps, choice: string, dry: Float32Array, 
   const volume = mine ? project.sounds[mine].volume : PACK_VOLUME;
   const pair = printPair(dry, fx);
   const addOne = (kind: 'dry' | 'wet', onPad: number) => {
-    const name = printName(project, kind, onPad);
+    const name = printName(project, kind, onPad, mine);
     props.onClip(name, pair[kind]);
     props.onAddSound(name, printRecipe(project, name, volume));
     return name;
@@ -150,7 +151,7 @@ export function PrintPanel(props: PrintProps) {
         <label class="slider">
           <span>Pads</span>
           <select value={String(pad)} onChange={(e) => setPad(Number((e.target as HTMLSelectElement).value))}>
-            {PAIRS.map((n) => <option key={n} value={String(n)}>{`${n + 1} and ${n + 2}`}</option>)}
+            {PAIRS.map((n) => <option key={n} value={String(n)}>{`${n + 1} and ${n + 2} (now ${[n, n + 1].map((i) => (project.pads[i] ?? 'empty').replace(/_/g, ' ')).join(', ')})`}</option>)}
           </select>
         </label>
       </div>

@@ -119,6 +119,6 @@ export function saveNote(s: SaveState): { lead: string; next: string } | null {
   if (!s.connected) return null;
   if (s.holds === 'other') return twoParts(NOTES.other);
   if (s.carried && !s.simulated) return { lead: 'Your virtual box work is here.', next: 'Press Save to box to put it on this box.' };
-  if (s.replaced) return { lead: 'Your new project is here.', next: 'Press Save to box to put it on your box.' };
+  if (s.replaced) return { lead: 'Your newest work is here.', next: 'Press Save to box to put it on your box.' };
   return s.holds === 'ours' || s.holds === 'unknown' ? null : twoParts(NOTES[s.holds]);
 }

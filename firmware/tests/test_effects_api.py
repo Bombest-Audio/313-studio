@@ -9,7 +9,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from boxcase import BoxCase  # noqa: E402
 import box  # noqa: E402
-from box import api, hooks, mapping  # noqa: E402
+from box import api, hooks, mapping, settings  # noqa: E402
 
 NOT_NUMBERS = ["loud", True, [1], {"a": 1}, float("nan"), float("inf")]
 NAMES = ("drive", "lofi", "echo", "repeats", "time")
@@ -30,6 +30,74 @@ class EffectsCase(BoxCase):
     def sends(self):
         self.assertEqual(self.hw.set_echo.call_count, self.hw.set_dirt.call_count)
         return self.hw.set_echo.call_count
+
+
+class EchoBackTests(EffectsCase):
+    """Code turned the echo off. Whatever raises it again gets the repeats back."""
+
+    def test_a_knob_brings_the_repeats_back(self):
+        box.effects.set(echo=0.3, repeats=0.7)
+        box.effects.echo = 0
+        self.assertEqual(self.fx["echo"]["feedback"], 0)
+        self.engine.settings.apply("fx.echo.mix", 0.3)
+        self.assertEqual(self.fx["echo"], {"mix": 0.3, "time_ms": self.fx["echo"]["time_ms"], "feedback": 0.7})
+        self.assertEqual(self.hw.echo["feedback"], 0.7)
+        self.assertEqual(box.effects.repeats, 0.7)
+
+    def test_the_app_brings_them_back(self):
+        box.effects.set(echo=0)
+        self.assertIsNone(self.engine.settings.set("fx.echo.mix", 0.4))
+        self.assertEqual(self.fx["echo"]["feedback"], 0.4)
+
+    def test_a_knob_on_the_quiet_side_does_not(self):
+        box.effects.set(echo=0)
+        self.engine.settings.apply("fx.echo.mix", mapping.ECHO_QUIET)
+        self.assertEqual(self.fx["echo"]["feedback"], 0)
+
+    def test_repeats_set_by_hand_meanwhile_win(self):
+        box.effects.set(echo=0, repeats=0.7)
+        self.engine.settings.set("fx.echo.feedback", 0.2)
+        self.engine.settings.set("fx.echo.mix", 0.4)
+        self.assertEqual(self.fx["echo"]["feedback"], 0.2)
+
+    def test_no_repeats_stays_no_repeats_when_code_did_not_turn_the_echo_off(self):
+        self.engine.settings.set("fx.echo.feedback", 0)
+        self.engine.settings.set("fx.echo.mix", 0.4)
+        self.assertEqual(self.fx["echo"]["feedback"], 0)
+
+    def test_a_project_saved_while_it_was_off_gets_the_usual_repeats(self):
+        box.effects.set(echo=0, repeats=0.7)
+        again = settings.Settings(self.engine.project, self.engine.beat, self.hw, lambda: None)
+        again.set("fx.echo.mix", 0.4)
+        self.assertEqual(self.fx["echo"]["feedback"], settings.REPEATS)
+
+    def test_the_repeats_of_the_project_come_back(self):
+        self.engine.settings.set("fx.echo.mix", 0.3)
+        self.engine.settings.set("fx.echo.feedback", 0.7)
+        box.effects.echo = 0
+        box.effects.echo = 0.3
+        self.assertEqual(self.fx["echo"]["feedback"], 0.7)
+
+
+class TypoCheckSafetyTests(EffectsCase):
+    def test_code_that_takes_the_effects_apart_does_not_stop_the_box(self):
+        def hook():
+            del box.effects._repeats
+        hooks.safe_call(hook)
+        box.effects.set(echo=0)
+        self.assertEqual(box.effects.repeats, 0.4)
+
+    def test_a_check_that_raises_pauses_the_hook_only(self):
+        def hook():
+            pass
+        was = hooks.typo_check
+        hooks.typo_check = Mock(side_effect=MemoryError)
+        try:
+            hooks.safe_call(hook)
+            hooks.fire_start()
+        finally:
+            hooks.typo_check = was
+        self.assertIn("MemoryError", hooks.errors[0][2])
 
 
 class SetTests(EffectsCase):

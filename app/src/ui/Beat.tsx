@@ -1,6 +1,6 @@
-import { useMemo, useRef } from 'preact/hooks';
+import { useMemo, useRef, useState } from 'preact/hooks';
 import { STEPS, type Project } from '../project/types';
-import { clicked, grip, shownPattern, type Click, type Hold } from '../project/pattern';
+import { clicked, grip, HOLD_MS, shownPattern, type Click, type Hold } from '../project/pattern';
 import { starterFor } from '../project/starter';
 import { STEPS_GOAL, teamSteps } from '../missions/missions';
 
@@ -17,6 +17,7 @@ export function Beat(props: {
   const { beat } = props.project;
   // The page follows the box, but the pattern never changes under a hand (Hold in project/pattern.ts).
   const held = useRef<Hold | null>(null);
+  const [, redraw] = useState(0);                            // a hold that ends may change the pattern on show
   const shown = shownPattern(beat, props.boxPattern, held.current, performance.now());
   const pattern = beat.patterns[shown] ?? {};
   const rows = props.project.pads.filter((s, i, all): s is string => !!s && all.indexOf(s) === i).slice(0, 8);
@@ -30,10 +31,12 @@ export function Beat(props: {
 
   function hand(part: 'over' | 'keys', on: boolean) {
     held.current = grip(held.current, shown, part, on, performance.now());
+    if (!on) redraw((n) => n + 1);
   }
 
   function toggle(sound: string, step: number) {
     held.current = clicked(held.current, shown, performance.now());
+    setTimeout(() => redraw((n) => n + 1), HOLD_MS + 50);
     props.onClickStep({ pattern: shown, sound, step });
   }
 

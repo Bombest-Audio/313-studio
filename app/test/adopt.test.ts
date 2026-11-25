@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { adoptFromBox, takeBoxBeat, withBoxBeat } from '../src/project/adopt';
+import { adoptFromBox, beatChanges, newerBeat, readBeat, takeBoxBeat, withBoxBeat } from '../src/project/adopt';
 import { briefOf, withTeam } from '../src/project/brief';
 import { setPath, starter, startingProject } from '../src/project/starter';
 import type { Project } from '../src/project/types';
@@ -109,5 +109,55 @@ describe('the beat that Save to box writes', () => {
     const { starter } = await import('../src/project/starter');
     const app = starter();
     for (const box of [null, 'x', {}, { beat: null }, { beat: [] }, { beat: {} }, { beat: { tempo: 120, patterns: [{ kick: 42 }] } }]) expect(withBoxBeat(app, box, false).beat).toEqual(app.beat);
+  });
+});
+
+describe('a box that holds our work is plugged in', () => {
+  const base = starter();
+  const edit = (path: string, value: unknown, from = base) => setPath(from, path, value);
+  const clap = edit('beat.patterns.0.clap', 'xxxx............');
+  const fast = edit('beat.tempo', 125);
+
+  it('says which side changed the beat since the last save', () => {
+    expect(newerBeat(base, base, base.beat, null)).toBe('same');
+    expect(newerBeat(clap, clap, base.beat, null)).toBe('same');
+    expect(newerBeat(base, clap, base.beat, null)).toBe('box');
+    expect(newerBeat(clap, base, base.beat, null)).toBe('page');      // the box lost power and is back at its save
+    expect(newerBeat(clap, fast, base.beat, null)).toBe('both');
+  });
+
+  it('does not count the pattern that happens to be picked, or a box with no beat', () => {
+    expect(newerBeat(base, { ...base, beat: { ...base.beat, current: 1 } }, base.beat, null)).toBe('same');
+    expect(newerBeat(clap, { name: 'x' }, base.beat, null)).toBe('same');
+  });
+
+  it('does not count a sound that was taken out, or one the box does not have yet', () => {
+    const { clap: gone, ...sounds } = base.sounds;
+    expect(gone).toBeTruthy();
+    const without = { ...base, sounds, beat: { ...base.beat, patterns: base.beat.patterns.map(({ clap: _, ...rest }) => rest) } };
+    expect(newerBeat(without, base, base.beat, null)).toBe('same');
+    const mine = edit('beat.patterns.0.mine', 'x...............', { ...base, sounds: { ...base.sounds, mine: base.sounds.kick } });
+    expect(newerBeat(mine, base, base.beat, Object.keys(base.sounds))).toBe('same');
+  });
+
+  it('lists the changes that make the box the same as the page', () => {
+    const page = edit('beat.chain', [0], edit('beat.swing', 0.2, edit('beat.tempo', 125, edit('beat.patterns.0.kick', '................', clap))));
+    const changes = beatChanges(page, base)!;
+    const box = changes.reduce((p, [path, value]) => setPath(p, path, value), base);
+    expect(newerBeat(page, box, base.beat, null)).toBe('same');
+    expect(changes.map(([path]) => path).sort()).toEqual(['beat.chain', 'beat.patterns.0.clap', 'beat.patterns.0.kick', 'beat.swing', 'beat.tempo']);
+    expect(beatChanges(base, base)).toEqual([]);
+  });
+
+  it('leaves a different number of patterns to a save', () => {
+    const more = { ...base, beat: { ...base.beat, patterns: [...base.beat.patterns, {}] } };
+    expect(beatChanges(base, more)).toBeNull();
+    expect(beatChanges(more, base)).toBeNull();
+  });
+
+  it('reads only a whole beat from storage', () => {
+    expect(readBeat(base.beat)).toBe(base.beat);
+    for (const bad of [null, 3, [], {}, { tempo: 120 }, { tempo: 120, patterns: [] }, { tempo: 'x', patterns: [{}] }, { tempo: 120, patterns: [{ kick: 1 }] }])
+      expect(readBeat(bad)).toBeNull();
   });
 });

@@ -32,14 +32,14 @@ def again(word):                    # show a word and play the last dry sound th
 @box.on_pad
 def dry(n):
     if n == 12:
-        box.effects.set(drive=0, lofi=0, echo=0, repeats=0, time=0.45)
+        box.effects.set(drive=0, lofi=0, echo=0, time=0.45)
         again("DRY")
 
 
 @box.on_pad
 def crunch(n):                      # drive and lofi go from 0 to 1
     if n == 13:
-        box.effects.set(drive=0.5, lofi=0.6, echo=0, repeats=0, time=0.45)
+        box.effects.set(drive=0.5, lofi=0.6, echo=0, time=0.45)
         again("CRUNCH")
 
 

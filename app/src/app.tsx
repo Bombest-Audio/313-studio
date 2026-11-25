@@ -5,7 +5,7 @@ import { simUrl } from './serial/simUrl';
 import { helloSensors, type BoxMessage, type Hand } from './serial/link';
 import type { Sensor } from './project/sensors';
 import { saveFiles, type BoxFile } from './serial/rawRepl';
-import { chooseStartingPoint, setPath, starter, starterCodeFor, starterFor, STARTER_MY_BOX } from './project/starter';
+import { chooseStartingPoint, isUntouched, REPLACE_QUESTION, setPath, starter, starterCodeFor, starterFor, STARTER_MY_BOX } from './project/starter';
 import { shownBox, shownName } from './project/boxes';
 import { boxWork, engineIsOld, isBoxProject, mustAsk, OLD_ENGINE_NOTE, pressAgain, readSaves, saveNote, withSave, withTry, type BoxWork } from './project/boxWork';
 import type { Project, SoundRecipe } from './project/types';
@@ -20,7 +20,7 @@ import { EMPTY_CHAT, EMPTY_CODE_CHAT, type ChatDraft, type CodeChatDraft } from 
 import { MissionsRail } from './ui/MissionsRail';
 import { asView } from './ui/oledView';
 import type { AiLogEntry } from './ai/promptPack';
-import { adoptFromBox, takeBoxBeat, waitsForSave } from './project/adopt';
+import { adoptFromBox, beatChanges, newerBeat, readBeat, takeBoxBeat, waitsForSave } from './project/adopt';
 import { rowsAfter, type Click } from './project/pattern';
 import { acceptedCount, exportAiLog, markUsed, readAiLog, type UsedAnswer } from './ai/aiLog';
 import { upgradeProject } from './project/upgrade';
@@ -83,6 +83,8 @@ export function App() {
   const silent = useRef(false);                                  // Save to box asked this box, and it did not answer
   const saves = useRef<string[] | null>(null);                   // ids of the last save from here (readSaves)
   saves.current ??= readSaves(load<unknown>('box_saves', []));
+  const savedBeat = useRef<Project['beat'] | null>(null);        // the beat of the last save from here to a real box
+  savedBeat.current ??= readBeat(load<unknown>('box_beat', null));
   const beatNews = useRef(false);                                // the box's beat changed and this page has not fetched it yet
   const fetchTimer = useRef<ReturnType<typeof setTimeout>>();
   const fetchedAt = useRef(-FETCH_GAP_MS);
@@ -114,6 +116,7 @@ export function App() {
   const boxSounds = useRef<string[] | null>(null);          // the sounds the box says it has: null until it says
   const [boxNote, setBoxNote] = useState('');
   const [carried, setCarried] = useState(() => load<unknown>('pretend_work', false) === true);   // work made with no real box: the next real box needs all of it
+  const carriedRef = useRef(carried);                      // the same, also when nothing can be stored
   const pretendBase = useRef<{ project: Project; code: string } | null>(null);      // what the pretend box started with
   const playBoot = useBootSplash((frame) => setLive((live) => ({ ...live, splash: frame })));
 
@@ -206,7 +209,7 @@ export function App() {
     const first = boxSaid.current === null;
     boxSaid.current = boxProject;
     markHolds(workOn(projectRef.current, boxProject));
-    if (first) beatNews.current = !appWins();    // the beat may have changed on the box before it was plugged in
+    if (first && !appWins()) meetBeat(boxProject);
     if (!writing.current) sendHeld();            // a save under way puts them in itself
     const on = (boxProject as Project).beat.current;
     if (wantPattern.current && Number.isInteger(on) && !appWins()) setBoxPattern(on);
@@ -217,6 +220,18 @@ export function App() {
     refusedPaths.current = [];
     if (paths.length && !appWins()) setProject((p) => paths.reduce((next, path) => adoptFromBox(next, path, boxProject), p));
     takeNews(boxProject);
+  }
+
+  /** The first word from a box that holds our work. Its beat may be newer (made on the box), or older: a box that lost
+   *  power is back at its last save, and the page may hold changes made since. */
+  function meetBeat(boxProject: unknown) {
+    const project = projectRef.current;
+    const base = savedBeat.current ?? starterFor(project).beat;
+    const newer = connRef.current?.simulated ? 'box' : newerBeat(project, boxProject, base, boxSounds.current);
+    const changes = newer === 'page' && !writing.current ? beatChanges(project, boxProject) : null;
+    if (changes) for (const [path, value] of changes) sendChange(path, value);
+    else if (newer === 'page' || newer === 'both') setReplacement(true);       // the note says to press Save to box
+    else beatNews.current = true;
   }
 
   const workOn = (project: Project, boxProject: unknown) => boxWork(project, boxProject, saves.current!, !!connRef.current?.simulated);
@@ -384,7 +399,7 @@ export function App() {
         if (replacedProject.current) keepForRealBox(true);
         setReplacement(false);                    // it starts with this project on its disk
         pretendBase.current = { project: projectRef.current, code };
-      } else if (load<unknown>('pretend_work', false) === true) setReplacement(true);
+      } else if (carriedRef.current) setReplacement(true);
       setConn(c);
       setVirtual(false);
       await c.send({ cmd: 'hello' });
@@ -397,6 +412,7 @@ export function App() {
   /** The box on the other end may be a different one next time: what it said about its work does not carry over. */
   function forgetBox() {
     boxSaid.current = null;
+    running.current = null;                                // its errors are not about code run from here
     held.current.clear();
     askedAt.current = -ASK_GAP_MS;
     silent.current = false;
@@ -450,6 +466,7 @@ export function App() {
   /** Remember that work was made with no real box, so Save to box writes all of it to the next one. */
   function keepForRealBox(yes: boolean) {
     store('pretend_work', yes);
+    carriedRef.current = yes;
     setCarried(yes);
   }
 
@@ -624,7 +641,7 @@ export function App() {
     }
   }
 
-  function writeProject(label: string) {
+  function writeProject(label: 'Save to box' | 'Run') {
     if (!clipsLoaded) return;
     let saved: Project;
     let onBox: object;
@@ -634,13 +651,15 @@ export function App() {
       const shown = holdsRef.current;                      // what the page says the box holds, before it is asked again
       const reply = await requestBoxProject(active);
       const work = workOn(before, reply);
-      const ask = mustAsk(work, shown, replacedProject.current, silent.current);
+      // Run gets code off the box that is stuck in a loop and can't answer: what it holds was said when it was plugged in.
+      const stuck = label === 'Run' && work === 'unknown' && shown === 'ours' && reply === null;
+      const ask = !stuck && mustAsk(work, shown, replacedProject.current, silent.current);
       silent.current = work === 'unknown';
       if (ask && work !== 'ours') throw new Error(pressAgain(work));       // nothing is written yet
       if (replacedProject.current || work !== 'ours') {
         saved = projectRef.current;
       } else {
-        if (projectRef.current !== before) throw new Error('The project changed while reading the box. Press Save to box again.');
+        if (projectRef.current !== before) throw new Error('The project changed while reading the box. Try again.');
         const taken = takeBoxBeat(before, reply, boxSounds.current);
         if (!taken) throw new Error('The box did not send its beat. Press Save to box again.');
         saved = [...held.current].reduce((p, [path, value]) => (path.startsWith('beat.') ? setPath(p, path, value) : p), taken);
@@ -648,8 +667,9 @@ export function App() {
       setProject((current) => current === before ? saved : current);
       held.current.clear();                                // they are in this save
       if (!active.simulated) rememberSaves(withTry(saves.current!, save));
+      setReplacement(true);                                // if this breaks off, the box starts with its old project: the next try writes ours
       onBox = active.simulated ? saved : withSave(saved, save);
-      return [...clipFilesForBox(saved.sounds, clips), { path: '/project.json', data: JSON.stringify(onBox, null, 1) }, { path: '/my_box.py', data: code }];
+      return [...clipFilesForBox(saved.sounds, clipsRef.current), { path: '/project.json', data: JSON.stringify(onBox, null, 1) }, { path: '/my_box.py', data: code }];
     }, () => {
       setReplacement(false);
       markHolds('ours');
@@ -658,6 +678,8 @@ export function App() {
       forgetPattern();
       if (!connRef.current?.simulated) {
         rememberSaves([save]);
+        savedBeat.current = saved.beat;
+        store('box_beat', saved.beat);
         keepForRealBox(false);
       }
       setLastSavedDemo(demoDetails(saved));
@@ -665,9 +687,8 @@ export function App() {
     });
   }
   const saveAll = () => writeProject('Save to box');
-  const runCode = () => appWins()
-    ? writeProject('Run')
-    : writeToBox('Run', () => [{ path: '/my_box.py', data: code }]);
+  // The whole project too: the box restarts from its disk, so a beat that was never saved would be gone.
+  const runCode = () => writeProject('Run');
 
   function addSound(name: string, recipe: SoundRecipe) {
     setProject((p) => ({ ...p, sounds: { ...p.sounds, [name]: recipe } }));
@@ -687,6 +708,7 @@ export function App() {
     if (writing.current) return 'Wait for the box to finish saving, then import again.';
     const result = importProject(text);
     if (!result.ok) return result.message;
+    if (!isUntouched(project, code) && !confirm(REPLACE_QUESTION)) return null;
     const imported = importedHere(result.file.project, projectRef.current);
     setReplacement(true);
     if (boxSaid.current !== null) markHolds(workOn(imported, boxSaid.current));     // it may be this box's own team after all
@@ -737,7 +759,7 @@ export function App() {
   }
 
   const canGoBack = goBackTo !== code;
-  const note = saveNote({ connected: !!conn, simulated: !!conn?.simulated, holds, carried, replaced });
+  const note = saveNote({ connected: !!conn, simulated: !!conn?.simulated, holds, carried, replaced: replaced && !busy });
   const kind = shownBox(project);
 
   return (

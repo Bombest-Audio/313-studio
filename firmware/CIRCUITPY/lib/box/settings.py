@@ -12,6 +12,7 @@ from . import validate
 # a pad is silent until its echo comes.
 FX_RANGES = {"fx.drive": (0, 1), "fx.crush": (0, 1), "fx.echo.mix": (0, 0.5), "fx.echo.feedback": (0, 0.95),
              "fx.echo.time_ms": (20, 500)}
+REPEATS = 0.4                 # the echo's repeats when nothing says how many
 CACHE_MAX = 48                # most results a memo keeps. When it fills it is emptied, so it can't grow without limit
 
 
@@ -31,6 +32,11 @@ class Settings:
         self.beat = beat
         self.hw = hw
         self.selected_sound = selected_sound
+        self.parked = None            # the repeats team code turned off with the echo (box.effects): they come back with it
+        fx = project.get("fx") if isinstance(project, dict) else None
+        echo = fx.get("echo") if isinstance(fx, dict) else None
+        if isinstance(echo, dict) and echo.get("mix") == mapping.ECHO_QUIET and echo.get("feedback") == 0:
+            self.parked = REPEATS     # saved while it was off
         self._paths = {}              # (target, selected sound) -> path. The screen asks for the same few again and again
 
     def path(self, target):
@@ -87,6 +93,7 @@ class Settings:
                     sound[path[4:]] = value
         else:
             projectmod.set_path(self.project, path, value)
+            self._unpark(path, value)
             self._tell_hardware(path, value)
 
     def set(self, path, value):
@@ -99,6 +106,7 @@ class Settings:
             return err
         err = projectmod.set_path(self.project, path, stored)
         if not err:
+            self._unpark(path, stored)
             self._tell_hardware(path, stored)
         return err
 
@@ -122,6 +130,16 @@ class Settings:
         echo = fx["echo"]
         self.hw.set_echo(mix=echo["mix"], time_ms=echo["time_ms"], feedback=echo["feedback"])
         self.hw.set_dirt(drive=fx["drive"], crush=fx["crush"])
+
+    def _unpark(self, path, value):
+        """A knob or the app changed an echo setting. Raising the echo brings back the repeats code turned off with it."""
+        if self.parked is None:
+            return
+        if path == "fx.echo.mix" and value > mapping.ECHO_QUIET:
+            projectmod.set_path(self.project, "fx.echo.feedback", self.parked)
+            self.parked = None
+        elif path == "fx.echo.feedback":
+            self.parked = None
 
     def _tell_hardware(self, path, value):
         if path == "volume":
