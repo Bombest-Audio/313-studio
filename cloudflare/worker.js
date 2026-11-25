@@ -14,9 +14,11 @@ export default {
     target.search = url.search;
     const headers = new Headers(request.headers);
     for (const name of ['cookie', 'authorization']) headers.delete(name);       // the rest of bom.best's are not for Vercel
-    const answer = await fetch(target, { method: request.method, headers, redirect: 'manual' });
+    const answer = await fetch(target, { method: request.method, headers, redirect: 'manual', cache: 'no-store' });
 
     const response = new Response(answer.body, answer);
+    // The zone keeps files for hours. After an update the offline copy could then be half old, so every file is asked for again.
+    response.headers.set('cache-control', 'public, max-age=0, must-revalidate');
     response.headers.delete('set-cookie');
     response.headers.delete('access-control-allow-origin');
     const location = response.headers.get('location');
