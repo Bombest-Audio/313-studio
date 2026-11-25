@@ -2,6 +2,8 @@
 // the list of lessons, the files and the writing rules (CLAUDE.md) in step.
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { BOXES } from '../src/project/boxes';
+import { startingProject } from '../src/project/starter';
 
 const read = (name: string) => new TextDecoder().decode(readFileSync(new URL(`../public/lessons/${name}`, import.meta.url)));
 const kit = read('lesson.js');
@@ -90,7 +92,7 @@ describe('lessons', () => {
   // Every "label" in what to do is copied from the app, so a rename there fails here.
   const appText = [...['Beat', 'Box', 'BriefFields', 'Code', 'Connect', 'Controls', 'Knobs', 'LogEntryForm', 'MappingEditor', 'Pads',
     'PanelView', 'PitchHelp', 'Screen', 'Sounds', 'Sparks', 'MissionsRail'].map((f) => `ui/${f}.tsx`), 'app.tsx', 'project/options.ts',
-    'missions/missions.ts'].map((f) => new TextDecoder().decode(readFileSync(new URL(`../src/${f}`, import.meta.url)))).join('\n');
+    'missions/missions.ts', 'project/boxes.ts'].map((f) => new TextDecoder().decode(readFileSync(new URL(`../src/${f}`, import.meta.url)))).join('\n');
 
   it.each(timed)('deck %s: the buttons and boxes it names are in the app', (name) => {
     for (const slide of coreOf(name)) {
@@ -242,6 +244,34 @@ describe('lessons', () => {
     runAgain(box);
     expect(pass(box, [{ kind: 'pad', n: 4 }], false, false).hooks).toEqual([{ hook: 'hit', result: 'ran' }]);
     expect(box.kick).toBe(80);
+  });
+
+  const hostPages = ['cards.html', 'helper.html'];
+
+  it.each(hostPages)('host page %s follows the writing rules and links to pages that exist', (name) => {
+    const page = read(`host/${name}`);
+    expect(page).toContain('<link rel="stylesheet" href="host.css">');
+    expect(page).not.toMatch(/[–—]/);
+    expect(page).not.toMatch(/Bombest|Raspberry|Adafruit|Waveshare|Anthropic|Google|OpenAI|Gemini|Claude|ChatGPT|\bThomas\b/i);
+    expect(page.replace(/<b>11<\/b>shaker/, '')).not.toMatch(NOT_HERE);     // the shaker is a drum
+    for (const [, href] of page.matchAll(/href="([a-z-]+\.html)"/g)) expect(hostPages).toContain(href);
+  });
+
+  it('the box cards name the sounds each box really has on its pads', () => {
+    const cards = read('host/cards.html').split('<section class="sheet">').slice(1);
+    expect(cards).toHaveLength(6);                                       // a front and a back for each box
+    BOXES.forEach((box, i) => {
+      const pads = [...cards[2 * i].matchAll(/<td[^>]*><b>(\d+)<\/b>([^<]+)<\/td>/g)].map(([, n, name]) => [Number(n), name] as const);
+      expect(pads.map(([n]) => n)).toEqual([13, 14, 15, 16, 9, 10, 11, 12, 5, 6, 7, 8, 1, 2, 3, 4]);
+      for (const [n, name] of pads) expect(name.toLowerCase()).toMatch(new RegExp(`^${startingProject(box.id)!.pads[n - 1]!.replace(/_/g, ' ')}\\b`));
+      expect(cards[2 * i]).toContain(`<span class="sign">${box.sign}</span>${box.title}`);
+    });
+  });
+
+  it('the kickoff clips are there', () => {
+    const clips = [...read('decks/kickoff.html').matchAll(/data-clip="([a-z]+)"/g)].map((m) => m[1]);
+    expect(clips).toEqual(['drum', 'synth', 'effects']);
+    for (const clip of clips) expect(readFileSync(new URL(`../public/lessons/audio/${clip}.mp3`, import.meta.url)).length).toBeGreaterThan(50_000);
   });
 
   it('only links to lessons that exist', () => {

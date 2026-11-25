@@ -7,6 +7,7 @@
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Oswald:wght@400..700&amp;family=Public+Sans:wght@400..700&amp;family=JetBrains+Mono:wght@400;600&amp;display=swap">
   <link rel="stylesheet" href="deck.css">
   <script src="deck-stage.js"></script>
+  <script src="clips.js" defer></script>
 </head>
 <body>
 <deck-stage width="1920" height="1080" data-slot="10">
@@ -69,17 +70,22 @@
     </aside>
   </section>
 
-  <section data-label="First feature" data-min="2" class="statement" style="--type-hero:120px">
-    <p class="kicker">One sentence on the back of the card</p>
-    <h2>When someone does this, the box does that.</h2>
-    <p class="sub">"When someone presses pad 1, the box plays a low drum."</p>
+  <section data-label="Pick a box" data-min="2" class="list">
+    <p class="kicker">Listen, then circle one letter on your card</p>
+    <h2>Which box is yours?</h2>
+    <ul>
+      <li><button class="clip" data-clip="drum">D</button><b>Drum machine:</b> a drum on every pad.</li>
+      <li><button class="clip" data-clip="synth">S</button><b>Melodic synth:</b> 16 notes that fit together.</li>
+      <li><button class="clip" data-clip="effects">E</button><b>Effects processor:</b> a dry sound, then crunch, then space.</li>
+    </ul>
+    <p class="small">On the back: when someone does this, the box does that.</p>
     <aside class="notes">
       TIME: 2 min
-      SAY: Now pick the first thing your box will do. Say what a person does, and what they hear or see. Write that sentence on the back of the card. Bring the card to the 11:00 workshop.
-      DO: Ask two teams to read their sentence out loud.
-      EXPECT: Each team has one sentence with an action and a result.
-      IF NOT: Give them this one: when someone presses pad 1, the box plays a low drum.
-      CUT: Skip the reading out loud.
+      SAY: Same box, three ways to use it. Listen to each one. Which fits your person? Circle D, S or E on your card. Then finish this on the back: when someone does this, the box does that. You get the final word at 11:25.
+      DO: Click D, then S, then E on the slide. Each plays for ten seconds. Give them one minute to write.
+      EXPECT: Each card has one circle and one sentence.
+      IF NOT: No sound? Say it out loud: drums, notes, or sounds you bend. Two circles? Fine, they choose at 11:25. Stuck on the sentence? Use this: when someone presses pad 1, the box plays a low sound.
+      CUT: Play the clips and circle. Write the sentence at 11:00.
     </aside>
   </section>
 

@@ -18,6 +18,7 @@ starting point (a project and a `my_box.py`), so any box becomes any other with 
 | Effects from code | `box.effects.set(drive=0, lofi=0, echo=0, repeats=0.4, time=None)` and the properties `drive`, `lofi`, `echo`, `repeats`, `time` (seconds) |
 | Sound setting | `box.sounds["n1"].wave = "saw"` (sine, triangle, square, saw, noise) |
 | Team id | `project.brief.team`, 8 random letters and digits, made by the app the first time it is needed |
+| Save id | `project.brief.save`, made by each Save to box and written to the box only |
 | Sim message | `heard.dirt = {"drive": 0..1, "crush": 0..1}` beside `heard.echo` |
 
 ## Same-clicks contract (one test file checks all three starters)
@@ -72,7 +73,9 @@ by a script from the recipes, checked by ear on the listen test).
 - First pick on an untouched project asks nothing. Picking your own card again keeps your work. Switching resets the saved
   flag and the knob record, never the earned ticks.
 - On connect the app asks the box for its project (`dump`). Another team's id there: show "This box has another team's work.
-  Press Save to box to put yours on it." and treat our project as the one to write. No id on the box (a fresh box): today's rules.
+  Press Save to box to put yours on it." and treat our project as the one to write. Only a box that
+  holds the last save from this Chromebook gives its beat to the page. Until the box answers, live changes wait, and Save
+  and Run ask it first. A box that does not answer takes a second press.
 - The Beat page shows the pattern the box is on.
 - Engine older than 0.2.0 on a real box: "This box needs an update. Tell a helper." Everything else still works.
 - Box page: three cards first, the others in a closed "More starting points".
