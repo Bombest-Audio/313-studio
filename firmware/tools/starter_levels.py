@@ -120,7 +120,8 @@ def squeeze(v):
 
 def pattern_audio(project):
     """One bar of the starter pattern as it sounds when it loops (the tails of the last bar are in it), before the
-    volume knob. A hit cuts the last hit of the same sound and of its choke group, as the engine does."""
+    volume knob. No hit is cut short: the engine releases the last hit of the same sound and of its choke group, but
+    sound.envelope() makes the release as long as the decay with a sustain of 0, so the note dies away as it would have."""
     beat = project["beat"]
     step = 60.0 / beat["tempo"] / 4 * RATE
     bar = int(round(step * projectmod.STEPS))
@@ -130,10 +131,7 @@ def pattern_audio(project):
     out = [0.0] * (2 * bar)
     cache = dict((name, hit(sounds[name])) for _, name in hits)
     for at, name in hits:
-        group = sounds[name]["choke"]
-        cut = min([t for t, other in hits if t > at and
-                   (other == name or (group and sounds[other]["choke"] == group))] or [2 * bar])
-        for i, v in enumerate(cache[name][:cut - at]):
+        for i, v in enumerate(cache[name][:2 * bar - at]):
             out[at + i] += v
     return [squeeze(v) for v in out[bar:]]
 

@@ -584,6 +584,16 @@ class LevelTest(unittest.TestCase):
         for name, m in self.levels.items():
             self.assertLess(m["peak"], -1.0, name)
 
+    def test_a_choked_note_rings_on_as_it_does_on_the_box(self):
+        """sound.envelope() releases as slowly as it decays, so a choke changes nothing you can hear."""
+        project = starter_levels.load(DRUM[0])
+        project["beat"]["patterns"] = [{"hat_open": "x...............", "hat_closed": "..x............."}]
+        choked = starter_levels.pattern_audio(project)
+        self.assertEqual(project["sounds"]["hat_closed"]["choke"], project["sounds"]["hat_open"]["choke"])
+        for name in ("hat_closed", "hat_open"):
+            project["sounds"][name]["choke"] = None
+        self.assertEqual(starter_levels.pattern_audio(project), choked)
+
     def test_the_fallbacks_play_the_same_beat(self):
         for name, label in (("melodic_synth", "melodic synth"), ("effects_box", "effects processor")):
             self.assertEqual(starter_levels.measure(FALLBACKS[name][0])["rms"], self.levels[label]["rms"])
