@@ -1,6 +1,6 @@
 // Export and import of a whole team project as one file, so work can move between Chromebooks.
 import type { AiLogEntry } from '../ai/promptPack';
-import { toBoxRate } from '../audio/wav';
+import { clipForBox } from '../audio/wav';
 import { readAiLog } from '../ai/aiLog';
 import type { Project } from './types';
 import { shownName } from './boxes';
@@ -24,7 +24,6 @@ export type ImportResult =
   | { ok: true; file: ProjectFile; clips: Clips }
   | { ok: false; message: string };
 
-const MAX_CLIP_BYTES = 200_000;          // the app makes at most 3 s at 22,050 Hz mono 16-bit, about 132 KB
 export const CLIP_NAME = /^[A-Za-z0-9_-]{1,40}$/;
 
 export function toBase64(bytes: Uint8Array): string {
@@ -68,6 +67,7 @@ const isMapping = (v: unknown) => isObject(v) && typeof v.target === 'string' &&
 function looksLikeProject(p: unknown): p is Project {
   if (!isObject(p)) return false;
   if (p.format !== 1 || typeof p.name !== 'string' || !isNum(p.volume)) return false;
+  if (p.personality !== undefined && typeof p.personality !== 'string') return false;
   if (!isObject(p.sounds) || !Object.values(p.sounds).every(isObject)) return false;
   if (!Array.isArray(p.pads) || p.pads.length !== 16) return false;
   if (!p.pads.every((n) => n === null || typeof n === 'string')) return false;
@@ -90,13 +90,10 @@ function readClips(packed: unknown): Clips {
   for (const [name, text] of Object.entries(packed)) {
     if (!CLIP_NAME.test(name) || typeof text !== 'string') continue;
     try {
-      const packedWav = fromBase64(text);
-      const riff = String.fromCharCode(...packedWav.subarray(0, 4));
-      if (packedWav.length <= 44 || packedWav.length > MAX_CLIP_BYTES || riff !== 'RIFF') continue;
-      const wav = toBoxRate(packedWav);
-      if (wav.length <= MAX_CLIP_BYTES) out[name] = wav;
+      const wav = clipForBox(fromBase64(text));
+      if (wav) out[name] = wav;
     } catch {
-      /* not base64: leave this clip out */
+      /* not base64, or a WAV that can't be read: leave this clip out */
     }
   }
   return out;

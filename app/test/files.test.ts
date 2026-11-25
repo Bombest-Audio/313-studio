@@ -10,7 +10,7 @@ import { freshName, parseRecipe } from '../src/project/soundRecipe';
 import { findTarget, isMapped, mappingFor } from '../src/project/options';
 import { bakeVolume, BOX_RATE, clipFilesForBox, clipsForBox, decodeWav, encodeWav, normalise, prepareClip, resample, toBoxRate, trimSilence } from '../src/audio/wav';
 import { parentFolders, writeFileScripts } from '../src/serial/rawRepl';
-import { starter, STARTER_MY_BOX } from '../src/project/starter';
+import { starter, starterCodeFor, starterFor, STARTER_MY_BOX } from '../src/project/starter';
 import { encode, LinkParser } from '../src/serial/link';
 
 const entry = (over: Partial<AiLogEntry> = {}): AiLogEntry => ({
@@ -122,6 +122,27 @@ describe('project file', () => {
     };
     const result = importProject(JSON.stringify(file));
     expect(result.ok && Object.keys(result.clips)).toEqual(['ok_one']);
+  });
+
+  it('leaves out a clip that says it runs at a damaged rate, or would grow too big, and keeps the rest', () => {
+    const file = JSON.parse(exportProject(starter(), '', []));
+    const good = encodeWav(new Float32Array(200).fill(0.3));
+    const rate = (hz: number, n: number) => toBase64(encodeWav(new Float32Array(n).fill(0.3), hz));
+    file.clips = { one_hz: rate(1, 90_000), zero: rate(0, 200), fast: rate(4e9, 200), slow: rate(4000, 90_000), good: toBase64(good) };
+    const result = importProject(JSON.stringify(file));
+    expect(result.ok && Object.keys(result.clips)).toEqual(['good']);
+  });
+
+  it('refuses a project whose kind of box is not text, and repairs one that was stored', () => {
+    for (const personality of [null, 7, {}, [], { toString: 1 }]) {
+      const file = JSON.parse(exportProject(starter(), '', []));
+      file.project.personality = personality;
+      expect(importProject(JSON.stringify(file)).ok).toBe(false);
+      const stored = upgradeProject({ ...starter(), personality } as never);
+      expect(stored.personality).toBe('beat_machine');
+      expect(starterFor({ personality } as never).personality).toBe('beat_machine');
+      expect(starterCodeFor({ personality } as never)).toBe(STARTER_MY_BOX);
+    }
   });
 
   it('converts a 16 kHz clip from an older file to the rate the box plays', () => {

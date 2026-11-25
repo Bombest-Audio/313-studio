@@ -72,8 +72,8 @@ const STARTING_JSON: Record<string, unknown> = {
 };
 
 /** A fresh copy of a starting point's project, or null for an unknown id. */
-export function startingProject(id: string): Project | null {
-  if (!Object.hasOwn(STARTING_JSON, id)) return null;
+export function startingProject(id: unknown): Project | null {
+  if (typeof id !== 'string' || !Object.hasOwn(STARTING_JSON, id)) return null;
   return upgradeProject(structuredClone(STARTING_JSON[id]) as Project);
 }
 
@@ -84,7 +84,8 @@ export function starterFor(project: Pick<Project, 'personality'>): Project {
 
 /** The my_box.py a team's code is compared with, picked the same way. */
 export function starterCodeFor(project: Pick<Project, 'personality'>): string {
-  return Object.hasOwn(STARTING_CODE, project.personality) ? STARTING_CODE[project.personality] : STARTER_MY_BOX;
+  const id: unknown = project.personality;
+  return typeof id === 'string' && Object.hasOwn(STARTING_CODE, id) ? STARTING_CODE[id] : STARTER_MY_BOX;
 }
 
 /** The same JSON for equal values, whatever order their keys are in. */

@@ -130,6 +130,20 @@ export function decodeWav(wav: Uint8Array): { samples: Float32Array; rate: numbe
   return null;
 }
 
+/** The biggest recording the app keeps or sends: the app itself makes 3 s at most, about 132 KB. */
+export const MAX_CLIP_BYTES = 200_000;
+
+/** A recording from a file or from storage, at the box's rate, or null when it is damaged or too big. The size after
+ *  conversion is worked out first, so a damaged file can't make the page build a huge one. */
+export function clipForBox(wav: Uint8Array): Uint8Array | null {
+  if (wav.length <= 44 || wav.length > MAX_CLIP_BYTES) return null;
+  const sound = decodeWav(wav);
+  if (!sound || !sound.samples.length) return null;
+  if (sound.plain && sound.rate === BOX_RATE) return wav;
+  if (44 + 2 * Math.ceil((sound.samples.length * BOX_RATE) / sound.rate) > MAX_CLIP_BYTES) return null;
+  return encodeWav(resample(sound.samples, sound.rate, BOX_RATE), BOX_RATE);
+}
+
 /** A WAV at the box's rate. One that already is comes back as the same object, and so does one we can't read. */
 export function toBoxRate(wav: Uint8Array): Uint8Array {
   const sound = decodeWav(wav);

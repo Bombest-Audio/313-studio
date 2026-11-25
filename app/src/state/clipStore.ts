@@ -1,6 +1,6 @@
 // Recordings made with the Chromebook mic, kept in IndexedDB so a reload does not lose them before Save to box or
 // Export. Pure logic with the storage passed in, so it is tested without a browser. The hook is useClips.ts.
-import { toBoxRate } from '../audio/wav';
+import { clipForBox } from '../audio/wav';
 import { CLIP_NAME, type Clips } from '../project/projectFile';
 import { readBig, updateBig } from '../storage';
 import type { SoundRecipe } from '../project/types';
@@ -27,11 +27,20 @@ export type KeepStatus = 'kept' | 'not-kept' | 'too-big' | 'waiting';
 
 export const clipBytes = (clips: Clips) => Object.values(clips).reduce((sum, wav) => sum + wav.length, 0);
 
-/** Clips in a stored value from any version: safe names and bytes only, at the box's rate (older ones were 16 kHz). */
+/** Clips in a stored value from any version: safe names and readable WAVs only, at the box's rate (older ones were
+ *  16 kHz). A clip that can't be read is left out, and the others still load. */
 export function readStoredClips(value: unknown): Clips {
   const out: Clips = Object.create(null);
   if (!value || typeof value !== 'object' || Array.isArray(value)) return out;
-  for (const [name, wav] of Object.entries(value)) if (CLIP_NAME.test(name) && wav instanceof Uint8Array) out[name] = toBoxRate(wav);
+  for (const [name, wav] of Object.entries(value)) {
+    if (!CLIP_NAME.test(name) || !(wav instanceof Uint8Array)) continue;
+    try {
+      const clip = clipForBox(wav);
+      if (clip) out[name] = clip;
+    } catch {
+      console.warn(`Left out a recording that can't be read: ${name}`);
+    }
+  }
   return out;
 }
 
