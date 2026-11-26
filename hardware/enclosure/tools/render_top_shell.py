@@ -52,10 +52,10 @@ def context_parts():
         sh.append(T.Manifold.cylinder(tip - yf + 0.01, d / 2, d / 2, 48).rotate((-90, 0, 0)).translate((x, yf - 0.01, zc)))
     parts["shoulders"] = T.union(sh)
     parts["rest"] = T.screen_rest()
-    w, h, r = T.PAD_CAP
-    tops = [T.topper(T.rrect(w, h, r, x, y)).translate((0, 0, T.LID_TOP)) for x, y in B.PADS]
-    tops += [T.topper(T.circle(T.FACE_CAP_D, x, y)).translate((0, 0, T.LID_TOP)) for x, y in B.FACE_KEYS.values()]
-    parts["toppers"] = T.union(tops)
+    # the raised caps (fitted in place of the print-in-place ones): only their part above the face shows
+    zt = T.LID_TOP + T.KEY_RAISE
+    raised = [T.pad_cap(x, y, zt) for x, y in B.PADS] + [T.face_cap(x, y, zt) for x, y in B.FACE_KEYS.values()]
+    parts["toppers"] = T.union(raised) ^ T.box(40, 190, -170, -40, T.LID_TOP, zt + 1)
     kb, kp = T.knob_parts()
     parts["knobs"] = T.union([kb.translate((x, y, T.KNOB_SEAT)) for x, y in B.KNOBS.values()])
     parts["pointers"] = T.union([kp.translate((x, y, T.KNOB_SEAT)) for x, y in B.KNOBS.values()])

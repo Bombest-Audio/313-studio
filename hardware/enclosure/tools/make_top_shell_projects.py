@@ -26,7 +26,7 @@ from make_color_projects import apply_filament, filament_preset
 
 HERE = Path(__file__).resolve().parent
 TOP = HERE.parent / "top-shell"
-PARTS = ["313box_p5_top_shell.stl", "313box_p5_top_fit_coupon.stl", "313box_p5_knob_caps.stl", "313box_p5_key_toppers.stl"]
+PARTS = ["313box_p5_top_shell.stl", "313box_p5_top_fit_coupon.stl", "313box_p5_knob_caps.stl", "313box_p5_raised_caps.stl"]
 SETTINGS = {"brim_type": "no_brim", "curr_bed_type": "Textured PEI Plate", "initial_layer_speed": ["30"]}
 FILAMENT = "Bambu PETG Basic @BBL A1"  # the stock project is PLA; these parts are PETG
 

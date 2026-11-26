@@ -270,13 +270,15 @@ def shell_cuts():
     return union(cuts)
 
 
-def cap(shape_cs, tab_parts):
-    """One key cap: chamfered top flush with the lid, body through the sleeve, tabs, post."""
+def cap(shape_cs, tab_parts, top_z=None):
+    """One key cap: chamfered top (flush with the lid unless top_z says otherwise), body through the sleeve,
+    tabs, post."""
+    zt = LID_TOP if top_z is None else top_z
     zs = sleeve_bottom()
     z_tab_bot = zs - TAB_GAP - TAB_H
-    top = Manifold.batch_hull([prism(shape_cs, LID_TOP - CAP_CHAMFER - 0.01, LID_TOP - CAP_CHAMFER),
-                               prism(off(shape_cs, -CAP_CHAMFER), LID_TOP - 0.001, LID_TOP)])
-    body = prism(shape_cs, z_tab_bot, LID_TOP - CAP_CHAMFER + 0.001)
+    top = Manifold.batch_hull([prism(shape_cs, zt - CAP_CHAMFER - 0.01, zt - CAP_CHAMFER),
+                               prism(off(shape_cs, -CAP_CHAMFER), zt - 0.001, zt)])
+    body = prism(shape_cs, z_tab_bot, zt - CAP_CHAMFER + 0.001)
     (x0, y0), (x1, y1) = shape_cs.bounds()[:2], shape_cs.bounds()[2:]
     cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
     post = prism(rrect(POST, POST, 0.5, cx, cy), B.SWITCH_TOP, z_tab_bot + 0.01)
@@ -290,7 +292,7 @@ def tab_hull(inner_cs, outer_cs, z_tab_bot):
                                prism(outer_cs, z_tab_bot, zs - TAB_GAP - TAB_OUT)])
 
 
-def pad_cap(x, y):
+def pad_cap(x, y, top_z=None):
     w, h, r = PAD_CAP
 
     def tabs(zb):
@@ -303,14 +305,14 @@ def pad_cap(x, y):
             out.append(tab_hull(inner, outer, zb))
         return out
 
-    return cap(rrect(w, h, r, x, y), tabs)
+    return cap(rrect(w, h, r, x, y), tabs, top_z)
 
 
-def face_cap(x, y):
+def face_cap(x, y, top_z=None):
     def tabs(zb):
         return [tab_hull(circle(FACE_CAP_D, x, y), circle(FACE_CAP_D + 2 * TAB_OUT, x, y), zb)]
 
-    return cap(circle(FACE_CAP_D, x, y), tabs)
+    return cap(circle(FACE_CAP_D, x, y), tabs, top_z)
 
 
 def caps(keep=lambda x, y: True):
@@ -379,33 +381,28 @@ def shaft_gauge():
     return bar - union(cuts)
 
 
-# ---- key toppers -----------------------------------------------------------------------------
-# The caps print in place, flush with the lid (a cap can't stand proud of a lid printed face down). Toppers glued
-# onto them make the keys stand up from the face. Each sits on the cap's flat top, which is the cap less its
-# CAP_CHAMFER bevel all round, inset a further TOPPER_INSET so the cap's bevel still shows round it.
-TOPPER_H = 1.2  # how far the keys stand up (6 layers)
-TOPPER_INSET = 0.1
-TOPPER_CHAMFER = 0.4  # top edge
-TOPPER_SPARES = (2, 1)  # extra pad and round toppers
+# ---- raised caps (separate) -------------------------------------------------------------------
+# For keys that stand up from the face: the same caps, KEY_RAISE taller, printed on their own and fitted from
+# below. The print-in-place caps only stop a cap going up, so with the shell off the box each one pushes down
+# through its hole and drops out underneath; a raised cap goes in from underneath the same way and its tabs
+# catch under the guide. The switch below holds it up, as before.
+KEY_RAISE = 1.2  # how far the keys stand up from the face
+CAP_SPARES = (2, 1)  # extra pad and round caps
 
 
-def topper(shape_cs):
-    base = off(shape_cs, -(CAP_CHAMFER + TOPPER_INSET))
-    return Manifold.batch_hull([prism(base, 0, TOPPER_H - TOPPER_CHAMFER),
-                                prism(off(base, -TOPPER_CHAMFER), TOPPER_H - 0.001, TOPPER_H)])
-
-
-def key_toppers():
-    """16 + 2 pad toppers and 6 + 1 round ones, laid out flat for printing (bed frame, centred later)."""
-    w, h, r = PAD_CAP
-    pads = [topper(rrect(w, h, r)) for _ in range(16 + TOPPER_SPARES[0])]
-    keys = [topper(circle(FACE_CAP_D)) for _ in range(6 + TOPPER_SPARES[1])]
+def raised_caps():
+    """16 + 2 pad caps and 6 + 1 round caps, KEY_RAISE taller, top down for printing (on the plate's grain)."""
+    zt = LID_TOP + KEY_RAISE
+    flip = lambda m: m.rotate((180, 0, 0))  # noqa: E731 (top onto the plate)
+    pads = [flip(pad_cap(0, 0, zt)) for _ in range(16 + CAP_SPARES[0])]
+    keys = [flip(face_cap(0, 0, zt)) for _ in range(6 + CAP_SPARES[1])]
     out = []
-    for i, t in enumerate(pads):
-        out.append(t.translate(((i % 6) * 11.0, (i // 6) * 9.0, 0)))
-    for i, t in enumerate(keys):
-        out.append(t.translate((i * 11.0 - 0.0, 3 * 9.0 + 2.0, 0)))
-    return union(out)
+    for i, c in enumerate(pads):
+        out.append(c.translate(((i % 6) * 13.0, (i // 6) * 11.0, 0)))
+    for i, c in enumerate(keys):
+        out.append(c.translate((i * 13.0 - 6.5 * 0, 3 * 11.0 + 3.0, 0)))
+    whole = union(out)
+    return whole.translate((0, 0, -whole.bounding_box()[2]))
 
 
 # ---- screen rest ----------------------------------------------------------------------------
@@ -656,7 +653,7 @@ def main():
          args.out / "313box_p5_knob_caps.stl")
     k = knob_single()
     save(to_trimesh(k), args.out / "313box_p5_knob_cap_single.stl")
-    save(for_print(to_trimesh(key_toppers()), flip=False), args.out / "313box_p5_key_toppers.stl")
+    save(for_print(to_trimesh(raised_caps()), flip=False), args.out / "313box_p5_raised_caps.stl")
 
 
 if __name__ == "__main__":
