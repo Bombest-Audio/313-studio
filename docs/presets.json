@@ -1,0 +1,137 @@
+{
+  "version": 1,
+  "about": "The sound presets: the single source. firmware/tools/make_presets.py writes lib/box/presets.py from this file (names, families and sound fields only). The app reads it whole: the descriptions and tags go into the Sounds prompt and the preset picker. Fields are project.json sound fields (docs/project-format.md). Names are generic: no brand or product names.",
+  "moves": [
+    {"name": "bright", "about": "brighter (+) or darker and warmer (-): moves the tone filter"},
+    {"name": "punch", "about": "hits harder and snappier (+) or softer, fading in (-)"},
+    {"name": "length", "about": "rings longer (+) or shorter and tighter (-)"},
+    {"name": "space", "about": "more echo, further away (+) or drier and closer (-)"},
+    {"name": "fat", "about": "thicker, with a low layer (+) or thinner, layer off (-)"}
+  ],
+  "presets": [
+    {
+      "name": "sub_bass", "family": "bass", "tags": ["trap", "rnb", "house"],
+      "about": "clean deep bass that holds while the pad is down",
+      "sound": {"wave": "sine", "note": "A1", "hold": true, "attack_ms": 2, "decay_ms": 1500, "release_ms": 120,
+                "volume": 0.65, "layer": {"wave": "sine", "semis": 12, "decay_ms": 1500, "volume": 0.3}}
+    },
+    {
+      "name": "boom_bass", "family": "bass", "tags": ["trap", "drill", "boom_bap", "jersey_club"],
+      "about": "long booming bass with a thump at the start",
+      "sound": {"wave": "sine", "note": "F1", "drop": {"octaves": 1.5, "ms": 40}, "attack_ms": 1, "decay_ms": 1800,
+                "volume": 0.7, "layer": {"wave": "sine", "semis": 12, "decay_ms": 1200, "volume": 0.25}}
+    },
+    {
+      "name": "pluck_bass", "family": "bass", "tags": ["house", "funk", "afrobeats", "boom_bap"],
+      "about": "short plucked synth bass with a sub under it",
+      "sound": {"wave": "saw", "note": "E2", "attack_ms": 2, "decay_ms": 350, "tone_hz": 700, "resonance": 1.0,
+                "volume": 0.6, "layer": {"wave": "sine", "semis": -12, "decay_ms": 350, "volume": 0.4}}
+    },
+    {
+      "name": "acid_bass", "family": "bass", "tags": ["acid_house", "detroit_techno", "electro"],
+      "about": "squelchy rubbery bass with a peaky filter",
+      "sound": {"wave": "saw", "note": "C2", "attack_ms": 1, "decay_ms": 260, "tone_hz": 500, "resonance": 2.0,
+                "volume": 0.65}
+    },
+    {
+      "name": "reese_bass", "family": "bass", "tags": ["dnb", "jungle", "techno"],
+      "about": "dark growling bass of two saws a hair apart, holds",
+      "sound": {"wave": "saw", "note": "A1", "hold": true, "attack_ms": 5, "decay_ms": 2000, "release_ms": 150,
+                "tone_hz": 900, "resonance": 1.0, "volume": 0.38,
+                "layer": {"wave": "saw", "semis": 0.12, "decay_ms": 2000, "volume": 0.38}}
+    },
+    {
+      "name": "chip_lead", "family": "lead", "tags": ["chiptune", "game", "trap"],
+      "about": "8-bit video game lead that holds",
+      "sound": {"wave": "pulse", "note": "C5", "hold": true, "attack_ms": 1, "decay_ms": 400, "release_ms": 10,
+                "volume": 0.55}
+    },
+    {
+      "name": "saw_lead", "family": "lead", "tags": ["trance", "edm", "pop"],
+      "about": "bright buzzy lead of two saws that holds",
+      "sound": {"wave": "saw", "note": "A4", "hold": true, "attack_ms": 5, "decay_ms": 800, "release_ms": 200,
+                "tone_hz": 3500, "resonance": 1.0, "volume": 0.35, "fx": 0.25,
+                "layer": {"wave": "saw", "semis": 0.1, "decay_ms": 800, "volume": 0.3}}
+    },
+    {
+      "name": "square_lead", "family": "lead", "tags": ["synthwave", "pop", "game"],
+      "about": "hollow square lead that holds",
+      "sound": {"wave": "square", "note": "A4", "hold": true, "attack_ms": 5, "decay_ms": 800, "release_ms": 150,
+                "tone_hz": 4000, "volume": 0.4}
+    },
+    {
+      "name": "soft_pad", "family": "pad", "tags": ["lo_fi", "rnb", "ambient"],
+      "about": "soft slow pad that swells in and fades out",
+      "sound": {"wave": "triangle", "note": "C4", "hold": true, "attack_ms": 1200, "decay_ms": 3000,
+                "release_ms": 2500, "tone_hz": 1200, "volume": 0.45, "fx": 0.4,
+                "layer": {"wave": "sine", "semis": 12, "decay_ms": 3000, "volume": 0.2}}
+    },
+    {
+      "name": "string_pad", "family": "pad", "tags": ["rnb", "synthwave", "detroit_techno", "pop"],
+      "about": "string section pad with a slow start that holds",
+      "sound": {"wave": "saw", "note": "C4", "hold": true, "attack_ms": 600, "decay_ms": 3000, "release_ms": 1500,
+                "tone_hz": 2800, "volume": 0.35, "fx": 0.2,
+                "layer": {"wave": "saw", "semis": 0.1, "decay_ms": 3000, "volume": 0.3}}
+    },
+    {
+      "name": "organ", "family": "keys", "tags": ["gospel", "house", "reggae"],
+      "about": "church organ that holds while the pad is down",
+      "sound": {"wave": "sine", "note": "C4", "hold": true, "attack_ms": 2, "decay_ms": 2000, "release_ms": 30,
+                "volume": 0.45, "layer": {"wave": "sine", "semis": 12, "decay_ms": 2000, "volume": 0.35}}
+    },
+    {
+      "name": "ep_keys", "family": "keys", "tags": ["rnb", "neo_soul", "lo_fi", "gospel"],
+      "about": "soft electric piano with a bell-like top",
+      "sound": {"wave": "sine", "note": "C4", "attack_ms": 1, "decay_ms": 2200, "volume": 0.5, "fx": 0.15,
+                "layer": {"wave": "triangle", "semis": 12, "decay_ms": 600, "volume": 0.15}}
+    },
+    {
+      "name": "marimba", "family": "keys", "tags": ["reggaeton", "dancehall", "afrobeats"],
+      "about": "woody mallet that knocks and fades",
+      "sound": {"wave": "sine", "note": "C4", "attack_ms": 1, "decay_ms": 600, "volume": 0.55,
+                "layer": {"wave": "sine", "semis": 24, "decay_ms": 150, "volume": 0.25}}
+    },
+    {
+      "name": "bell", "family": "bell", "tags": ["trap", "ambient", "lo_fi"],
+      "about": "glassy bell with a long ring",
+      "sound": {"wave": "sine", "note": "C5", "attack_ms": 1, "decay_ms": 2500, "volume": 0.4, "fx": 0.3,
+                "layer": {"wave": "sine", "semis": 17.6, "decay_ms": 1200, "volume": 0.25}}
+    },
+    {
+      "name": "pluck", "family": "pluck", "tags": ["house", "future_bass", "trap", "pop"],
+      "about": "short synth pluck, good for melodies and as a guitar stand-in",
+      "sound": {"wave": "saw", "note": "C4", "attack_ms": 1, "decay_ms": 450, "tone_hz": 1800, "resonance": 1.5,
+                "volume": 0.5, "fx": 0.3}
+    },
+    {
+      "name": "stab", "family": "stab", "tags": ["house", "garage", "rave"],
+      "about": "short bright hit to play on the beat",
+      "sound": {"wave": "saw", "note": "C4", "attack_ms": 1, "decay_ms": 200, "tone_hz": 2500, "resonance": 1.0,
+                "volume": 0.5, "layer": {"wave": "square", "semis": 12, "decay_ms": 150, "volume": 0.3}}
+    },
+    {
+      "name": "chord_stab", "family": "stab", "tags": ["detroit_techno", "dub_techno", "house"],
+      "about": "two-note chord hit with echo, a dubby techno stab",
+      "sound": {"wave": "saw", "note": "C4", "attack_ms": 1, "decay_ms": 350, "tone_hz": 1800, "resonance": 1.0,
+                "volume": 0.38, "fx": 0.35, "layer": {"wave": "saw", "semis": 7, "decay_ms": 350, "volume": 0.38}}
+    },
+    {
+      "name": "riser", "family": "fx", "tags": ["edm", "pop", "trap"],
+      "about": "rises up for two seconds, before a drop",
+      "sound": {"wave": "saw", "note": "C5", "drop": {"octaves": -3, "ms": 2000}, "attack_ms": 1500,
+                "decay_ms": 2500, "tone_hz": 4000, "volume": 0.55, "fx": 0.4}
+    },
+    {
+      "name": "zap", "family": "fx", "tags": ["electro", "game", "dancehall"],
+      "about": "quick zap that falls fast",
+      "sound": {"wave": "square", "note": "C5", "drop": {"octaves": 3, "ms": 120}, "attack_ms": 1,
+                "decay_ms": 200, "volume": 0.5}
+    },
+    {
+      "name": "laser", "family": "fx", "tags": ["game", "electro", "trap"],
+      "about": "long falling laser with echo",
+      "sound": {"wave": "sine", "note": "A4", "drop": {"octaves": 3, "ms": 350}, "attack_ms": 1,
+                "decay_ms": 400, "volume": 0.6, "fx": 0.4}
+    }
+  ]
+}

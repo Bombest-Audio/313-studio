@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { MAX_NOTES } from '../src/audio/effects';
-import { letGo, noteToReplace, planKit, RELEASE, ringEnd, ringLevel, VirtualBox, type Ring } from '../src/audio/virtualBox';
+import {
+  BAND_TOPS, bandOf, bandSeries, harmonicsIn, HOLD_SAFETY, letGo, MAX_HELD, noteToReplace, planKit, planVoices, RELEASE, ringEnd,
+  ringLevel, VirtualBox, type Ring,
+} from '../src/audio/virtualBox';
 import { encodeWav } from '../src/audio/wav';
 import { readKit } from '../src/project/soundRecipe';
 import type { SoundRecipe } from '../src/project/types';
@@ -99,7 +102,10 @@ function fakeContext() {
     started: number | null = null;
     stopped: number[] = [];
     onended: (() => void) | null = null;
+    type = '';
+    periodic: unknown = null;
     constructor(public kind: string) { nodes.push(this); }
+    setPeriodicWave(w: unknown) { this.periodic = w; }
     connect(next: FakeNode) { this.to.push(next); return next; }
     disconnect() { this.to = []; }
     start(t: number) { this.started = t; }
@@ -112,6 +118,7 @@ function fakeContext() {
     createBiquadFilter: () => new FakeNode('filter'), createOscillator: () => source('osc'), createBufferSource: () => source('player'),
     createBuffer: (_c: number, length: number, rate: number) => ({ length, duration: length / rate, getChannelData: () => new Float32Array(length) }),
     resume: async () => undefined,
+    createPeriodicWave: (real: Float32Array, imag: Float32Array) => ({ real, imag }),
   };
   const reaches = (from: FakeNode, kind: string, seen = new Set<FakeNode>()): boolean => {
     if (from.kind === kind) return true;
@@ -375,5 +382,158 @@ describe('a kit drum on the virtual box', () => {
     box.unlock();
     await settle();
     expect(loads.sort()).toEqual(Object.keys(KIT_JSON.voices).sort());
+  });
+});
+
+describe('band-limited waves, as on the box (lib/box/notes.py)', () => {
+  it('picks the band from the pitch a note lands on, and a sine above the last one', () => {
+    expect(bandOf(55)).toBe(0);
+    expect(bandOf(110)).toBe(0);
+    expect(bandOf(111)).toBe(1);
+    expect(bandOf(3520)).toBe(5);
+    expect(bandOf(4000)).toBe(5);
+    expect(bandOf(4401)).toBe(BAND_TOPS.length);
+  });
+
+  it('keeps every harmonic of a band under 9 kHz', () => {
+    expect(BAND_TOPS.map((_, b) => harmonicsIn(b))).toEqual([81, 40, 20, 10, 5, 2]);
+    for (let b = 0; b < BAND_TOPS.length; b++) expect(harmonicsIn(b) * BAND_TOPS[b]).toBeLessThanOrEqual(9000);
+  });
+
+  it('a square has only odd harmonics, a saw all of them, the pulse its own cosines', () => {
+    const square = bandSeries('square', 3);
+    expect(square.imag.length).toBe(11);
+    expect([...square.imag].filter((_, k) => k % 2 === 0).every((x) => x === 0)).toBe(true);
+    expect(square.imag[1]).toBeGreaterThan(square.imag[3]);
+    const saw = bandSeries('saw', 3);
+    expect([...saw.imag].slice(1).every((x) => x > 0)).toBe(true);
+    const pulse = bandSeries('pulse', 0);
+    expect(pulse.real[4]).toBeCloseTo(0, 9);                  // a 25% pulse has no 4th harmonic
+    expect(pulse.real[1]).toBeGreaterThan(0);
+  });
+
+  it('plans saw, square and pulse from the band of the target pitch, even through a drop or a rise', () => {
+    const [zap] = planVoices({ wave: 'square', pitch: 523.25, drop: { octaves: 3, ms: 120 }, decay_ms: 200, volume: 0.4 });
+    expect([zap.wave, zap.band, zap.startHz]).toEqual(['square', 3, 523.25 * 8]);
+    const [rise] = planVoices({ wave: 'saw', pitch: 523.25, drop: { octaves: -3, ms: 2000 }, decay_ms: 2500, volume: 0.4 });
+    expect([rise.band, rise.startHz, rise.endHz]).toEqual([3, 523.25 / 8, 523.25]);
+    const [high] = planVoices({ wave: 'pulse', pitch: 5000, decay_ms: 200, volume: 0.4 });
+    expect([high.wave, high.type, high.band]).toEqual(['sine', 'sine', null]);
+    const [chip] = planVoices({ wave: 'pulse', pitch: 100, note: 'C5', decay_ms: 200, volume: 0.4 });
+    expect([chip.endHz, chip.band, chip.type]).toEqual([523.25, 3, 'square']);
+  });
+
+  it('plays the band table where there is one', () => {
+    const { box, sources } = fakeContext();
+    box.play({ wave: 'saw', pitch: 220, decay_ms: 200, volume: 0.5 }, { name: 'a' });
+    expect((sources[0] as unknown as { periodic: { imag: Float32Array } }).periodic.imag.length).toBe(harmonicsIn(1) + 1);
+  });
+});
+
+describe('filter mode and layer semis', () => {
+  const saw: SoundRecipe = { wave: 'saw', pitch: 110, decay_ms: 300, tone_hz: 800, resonance: 1.5, volume: 0.6 };
+
+  it('the tone filter keeps the lows, the highs or a band', () => {
+    const low = planVoices(saw)[0];
+    expect([low.lowpassHz, low.highpassHz, low.bandpassHz]).toEqual([800, null, null]);
+    const high = planVoices({ ...saw, filter: 'high' })[0];
+    expect([high.lowpassHz, high.highpassHz, high.bandpassHz]).toEqual([null, 800, null]);
+    const band = planVoices({ ...saw, filter: 'band' })[0];
+    expect([band.lowpassHz, band.highpassHz, band.bandpassHz]).toEqual([null, null, 800]);
+    const noise = planVoices({ wave: 'noise', pitch: 3000, decay_ms: 100, volume: 0.5, filter: 'high' })[0];
+    expect(noise.bandpassHz).toBe(3000);                     // tone off: noise keeps its band at its pitch
+  });
+
+  it('puts a high-pass filter on the note', () => {
+    const { box, nodes } = fakeContext();
+    box.play({ ...saw, filter: 'high' }, { name: 'a' });
+    const f = nodes.filter((n) => n.kind === 'filter');
+    expect(f).toHaveLength(1);
+    expect(f[0].type).toBe('highpass');
+    expect(f[0].frequency.at(0)).toBe(800);
+  });
+
+  it('a layer with semis follows the note, so a new note keeps it in tune', () => {
+    const layered: SoundRecipe = { ...saw, note: 'A2', layer: { wave: 'sine', pitch: 220, semis: 12, decay_ms: 200, volume: 0.3 } };
+    expect(planVoices(layered)[1].endHz).toBeCloseTo(220, 6);
+    expect(planVoices({ ...layered, note: 'E2' })[1].endHz).toBeCloseTo(82.41 * 2, 6);
+    expect(planVoices({ ...layered, layer: { ...layered.layer!, semis: undefined } })[1].endHz).toBe(220);
+  });
+});
+
+describe('hold', () => {
+  const pad: SoundRecipe = { wave: 'triangle', pitch: 220, attack_ms: 10, decay_ms: 500, volume: 0.5, hold: true, release_ms: 300 };
+
+  it('a held ring stays at full level, then falls 60 dB over its release once let go', () => {
+    const r: Ring = { start: 0, attack: 0.01, decay: 0.5, letGo: false, fall: null, hold: { until: 10, release: 0.3 } };
+    expect(ringLevel(r, 0.005)).toBeCloseTo(0.5, 9);
+    expect(ringLevel(r, 5)).toBe(1);
+    letGo(r, 2);
+    expect(ringLevel(r, 2)).toBeCloseTo(1, 9);
+    expect(ringLevel(r, 2.1)).toBeCloseTo(Math.exp(-T60 / 3), 9);
+    expect(ringEnd(r)).toBeCloseTo(2.3, 9);
+  });
+
+  it('plays while held, and lets go over release_ms when stopped', () => {
+    const { box, sources, context } = fakeContext();
+    box.play(pad, { name: 'pad', held: true });
+    const level = (t: number) => sources[0].to[0].gain.at(t);
+    expect(level(2)).toBeCloseTo(0.5, 6);                     // no decay while it is held
+    context.currentTime = 2;
+    box.stop('pad');
+    expect(level(2 + 0.3 / T60)).toBeCloseTo(0.5 / Math.E, 4);
+    expect(level(2.3)).toBeLessThan(0.0006);
+    expect(sources[0].stopped.at(-1)).toBeCloseTo(2.31, 6);
+  });
+
+  it('a pad coming up lets go only the notes that pad holds', () => {
+    const { box, sources, context } = fakeContext();
+    box.play(pad, { name: 'pad', pad: 3 });
+    box.play(pad, { name: 'other', pad: 4 });
+    context.currentTime = 1;
+    box.letGoPad(3);
+    expect(sources[0].to[0].gain.at(1.5)).toBeLessThan(0.01);
+    expect(sources[1].to[0].gain.at(1.5)).toBeCloseTo(0.5, 6);
+  });
+
+  it('with nothing holding it (code played it), it holds for decay_ms, then releases', () => {
+    const { box, sources } = fakeContext();
+    box.play(pad, { name: 'pad' });
+    const level = (t: number) => sources[0].to[0].gain.at(t);
+    expect(level(0.4)).toBeCloseTo(0.5, 6);
+    expect(level(0.515 + 0.3)).toBeLessThan(0.001);
+  });
+
+  it('never holds longer than the safety cut', () => {
+    const { box, sources } = fakeContext();
+    box.play(pad, { name: 'pad', held: true });
+    expect(sources[0].stopped[0]).toBeCloseTo(0.005 + 0.01 + HOLD_SAFETY + 0.3 + 0.05, 6);
+    expect(sources[0].to[0].gain.at(HOLD_SAFETY + 0.5)).toBeLessThan(0.001);
+  });
+
+  it('stop leaves a note that does not hold to ring out', () => {
+    const { box, sources, context } = fakeContext();
+    box.play(tone, { name: 'a', held: true });
+    context.currentTime = 0.1;
+    box.stop('a');
+    expect(sources[0].stopped).toHaveLength(1);
+  });
+
+  it(`at most ${MAX_HELD} held notes: one more lets the oldest go`, () => {
+    const { box, sources, context } = fakeContext();
+    for (let i = 0; i < MAX_HELD; i++) box.play(pad, { name: `p${i}`, held: true });
+    context.currentTime = 1;
+    box.play(pad, { name: 'one_more', held: true });
+    expect(sources[0].stopped).toHaveLength(2);
+    expect(sources[1].stopped).toHaveLength(1);
+    expect(sources[0].to[0].gain.at(1.5)).toBeLessThan(0.01);
+  });
+
+  it('a re-hit of the same sound lets the held note go over its release', () => {
+    const { box, sources, context } = fakeContext();
+    box.play(pad, { name: 'pad', held: true });
+    context.currentTime = 1;
+    box.play(pad, { name: 'pad', held: true });
+    expect(sources[0].to[0].gain.at(1.005 + 0.3 / T60)).toBeCloseTo(0.5 / Math.E, 4);
   });
 });

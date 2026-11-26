@@ -159,7 +159,7 @@ def _sound_value(project, path, parts, value, kit=None):
         if not isinstance(value, dict):
             return "%s should be %s" % (path, KIND_WORDS["dict"]), None
         for key in value:
-            if key not in projectmod.SOUND_DEFAULTS:
+            if key not in projectmod.SOUND_DEFAULTS and key not in projectmod.EDIT_KEYS:
                 return "no such setting: %s.%s" % (path, key), None
         raw = value
     else:
@@ -170,6 +170,8 @@ def _sound_value(project, path, parts, value, kit=None):
         err = projectmod.set_path({"sounds": {name: raw}}, path, value)
         if err:
             return err, None
+        if parts[2] == "pitch":
+            raw["note"] = None                     # a pitch in Hz replaces the note; else the note would win again
         if parts[2] in ("choke", "clip", "kit") and value is not None and not isinstance(value, str):
             return "%s should be text, or null for none" % path, None
     errors, before = [], []

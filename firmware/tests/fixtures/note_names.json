@@ -1,0 +1,137 @@
+[
+ {
+  "name": "C4",
+  "midi": 60,
+  "hz": 261.63
+ },
+ {
+  "name": "A4",
+  "midi": 69,
+  "hz": 440.0
+ },
+ {
+  "name": "c3",
+  "midi": 48,
+  "hz": 130.81
+ },
+ {
+  "name": "bb4",
+  "midi": 70,
+  "hz": 466.16
+ },
+ {
+  "name": "b4",
+  "midi": 71,
+  "hz": 493.88
+ },
+ {
+  "name": "B#3",
+  "midi": 60,
+  "hz": 261.63
+ },
+ {
+  "name": "Cb4",
+  "midi": 59,
+  "hz": 246.94
+ },
+ {
+  "name": "E#4",
+  "midi": 65,
+  "hz": 349.23
+ },
+ {
+  "name": "Fb4",
+  "midi": 64,
+  "hz": 329.63
+ },
+ {
+  "name": " F#2 ",
+  "midi": 42,
+  "hz": 92.5
+ },
+ {
+  "name": "C\u266f3",
+  "midi": 49,
+  "hz": 138.59
+ },
+ {
+  "name": "D\u266d3",
+  "midi": 49,
+  "hz": 138.59
+ },
+ {
+  "name": "B\u266d2",
+  "midi": 46,
+  "hz": 116.54
+ },
+ {
+  "name": "C-1",
+  "midi": 0,
+  "hz": null
+ },
+ {
+  "name": "c-1",
+  "midi": 0,
+  "hz": null
+ },
+ {
+  "name": "G9",
+  "midi": 127,
+  "hz": null
+ },
+ {
+  "name": "C10",
+  "midi": null,
+  "hz": null
+ },
+ {
+  "name": "C 3",
+  "midi": null,
+  "hz": null
+ },
+ {
+  "name": "C\u0663",
+  "midi": null,
+  "hz": null
+ },
+ {
+  "name": "C\uff13",
+  "midi": null,
+  "hz": null
+ },
+ {
+  "name": "#3",
+  "midi": null,
+  "hz": null
+ },
+ {
+  "name": "Hb3",
+  "midi": null,
+  "hz": null
+ },
+ {
+  "name": "A4.0",
+  "midi": null,
+  "hz": null
+ },
+ {
+  "name": "Bb",
+  "midi": null,
+  "hz": null
+ },
+ {
+  "name": "BB4",
+  "midi": null,
+  "hz": null
+ },
+ {
+  "name": "C##4",
+  "midi": null,
+  "hz": null
+ },
+ {
+  "name": "",
+  "midi": null,
+  "hz": null
+ }
+]

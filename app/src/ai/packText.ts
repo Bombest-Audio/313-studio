@@ -4,6 +4,7 @@
 // as an argument (promptPack.ts passes docs/box-api.md).
 import type { Project } from '../project/types';
 import type { Sensor } from '../project/sensors';
+import { MOVE_MAX, MOVE_MIN, noteName, type SoundBook } from './soundWords';
 
 export type AskKind = 'code' | 'explain' | 'sound' | 'fix';
 
@@ -20,6 +21,7 @@ export interface ProjectFacts {
   shake: string;
   swipes: { up: string; down: string; left: string; right: string };
   sensors: string;           // the built-in sensors the box said it has: one of SENSOR_WORDS
+  details?: string[];        // one per sound: "bass: saw, note A1, holds" (tokens and closed words only)
 }
 
 export interface AskInput {
@@ -52,6 +54,23 @@ const isSoundName = (x: unknown): x is string => typeof x === 'string' && x.leng
 const isTarget = (x: unknown): x is string => typeof x === 'string' && x.length <= LIMITS.target && TARGET.test(x);
 const isAction = (x: unknown): x is string => typeof x === 'string' && (ACTIONS as readonly string[]).includes(x);
 const isPersonality = (x: unknown): x is string => typeof x === 'string' && (PERSONALITIES as readonly string[]).includes(x);
+const DETAIL_WAVES = ['sine', 'triangle', 'square', 'saw', 'pulse', 'noise', 'clip', 'kit'];
+const KIT_NAME = /^[a-z][a-z0-9_]{0,39}$/;
+
+/** One sound in closed words: its wave (or kit drum), its note, and whether it holds. A noise sound or a recording has
+ *  no note. Only tokens and fixed words: a value that is anything else is left out, never quoted. */
+function soundDetail(name: string, raw: unknown, kitRoots: Readonly<Record<string, number>>): string {
+  const s = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
+  const wave = typeof s.wave === 'string' && DETAIL_WAVES.includes(s.wave) ? s.wave : 'sine';
+  const drum = wave === 'kit' && typeof s.kit === 'string' && KIT_NAME.test(s.kit) ? s.kit : null;
+  const parts: string[] = [wave === 'kit' ? (drum ? `kit drum ${drum}` : 'kit drum') : wave];
+  // A kit drum with no pitch of its own plays at the pitch it was made at (its root)
+  const pitch = s.pitch ?? (drum && Object.hasOwn(kitRoots, drum) ? kitRoots[drum] : undefined);
+  const note = wave === 'noise' || wave === 'clip' ? null : noteName(pitch);
+  if (note) parts.push(`note ${note}`);
+  if (s.hold === true) parts.push('holds');
+  return `${name}: ${parts.join(', ')}`;
+}
 
 /** The built-in sensors in fixed words. A box that did not say is not known. */
 export const SENSOR_WORDS = ['not known', 'none', 'motion', 'hand', 'motion and hand'] as const;
@@ -63,10 +82,11 @@ function sensorWords(sensors: readonly Sensor[] | null | undefined): (typeof SEN
 }
 
 /**
- * Build the facts from a project. Reads defensively: an imported project that lacks a section must not stop a prompt
+ * Build the facts from a project. kitRoots ({drum: root Hz}, promptPack.KIT_ROOTS) gives a kit drum with no pitch of
+ * its own its note in the "Each sound" line. Reads defensively: an imported project that lacks a section must not stop a prompt
  * from being built, and a value that is not a plain token becomes "custom", "none" or a safe default instead.
  */
-export function projectFacts(p: Project, sensors?: readonly Sensor[] | null): ProjectFacts {
+export function projectFacts(p: Project, sensors?: readonly Sensor[] | null, kitRoots: Readonly<Record<string, number>> = {}): ProjectFacts {
   const soundNames = Object.keys(p.sounds ?? {}).filter(isSoundName).slice(0, LIMITS.sounds);
   const pads = Array.isArray(p.pads) ? p.pads.slice(0, 16).map((n) => (isSoundName(n) ? n : null)) : [];
   const tempo = Number(p.beat?.tempo);
@@ -87,6 +107,7 @@ export function projectFacts(p: Project, sensors?: readonly Sensor[] | null): Pr
       left: action(p.hand?.swipe_left), right: action(p.hand?.swipe_right),
     },
     sensors: sensorWords(sensors),
+    details: soundNames.map((n) => soundDetail(n, p.sounds[n], kitRoots)),
   };
 }
 
@@ -109,6 +130,7 @@ function summary(f: ProjectFacts): string {
     `Knobs from the left: knob 1 -> ${f.knobs.tone}, knob 2 -> ${f.knobs.decay}, knob 3 -> ${f.knobs.fx}`,
     `Tilt left/right -> ${f.tilt}; shake -> ${f.shake}; swipes -> up ${f.swipes.up}, down ${f.swipes.down}, left ${f.swipes.left}, right ${f.swipes.right}`,
     `Sensors on their box: ${f.sensors}`,
+    ...(f.details?.length ? [`Each sound: ${f.details.join('; ')}`] : []),
   ].join('\n');
 }
 
@@ -136,8 +158,33 @@ export function kitTokens(names: readonly string[]): string[] {
   return names.filter((n) => typeof n === 'string' && /^[a-z][a-z0-9_]{0,39}$/.test(n)).slice(0, LIMITS.sounds);
 }
 
+/** Preset and move names a sound answer may use: a closed list of plain tokens, from docs/presets.json (promptPack.ts
+ *  passes it), never from the student. */
+export function bookTokens(book: SoundBook | undefined): { presets: string[]; moves: string[] } {
+  const ok = (n: unknown): n is string => typeof n === 'string' && /^[a-z][a-z0-9_]{1,15}$/.test(n);
+  return {
+    presets: (book?.presets ?? []).map((p) => p.name).filter(ok),
+    moves: (book?.moves ?? []).map((m) => m.name).filter(ok),
+  };
+}
+
+/** The preset list and the word table, as trusted lines for the sound rules. Empty without a book. */
+export function soundBookText(book: SoundBook | undefined): string {
+  if (!book?.presets.length) return '';
+  const { presets, moves } = bookTokens(book);
+  const lines = book.presets.filter((p) => presets.includes(p.name))
+    .map((p) => `- ${p.name} (${p.family}): ${p.about}${p.tags.length ? `. Fits ${p.tags.join(', ').replace(/_/g, ' ')}` : ''}`);
+  const moveLines = book.moves.filter((m) => moves.includes(m.name)).map((m) => `- ${m.name}: ${m.about}`);
+  const words = book.words.map((w) => `- ${w.words} -> ${w.write.join(', ')}${w.say ? ` (say: ${w.say})` : ''}`);
+  return [
+    'Presets (write the name exactly):', ...lines, '',
+    'Moves:', ...moveLines, '',
+    'What students say, and what to write:', ...words,
+  ].join('\n');
+}
+
 /** What the AI chat must reply with, per kind of ask. It sits above the student data, never inside a fence. */
-export function kindRules(kind: AskKind, kitNames: readonly string[] = []): string {
+export function kindRules(kind: AskKind, kitNames: readonly string[] = [], book?: SoundBook): string {
   if (kind === 'code' || kind === 'fix') {
     return (
       'Rules for your answer:\n' +
@@ -153,17 +200,42 @@ export function kindRules(kind: AskKind, kitNames: readonly string[] = []): stri
   }
   if (kind === 'explain') return 'Explain the selected lines to a high schooler in 3-5 short sentences. Do not rewrite the code.';
   const kit = kitTokens(kitNames);
+  const { presets, moves } = bookTokens(book);
   const kitRule = kit.length
-    ? ' Or start from a drum in the box\'s kit: {"wave":"kit","kit":NAME,"pitch":Hz,"decay_ms":ms,"tone_hz":Hz,"volume":0-1}. ' +
-      `NAME must be exactly one of: ${kit.join(', ')}. Never make up a kit name. ` +
-      'Leave out pitch to keep the drum\'s own pitch (it can go at most an octave down or up), decay_ms can only make the drum shorter, ' +
-      'tone_hz above 0 makes it darker, and a kit sound has no drop, attack_ms or layer.'
+    ? ` - kit: to make a drum from the box's kit, write "kit": NAME instead of "like". NAME must be exactly one of: ${kit.join(', ')}. Never make up a kit name. ` +
+      'A kit drum takes note (at most an octave from its own pitch), the moves and volume, and nothing else.\n'
     : '';
+  if (!presets.length) {
+    // No preset list (an old build): the plain recipe answer the box has always taken.
+    const oldKit = kit.length
+      ? ' Or start from a drum in the box\'s kit: {"wave":"kit","kit":NAME,"pitch":Hz,"decay_ms":ms,"tone_hz":Hz,"volume":0-1}. ' +
+        `NAME must be exactly one of: ${kit.join(', ')}. Never make up a kit name.`
+      : '';
+    return (
+      'Design a sound. Reply with ONE JSON object in a ```json block using these fields: ' +
+      'wave (sine|triangle|square|saw|noise), pitch (Hz), drop ({"octaves":n,"ms":n} or null), attack_ms, decay_ms, ' +
+      'tone_hz (0 = off), volume (0-1), layer (null or {"wave","pitch","decay_ms","volume"}).' + oldKit +
+      ' Then one sentence on why it sounds that way.'
+    );
+  }
   return (
-    'Design a sound. Reply with ONE JSON object in a ```json block using these fields: ' +
-    'wave (sine|triangle|square|saw|noise), pitch (Hz), drop ({"octaves":n,"ms":n} or null), attack_ms, decay_ms, ' +
-    'tone_hz (0 = off), volume (0-1), layer (null or {"wave","pitch","decay_ms","volume"}).' + kitRule +
-    ' Then one sentence on why it sounds that way.'
+    'Rules for your answer:\n' +
+    '1. Write one short plain sentence saying what you changed, then ONE ```json block. The block holds one change, or a list of up to 4 changes:\n' +
+    '{"sound": "bass", "like": "acid_bass", "note": "A1", "moves": {"bright": 1}}\n' +
+    '2. Each change can have these keys and no others:\n' +
+    ' - sound: a name from the Sounds line to change that sound. A new short name (lowercase letters, digits and _) makes a new sound, and a new sound needs "like". "n*" changes every sound whose name starts with n.\n' +
+    ` - like: start the sound again from a preset. Exactly one of: ${presets.join(', ')}. Leave it out to keep the sound as it is and only change what you write.\n` +
+    kitRule +
+    ' - note: a note name like "C3", "F#2" or "Bb4" (C4 is middle C). Lower or higher means a new note: the "Each sound" line has each note now. Never a number.\n' +
+    ` - moves: {"MOVE": steps} with MOVE one of ${moves.join(', ')}. Steps are whole numbers from ${MOVE_MIN} to ${MOVE_MAX}, counted from how the sound is now: 1 is a little, 3 is a lot.\n` +
+    ' - hold: true keeps it playing while the pad is held, false plays it once.\n' +
+    ' - filter: "low" (normal), "high" (no bass, thin) or "band" (narrow, like a phone).\n' +
+    ' - volume: 0 to 1, only when they ask for louder or quieter.\n' +
+    ' - pad: 1 to 16 puts the sound on that pad (pad 1 is bottom left).\n' +
+    '3. Change the sound they name. Make a new sound only when they ask for one, and put it on a pad.\n' +
+    '4. Never make up a preset, move, kit or sound name. If the box can\'t do it (wobble, vibrato, slides, real instruments), say so in your sentence and pick the nearest change.\n' +
+    '5. Tempo, swing and effects are not in this answer: tell them where to set them (the Beat page, or Controls then Effects).\n\n' +
+    soundBookText(book)
   );
 }
 
@@ -194,7 +266,8 @@ export function apiSection(cheatSheet: string): string {
   return `## The box API\n${cheatSheet.trim()}`;
 }
 
-/** One self-contained prompt for the team's AI chat: intro, rules (with the kit's drum names), the student data, the API. */
-export function buildPackText(input: AskInput, cheatSheet: string, kitNames: readonly string[] = []): string {
-  return [INTRO, kindRules(input.kind, kitNames), buildStudentData(input), apiSection(cheatSheet)].join('\n\n');
+/** One self-contained prompt for the team's AI chat: intro, rules (with the kit's drum names and, for a sound, the
+ *  presets, moves and word table), the student data, the API. */
+export function buildPackText(input: AskInput, cheatSheet: string, kitNames: readonly string[] = [], book?: SoundBook): string {
+  return [INTRO, kindRules(input.kind, kitNames, book), buildStudentData(input), apiSection(cheatSheet)].join('\n\n');
 }

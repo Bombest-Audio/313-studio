@@ -33,7 +33,11 @@ def bend():
 
 | Name | What it does |
 | --- | --- |
-| `box.sounds["kick"]` | A sound by name. Settings: `.pitch` (Hz), `.decay` (seconds), `.attack` (seconds), `.tone` (Hz, 0 = off), `.volume` (0-1), `.fx` (0-1), `.wave` ("sine", "triangle", "square", "saw" or "noise"; a recording reads "clip" and can't be changed). `.play()` plays it. |
+| `box.sounds["kick"]` | A sound by name. Settings: `.pitch` (Hz), `.note` (a note name, below), `.decay` (seconds), `.attack` (seconds), `.tone` (Hz, 0 = off), `.volume` (0-1), `.fx` (0-1), `.wave` ("sine", "triangle", "square", "saw", "pulse" or "noise"; a recording reads "clip" and can't be changed). |
+| `.play()`, `.play("E3")`, `.stop()` | Play it once; play it at that note without changing the sound; let go of its held notes |
+| `.tweak(bright=1, length=-1)` | Moves, each a step from -3 to 3 from how the sound is now: `bright` (darker is -), `punch` (softer is -), `length`, `space` (echo), `fat` |
+| `box.sounds.make("bass", like="pluck_bass", note="C2")` | Make or remake a sound from a preset (list below). Put it on a pad with `box.pads.assign` |
+| `box.note("A4")` | A note name in Hz: 440.0 |
 | Kit drums | The starter drums read `.wave` "kit". On a kit drum, `.pitch` moves at most an octave up or down, `.decay` can only make it shorter, and `.attack` does nothing. |
 | `box.sounds.names()` | List of your sound names |
 | `box.pads.sound(n)` / `box.pads.assign(n, "snare")` / `box.pads.pressed(n)` | Which sound pad `n` plays, change it, is it held |
@@ -57,10 +61,39 @@ def bend():
 | `box.midi.note_on(36)`, `.note_off(36)`, `.cc(74, 64)` | Send MIDI over USB |
 | `box.addons["touch"]` | A plug-in sensor, if plugged in: "touch", "distance", "weather", "nfc", "gamepad" |
 
+## Notes and presets
+
+A note is a name: a letter, then `#` or `b`, then an octave. "C4" is middle C, "A4" is 440 Hz, "C3" is an octave lower.
+Lower or higher means a new note, not a move. A sound that holds keeps playing while its pad is down; from code it plays
+for at most its decay, so code can never leave a note on.
+
+Presets for `like`:
+
+- `sub_bass`: clean deep bass that holds while the pad is down
+- `boom_bass`: long booming bass with a thump at the start
+- `pluck_bass`: short plucked synth bass with a sub under it
+- `acid_bass`: squelchy rubbery bass with a peaky filter
+- `reese_bass`: dark growling bass of two saws a hair apart, holds
+- `chip_lead`: 8-bit video game lead that holds
+- `saw_lead`: bright buzzy lead of two saws that holds
+- `square_lead`: hollow square lead that holds
+- `soft_pad`: soft slow pad that swells in and fades out
+- `string_pad`: string section pad with a slow start that holds
+- `organ`: church organ that holds while the pad is down
+- `ep_keys`: soft electric piano with a bell-like top
+- `marimba`: woody mallet that knocks and fades
+- `bell`: glassy bell with a long ring
+- `pluck`: short synth pluck, good for melodies and as a guitar stand-in
+- `stab`: short bright hit to play on the beat
+- `chord_stab`: two-note chord hit with echo, a dubby techno stab
+- `riser`: rises up for two seconds, before a drop
+- `zap`: quick zap that falls fast
+- `laser`: long falling laser with echo
+
 ## Rules
 
 - No `while True` loops and no `time.sleep()`: use `@box.every` instead, or the box stops responding.
 - Only `import box` (plus `math` or `random` if you need them).
 - If your code crashes, the beat keeps playing; that hook pauses until you press Run again.
-- Settings need numbers (`.wave` needs a name). `box.sounds["kick"].pitch = "high"` stops that hook and the error names the line. A number
+- Settings need numbers (`.wave` and `.note` need a name). `box.sounds["kick"].pitch = "high"` stops that hook and the error names the line. A number
   that is too big or too small is pulled into range.

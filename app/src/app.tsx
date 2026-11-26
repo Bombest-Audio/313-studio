@@ -357,6 +357,10 @@ export function App() {
     else if ('s' in m) onSensors(m.s);
     else if ('step' in m) onStep(m);
     else if ('beat' in m) onBeatChanged(m.beat);
+    else if ('let_go' in m) {
+      if (connRef.current?.simulated && typeof m.let_go.pad === 'number') virtualBox.letGoPad(m.let_go.pad);
+      else if (connRef.current?.simulated && typeof m.let_go.sound === 'string') virtualBox.stop(m.let_go.sound);
+    }
     else if ('heard' in m) { if (connRef.current?.simulated) virtualBox.play(m.heard.recipe, hitOf(m.heard, performance.timeOrigin + performance.now(), clipsRef.current)); }
     else if ('screen' in m) setLive((live) => ({ ...live, screen: asView((m.screen as { view?: unknown } | null)?.view) ?? live.screen }));
     else if ('err' in m) onBoxError(m.err.text);
@@ -579,6 +583,14 @@ export function App() {
     else virtualBox.play(project.sounds[name], { name, clip: clipsRef.current[project.sounds[name]?.clip?.replace(/\.wav$/, "") ?? ""] });
   }
 
+  /** Play here while a button is held: a sound that holds rings until the button comes up. */
+  function holdSound(name: string, down: boolean) {
+    const recipe = project.sounds[name];
+    if (!recipe) return;
+    if (down) virtualBox.play(recipe, { name, held: true, clip: clipsRef.current[recipe.clip?.replace(/\.wav$/, '') ?? ''] });
+    else virtualBox.stop(name);
+  }
+
   async function writeToBox(label: string, prepare: (active: BoxConnection) => Promise<BoxFile[]> | BoxFile[], onSaved?: () => void) {
     if (!conn || writing.current) return;
     const active = conn;
@@ -797,7 +809,7 @@ export function App() {
             pluggedAddons={hello?.addons ?? []} sensors={sensors} boxNote={boxNote} consoleText={consoleText} error={error}
             busy={busy} aiLog={aiLog} aiDraft={aiDraft} canGoBack={canGoBack}
             earned={earnedNow} onStartFrom={startFrom}
-            onChange={change} onClickStep={clickStep} onBrief={changeBrief} onPlay={playSound} onCode={setCode} onRun={runCode} onGoBack={goBack}
+            onChange={change} onClickStep={clickStep} onBrief={changeBrief} onPlay={playSound} onHold={holdSound} onCode={setCode} onRun={runCode} onGoBack={goBack}
             onClearError={() => setError(null)} onLog={addLog} onRecordOnBox={recordOnBox}
             onAiDraft={(change) => setAiDraft((d) => ({ ...d, ...(typeof change === 'function' ? change(d) : change) }))}
             soundDraft={soundDraft}

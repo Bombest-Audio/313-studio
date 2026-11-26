@@ -21,6 +21,7 @@ FIRMWARE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(FIRMWARE, "CIRCUITPY", "lib"))
 
 from box import kit as kitmod  # noqa: E402
+from box import notes as notesmod  # noqa: E402
 from box import project as projectmod  # noqa: E402
 
 RATE = 22050
@@ -47,14 +48,30 @@ def tables():
     return {
         "sine": [int(math.sin(2 * math.pi * i / SIZE) * AMP) for i in range(SIZE)],
         "triangle": [int((4 * abs(i / SIZE - 0.5) - 1) * AMP) for i in range(SIZE)],
-        "square": [AMP if i < SIZE // 2 else -AMP for i in range(SIZE)],
-        "saw": [int((2 * i / SIZE - 1) * AMP) for i in range(SIZE)],
         "noise": [noise.randint(-AMP, AMP) for _ in range(NOISE_SIZE)],
         "noise_main": [noise.randint(-AMP, AMP) for _ in range(NOISE_MAIN)],
     }
 
 
 TABLES = tables()
+_bands = {}
+
+
+def band_table(wave_name, pitch):
+    """saw, square and pulse are band-limited (lib/box/sound.py build_band): the band the note's pitch picks."""
+    b = notesmod.band(pitch)
+    if b >= len(notesmod.BAND_TOPS):
+        return TABLES["sine"]
+    if (wave_name, b) not in _bands:
+        acc = [0.0] * SIZE
+        for k, a in notesmod.harmonics(wave_name, b):
+            off = (SIZE // 4 - k * int(SIZE * notesmod.PULSE_DUTY / 2)) if wave_name == "pulse" else 0
+            a = -a if wave_name == "saw" else a
+            for i in range(SIZE):
+                acc[i] += a * TABLES["sine"][(k * i + off) % SIZE]
+        peak = max(abs(v) for v in acc) or 1.0
+        _bands[(wave_name, b)] = [int(v * AMP / peak) for v in acc]
+    return _bands[(wave_name, b)]
 
 
 def env_step(seconds):
@@ -69,6 +86,14 @@ def low_pass(hz, q):
     a0 = 1 + alpha
     b0 = (1 - math.cos(w)) / 2 / a0
     return b0, 2 * b0, b0, -2 * math.cos(w) / a0, (1 - alpha) / a0
+
+
+def high_pass(hz, q):
+    w = 2 * math.pi * min(hz, NOISE_TOP) / RATE
+    alpha = math.sin(w) / (2 * q)
+    a0 = 1 + alpha
+    b0 = (1 + math.cos(w)) / 2 / a0
+    return b0, -2 * b0, b0, -2 * math.cos(w) / a0, (1 - alpha) / a0
 
 
 def band_pass(hz, q):
@@ -111,26 +136,35 @@ def lfo_value(points, dur_ms, scale, block):
     return (points[i] * (1 - (pos - i)) + nxt * (pos - i)) / 32768 * scale
 
 
-def voice(wave_name, pitch, attack_ms, decay_ms, volume, drop=None, tone_hz=0, resonance=0.7):
-    """One note, from hit to silence, as a list of numbers on the box's 16-bit scale (lib/box/sound.py)."""
+def voice(wave_name, pitch, attack_ms, decay_ms, volume, drop=None, tone_hz=0, resonance=0.7, mode="low"):
+    """One note, from hit to silence, as a list of numbers on the box's 16-bit scale (lib/box/sound.py).
+    A hold sound on the beat is held for decay_ms and fades by release_ms: close enough to count it as a hit with
+    that decay, so it is played that way here."""
     noise = wave_name == "noise"
     a, d = max(attack_ms, 0.5), max(decay_ms, 5)
     gate = GATE_K * d
     amp = amp_points(a, d, gate)
     up, down = env_step(a / 1000.0), env_step(gate / 1000.0)
     level, rising = min(up, 32767), up < 32767
-    if tone_hz:
+    if tone_hz and not noise:
+        coeffs = {"high": high_pass, "band": band_pass}.get(mode, low_pass)(tone_hz, min(resonance, 2.0))
+    elif tone_hz:
         coeffs = low_pass(tone_hz, resonance)
     elif noise:
         coeffs = band_pass(min(max(pitch, 30), NOISE_TOP), resonance)
     else:
         coeffs = None
-    dropping = drop and drop["octaves"] > 0
+    dropping = drop and drop["octaves"] != 0              # below 0 the note rises to its pitch
     if dropping:
         bend_pts, bend_ms = drop_points(drop["octaves"], max(drop["ms"], 1)), max(drop["ms"], 1) + LEAD_MS
     x1 = x2 = y1 = y2 = 0.0
     phase, ring_phase, blocks, out = 0.0, 0.0, 0, []
-    table = TABLES["noise_main" if noise else wave_name]
+    if noise:
+        table = TABLES["noise_main"]
+    elif wave_name in ("saw", "square", "pulse"):
+        table = band_table(wave_name, pitch)
+    else:
+        table = TABLES[wave_name]
     ring, ring_step = TABLES["noise"], RING_HZ * NOISE_SIZE / RATE
     while level > 0:
         bend = lfo_value(bend_pts, bend_ms, drop["octaves"], blocks) if dropping else 0.0
@@ -223,10 +257,12 @@ def hit(sound, kit=None, previews=None):
     if sound["wave"] == "kit":
         return kit_hit(sound, kit, previews)
     out = voice(sound["wave"], sound["pitch"], sound["attack_ms"], sound["decay_ms"], sound["volume"], sound["drop"],
-                sound["tone_hz"], sound["resonance"])
+                sound["tone_hz"], sound["resonance"], sound.get("filter", "low"))
     layer = sound["layer"]
     if layer:
-        extra = voice(layer["wave"], layer["pitch"], 1, layer["decay_ms"], layer["volume"], resonance=NOISE_Q)
+        semis = layer.get("semis")
+        pitch = layer["pitch"] if semis is None else sound["pitch"] * 2 ** (semis / 12.0)
+        extra = voice(layer["wave"], pitch, 1, layer["decay_ms"], layer["volume"], resonance=NOISE_Q)
         if len(extra) > len(out):
             out, extra = extra, out
         for i, v in enumerate(extra):

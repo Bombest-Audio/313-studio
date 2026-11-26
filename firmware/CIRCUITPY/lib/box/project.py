@@ -2,9 +2,12 @@
 # The app writes this file; simple mode only ever changes data here. Keep in sync with docs/project-format.md and app/src/project/types.ts.
 
 from . import kit as kitmod
+from . import notes as notesmod
 
 FORMAT = 1
-WAVES = ("sine", "triangle", "square", "saw", "noise", "clip", "kit")
+WAVES = ("sine", "triangle", "square", "saw", "noise", "clip", "kit", "pulse")
+SYNTH_RES_MAX = 2.0         # a synth wave's resonance: more clips inside the filter, whatever the volume
+FILTERS = ("low", "high", "band")
 PAD_COUNT = 16
 STEPS = 16
 MAX_PATTERNS = 16
@@ -13,14 +16,16 @@ TEMPO_MIN, TEMPO_MAX = 60, 180
 SOUND_DEFAULTS = {
     "wave": "sine", "pitch": 220, "drop": None, "attack_ms": 1, "decay_ms": 200,
     "tone_hz": 0, "resonance": 0.7, "volume": 0.8, "fx": 0, "layer": None, "choke": None, "clip": None,
-    "kit": None,
+    "kit": None, "note": None, "hold": False, "release_ms": 150, "filter": "low", "like": None,
 }
-LAYER_DEFAULTS = {"wave": "sine", "pitch": 220, "decay_ms": 200, "volume": 0.5}
+LAYER_DEFAULTS = {"wave": "sine", "pitch": 220, "decay_ms": 200, "volume": 0.5, "semis": None}
+EDIT_KEYS = ("moves",)      # read once when a sound is made or changed, then dropped (never stored)
 # The number settings of a sound and the range each one allows, in the order they are checked.
 SOUND_RANGES = (
     ("pitch", 20, 12000), ("attack_ms", 0, 2000), ("decay_ms", 5, 5000), ("volume", 0, 1), ("fx", 0, 1),
     ("tone_hz", 0, 20000),
     ("resonance", 0.1, 10),      # the filter's Q; synthio needs a number above 0
+    ("release_ms", 5, 3000),     # a held sound's fade after the pad comes up
 )
 
 SWING_MAX = 0.6             # most swing the beat allows
@@ -107,41 +112,136 @@ def _kit_sound(s, given, where, errors, kit):
         s["layer"] = None
 
 
+def _presets():
+    """lib/box/presets.py (made by tools/make_presets.py from docs/presets.json), or None if this box has none."""
+    try:
+        from . import presets
+        return presets
+    except ImportError:
+        return None
+
+
+def preset_names():
+    mod = _presets()
+    return mod.names() if mod else ()
+
+
+def preset(name):
+    """A preset's recipe fields as a new dict, or None if there is no preset called name."""
+    mod = _presets()
+    return mod.fields(name) if mod and isinstance(name, str) else None
+
+
+def preset_error(like, where):
+    """None if like names a preset, else a message with the closest name."""
+    names = preset_names()
+    if isinstance(like, str) and like in names:
+        return None
+    if not names:
+        return '%s: this box has no presets, so like "%s" is ignored' % (where, like)
+    return '%s "%s" is not a preset. Did you mean "%s"?' % (where, like, notesmod.closest(like, names))
+
+
+def _from_preset(given, where, errors):
+    """The fields a sound starts from: the preset named by like (if any) under the fields given."""
+    like = given.get("like")
+    if like is None:
+        return given
+    err = preset_error(like, where + ".like")
+    if err:
+        errors.append(err)
+        out = dict(given)
+        out["like"] = None
+        return out
+    base = preset(like)
+    for key in ("family", "tags", "description", "name"):
+        base.pop(key, None)                  # what a preset says about itself: not part of a sound
+    if "pitch" in given and "note" not in given:
+        base.pop("note", None)               # a pitch given here wins over the preset's note
+    base.update(given)
+    return base
+
+
+def _note(s, where, errors):
+    """note ("C3") wins over pitch: pitch becomes the note's Hz. A name the box can't read is dropped."""
+    if s["note"] is None:
+        return
+    try:
+        if not isinstance(s["note"], str):
+            raise ValueError(notesmod.note_error(s["note"]))
+        s["pitch"] = notesmod.hz(s["note"])
+        s["note"] = notesmod.name(s["note"])
+    except ValueError as e:
+        errors.append("%s.note: %s" % (where, e))
+        s["note"] = None
+
+
+def _drop(s, where, errors):
+    d = s["drop"]
+    if not isinstance(d, dict):
+        errors.append(where + ".drop should be {\"octaves\": n, \"ms\": n}")
+        s["drop"] = None
+        return
+    d.setdefault("octaves", 1)
+    d.setdefault("ms", 60)
+    _num(d, "octaves", -4, 6, errors, where + ".drop", 1)      # below 0 the pitch starts low and rises to the note
+    _num(d, "ms", 1, 2000, errors, where + ".drop", 60)
+
+
+def _layer(s, where, errors):
+    layer = clone(LAYER_DEFAULTS)
+    layer.update(_dict(s["layer"], errors, where + ".layer"))
+    if layer["wave"] not in WAVES or layer["wave"] in ("clip", "kit"):
+        errors.append(where + ".layer.wave must be a synth wave")
+        layer["wave"] = "sine"
+    _num(layer, "pitch", 20, 12000, errors, where + ".layer", LAYER_DEFAULTS["pitch"])
+    _num(layer, "decay_ms", 5, 5000, errors, where + ".layer", LAYER_DEFAULTS["decay_ms"])
+    _num(layer, "volume", 0, 1, errors, where + ".layer", LAYER_DEFAULTS["volume"])
+    if layer["semis"] is not None:           # the layer follows the note at this interval, so a new note stays in tune
+        _num(layer, "semis", -24, 24, errors, where + ".layer", 0)
+    s["layer"] = layer
+
+
+def _synth_parts(s, where, errors):
+    """hold, filter and the resonance cap of a synth wave."""
+    if not isinstance(s["hold"], bool):
+        errors.append(where + ".hold should be true or false")
+        s["hold"] = s["hold"] is True
+    if s["filter"] not in FILTERS:
+        errors.append("%s.filter '%s' is not one of %s" % (where, s["filter"], ", ".join(FILTERS)))
+        s["filter"] = "low"
+    if s["wave"] in notesmod.SYNTH and s["resonance"] > SYNTH_RES_MAX:
+        errors.append("%s.resonance is %s; a %s wave allows up to %s" % (where, s["resonance"], s["wave"],
+                                                                      SYNTH_RES_MAX))
+        s["resonance"] = SYNTH_RES_MAX
+
+
 def normalize_sound(raw, name, errors, kit=None):
-    """kit: the voices of the loaded drum kit, {name: voice} (kit.parse()["voices"]), or None."""
+    """kit: the voices of the loaded drum kit, {name: voice} (kit.parse()["voices"]), or None.
+    A sound may say like (a preset to start from) and moves (word knobs, applied last and never stored)."""
     s = clone(SOUND_DEFAULTS)
     where = "sounds." + name
-    given = _dict(raw, errors, where)
+    given = _from_preset(_dict(raw, errors, where), where, errors)
+    moves = given.get("moves")
     s.update(given)
+    s.pop("moves", None)
     if s["wave"] not in WAVES:
         errors.append("%s.wave '%s' is not one of %s" % (where, s["wave"], ", ".join(WAVES)))
         s["wave"] = "sine"
     if s["wave"] == "clip" and not s.get("clip"):
         errors.append(where + " uses wave 'clip' but names no clip file")
+    _note(s, where, errors)
     for key, lo, hi in SOUND_RANGES:
         _num(s, key, lo, hi, errors, where, SOUND_DEFAULTS[key])
+    _synth_parts(s, where, errors)
     if s["drop"] is not None:
-        d = s["drop"]
-        if not isinstance(d, dict):
-            errors.append(where + ".drop should be {\"octaves\": n, \"ms\": n}")
-            s["drop"] = None
-        else:
-            d.setdefault("octaves", 1)
-            d.setdefault("ms", 60)
-            _num(d, "octaves", 0, 6, errors, where + ".drop", 1)
-            _num(d, "ms", 1, 2000, errors, where + ".drop", 60)
+        _drop(s, where, errors)
     if s["layer"] is not None:
-        layer = clone(LAYER_DEFAULTS)
-        layer.update(_dict(s["layer"], errors, where + ".layer"))
-        if layer["wave"] not in WAVES or layer["wave"] == "clip":
-            errors.append(where + ".layer.wave must be a synth wave")
-            layer["wave"] = "sine"
-        _num(layer, "pitch", 20, 12000, errors, where + ".layer", LAYER_DEFAULTS["pitch"])
-        _num(layer, "decay_ms", 5, 5000, errors, where + ".layer", LAYER_DEFAULTS["decay_ms"])
-        _num(layer, "volume", 0, 1, errors, where + ".layer", LAYER_DEFAULTS["volume"])
-        s["layer"] = layer
+        _layer(s, where, errors)
     if s["wave"] == "kit":
         _kit_sound(s, given, where, errors, kit)
+    if moves is not None:
+        notesmod.apply_moves(s, notesmod.check_moves(moves, errors, where + ".moves"))
     return s
 
 

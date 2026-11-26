@@ -27,7 +27,8 @@ Code: `firmware/CIRCUITPY/lib/box/link.py` (box) and `app/src/serial/link.ts` (a
 | `{"project":{...}}` | Reply to `dump`: the live project including beat edits made on the box |
 | `{"saved":bool}` | Reply to `save` |
 | `{"recorded":name,"ok":bool,"error":str|null}` | Reply to `record`: 2 s from the box mic is in `/sounds/<name>.wav` |
-| `{"heard":{"sound","recipe","beat","at","volume","echo","dirt"}}` | Only from the pretend box in the page (`firmware/sim/web.py`): a sound it just played, for the page to play. `dirt` is `{"drive","crush"}`, 0 to 1 each (`fx.drive` and `fx.crush`). A real box never sends it |
+| `{"heard":{"sound","recipe","beat","at","volume","echo","dirt","pad"}}` | Only from the pretend box in the page (`firmware/sim/web.py`): a sound it just played, for the page to play. `dirt` is `{"drive","crush"}`, 0 to 1 each (`fx.drive` and `fx.crush`). `pad` is there when a hold sound plays from a pad press. A real box never sends it |
+| `{"let_go":{"pad" or "sound","at"}}` | Only from the pretend box: held notes end. `{"pad": n}` when pad n comes up; `{"sound": name}` on `sound.stop()`. The page fades them over the sound's `release_ms`. A real box never sends it |
 
 ### Built-in sensors
 
