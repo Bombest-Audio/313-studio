@@ -29,14 +29,16 @@ but no fit has been tried on a real box. Print the fit coupon first.
 | 1 | Bambu PLA Matte Charcoal | Shell |
 | 2 | Bambu PLA Matte Ash Gray | Pad tops |
 | 3 | Bambu PLA Matte Ivory White | Side-key tops; knobs, gauge, screen rest |
-| 4 | Bambu PLA Basic Pumpkin Orange | Highlight: a frame round the pad grid, a frame round each column of side keys, the knob numbers; the knob pointers |
+| 4 | Bambu PLA Basic Pumpkin Orange | Highlight: a ring in the groove round every pad and side key, the knob numbers; the knob pointers |
 
 The lid prints face down, so a color that only has to show on top needs only the first layers. The pad tops, side-key
 tops and highlight are the top 0.6 mm (3 layers) of their parts, and everything under them is Charcoal. That keeps the
 color swaps to those 3 layers (11 swaps) instead of every layer. The knobs are Ivory with the pointer filled in Orange in
 their last few layers. Both color projects use the same four spools in the same slots, so print them back to back.
 
-The pads share one frame because they are only 0.2 mm apart at the lid's surface; a frame round each pad won't fit.
+Each ring is the lid's side of the V groove round a cap (its 45° bevel) plus 0.5 mm of the lid top round it. The caps
+stay their own color and keep their 0.3 mm gap. Between pads the lid is only 0.2 mm wide at the surface, so the rings
+of neighbouring pads join into one line. The one-color shell has no rings, only the plain grooves.
 The colors in the projects and renders are approximate. Change a slot's filament in Bambu Studio to use another spool.
 
 ## Print settings

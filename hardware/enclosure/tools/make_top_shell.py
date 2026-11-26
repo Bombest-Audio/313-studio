@@ -369,8 +369,7 @@ def screen_rest():
 # the pad tops, the side-key tops and the highlight are COLOR_DEPTH deep; everything under them is
 # shell colour. That keeps the colour swaps to the first 3 layers instead of every layer.
 COLOR_DEPTH = 0.6  # 3 layers at 0.2 mm
-FRAME_GAP = 0.6  # highlight frame to the edge of the key holes' bevel
-FRAME_W = 0.8  # highlight line width (2 nozzle widths)
+RING_EXTRA = 0.5  # highlight ring: how far it reaches past the outer edge of each hole's bevel on the lid top
 ENGRAVE = 0.4  # one-colour print: the highlight is engraved this deep instead
 COLORS = {  # part: (AMS lite slot, filament, approximate colour)
     "shell": (1, "Bambu PLA Matte Charcoal", "#333333"),
@@ -380,24 +379,26 @@ COLORS = {  # part: (AMS lite slot, filament, approximate colour)
 }
 
 
-def highlight_cs():
-    """Frame round the pad grid, a stadium round each column of side keys, and the knob numbers.
-
-    The pads are only 0.2 mm apart at the lid's surface, so they share one frame."""
-    w, h, _ = PAD_CAP
-    bevel = CLEAR + CAP_CHAMFER  # cap edge to the outer edge of the hole's bevel
-    x0, x1 = min(B.PAD_X) - w / 2 - bevel - FRAME_GAP, max(B.PAD_X) + w / 2 + bevel + FRAME_GAP
-    y0, y1 = min(B.PAD_Y) - h / 2 - bevel - FRAME_GAP, max(B.PAD_Y) + h / 2 + bevel + FRAME_GAP
-    inner = rrect(x1 - x0, y1 - y0, 1.5, (x0 + x1) / 2, (y0 + y1) / 2)
-    shapes = [off(inner, FRAME_W) - inner]
-    rad = FACE_CAP_D / 2 + bevel + FRAME_GAP
-    for x in sorted({x for x, _ in B.FACE_KEYS.values()}):
-        ys = [y for kx, y in B.FACE_KEYS.values() if kx == x]
-        inner = rrect(2 * rad, max(ys) - min(ys) + 2 * rad, rad - 0.01, x, (max(ys) + min(ys)) / 2)
-        shapes.append(off(inner, FRAME_W) - inner)
-    # knobs numbered 1-3 from the left (box.knobs.one/.two/.three), so code can give them any job
+def numbers_cs():
+    """Knobs numbered 1-3 from the left (box.knobs.one/.two/.three), so code can give them any job."""
+    out = None
     for i, (x, y) in enumerate(sorted(B.KNOBS.values()), 1):
-        shapes.append(text_cs(str(i), LABEL_CAP, x, y - KNOB_D / 2 - 3.2))
+        t = text_cs(str(i), LABEL_CAP, x, y - KNOB_D / 2 - 3.2)
+        out = t if out is None else out + t
+    return out
+
+
+def rings_cs():
+    """A ring round every key: from the hole wall out past its 45 degree bevel by RING_EXTRA.
+
+    Taken with the lid material (see color_parts), this colours the lid's side of the V groove round
+    each cap plus a thin line on the lid top. Between pads the lid is only 0.2 mm wide at the surface,
+    so neighbouring rings join into one line there."""
+    w, h, r = PAD_CAP
+    reach = CLEAR + CAP_CHAMFER + RING_EXTRA
+    shapes = [off(rrect(w, h, r, x, y), reach) - off(rrect(w, h, r, x, y), CLEAR - 0.05) for x, y in B.PADS]
+    shapes += [circle(FACE_CAP_D + 2 * reach, x, y) - circle(FACE_CAP_D + 2 * (CLEAR - 0.05), x, y)
+               for x, y in B.FACE_KEYS.values()]
     out = shapes[0]
     for sh in shapes[1:]:
         out = out + sh
@@ -407,22 +408,22 @@ def highlight_cs():
 def color_parts():
     """The top shell as four parts by colour, box frame. Their union is the whole shell."""
     body = shell_body() - shell_cuts()
-    hl = highlight_cs()
     band = box(30, 200, -180, -30, LID_TOP - COLOR_DEPTH, LID_TOP + 1)
+    highlight = (prism(rings_cs(), LID_TOP - COLOR_DEPTH, LID_TOP + 1) ^ body) + prism(numbers_cs(), LID_TOP - COLOR_DEPTH, LID_TOP)
     pad_caps = [pad_cap(x, y) for x, y in B.PADS]
     key_caps = [face_cap(x, y) for x, y in B.FACE_KEYS.values()]
     lower = [c - band for c in pad_caps + key_caps]
     return {
-        "shell": union([body - prism(hl, LID_TOP - COLOR_DEPTH, LID_TOP + 1)] + lower),
+        "shell": union([body - highlight] + lower),
         "pads": union([c ^ band for c in pad_caps]),
         "keys": union([c ^ band for c in key_caps]),
-        "highlight": prism(hl, LID_TOP - COLOR_DEPTH, LID_TOP),
+        "highlight": highlight,
     }
 
 
 def one_color_shell():
-    """The same shell for a printer without an AMS: the highlight is engraved instead."""
-    body = shell_body() - shell_cuts() - prism(highlight_cs(), LID_TOP - ENGRAVE, LID_TOP + 1)
+    """The same shell for a printer without an AMS: the knob numbers are engraved; the grooves stay plain."""
+    body = shell_body() - shell_cuts() - prism(numbers_cs(), LID_TOP - ENGRAVE, LID_TOP + 1)
     return union([body] + caps())
 
 
