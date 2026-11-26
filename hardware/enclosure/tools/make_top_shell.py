@@ -54,13 +54,13 @@ SCREW_CLEAR_D = 3.4
 HEAD_D = 6.4  # counterbore for a head up to 6 mm
 SEAT_Z = 10.4  # head seat above the board: M3 x 20 -> 20 - 10.4 - 1.6 = 8.0 mm into the 9 mm pilot
 # ---- keys -----------------------------------------------------------------------------------
-CLEAR = 0.3  # print-in-place gap, cap to sleeve, each side (PLA; use 0.35-0.4 for PETG)
+CLEAR = 0.4  # print-in-place gap, cap to sleeve, each side. PETG fuses tighter gaps than PLA (0.3 is enough there)
 PAD_CAP = (8.2, 6.2, 1.0)  # w, h, corner radius. Pitch is 10 x 8 mm, so the webs are 1.2 mm
 FACE_CAP_D = 9.0
 SLEEVE_WALL = 1.2
 SLEEVE_DEPTH = 4.0  # guide below the lid underside: cap guided over LID + SLEEVE_DEPTH = 6 mm
-CAP_CHAMFER = 0.5  # cap top edge and hole top edge: a V groove round each cap
-TAB_GAP = 0.3  # sleeve bottom to the top of the tab at the cap wall
+CAP_CHAMFER = 0.4  # cap top edge and hole top edge: a V groove round each cap (leaves 0.2 mm of lid between pads)
+TAB_GAP = 0.4  # sleeve bottom to the top of the tab at the cap wall
 TAB_OUT = 0.8  # tab reach past the cap wall (0.5 mm past the sleeve hole)
 TAB_H = 1.6  # tab height (45 degree top + vertical edge)
 POST = 6.0  # square post, the size of the 6 x 6 mm switch body. Only the 3.5 mm plunger (5.0 mm tall) touches it:
@@ -398,13 +398,14 @@ def screen_rest():
 # the pad tops, the side-key tops and the highlight are COLOR_DEPTH deep; everything under them is
 # shell colour. That keeps the colour swaps to the first 3 layers instead of every layer.
 COLOR_DEPTH = 0.6  # 3 layers at 0.2 mm
-RING_EXTRA = 0.5  # highlight ring: how far it reaches past the outer edge of each hole's bevel on the lid top
+RING_EXTRA = 0.7  # highlight ring: how far it reaches past the outer edge of each hole's bevel on the lid top.
+# Between pads it must reach past the neighbouring hole wall (1.4 mm from a cap), or a 0.1 mm sliver is left.
 ENGRAVE = 0.4  # one-colour print: the highlight is engraved this deep instead
 COLORS = {  # part: (AMS lite slot, filament, approximate colour)
-    "shell": (1, "Bambu PLA Matte Charcoal", "#333333"),
-    "pads": (2, "Bambu PLA Matte Ash Gray", "#9B9EA0"),
-    "keys": (3, "Bambu PLA Matte Ivory White", "#EFECE2"),
-    "highlight": (4, "Bambu PLA Basic Pumpkin Orange", "#FF9016"),
+    "shell": (1, "Bambu PETG Basic Black", "#1B1B1B"),
+    "pads": (2, "Bambu PETG Basic Gray", "#8E9089"),
+    "keys": (3, "Bambu PETG Basic White", "#F2F2F2"),
+    "highlight": (4, "Bambu PETG Basic Orange", "#FF6A13"),
 }
 
 
@@ -454,13 +455,18 @@ def rings_cs():
     so neighbouring rings join into one line there."""
     w, h, r = PAD_CAP
     reach = CLEAR + CAP_CHAMFER + RING_EXTRA
-    shapes = [off(rrect(w, h, r, x, y), reach) - off(rrect(w, h, r, x, y), CLEAR - 0.05) for x, y in B.PADS]
-    shapes += [circle(FACE_CAP_D + 2 * reach, x, y) - circle(FACE_CAP_D + 2 * (CLEAR - 0.05), x, y)
-               for x, y in B.FACE_KEYS.values()]
-    out = shapes[0]
-    for sh in shapes[1:]:
-        out = out + sh
-    return out
+    outer = [off(rrect(w, h, r, x, y), reach) for x, y in B.PADS]
+    outer += [circle(FACE_CAP_D + 2 * reach, x, y) for x, y in B.FACE_KEYS.values()]
+    inner = [off(rrect(w, h, r, x, y), CLEAR / 2) for x, y in B.PADS]  # well inside the gap: only the lid counts
+    inner += [circle(FACE_CAP_D + CLEAR, x, y) for x, y in B.FACE_KEYS.values()]
+    o, i = outer[0], inner[0]
+    for a in outer[1:]:
+        o = o + a
+    for a in inner[1:]:
+        i = i + a
+    # close the outline by 0.3 mm so rings that only just touch (side keys 12 mm apart, pad corners)
+    # become one shape instead of knife-edge contacts the STL can't hold
+    return off(off(o, 0.3), -0.3) - i
 
 
 def shoulder_marks_cs():
@@ -477,12 +483,15 @@ def color_parts():
     """The top shell as four parts by colour, box frame. Their union is the whole shell."""
     body = shell_body() - shell_cuts()
     band = box(30, 200, -180, -30, LID_TOP - COLOR_DEPTH, LID_TOP + 1)
-    highlight = (prism(rings_cs(), LID_TOP - COLOR_DEPTH, LID_TOP + 1) ^ body) + prism(numbers_cs() + shoulder_marks_cs() + wordmark_cs(), LID_TOP - COLOR_DEPTH, LID_TOP)
+    # one cutter for both sides: the shell is the body minus it and the highlight is the body inside it
+    # (subtracting the highlight itself again leaves knife-edge contacts at the pad corners)
+    cutter = prism(rings_cs() + numbers_cs() + shoulder_marks_cs() + wordmark_cs(), LID_TOP - COLOR_DEPTH, LID_TOP + 1)
+    highlight = cutter ^ body
     pad_caps = [pad_cap(x, y) for x, y in B.PADS]
     key_caps = [face_cap(x, y) for x, y in B.FACE_KEYS.values()]
     lower = [c - band for c in pad_caps + key_caps]
     return {
-        "shell": union([body - highlight] + lower),
+        "shell": union([body - cutter] + lower),
         "pads": union([c ^ band for c in pad_caps]),
         "keys": union([c ^ band for c in key_caps]),
         "highlight": highlight,

@@ -6,68 +6,69 @@ printed in place inside the lid, the screen sits in a cradle under a framed wind
 and the three knobs are separate caps that press onto the pot shafts.
 
 **Status: nothing here has been printed yet.** The geometry is checked against the board files (no part on the board
-touches the shell, every cap clears its sleeve by 0.3 mm, all STLs are watertight, the A1 projects slice with no supports),
+touches the shell, every cap clears its sleeve by 0.4 mm, all STLs are watertight, the A1 projects slice with no supports),
 but no fit has been tried on a real box. Print the fit coupon first.
 
 ![assembled](renders/assembled.jpg)
 
 | File | What it is |
 |---|---|
-| `313box_p5_top_fit_coupon_A1_project.3mf` | **Print this first.** One color. The middle of the lid (screen window and cradle, knob 2's hole, the top two left keys, the first row of pads) and the SHIFT corner with its flexure tab. About 1 h 35 min. |
-| `313box_p5_top_shell_color_A1_project.3mf` | Top shell with all 22 caps in place, in 4 colors (needs the AMS lite). About 2 h 5 min, 55 g plus purge, 11 filament swaps. |
-| `313box_p5_small_parts_color_A1_project.3mf` | 4 knob caps (3 and a spare) with orange pointers, a shaft gauge and the screen rest. 2 colors, same 4 spools. About 50 min, 13 g. |
-| `313box_p5_top_shell_A1_project.3mf` | The top shell in one color, for a printer without an AMS. The highlight is engraved 0.4 mm instead. About 6 h 45 min, 49 g (the stock shell project's slower speeds). |
-| `313box_p5_knob_caps_A1_project.3mf` | The small parts in one color. About 1 h 15 min, 8 g. |
+| `313box_p5_top_fit_coupon_A1_project.3mf` | **Print this first.** One color. The middle of the lid (screen window and cradle, knob 2's hole, the top two left keys, the first row of pads) and the SHIFT corner with its flexure tab. About 1 h. |
+| `313box_p5_top_shell_color_A1_project.3mf` | Top shell with all 22 caps in place, in 4 colors (needs the AMS lite). About 2 h 20 min plus purge, 11 filament swaps. |
+| `313box_p5_small_parts_color_A1_project.3mf` | 4 knob caps (3 and a spare) with orange pointers, a shaft gauge and the screen rest. 2 colors, same 4 spools. About 55 min. |
+| `313box_p5_top_shell_A1_project.3mf` | The top shell in one color, for a printer without an AMS. The highlight is engraved 0.4 mm instead. About 3 h 55 min. |
+| `313box_p5_knob_caps_A1_project.3mf` | The small parts in one color. About 50 min. |
 | `color/*.stl` | The color parts as separate STLs, in place relative to each other, for any multi-color slicer. |
 | `*.stl` | The one-color parts for any slicer, already turned the way they print. |
 | `renders/` | Pictures and cut-through drawings (`sections.png`) for review. |
 
-## Colors: Graphite and amber
+## Colors: black, gray, white and orange, all PETG
 
 | AMS lite slot | Filament | Where |
 |---|---|---|
-| 1 | Bambu PLA Matte Charcoal | Shell |
-| 2 | Bambu PLA Matte Ash Gray | Pad tops |
-| 3 | Bambu PLA Matte Ivory White | Side-key tops; knobs, gauge, screen rest |
-| 4 | Bambu PLA Basic Pumpkin Orange | Highlight: a ring in the groove round every pad and side key, the knob numbers, a bar over each shoulder button, the 313 BOX wordmark; the knob pointers |
+| 1 | Bambu PETG Basic Black | Shell (matches the PETG bottom shell) |
+| 2 | Bambu PETG Basic Gray | Pad tops |
+| 3 | Bambu PETG Basic White | Side-key tops; knobs, gauge, screen rest |
+| 4 | Bambu PETG Basic Orange | Highlight: a ring in the groove round every pad and side key, the knob numbers, a bar over each shoulder button, the 313 BOX wordmark; the knob pointers |
 
 The lid prints face down, so a color that only has to show on top needs only the first layers. The pad tops, side-key
-tops and highlight are the top 0.6 mm (3 layers) of their parts, and everything under them is Charcoal. That keeps the
-color swaps to those 3 layers (11 swaps) instead of every layer. The knobs are Ivory with the pointer filled in Orange in
+tops and highlight are the top 0.6 mm (3 layers) of their parts, and everything under them is Black. That keeps the
+color swaps to those 3 layers (11 swaps) instead of every layer. The knobs are White with the pointer filled in Orange in
 their last few layers. Both color projects use the same four spools in the same slots, so print them back to back.
 
-Each ring is the lid's side of the V groove round a cap (its 45° bevel) plus 0.5 mm of the lid top round it. The caps
-stay their own color and keep their 0.3 mm gap. Between pads the lid is only 0.2 mm wide at the surface, so the rings
+Each ring is the lid's side of the V groove round a cap (its 45° bevel) plus 0.7 mm of the lid top round it. The caps
+stay their own color and keep their 0.4 mm gap. Between pads the lid is only 0.2 mm wide at the surface, so the rings
 of neighbouring pads join into one line. The one-color shell has no rings, only the plain grooves.
 The colors in the projects and renders are approximate. Change a slot's filament in Bambu Studio to use another spool.
 
 ## Print settings
 
-The one-color projects use the stock shell project's A1 setup: Bambu PLA Basic, 0.20 mm Standard, 2 walls (arachne), 20%
-infill. The color projects use the 4-color replica project's A1 + AMS lite setup (Textured PEI, prime tower, Bambu's
-standard speeds) with the same infill and shells. All of them: **brim off**, because a brim would weld the key caps to
-the lid.
+Everything is **Bambu PETG Basic** on the **Textured PEI** plate, so it matches the PETG bottom shell. PLA and PETG
+barely stick to each other, so don't mix them inside one print: the 0.6 mm colored tops and the thin rings would peel.
+The one-color projects use the stock shell project's A1 setup (0.20 mm Standard, 2 walls, 20% infill) with the PETG
+preset; the color projects use the 4-color replica project's A1 + AMS lite setup (prime tower) with the same infill
+and shells and flush x1.3. All of them: **brim off** (a brim would weld the key caps to the lid) and a 30 mm/s first
+layer.
 
 - **Top shell and coupon: lid face down on the plate**, as the files are. Every overhang is 45° or a short bridge (the
-  screw head seats, the label floors), so **no supports**. The top face takes the plate's finish: smooth on the Cool Plate,
-  grained on Textured PEI. Pick the plate in Bambu Studio to match the one on the printer.
+  screw head seats, the label floors), so **no supports**. The top face takes the Textured PEI plate's grain.
 - **Knobs: upright**, as the files are. No supports. The bore has a pointed roof, so nothing bridges. The screen rest
   prints lying on its side, so its slots are notches, not bridges.
-- PETG: rebuild the shell with `--clear 0.4` (PETG fuses tighter gaps) and change the filament in the project.
+- For PLA instead, rebuild with `--clear 0.3` and change the filaments in the projects.
 
 After printing, push each cap down from the top and let it go. It should drop back freely. If one sticks, push it out
 from underneath with a blunt pencil once; that breaks any whisker between cap and sleeve.
 
 ## The keys: why caps printed in place
 
-Each cap slides in a 6 mm deep guide (the 2 mm lid plus a 4 mm sleeve under it), 0.3 mm clear on every side. Below the
+Each cap slides in a 6 mm deep guide (the 2 mm lid plus a 4 mm sleeve under it), 0.4 mm clear on every side. Below the
 sleeve, 45° tabs reach 0.5 mm past the hole, so a cap cannot fall out, and a 6 x 6 mm square post, the size of the switch, rests on the switch plunger. At rest the
 cap top is flush with the lid and outlined by a small V groove. A press moves the cap straight down onto the switch.
 
 | Option | For | Against |
 |---|---|---|
-| **Caps printed in place (chosen)** | One print, nothing to lose or assemble, straight press anywhere on the cap, can't fall out | Caps sit flush (a print-in-place cap can't stand proud of a lid printed face down); 0.3 mm side play and 0.6 mm lift, so a cap can tick if the box is shaken upside down |
-| Flexure flaps cut in the lid | No play at all | The 8 mm pad pitch leaves hinges only 6-7 mm long: a 0.5 mm press strains PLA close to its limit, and the feel changes across the pad (stiff at the hinge) |
+| **Caps printed in place (chosen)** | One print, nothing to lose or assemble, straight press anywhere on the cap, can't fall out | Caps sit flush (a print-in-place cap can't stand proud of a lid printed face down); 0.4 mm side play and 0.8 mm lift, so a cap can tick if the box is shaken upside down |
+| Flexure flaps cut in the lid | No play at all | The 8 mm pad pitch leaves hinges only 6-7 mm long: a 0.5 mm press strains the plastic close to its limit, and the feel changes across the pad (stiff at the hinge) |
 | Separate caps, dropped in from below | Caps can stand proud | 22 small parts per box, 440 for the event; an assembly step and parts to lose |
 | Silicone-style mat | Best drum-pad feel | Needs TPU or a mould; neither is set up here |
 
@@ -75,8 +76,8 @@ cap top is flush with the lid and outlined by a small V groove. A press moves th
 
 | Where | Value |
 |---|---|
-| Cap to sleeve, each side | 0.30 mm (`CLEAR`) |
-| Cap lift before the tabs catch | 0.6 mm (so a switch 0.6 mm taller than its 5.0 mm datasheet height still isn't held down) |
+| Cap to sleeve, each side | 0.40 mm (`CLEAR`, for PETG; 0.3 for PLA) |
+| Cap lift before the tabs catch | 0.8 mm (so a switch 0.8 mm taller than its 5.0 mm datasheet height still isn't held down) |
 | Cap post to switch | 0 at rest: the 6 x 6 mm post sits on the 5.0 mm plunger top, 1.5 mm clear of the switch body |
 | Screen rest | Top 0.2 mm above the screen PCB's nominal bottom (11.24 mm above the board), so it carries the bottom edge with a hair of preload. 3 x 2.5 mm slots clear the Pico socket's solder tails by 0.3 mm |
 | Lid underside to OLED glass | 0.16 mm with the screen sitting on its rest |
@@ -114,7 +115,7 @@ These come from datasheets and the board files, not from a real box. The coupon 
    20 mm shaft length from the pot's back, so check where the tip actually is.
 5. **SHIFT and LIVE.** Each is an 8 mm wide flexure tab cut into the back wall over the right-angle switch: two slots
    free its sides and a 0.4 mm gap frees its bottom, and it bends from the top (10.5 mm long, 1.5 mm thick, about 1.2%
-   strain per press in PLA). An orange bar on the lid's back edge marks each one. The switch is the uxcell right-angle 6 x 6 x 5 mm
+   strain per press, easy for PETG). An orange bar on the lid's back edge marks each one. The switch is the uxcell right-angle 6 x 6 x 5 mm
    tact switch (3 mm button); its size and place come from the P5 assembly model (`313box_p5_assembly.blend`): bracket
    7.4 mm wide and 7 mm tall, button centred 3.5 mm above the board with its tip 0.45 mm past the board's back edge.
    That is 0.15 mm into the wall, so each tab has a 5 x 4 mm pocket, 0.45 mm deep, over the button: 0.3 mm from the tip

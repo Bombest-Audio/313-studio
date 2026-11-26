@@ -4,14 +4,15 @@
 Reads the per-colour STLs that make_top_shell.py writes to top-shell/color/ and puts each one in its
 AMS lite slot. Both projects use the same four spools, so nothing is reloaded between them:
 
-  slot 1  Bambu PLA Matte Charcoal       shell
-  slot 2  Bambu PLA Matte Ash Gray       pad tops
-  slot 3  Bambu PLA Matte Ivory White    side-key tops; knobs, gauge, screen rest
-  slot 4  Bambu PLA Basic Pumpkin Orange highlight frames, knob numbers; knob pointers
+  slot 1  Bambu PETG Basic Black    shell
+  slot 2  Bambu PETG Basic Gray     pad tops
+  slot 3  Bambu PETG Basic White    side-key tops; knobs, gauge, screen rest
+  slot 4  Bambu PETG Basic Orange   key rings, knob numbers, shoulder bars, wordmark; knob pointers
 
 Settings come from the 4-colour replica project (A1 + AMS lite, Textured PEI, prime tower), with the
 stock shell's infill and shells, brim off (it would weld the print-in-place caps to the lid) and
-Bambu's PLA Matte / PLA Basic presets in the slots.
+Bambu's PETG Basic preset in every slot, a 30 mm/s first layer and flush x1.3 (PETG needs more purge),
+as in the PETG back-logo project.
 
 Usage (from hardware/enclosure):
   python3 tools/make_top_shell.py
@@ -37,10 +38,10 @@ PROFILES = Path("/Applications/BambuStudio.app/Contents/Resources/profiles/BBL/f
 BED_CENTER = 128.0
 
 SLOTS = {  # slot: (Bambu Studio preset, colour)
-    1: ("Bambu PLA Matte @BBL A1", "#333333"),  # Charcoal
-    2: ("Bambu PLA Matte @BBL A1", "#9B9EA0"),  # Ash Gray
-    3: ("Bambu PLA Matte @BBL A1", "#EFECE2"),  # Ivory White
-    4: ("Bambu PLA Basic @BBL A1", "#FF9016"),  # Pumpkin Orange
+    1: ("Bambu PETG Basic @BBL A1", "#1B1B1B"),  # Black
+    2: ("Bambu PETG Basic @BBL A1", "#8E9089"),  # Gray
+    3: ("Bambu PETG Basic @BBL A1", "#F2F2F2"),  # White
+    4: ("Bambu PETG Basic @BBL A1", "#FF6A13"),  # Orange
 }
 # Purge volumes (mm3), from slot -> to slot. Dark to light needs the most.
 FLUSH = {
@@ -127,7 +128,8 @@ def project(parts, out, name):
             apply_filament(settings, slot, filament_preset(preset))
             settings["filament_colour"][slot - 1] = colour
         n = len(settings["filament_colour"])
-        settings["flush_multiplier"] = ["1"]
+        settings["flush_multiplier"] = ["1.3"]
+        settings["initial_layer_speed"] = ["30"]
         for (a, b), v in FLUSH.items():
             settings["flush_volumes_matrix"][(a - 1) * n + (b - 1)] = str(v)
 

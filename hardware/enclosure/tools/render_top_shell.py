@@ -108,10 +108,10 @@ COLORS = {
     "bottom": (0.10, 0.10, 0.11), "top": (0.16, 0.17, 0.19), "board": (0.55, 0.10, 0.10),
     "switches": (0.05, 0.05, 0.05), "shoulders": (0.45, 0.47, 0.5), "plungers": (0.05, 0.05, 0.05), "pots": (0.15, 0.30, 0.65),
     "shafts": (0.75, 0.75, 0.72), "oled_pcb": (0.10, 0.25, 0.60), "oled_glass": (0.02, 0.02, 0.03),
-    "oled_pixels": (0.55, 0.85, 1.0), "rest": (0.94, 0.93, 0.89),
-    # Graphite and amber (make_top_shell.COLORS), as linear-ish render colours
-    "shell": (0.20, 0.20, 0.20), "pads": (0.61, 0.62, 0.63), "keys": (0.94, 0.93, 0.89), "highlight": (1.0, 0.56, 0.09),
-    "knobs": (0.94, 0.93, 0.89), "pointers": (1.0, 0.56, 0.09),
+    "oled_pixels": (0.55, 0.85, 1.0), "rest": (0.95, 0.95, 0.95),
+    # the print colours (make_top_shell.COLORS), as render colours
+    "shell": (0.11, 0.11, 0.11), "pads": (0.56, 0.56, 0.54), "keys": (0.95, 0.95, 0.95), "highlight": (1.0, 0.42, 0.07),
+    "knobs": (0.95, 0.95, 0.95), "pointers": (1.0, 0.42, 0.07),
 }
 
 
