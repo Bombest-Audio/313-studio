@@ -52,6 +52,10 @@ def context_parts():
         sh.append(T.Manifold.cylinder(tip - yf + 0.01, d / 2, d / 2, 48).rotate((-90, 0, 0)).translate((x, yf - 0.01, zc)))
     parts["shoulders"] = T.union(sh)
     parts["rest"] = T.screen_rest()
+    w, h, r = T.PAD_CAP
+    tops = [T.topper(T.rrect(w, h, r, x, y)).translate((0, 0, T.LID_TOP)) for x, y in B.PADS]
+    tops += [T.topper(T.circle(T.FACE_CAP_D, x, y)).translate((0, 0, T.LID_TOP)) for x, y in B.FACE_KEYS.values()]
+    parts["toppers"] = T.union(tops)
     kb, kp = T.knob_parts()
     parts["knobs"] = T.union([kb.translate((x, y, T.KNOB_SEAT)) for x, y in B.KNOBS.values()])
     parts["pointers"] = T.union([kp.translate((x, y, T.KNOB_SEAT)) for x, y in B.KNOBS.values()])
@@ -108,7 +112,7 @@ COLORS = {
     "bottom": (0.10, 0.10, 0.11), "top": (0.16, 0.17, 0.19), "board": (0.55, 0.10, 0.10),
     "switches": (0.05, 0.05, 0.05), "shoulders": (0.45, 0.47, 0.5), "plungers": (0.05, 0.05, 0.05), "pots": (0.15, 0.30, 0.65),
     "shafts": (0.75, 0.75, 0.72), "oled_pcb": (0.10, 0.25, 0.60), "oled_glass": (0.02, 0.02, 0.03),
-    "oled_pixels": (0.55, 0.85, 1.0), "rest": (0.56, 0.56, 0.54),
+    "oled_pixels": (0.55, 0.85, 1.0), "rest": (0.56, 0.56, 0.54), "toppers": (0.13, 0.13, 0.13),
     # the print colours (make_top_shell.COLORS), as render colours
     "shell": (0.11, 0.11, 0.11), "pads": (0.11, 0.11, 0.11), "keys": (0.11, 0.11, 0.11), "highlight": (0.56, 0.56, 0.54),
     "knobs": (0.56, 0.56, 0.54), "pointers": (0.08, 0.08, 0.08),
@@ -129,12 +133,12 @@ def blender_renders(bottom_stl, tmp):
     shell.export(tmp / "bottom.stl")
     parts["bottom"] = [str(tmp / "bottom.stl"), COLORS["bottom"], (0, 0, 0)]
     everything = list(parts)
-    inside = [p for p in everything if p not in top + ["knobs", "pointers"]]
+    inside = [p for p in everything if p not in top + ["knobs", "pointers", "toppers"]]
     shots = [
         {"out": str(RENDERS / "assembled.png"), "show": everything, "dir": (-0.55, -1.0, 0.95), "dist": 330},
         {"out": str(RENDERS / "top_view.png"), "show": everything, "dir": (0, -0.001, 1), "dist": 300, "lens": 55},
         {"out": str(RENDERS / "exploded.png"), "show": everything, "dir": (-0.6, -1.0, 0.75), "dist": 420, "target": (0, 0, 20),
-         "lift": {**{n: (0, 0, 32) for n in top}, "knobs": (0, 0, 60), "pointers": (0, 0, 60)}},
+         "lift": {**{n: (0, 0, 32) for n in top + ["toppers"]}, "knobs": (0, 0, 60), "pointers": (0, 0, 60)}},
         {"out": str(RENDERS / "board_under_top.png"), "show": inside, "dir": (-0.45, -1.0, 1.0), "dist": 300},
         {"out": str(RENDERS / "underside.png"), "show": top, "dir": (0.35, -0.6, -1.0), "dist": 300},
         {"out": str(RENDERS / "shoulders.png"), "show": everything, "dir": (-0.25, 1.0, 0.45), "dist": 260, "target": (0, 47, 0)},

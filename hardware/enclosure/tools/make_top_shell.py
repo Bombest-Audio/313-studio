@@ -379,6 +379,35 @@ def shaft_gauge():
     return bar - union(cuts)
 
 
+# ---- key toppers -----------------------------------------------------------------------------
+# The caps print in place, flush with the lid (a cap can't stand proud of a lid printed face down). Toppers glued
+# onto them make the keys stand up from the face. Each sits on the cap's flat top, which is the cap less its
+# CAP_CHAMFER bevel all round, inset a further TOPPER_INSET so the cap's bevel still shows round it.
+TOPPER_H = 1.2  # how far the keys stand up (6 layers)
+TOPPER_INSET = 0.1
+TOPPER_CHAMFER = 0.4  # top edge
+TOPPER_SPARES = (2, 1)  # extra pad and round toppers
+
+
+def topper(shape_cs):
+    base = off(shape_cs, -(CAP_CHAMFER + TOPPER_INSET))
+    return Manifold.batch_hull([prism(base, 0, TOPPER_H - TOPPER_CHAMFER),
+                                prism(off(base, -TOPPER_CHAMFER), TOPPER_H - 0.001, TOPPER_H)])
+
+
+def key_toppers():
+    """16 + 2 pad toppers and 6 + 1 round ones, laid out flat for printing (bed frame, centred later)."""
+    w, h, r = PAD_CAP
+    pads = [topper(rrect(w, h, r)) for _ in range(16 + TOPPER_SPARES[0])]
+    keys = [topper(circle(FACE_CAP_D)) for _ in range(6 + TOPPER_SPARES[1])]
+    out = []
+    for i, t in enumerate(pads):
+        out.append(t.translate(((i % 6) * 11.0, (i // 6) * 9.0, 0)))
+    for i, t in enumerate(keys):
+        out.append(t.translate((i * 11.0 - 0.0, 3 * 9.0 + 2.0, 0)))
+    return union(out)
+
+
 # ---- screen rest ----------------------------------------------------------------------------
 REST_LIFT = 0.2  # rest top above the nominal module PCB bottom: it carries the module, a hair of preload
 REST_DEPTH = 3.7  # front to back, under the module's bottom strip
@@ -627,6 +656,7 @@ def main():
          args.out / "313box_p5_knob_caps.stl")
     k = knob_single()
     save(to_trimesh(k), args.out / "313box_p5_knob_cap_single.stl")
+    save(for_print(to_trimesh(key_toppers()), flip=False), args.out / "313box_p5_key_toppers.stl")
 
 
 if __name__ == "__main__":

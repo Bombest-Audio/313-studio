@@ -16,6 +16,7 @@ but no fit has been tried on a real box. Print the fit coupon first.
 | `313box_p5_top_fit_coupon_A1_project.3mf` | Optional. One color. The middle of the lid (screen window and cradle, knob 2's hole, the top two left keys, the first row of pads) and the SHIFT corner with its flexure tab. About 1 h. |
 | `313box_p5_top_shell_color_A1_project.3mf` | **The full top in one print:** shell with all 22 caps in place, black with gray outlines and lettering, plus the screen rest in black beside it (needs the AMS lite). About 2 h 11 min, 50.8 g black and 1.3 g gray, 5 filament swaps. |
 | `313box_p5_small_parts_color_A1_project.3mf` | 4 gray knob caps (3 and a spare) with black pointers, a shaft gauge and the screen rest. Same 2 spools. About 55 min. |
+| `313box_p5_key_toppers_A1_project.3mf` | Key toppers: 18 pad and 7 round (spares included), 1.2 mm thick, black PETG. Glue one onto each cap so the keys stand up from the face. About 10 min, 1.4 g. |
 | `313box_p5_top_shell_A1_project.3mf` | The top shell in one color, for a printer without an AMS. The highlight is engraved 0.4 mm instead. About 3 h 55 min. |
 | `313box_p5_knob_caps_A1_project.3mf` | The small parts in one color. About 50 min. |
 | `color/*.stl` | The color parts as separate STLs, in place relative to each other, for any multi-color slicer. |
@@ -68,10 +69,21 @@ cap top is flush with the lid and outlined by a small V groove. A press moves th
 
 | Option | For | Against |
 |---|---|---|
-| **Caps printed in place (chosen)** | One print, nothing to lose or assemble, straight press anywhere on the cap, can't fall out | Caps sit flush (a print-in-place cap can't stand proud of a lid printed face down); 0.4 mm side play and 0.8 mm lift, so a cap can tick if the box is shaken upside down |
+| **Caps printed in place (chosen)** | One print, nothing to lose or assemble, straight press anywhere on the cap, can't fall out | Caps sit flush (a print-in-place cap can't stand proud of a lid printed face down), so glue-on toppers raise them; 0.4 mm side play and 0.8 mm lift, so a cap can tick if the box is shaken upside down |
 | Flexure flaps cut in the lid | No play at all | The 8 mm pad pitch leaves hinges only 6-7 mm long: a 0.5 mm press strains the plastic close to its limit, and the feel changes across the pad (stiff at the hinge) |
 | Separate caps, dropped in from below | Caps can stand proud | 22 small parts per box, 440 for the event; an assembly step and parts to lose |
 | Silicone-style mat | Best drum-pad feel | Needs TPU or a mould; neither is set up here |
+
+## Key toppers: keys that stand up from the face
+
+The caps print in place flush with the lid; a cap can't stand proud of a lid printed face down. For keys that stand up,
+glue a topper onto each cap. A pad topper is 7.2 x 5.2 mm and a round one 8.0 mm across: each sits on its cap's flat top,
+0.1 mm in from the cap's bevel, so the bevel and the gray ring still show round it. They're 1.2 mm thick with a 0.4 mm
+bevel on top.
+
+To fit them: wipe the cap tops with isopropyl alcohol, put a small drop of super glue (CA) in the middle of each cap,
+and press a topper on, centred by eye. Keep the glue off the cap's edges so nothing runs into the gap round the cap.
+Press each key once the glue has set to check it still springs back. The spares cover any that go astray.
 
 ## Fit and tolerances
 
