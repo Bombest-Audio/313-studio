@@ -29,7 +29,7 @@ but no fit has been tried on a real box. Print the fit coupon first.
 | 1 | Bambu PLA Matte Charcoal | Shell |
 | 2 | Bambu PLA Matte Ash Gray | Pad tops |
 | 3 | Bambu PLA Matte Ivory White | Side-key tops; knobs, gauge, screen rest |
-| 4 | Bambu PLA Basic Pumpkin Orange | Highlight: a ring in the groove round every pad and side key, the knob numbers, a bar over each shoulder button; the knob pointers |
+| 4 | Bambu PLA Basic Pumpkin Orange | Highlight: a ring in the groove round every pad and side key, the knob numbers, a bar over each shoulder button, the 313 BOX wordmark; the knob pointers |
 
 The lid prints face down, so a color that only has to show on top needs only the first layers. The pad tops, side-key
 tops and highlight are the top 0.6 mm (3 layers) of their parts, and everything under them is Charcoal. That keeps the
@@ -126,6 +126,8 @@ These come from datasheets and the board files, not from a real box. The coupon 
 
 - The hand-sensor window (`SENSE` on the board) and the mic are closed over: the event boxes have neither. Set
   `SENSE_WINDOW = True` to cut the window.
+- A 313 BOX wordmark sits between the screen and the pads: a slanted 313 over a letter-spaced BOX, orange on the color
+  shell and engraved 0.4 mm on the one-color shell. Size and place are `WORDMARK_*` in `tools/make_top_shell.py`.
 - No key names on the lid, and the knobs are numbered 1, 2, 3 from the left, the same as `box.knobs.one`, `.two` and
   `.three`. Code can give any knob or key a new job, so the lid doesn't name one.
 
