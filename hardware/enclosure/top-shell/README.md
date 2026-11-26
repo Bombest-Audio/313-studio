@@ -14,27 +14,28 @@ but no fit has been tried on a real box. Print the fit coupon first.
 | File | What it is |
 |---|---|
 | `313box_p5_top_fit_coupon_A1_project.3mf` | **Print this first.** One color. The middle of the lid (screen window and cradle, knob 2's hole, the top two left keys, the first row of pads) and the SHIFT corner with its flexure tab. About 1 h. |
-| `313box_p5_top_shell_color_A1_project.3mf` | Top shell with all 22 caps in place, in 4 colors (needs the AMS lite). About 2 h 20 min plus purge, 11 filament swaps. |
-| `313box_p5_small_parts_color_A1_project.3mf` | 4 knob caps (3 and a spare) with orange pointers, a shaft gauge and the screen rest. 2 colors, same 4 spools. About 55 min. |
+| `313box_p5_top_shell_color_A1_project.3mf` | Top shell with all 22 caps in place, in black and gray (needs the AMS lite). About 2 h 10 min plus purge, 5 filament swaps. |
+| `313box_p5_small_parts_color_A1_project.3mf` | 4 gray knob caps (3 and a spare) with black pointers, a shaft gauge and the screen rest. Same 2 spools. About 55 min. |
 | `313box_p5_top_shell_A1_project.3mf` | The top shell in one color, for a printer without an AMS. The highlight is engraved 0.4 mm instead. About 3 h 55 min. |
 | `313box_p5_knob_caps_A1_project.3mf` | The small parts in one color. About 50 min. |
 | `color/*.stl` | The color parts as separate STLs, in place relative to each other, for any multi-color slicer. |
 | `*.stl` | The one-color parts for any slicer, already turned the way they print. |
 | `renders/` | Pictures and cut-through drawings (`sections.png`) for review. |
 
-## Colors: black, gray, white and orange, all PETG
+## Colors: black and gray PETG
 
 | AMS lite slot | Filament | Where |
 |---|---|---|
-| 1 | Bambu PETG Basic Black | Shell (matches the PETG bottom shell) |
-| 2 | Bambu PETG Basic Gray | Pad tops |
-| 3 | Bambu PETG Basic White | Side-key tops; knobs, gauge, screen rest |
-| 4 | Bambu PETG Basic Orange | Highlight: a ring in the groove round every pad and side key, the knob numbers, a bar over each shoulder button, the 313 BOX wordmark; the knob pointers |
+| 2 | Bambu PETG Basic Black | Case and side keys (matches the PETG bottom shell); the knob pointers |
+| 3 | Bambu PETG Basic Gray | Pad tops; a ring in the groove round every pad and side key, the knob numbers, a bar over each shoulder button, the 313 BOX wordmark; the knobs, gauge and screen rest |
 
-The lid prints face down, so a color that only has to show on top needs only the first layers. The pad tops, side-key
-tops and highlight are the top 0.6 mm (3 layers) of their parts, and everything under them is Black. That keeps the
-color swaps to those 3 layers (11 swaps) instead of every layer. The knobs are White with the pointer filled in Orange in
-their last few layers. Both color projects use the same four spools in the same slots, so print them back to back.
+Same slots as the PETG bottom shell's back-logo project, so the AMS lite needs no reloading. Black side keys with gray
+rings and gray pads keep the two groups of buttons apart.
+
+The lid prints face down, so a color that only has to show on top needs only the first layers. The pad tops and the
+gray highlights are the top 0.6 mm (3 layers) of their parts, and everything under them is black. That keeps the color
+swaps to those 3 layers (5 swaps) instead of every layer. The knobs are gray with the pointer filled in black in their
+last few layers. Both color projects use the same two spools, so print them back to back.
 
 Each ring is the lid's side of the V groove round a cap (its 45° bevel) plus 0.7 mm of the lid top round it. The caps
 stay their own color and keep their 0.4 mm gap. Between pads the lid is only 0.2 mm wide at the surface, so the rings
@@ -115,7 +116,7 @@ These come from datasheets and the board files, not from a real box. The coupon 
    20 mm shaft length from the pot's back, so check where the tip actually is.
 5. **SHIFT and LIVE.** Each is an 8 mm wide flexure tab cut into the back wall over the right-angle switch: two slots
    free its sides and a 0.4 mm gap frees its bottom, and it bends from the top (10.5 mm long, 1.5 mm thick, about 1.2%
-   strain per press, easy for PETG). An orange bar on the lid's back edge marks each one. The switch is the uxcell right-angle 6 x 6 x 5 mm
+   strain per press, easy for PETG). A gray bar on the lid's back edge marks each one. The switch is the uxcell right-angle 6 x 6 x 5 mm
    tact switch (3 mm button); its size and place come from the P5 assembly model (`313box_p5_assembly.blend`): bracket
    7.4 mm wide and 7 mm tall, button centred 3.5 mm above the board with its tip 0.45 mm past the board's back edge.
    That is 0.15 mm into the wall, so each tab has a 5 x 4 mm pocket, 0.45 mm deep, over the button: 0.3 mm from the tip
@@ -127,7 +128,7 @@ These come from datasheets and the board files, not from a real box. The coupon 
 
 - The hand-sensor window (`SENSE` on the board) and the mic are closed over: the event boxes have neither. Set
   `SENSE_WINDOW = True` to cut the window.
-- A 313 BOX wordmark sits between the screen and the pads: a slanted 313 over a letter-spaced BOX, orange on the color
+- A 313 BOX wordmark sits between the screen and the pads: a slanted 313 over a letter-spaced BOX, gray on the color
   shell and engraved 0.4 mm on the one-color shell. Size and place are `WORDMARK_*` in `tools/make_top_shell.py`.
 - No key names on the lid, and the knobs are numbered 1, 2, 3 from the left, the same as `box.knobs.one`, `.two` and
   `.three`. Code can give any knob or key a new job, so the lid doesn't name one.

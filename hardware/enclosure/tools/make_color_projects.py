@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
-"""Build the colour A1 + AMS lite projects for the top shell and the small parts (Graphite and amber).
+"""Build the two-colour A1 + AMS lite projects for the top shell and the small parts (black and gray PETG).
 
 Reads the per-colour STLs that make_top_shell.py writes to top-shell/color/ and puts each one in its
-AMS lite slot. Both projects use the same four spools, so nothing is reloaded between them:
+AMS lite slot. Both projects use the same two spools, so nothing is reloaded between them:
 
-  slot 1  Bambu PETG Basic Black    shell
-  slot 2  Bambu PETG Basic Gray     pad tops
-  slot 3  Bambu PETG Basic White    side-key tops; knobs, gauge, screen rest
-  slot 4  Bambu PETG Basic Orange   key rings, knob numbers, shoulder bars, wordmark; knob pointers
+  slot 2  Bambu PETG Basic Black    shell and side keys; knob pointers
+  slot 3  Bambu PETG Basic Gray     pad tops, key rings, knob numbers, shoulder bars, wordmark; knobs, gauge, rest
+
+The same two slots as the PETG bottom shell with the back logo, so the AMS lite doesn't need reloading.
+Slots 1 and 4 are set to the same PETG presets but not used.
 
 Settings come from the 4-colour replica project (A1 + AMS lite, Textured PEI, prime tower), with the
 stock shell's infill and shells, brim off (it would weld the print-in-place caps to the lid) and
@@ -38,25 +39,20 @@ PROFILES = Path("/Applications/BambuStudio.app/Contents/Resources/profiles/BBL/f
 BED_CENTER = 128.0
 
 SLOTS = {  # slot: (Bambu Studio preset, colour)
-    1: ("Bambu PETG Basic @BBL A1", "#1B1B1B"),  # Black
-    2: ("Bambu PETG Basic @BBL A1", "#8E9089"),  # Gray
-    3: ("Bambu PETG Basic @BBL A1", "#F2F2F2"),  # White
-    4: ("Bambu PETG Basic @BBL A1", "#FF6A13"),  # Orange
+    1: ("Bambu PETG Basic @BBL A1", "#1B1B1B"),  # not used
+    2: ("Bambu PETG Basic @BBL A1", "#1B1B1B"),  # Black
+    3: ("Bambu PETG Basic @BBL A1", "#8E9089"),  # Gray
+    4: ("Bambu PETG Basic @BBL A1", "#8E9089"),  # not used
 }
 # Purge volumes (mm3), from slot -> to slot. Dark to light needs the most.
-FLUSH = {
-    (1, 2): 350, (1, 3): 600, (1, 4): 450,
-    (2, 1): 150, (2, 3): 300, (2, 4): 300,
-    (3, 1): 150, (3, 2): 150, (3, 4): 250,
-    (4, 1): 150, (4, 2): 250, (4, 3): 400,
-}
+FLUSH = {(2, 3): 450, (3, 2): 200}  # black -> gray needs more, as in the back-logo project
 PROJECTS = {
     "313box_p5_top_shell_color_A1_project.3mf": [
-        ("313box_p5_top_shell_shell.stl", 1), ("313box_p5_top_shell_pads.stl", 2),
-        ("313box_p5_top_shell_keys.stl", 3), ("313box_p5_top_shell_highlight.stl", 4),
+        ("313box_p5_top_shell_shell.stl", 2), ("313box_p5_top_shell_pads.stl", 3),
+        ("313box_p5_top_shell_keys.stl", 2), ("313box_p5_top_shell_highlight.stl", 3),
     ],
     "313box_p5_small_parts_color_A1_project.3mf": [
-        ("313box_p5_small_parts_knobs.stl", 3), ("313box_p5_small_parts_pointers.stl", 4),
+        ("313box_p5_small_parts_knobs.stl", 3), ("313box_p5_small_parts_pointers.stl", 2),
         ("313box_p5_small_parts_gauge_rest.stl", 3),
     ],
 }
