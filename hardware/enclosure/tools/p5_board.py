@@ -61,9 +61,14 @@ FACE_KEYS = {
     "STEP": (146.0, -90.0), "MUTE": (146.0, -102.0), "PLAY": (146.0, -114.0),
 }
 
-# Shoulder switches SW23/SW24 (C&K PTS645VL31-2, right angle), hand-fitted on some boards only.
-# Actuator points out over the top edge, 3.15 mm long; centred between the front pins.
+# Shoulder switches SW23/SW24, hand-fitted: a 6 x 6 x 5 mm tact switch in a right-angle bracket (uxcell
+# "Right Angle Tactile Tact Push Button Switch 6 x 6mm x 5mm", 3 mm button), centred between the front pins.
+# Sizes from the P5 assembly model (313box_p5_assembly.blend, the switch in front_01), which match that part:
+# bracket 7.4 mm wide, 7.0 mm tall, its front face at y -50.05; round button 3.0 mm across, centred 3.5 mm
+# above the board, its tip at y -49.55 (0.45 mm past the board edge).
 SHOULDERS = {"SHIFT": 71.0, "LIVE": 159.0}
+SHOULDER_BODY = (7.4, -56.75, -50.05, 7.0)  # width, back y, front y, height
+SHOULDER_BUTTON = (3.0, 3.5, -49.55)  # diameter, centre height, tip y
 
 # Pots RV1-RV3, Bourns PTV09A-4020F-B103: horizontal/rear mount, bushingless, 20 mm F-type shaft
 # (6.0 mm round with a flat, 4.5 mm across the flat). Shaft axis = midpoint of the two 2.2 mm legs,

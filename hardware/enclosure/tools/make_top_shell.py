@@ -81,12 +81,11 @@ SHOULDER_TAB_W = 8.0
 SHOULDER_SLOT = 0.6
 SHOULDER_HINGE_Z = 13.8  # slots run up to here (0.6 mm under the lid): a 10.5 mm long, 1.5 mm thick flexure
 SHOULDER_LIFT = 0.4  # tab bottom above the bottom shell's rim, so it moves freely
-# Where the actuator tip is, not measured yet: the C&K drawing for the right-angle PTS645 wasn't to hand. The
-# tab's inner face is the contact plane when the tip is flush with the board edge. Measure the tip after
-# soldering (in board y, edge = -50.0) and set this; the tab grows a rib or a pocket to keep SHOULDER_GAP.
-SHOULDER_TIP_Y = B.TOP_Y
-SHOULDER_GAP = 0.3  # tab to actuator tip at rest; a press moves the tab gap + 0.25 mm switch travel
-SHOULDER_CONTACT_Z = (0.8, 7.0)  # the rib or pocket covers any actuator height in this band
+# The button tip reaches 0.15 mm past the wall's inner face (p5_board.SHOULDER_BUTTON), so each tab gets a
+# pocket over the button that leaves SHOULDER_GAP to the tip. A tip that stopped short would get a rib instead.
+SHOULDER_TIP_Y = B.SHOULDER_BUTTON[2]
+SHOULDER_GAP = 0.3  # tab to button tip at rest; a press moves the tab gap + 0.25 mm switch travel
+SHOULDER_CONTACT_Z = (B.SHOULDER_BUTTON[1] - 2.0, B.SHOULDER_BUTTON[1] + 2.0)  # 4 mm band round the 3 mm button
 SENSE_WINDOW = False  # cut the lid over the board's SENSE window (no hand sensor on event boxes)
 LABEL_CAP = 3.0  # cap height, mm
 # ---- knob caps ------------------------------------------------------------------------------
@@ -256,7 +255,7 @@ def shell_cuts():
         cuts.append(box(x - w / 2, x + w / 2, y_in - 1, y_out + 1, -1, SHOULDER_LIFT))
         pocket = (SHOULDER_TIP_Y + SHOULDER_GAP) - y_in  # > 0: the tip reaches past the wall's inner face
         if pocket > 0:
-            cuts.append(box(x - 2.5, x + 2.5, y_in - 1, y_in + pocket, *SHOULDER_CONTACT_Z))
+            cuts.append(box(x - 2.5, x + 2.5, y_in - 1, y_in + pocket, *SHOULDER_CONTACT_Z))  # 5 x 4 mm
     return union(cuts)
 
 

@@ -114,11 +114,13 @@ These come from datasheets and the board files, not from a real box. The coupon 
    20 mm shaft length from the pot's back, so check where the tip actually is.
 5. **SHIFT and LIVE.** Each is an 8 mm wide flexure tab cut into the back wall over the right-angle switch: two slots
    free its sides and a 0.4 mm gap frees its bottom, and it bends from the top (10.5 mm long, 1.5 mm thick, about 1.2%
-   strain per press in PLA). An orange bar on the lid's back edge marks each one. **Where the switch's actuator tip sits
-   is not measured**: the C&K drawing for the right-angle PTS645 wasn't to hand. The design assumes the tip is flush
-   with the board's back edge, with 0.3 mm between it and the tab. After soldering, measure how far the tip sticks out
-   past the board edge and set `SHOULDER_TIP_Y` (board edge is -50.0, outward is up): the tab then grows a rib, or
-   gets a pocket, to keep that 0.3 mm. The coupon includes the SHIFT corner to try it.
+   strain per press in PLA). An orange bar on the lid's back edge marks each one. The switch is the uxcell right-angle 6 x 6 x 5 mm
+   tact switch (3 mm button); its size and place come from the P5 assembly model (`313box_p5_assembly.blend`): bracket
+   7.4 mm wide and 7 mm tall, button centred 3.5 mm above the board with its tip 0.45 mm past the board's back edge.
+   That is 0.15 mm into the wall, so each tab has a 5 x 4 mm pocket, 0.45 mm deep, over the button: 0.3 mm from the tip
+   at rest. Check the tip on the soldered switch; if it differs, set `SHOULDER_TIP_Y` in `tools/make_top_shell.py` and
+   the pocket follows (or turns into a rib if the tip stops short). The coupon includes the SHIFT corner to try it. The
+   listing gives the back legs 6.5 mm apart and the board's holes are 7.0 mm apart, so check they go in.
 
 ## What is left out
 

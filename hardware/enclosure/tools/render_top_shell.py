@@ -44,6 +44,13 @@ def context_parts():
                                  box(109.9, 120.1, -56.75, -54.25, 0, B.OLED_PCB_BOTTOM)])
     parts["oled_glass"] = box(mx - 17.25, mx + 17.25, top - 27.5, top - 4.5, B.OLED_PCB_BOTTOM + 1.6, B.OLED_PCB_BOTTOM + 3.0)
     parts["oled_pixels"] = box(ax - 14.71, ax + 14.71, ay - 7.35, ay + 7.35, B.OLED_PCB_BOTTOM + 3.0, B.OLED_PCB_BOTTOM + 3.15)
+    w, yb, yf, h = B.SHOULDER_BODY
+    d, zc, tip = B.SHOULDER_BUTTON
+    sh = []
+    for x in B.SHOULDERS.values():
+        sh.append(box(x - w / 2, x + w / 2, yb, yf, 0, h))
+        sh.append(T.Manifold.cylinder(tip - yf + 0.01, d / 2, d / 2, 48).rotate((-90, 0, 0)).translate((x, yf - 0.01, zc)))
+    parts["shoulders"] = T.union(sh)
     parts["rest"] = T.screen_rest()
     kb, kp = T.knob_parts()
     parts["knobs"] = T.union([kb.translate((x, y, T.KNOB_SEAT)) for x, y in B.KNOBS.values()])
@@ -99,7 +106,7 @@ for shot in args["shots"]:
 
 COLORS = {
     "bottom": (0.10, 0.10, 0.11), "top": (0.16, 0.17, 0.19), "board": (0.55, 0.10, 0.10),
-    "switches": (0.05, 0.05, 0.05), "plungers": (0.05, 0.05, 0.05), "pots": (0.15, 0.30, 0.65),
+    "switches": (0.05, 0.05, 0.05), "shoulders": (0.45, 0.47, 0.5), "plungers": (0.05, 0.05, 0.05), "pots": (0.15, 0.30, 0.65),
     "shafts": (0.75, 0.75, 0.72), "oled_pcb": (0.10, 0.25, 0.60), "oled_glass": (0.02, 0.02, 0.03),
     "oled_pixels": (0.55, 0.85, 1.0), "rest": (0.94, 0.93, 0.89),
     # Graphite and amber (make_top_shell.COLORS), as linear-ish render colours
