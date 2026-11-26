@@ -571,11 +571,6 @@ def main():
     box_frame = [to_trimesh(parts[n]) for n in names]
     for n, t in zip(names, for_print_set(box_frame, flip=True)):
         save(t, color_dir / f"313box_p5_top_shell_{n}.stl")
-    # 4 knobs (3 and a spare) upright in a column to the right of the shell, on the same plate
-    kb, kp = knob_parts()
-    spots = [(209.0, 98.0 + 20.0 * i, 0.0) for i in range(4)]
-    save(to_trimesh(union([kb.translate(p) for p in spots])), color_dir / "313box_p5_top_shell_knobs.stl")
-    save(to_trimesh(union([kp.translate(p) for p in spots])), color_dir / "313box_p5_top_shell_knob_pointers.stl")
     # the whole shell the right way up, for renders and checks; not for printing (parts touch, so not one solid)
     trimesh.util.concatenate(box_frame).export(args.out / "313box_p5_top_shell_box_frame.stl")
     for n, t in zip(names, box_frame):
