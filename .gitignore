@@ -27,3 +27,6 @@ firmware/cpfork/releases/
 
 # Cloudflare Worker local state
 cloudflare/.wrangler/
+
+# drumlab renders and the local boxsim build (firmware/tools/drumlab)
+firmware/tools/drumlab/out/
