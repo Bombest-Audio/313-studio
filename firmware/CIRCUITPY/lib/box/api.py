@@ -58,7 +58,7 @@ def _no_sound_setting(attr):
     _no_setting("a sound", attr, list(_SOUND_ATTRS) + ["wave"])
 
 
-SYNTH_WAVES = tuple(w for w in WAVES if w != "clip")      # a recording is not a wave the synth can make
+SYNTH_WAVES = tuple(w for w in WAVES if w not in ("clip", "kit"))   # a recording or a kit drum is not a wave to pick
 
 
 class Sound:

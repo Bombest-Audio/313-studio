@@ -129,8 +129,15 @@ export const INTRO =
   'Each team made its box a drum machine, a melodic synth or an effects processor. ' +
   'The box already runs an engine that plays pads, the beat and the knobs. The team adds behaviour in one file, my_box.py, using only the `box` API below.';
 
+/** The kit drums a sound answer may name: a closed list of plain tokens. They come from kit.json (promptPack.ts passes
+ *  them), not from the student, and anything that is not a short lowercase token is dropped, so the list can only ever
+ *  be names. */
+export function kitTokens(names: readonly string[]): string[] {
+  return names.filter((n) => typeof n === 'string' && /^[a-z][a-z0-9_]{0,39}$/.test(n)).slice(0, LIMITS.sounds);
+}
+
 /** What the AI chat must reply with, per kind of ask. It sits above the student data, never inside a fence. */
-export function kindRules(kind: AskKind): string {
+export function kindRules(kind: AskKind, kitNames: readonly string[] = []): string {
   if (kind === 'code' || kind === 'fix') {
     return (
       'Rules for your answer:\n' +
@@ -145,10 +152,18 @@ export function kindRules(kind: AskKind): string {
     );
   }
   if (kind === 'explain') return 'Explain the selected lines to a high schooler in 3-5 short sentences. Do not rewrite the code.';
+  const kit = kitTokens(kitNames);
+  const kitRule = kit.length
+    ? ' Or start from a drum in the box\'s kit: {"wave":"kit","kit":NAME,"pitch":Hz,"decay_ms":ms,"tone_hz":Hz,"volume":0-1}. ' +
+      `NAME must be exactly one of: ${kit.join(', ')}. Never make up a kit name. ` +
+      'Leave out pitch to keep the drum\'s own pitch (it can go at most an octave down or up), decay_ms can only make the drum shorter, ' +
+      'tone_hz above 0 makes it darker, and a kit sound has no drop, attack_ms or layer.'
+    : '';
   return (
     'Design a sound. Reply with ONE JSON object in a ```json block using these fields: ' +
     'wave (sine|triangle|square|saw|noise), pitch (Hz), drop ({"octaves":n,"ms":n} or null), attack_ms, decay_ms, ' +
-    'tone_hz (0 = off), volume (0-1), layer (null or {"wave","pitch","decay_ms","volume"}). Then one sentence on why it sounds that way.'
+    'tone_hz (0 = off), volume (0-1), layer (null or {"wave","pitch","decay_ms","volume"}).' + kitRule +
+    ' Then one sentence on why it sounds that way.'
   );
 }
 
@@ -179,7 +194,7 @@ export function apiSection(cheatSheet: string): string {
   return `## The box API\n${cheatSheet.trim()}`;
 }
 
-/** One self-contained prompt for the team's AI chat: intro, rules, the student data, the API. */
-export function buildPackText(input: AskInput, cheatSheet: string): string {
-  return [INTRO, kindRules(input.kind), buildStudentData(input), apiSection(cheatSheet)].join('\n\n');
+/** One self-contained prompt for the team's AI chat: intro, rules (with the kit's drum names), the student data, the API. */
+export function buildPackText(input: AskInput, cheatSheet: string, kitNames: readonly string[] = []): string {
+  return [INTRO, kindRules(input.kind, kitNames), buildStudentData(input), apiSection(cheatSheet)].join('\n\n');
 }

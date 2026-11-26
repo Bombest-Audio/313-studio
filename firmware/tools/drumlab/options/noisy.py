@@ -1,4 +1,4 @@
-"""The noise/metal family: clap (CP1), closed hat (HC1), open hat (HO1), crash cymbal (CY1). All tier A.
+"""The noise/metal family: clap (CP1, tier B), closed hat (HC1), open hat (HO1), crash cymbal (CY1) (tier A).
 
 Each Voice carries the notes the box plays and a 48 kHz reference: the same recipe rendered ideally (sample-exact
 envelopes, float filters, fresh noise), so audition can A/B the box against what the recipe is aiming for.
@@ -7,12 +7,12 @@ Verifier corrections applied (docs/research/drum-synthesis-2026-11-26.json, veri
 - Every note uses the sustain-0 gate (NoteSpec.gate_ms) with an amp LFO compensated by common.amp_lfo, so voices
   free themselves; release 20 ms so a choke or re-hit cuts in about two blocks.
 - METAL is quantised to whole cycles in its 4,410-sample loop (models/metal.py).
-- CP1 bursts: an amp LFO steps once per 11.6 ms block and cannot place bursts 10 ms apart, so the burst envelope is
-  a small one-shot table at BOX_RATE used as the MAIN waveform, times free-running ring noise (noise_a at a 1.618
-  step). The tail is a ring-noise note (noise_a x noise_b) whose amp LFO is delayed_tail, with one LFO point per
-  control block so the 34.8 ms (three blocks) delay lands on a block edge. The two notes use different noise steps
-  so they never play the same noise.
 - Ring-noise notes play noise_a (4,096 samples) as their main waveform, well over the 4-sample minimum.
+
+CP1 is baked: its reference render (models/clap.py: four bursts through a Q 2 band, then the delayed tail) becomes
+one one-shot table at -1 dBFS peak, played as rendered like the tier B one-shots in options/plaits.py. Played live
+(ring noise through a Q 2 band-pass), its notes already sat at full amplitude and still came out about 18 dB quieter
+than a baked table, which pulled the whole kit's level down.
 """
 from __future__ import annotations
 
@@ -41,31 +41,20 @@ def _ms(n_ms: float, rate: int = common.MODEL_RATE) -> int:
 
 # ---- CP1 clap -------------------------------------------------------------------------------------------------------
 
-CP1 = {"burst_ms": 60.0, "burst_vol": 0.95, "tail_vol": 0.75, "burst_gate_ms": 400.0,
-       "burst_ring_hz": 8.711,             # noise_a (4,096) as ring at a 1.618 step
-       "tail_delay_blocks": 3}             # 34.8 ms
+CP1_LEVEL = 0.8                          # as plaits.LEVEL: a held flat curve needs level < 1 to cancel the gate
+CP1_TAIL_DELAY_MS = 3 * BLOCK_MS         # 34.8 ms, as the live recipe had it
 
 
 def build_cp1() -> common.Voice:
-    p = clap.DEFAULTS
-    env = clap.burst_envelope(common.BOX_RATE, CP1["burst_ms"], p["times_ms"], p["peaks"], p["rise_ms"], p["tau_ms"])
-    table = common.Table("cp1_bursts", env, rate=common.BOX_RATE, pack="oneshot", peak_db=None,
-                         meta={"model": "clap.burst_envelope", "params": {k: p[k] for k in
-                                                                         ("times_ms", "peaks", "rise_ms", "tau_ms")},
-                               "seed": 0, "licence": ORIGINAL})
-    bursts = common.NoteSpec(table="cp1_bursts", level=CP1["burst_vol"], gate_ms=CP1["burst_gate_ms"],
-                             release_ms=RELEASE_MS,
-                             filter={"mode": "BAND_PASS", "hz": p["band_hz"], "q": p["burst_q"]},
-                             ring={"table": "noise_a", "hz": CP1["burst_ring_hz"]})
-    delay_ms = CP1["tail_delay_blocks"] * BLOCK_MS
-    dur_ms = (common.LFO_POINTS - 1) * BLOCK_MS          # one LFO point per control block: 371.5 ms
-    assert dur_ms > delay_ms + p["tail_t60_ms"]
-    tail_gate = dur_ms + 80.0
-    tail_amp = common.amp_lfo(common.delayed_tail(delay_ms, p["tail_t60_ms"], common.undb(p["tail_db"])),
-                              dur_ms, tail_gate)
-    tail = common.ring_noise_note(level=CP1["tail_vol"], amp=tail_amp, gate_ms=tail_gate, release_ms=RELEASE_MS,
-                                  filter={"mode": "BAND_PASS", "hz": p["band_hz"], "q": p["tail_q"]})
-    return common.Voice(tables=[table], notes=[bursts, tail], reference=clap.render({"tail_delay_ms": delay_ms}))
+    p = {"tail_delay_ms": CP1_TAIL_DELAY_MS}
+    y = clap.render(p)
+    table = common.Table("clap_hands", y, rate=common.MODEL_RATE, pack="oneshot", peak_db=-1.0,
+                         meta={"model": "clap", "params": {**clap.DEFAULTS, **p}, "seed": 0, "licence": ORIGINAL})
+    length_ms = clap.DEFAULTS["ms"]
+    gate_ms = common.fit_gate(common.flat(1.0), length_ms, CP1_LEVEL)
+    amp = common.amp_lfo(common.flat(1.0), length_ms, gate_ms)
+    note = common.NoteSpec(table="clap_hands", level=CP1_LEVEL, amp=amp, gate_ms=gate_ms, release_ms=RELEASE_MS)
+    return common.Voice(tables=[table], notes=[note], reference=y)
 
 
 # ---- HC1 closed hat: a baked tick from METAL + noise ---------------------------------------------------------------
@@ -170,8 +159,9 @@ def build_cy1() -> common.Voice:
 
 
 OPTIONS = [
-    common.Option(id="CP1", drum="clap", name="four-hand clap", tier="A", build=build_cp1, licence=ORIGINAL,
-                  summary="Four noise bursts 10 ms apart through a 1.1 kHz band, then a delayed 300 ms tail."),
+    common.Option(id="CP1", drum="clap", name="four-hand clap", tier="B", build=build_cp1, licence=ORIGINAL,
+                  summary="Four noise bursts 10 ms apart through a 1.1 kHz band, then a delayed 300 ms tail. "
+                          "Baked as a one-shot of about 306 ms."),
     common.Option(id="HC1", drum="hat_closed", name="metal tick hat", tier="A", build=build_hc1, choke="hats",
                   licence=PLAITS,
                   summary="A 70 ms tick baked from six metal squares and noise, bright band at 7.5 kHz."),

@@ -141,7 +141,7 @@ class OptionTests(unittest.TestCase):
         for o, _ in self.voices.values():
             self.assertIn(o.licence, LICENCES)
             self.assertIsNone(BANNED.search(o.name + " " + o.summary), o.id)
-            self.assertEqual(o.tier, "A")
+            self.assertEqual(o.tier, "B" if o.id == "CP1" else "A", o.id)
         self.assertEqual(self.voices["HC1"][0].choke, "hats")
         self.assertEqual(self.voices["HO1"][0].choke, "hats")
 
@@ -188,20 +188,26 @@ class OptionTests(unittest.TestCase):
         self.assertLess(abs(t.data[-1]), 1e-9)
         self.assertGreater(v.notes[0].gate_ms, 1000.0 * len(t.data) / common.BOX_RATE)
 
-    def test_cp1_tail_starts_on_a_block(self):
+    def test_cp1_is_the_reference_baked(self):
         _, v = self.voices["CP1"]
-        bursts, tail = v.notes
-        self.assertEqual(bursts.ring["table"], "noise_a")
-        self.assertNotEqual(bursts.ring["hz"], tail.ring["hz"])
-        pts = tail.amp["table"]
-        step_ms = 1000.0 / tail.amp["rate"] / (common.LFO_POINTS - 1)
-        self.assertAlmostEqual(step_ms, noisy.BLOCK_MS, places=6)
-        self.assertEqual(pts[:3], [0, 0, 0])      # 0, 11.6, 23.2 ms
-        self.assertGreater(pts[3], 0)             # 34.8 ms: the tail starts here
-        # block k reads point k only because phase_offset cancels synthio's one-block read-ahead
-        self.assertAlmostEqual(tail.amp["phase_offset"], -1.0 / (common.LFO_POINTS - 1), places=4)
-        self.assertEqual(bursts.filter, {"mode": "BAND_PASS", "hz": 1100.0, "q": 2.0})
-        self.assertEqual(tail.filter, {"mode": "BAND_PASS", "hz": 1100.0, "q": 1.5})
+        self.assertEqual(len(v.tables), 1)
+        self.assertEqual(len(v.notes), 1)
+        t, n = v.tables[0], v.notes[0]
+        self.assertEqual((t.pack, t.rate, t.peak_db), ("oneshot", common.MODEL_RATE, -1.0))
+        np.testing.assert_array_equal(t.data, v.reference)
+        self.assertEqual(n.table, t.name)
+        self.assertIsNone(n.filter)
+        self.assertIsNone(n.ring)
+        # a flat amp LFO cancels the gate's ramp, so the table plays as rendered
+        self.assertGreater(n.gate_ms, clap.DEFAULTS["ms"])
+        self.assertLessEqual(max(n.amp["table"]) / 32768.0 * n.amp["scale"] * n.level, common.AMP_MAX)
+
+    def test_cp1_table_fits_16_kb(self):
+        from drumlab import bake
+        _, v = self.voices["CP1"]
+        q, side = bake.bake(v.tables[0])
+        self.assertLessEqual(2 * len(q), 16 * 1024)
+        self.assertAlmostEqual(side["peak_db"], -1.0, delta=0.05)
 
     def test_metal_options_share_table(self):
         for oid in ("HO1", "CY1"):

@@ -1,0 +1,309 @@
+{
+ "rate": 22050,
+ "tables": {
+  "kick_body": {
+   "file": "kick_body.wav",
+   "length": 2036,
+   "loop_end": 2036,
+   "loop_start": 2004
+  },
+  "noise_a": {
+   "file": "noise_a.wav",
+   "length": 4096,
+   "loop_end": 4096,
+   "loop_start": 0
+  },
+  "noise_b": {
+   "file": "noise_b.wav",
+   "length": 1024,
+   "loop_end": 1024,
+   "loop_start": 0
+  },
+  "snare_body": {
+   "file": "snare_body.wav",
+   "length": 936,
+   "loop_end": 936,
+   "loop_start": 904
+  }
+ },
+ "version": 1,
+ "voices": {
+  "hat_closed": {
+   "choke": "hats",
+   "length_ms": 60,
+   "level": 0.7,
+   "notes": [
+    {
+     "amp": {
+      "offset": 0.0,
+      "phase_offset": -0.19348027210884355,
+      "rate": 16.666666666666668,
+      "scale": 2.0,
+      "table": [
+       16384,
+       13483,
+       11102,
+       9145,
+       7537,
+       6215,
+       5127,
+       4233,
+       3496,
+       2890,
+       2390,
+       1978,
+       1638,
+       1358,
+       1126,
+       935,
+       777,
+       646,
+       538,
+       449,
+       375,
+       313,
+       262,
+       220,
+       184,
+       155,
+       131,
+       110,
+       93,
+       79,
+       67,
+       57,
+       49
+      ]
+     },
+     "bend": null,
+     "filter": {
+      "hz": 7000,
+      "mode": "HIGH_PASS",
+      "q": 0.7
+     },
+     "frequency": 5.38330078125,
+     "gate_ms": 90,
+     "level": 1.0,
+     "release_ms": 20,
+     "ring": {
+      "hz": 28.53,
+      "table": "noise_b"
+     },
+     "table": "noise_a"
+    }
+   ],
+   "root_hz": 1000.0
+  },
+  "hat_open": {
+   "choke": "hats",
+   "length_ms": 400,
+   "level": 0.7,
+   "notes": [
+    {
+     "amp": {
+      "offset": 0.0,
+      "phase_offset": -0.02902204081632653,
+      "rate": 2.5,
+      "scale": 2.0,
+      "table": [
+       16384,
+       13483,
+       11102,
+       9145,
+       7537,
+       6215,
+       5127,
+       4233,
+       3496,
+       2890,
+       2390,
+       1978,
+       1638,
+       1358,
+       1126,
+       935,
+       777,
+       646,
+       538,
+       449,
+       375,
+       313,
+       262,
+       220,
+       184,
+       155,
+       131,
+       110,
+       93,
+       79,
+       67,
+       57,
+       49
+      ]
+     },
+     "bend": null,
+     "filter": {
+      "hz": 7000,
+      "mode": "HIGH_PASS",
+      "q": 0.7
+     },
+     "frequency": 5.38330078125,
+     "gate_ms": 600,
+     "level": 1.0,
+     "release_ms": 20,
+     "ring": {
+      "hz": 28.53,
+      "table": "noise_b"
+     },
+     "table": "noise_a"
+    }
+   ],
+   "root_hz": 1000.0
+  },
+  "kick": {
+   "choke": null,
+   "length_ms": 300,
+   "level": 1.0,
+   "notes": [
+    {
+     "amp": {
+      "offset": 0.0,
+      "phase_offset": -0.0414600583090379,
+      "rate": 3.5714285714285716,
+      "scale": 2.0,
+      "table": [
+       16384,
+       13498,
+       11126,
+       9176,
+       7571,
+       6251,
+       5164,
+       4269,
+       3531,
+       2923,
+       2422,
+       2008,
+       1666,
+       1383,
+       1150,
+       957,
+       797,
+       665,
+       555,
+       464,
+       388,
+       326,
+       273,
+       230,
+       194,
+       164,
+       139,
+       118,
+       100,
+       86,
+       73,
+       63,
+       55
+      ]
+     },
+     "bend": {
+      "offset": 0.0,
+      "phase_offset": 0.0,
+      "rate": 25.0,
+      "scale": 0.25,
+      "table": [
+       32767,
+       0
+      ]
+     },
+     "filter": null,
+     "frequency": 689.0625,
+     "gate_ms": 400,
+     "level": 0.9,
+     "release_ms": 20,
+     "ring": null,
+     "table": "kick_body"
+    }
+   ],
+   "root_hz": 60.0
+  },
+  "snare": {
+   "choke": null,
+   "length_ms": 250,
+   "level": 0.8,
+   "notes": [
+    {
+     "amp": null,
+     "bend": null,
+     "filter": null,
+     "frequency": 689.0625,
+     "gate_ms": 250,
+     "level": 1.0,
+     "release_ms": 20,
+     "ring": null,
+     "table": "snare_body"
+    },
+    {
+     "amp": {
+      "offset": 0.0,
+      "phase_offset": -0.05804408163265306,
+      "rate": 5.0,
+      "scale": 2.0,
+      "table": [
+       16384,
+       13483,
+       11102,
+       9145,
+       7537,
+       6215,
+       5127,
+       4233,
+       3496,
+       2890,
+       2390,
+       1978,
+       1638,
+       1358,
+       1126,
+       935,
+       777,
+       646,
+       538,
+       449,
+       375,
+       313,
+       262,
+       220,
+       184,
+       155,
+       131,
+       110,
+       93,
+       79,
+       67,
+       57,
+       49
+      ]
+     },
+     "bend": null,
+     "filter": {
+      "hz": 3000,
+      "mode": "BAND_PASS",
+      "q": 0.7
+     },
+     "frequency": 5.38330078125,
+     "gate_ms": 300,
+     "level": 0.7,
+     "release_ms": 20,
+     "ring": {
+      "hz": 28.53,
+      "table": "noise_b"
+     },
+     "table": "noise_a"
+    }
+   ],
+   "root_hz": 180.0
+  }
+ }
+}

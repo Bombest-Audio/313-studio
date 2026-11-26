@@ -31,7 +31,7 @@ class PlayClipTest(BoxCase):
         play_clip = real_hw().play_clip
         self.hw.play_clip = lambda path: play_clip(self.clip_hw, path)
         self.box.disk("not really a WAV", "take.wav")
-        os.mkdir(os.path.join(self.box.root, "sounds"))
+        os.makedirs(os.path.join(self.box.root, "sounds"), exist_ok=True)   # the kit may already be in /sounds
         os.rename(os.path.join(self.box.root, "take.wav"), os.path.join(self.box.root, "sounds", "take.wav"))
         sound = dict(self.engine.project["sounds"]["kick"], wave="clip", clip="take.wav")
         self.engine.project["sounds"]["kick"] = sound

@@ -4,10 +4,9 @@ Bursts at 0, 9.5, 19.5 and 31 ms (peaks 0.85, 0.8, 0.9, 1.0), each a 0.4 ms line
 through BAND_PASS 1,100 Hz Q 2. Tail: separate noise through BAND_PASS 1,100 Hz Q 1.5, silent until 34.8 ms, then
 -7 dB falling to -60 dB over T60 300 ms. Event spacing and band follow the published hand-clap analysis
 (Jylha and Erkut, DAFx 2008, after Peltola et al. 2007). Numbers only; no code from any clap implementation.
-The 34.8 ms tail delay is exactly three synthio control blocks, so the box recipe can start its tail on a block edge.
+The 34.8 ms tail delay is exactly three synthio control blocks (a live recipe could start its tail on a block edge).
 
-burst_envelope() is shared with the box recipe (options/noisy.py), which plays it as the main waveform of a
-ring-noise note.
+The box plays render() baked as one one-shot table (options/noisy.py, CP1).
 """
 from __future__ import annotations
 

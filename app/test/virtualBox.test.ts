@@ -1,34 +1,40 @@
 import { describe, expect, it } from 'vitest';
 import { MAX_NOTES } from '../src/audio/effects';
-import { letGo, noteToReplace, ringEnd, ringLevel, VirtualBox, type Ring } from '../src/audio/virtualBox';
+import { letGo, noteToReplace, planKit, RELEASE, ringEnd, ringLevel, VirtualBox, type Ring } from '../src/audio/virtualBox';
 import { encodeWav } from '../src/audio/wav';
+import { readKit } from '../src/project/soundRecipe';
 import type { SoundRecipe } from '../src/project/types';
+import { KIT_JSON } from './kitFixture';
+
+const T60 = 3 * Math.LN10;
 
 const ring = (over: Partial<Ring> = {}): Ring => ({ start: 1, attack: 0.1, decay: 0.4, letGo: false, fall: null, ...over });
 
 describe('a ringing note', () => {
-  it('rises over its attack and falls in a straight line, like the box envelope', () => {
+  it('rises over its attack, then falls exponentially: decay is the time to fall 60 dB, like the box', () => {
     expect(ringLevel(ring(), 0.5)).toBe(0);
     expect(ringLevel(ring(), 1.05)).toBeCloseTo(0.5, 9);
-    expect(ringLevel(ring(), 1.3)).toBeCloseTo(0.5, 9);
+    expect(ringLevel(ring(), 1.1 + 0.4 / 3)).toBeCloseTo(0.1, 6);             // -20 dB a third of the way
+    expect(ringLevel(ring(), 1.1 + 0.4 - 1e-9)).toBeCloseTo(0.001, 6);         // -60 dB at the end
     expect(ringLevel(ring(), 9)).toBe(0);
     expect(ringEnd(ring())).toBeCloseTo(1.5, 9);
   });
-  it('is not cut by a re-hit: the box lets go at the speed it was falling anyway', () => {
+  it('is let go over 20 ms by a re-hit or a choke, from where it is', () => {
     const r = ring();
+    const at = ringLevel(r, 1.2);
     letGo(r, 1.2);
-    expect(ringLevel(r, 1.3)).toBeCloseTo(ringLevel(ring(), 1.3), 9);
-    expect(ringEnd(r)).toBeCloseTo(1.5, 9);
     expect(r.letGo).toBe(true);
+    expect(ringLevel(r, 1.2 + RELEASE / 2)).toBeCloseTo(at / 2, 9);
+    expect(ringEnd(r)).toBeCloseTo(1.2 + RELEASE, 9);
+    letGo(r, 1.21);                                            // a second let go changes nothing
+    expect(ringEnd(r)).toBeCloseTo(1.2 + RELEASE, 9);
   });
   it('falls from where it is when it is let go during its attack', () => {
     const r = ring();
     letGo(r, 1.05);
     expect(ringLevel(r, 1.05)).toBeCloseTo(0.5, 9);
-    expect(ringLevel(r, 1.15)).toBeCloseTo(0.25, 9);
-    expect(ringEnd(r)).toBeCloseTo(1.25, 9);
-    letGo(r, 1.1);                                             // a second let go changes nothing
-    expect(ringEnd(r)).toBeCloseTo(1.25, 9);
+    expect(ringLevel(r, 1.06)).toBeCloseTo(0.25, 9);
+    expect(ringEnd(r)).toBeCloseTo(1.07, 9);
   });
   it('a note that has not started yet still plays', () => {
     const r = ring();
@@ -83,6 +89,7 @@ function fakeContext() {
   }
   class FakeNode {
     gain = new FakeParam(1);
+    playbackRate = new FakeParam(1);
     frequency = new FakeParam();
     Q = new FakeParam();
     delayTime = new FakeParam();
@@ -103,7 +110,7 @@ function fakeContext() {
     currentTime: 0, sampleRate: 48000, state: 'running', destination: new FakeNode('speaker'),
     createGain: () => new FakeNode('gain'), createWaveShaper: () => new FakeNode('shaper'), createDelay: () => new FakeNode('delay'),
     createBiquadFilter: () => new FakeNode('filter'), createOscillator: () => source('osc'), createBufferSource: () => source('player'),
-    createBuffer: (_c: number, length: number) => ({ length, getChannelData: () => new Float32Array(length) }),
+    createBuffer: (_c: number, length: number, rate: number) => ({ length, duration: length / rate, getChannelData: () => new Float32Array(length) }),
     resume: async () => undefined,
   };
   const reaches = (from: FakeNode, kind: string, seen = new Set<FakeNode>()): boolean => {
@@ -112,22 +119,48 @@ function fakeContext() {
     seen.add(from);
     return from.to.some((next) => reaches(next, kind, seen));
   };
-  return { context, sources, nodes, reaches, box: new VirtualBox(() => context as unknown as AudioContext) };
+  const loads: string[] = [];
+  const kit = readKit(KIT_JSON);
+  // Every drum's preview is half a second (11,025 samples at the box's rate); "cymbal" has none.
+  const load = async (drum: string) => { loads.push(drum); return drum === 'cymbal' ? null : encodeWav(new Float32Array(11025).fill(0.1)); };
+  return { context, sources, nodes, reaches, loads, box: new VirtualBox(() => context as unknown as AudioContext, load, kit) };
 }
+
+const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 const tone: SoundRecipe = { wave: 'sine', pitch: 220, decay_ms: 400, volume: 0.8 };
 const clipSound: SoundRecipe = { wave: 'clip', pitch: 220, decay_ms: 1000, volume: 0.5, clip: 'a.wav' };
 const wav = encodeWav(new Float32Array(100).fill(0.2));
 
 describe('the virtual box', () => {
-  it('rings on when the same sound is hit again', () => {
+  it('lets the last hit go over 20 ms when the same sound is hit again', () => {
     const { box, sources, context } = fakeContext();
     box.play(tone, { name: 'a' });
+    expect(sources[0].stopped).toEqual([0.4 + 0.005 + 0.001 + 0.05]);   // its own end
     context.currentTime = 0.1;
     box.play(tone, { name: 'a' });
     expect(sources).toHaveLength(2);
-    expect(sources[0].stopped).toHaveLength(1);              // only its own end
-    expect(sources[0].stopped[0]).toBeCloseTo(0.4 + 0.005 + 0.001 + 0.05, 3);
+    const level = (t: number) => sources[0].to[0].gain.at(t);
+    const at = level(0.105);
+    expect(level(0.115)).toBeCloseTo(at / 2, 6);
+    expect(level(0.125)).toBeCloseTo(0, 6);
+    expect(sources[0].stopped.at(-1)).toBeCloseTo(0.135, 6);
+  });
+  it('falls exponentially, with decay_ms as the time to fall 60 dB', () => {
+    const { box, sources } = fakeContext();
+    box.play(tone, { name: 'a' });
+    const level = (t: number) => sources[0].to[0].gain.at(t);
+    expect(level(0.006)).toBeCloseTo(0.8, 6);
+    expect(level(0.006 + 0.4 / 3)).toBeCloseTo(0.08, 4);
+    expect(level(0.406)).toBeCloseTo(0.0008, 5);
+  });
+  it('drops in pitch exponentially, most of the way in drop.ms', () => {
+    const { box, sources } = fakeContext();
+    box.play({ ...tone, pitch: 50, drop: { octaves: 2, ms: 50 } }, { name: 'a' });
+    const hz = (t: number) => sources[0].frequency.at(t);
+    expect(hz(0.005)).toBeCloseTo(200, 6);
+    expect(hz(0.005 + 0.05 / 3)).toBeCloseTo(50 + 150 * Math.exp(-1), 4);   // one time constant is a third of the drop (sound.py drop_points)
+    expect(hz(0.055)).toBeLessThan(57.5);                                    // 95 % of the way down at drop.ms
   });
   it('plays at most as many notes as the box, and makes room with one that was let go', () => {
     const { box, sources } = fakeContext();
@@ -147,19 +180,20 @@ describe('the virtual box', () => {
     expect(level(0.1)).toBeCloseTo(0.8 * 0.475, 6);
     expect(level(0.12)).toBeCloseTo(0.8 * 0.575, 6);           // no hole before the new hit
     expect(level(0.14)).toBeCloseTo(0.8 * 0.675, 6);
-    expect(level(0.24)).toBeCloseTo(0.8 * (0.675 - 0.1 / 0.6), 6);
-    expect(level(0.14 + 0.675 * 0.6)).toBeCloseTo(0, 6);
+    expect(level(0.15)).toBeCloseTo(0.8 * 0.675 / 2, 6);
+    expect(level(0.16)).toBeCloseTo(0, 6);
   });
   it('a note that makes room for a new one fades from where it is', () => {
     const { box, sources, context } = fakeContext();
-    for (let i = 0; i < MAX_NOTES; i++) box.play(tone, { name: 'a' });
+    const long = { ...tone, decay_ms: 2000 };
+    for (let i = 0; i < MAX_NOTES; i++) box.play(long, { name: 'a' });
     context.currentTime = 0.3;
-    box.play(tone, { name: 'a', at: 40 });                     // all were let go and are as quiet as each other: the first makes room
+    box.play(long, { name: 'a', at: 40 });                     // all were let go and are as quiet as each other: the first makes room
     const level = (t: number) => sources[0].to[0].gain.at(t);
     const before = level(0.3);
     expect(before).toBeGreaterThan(0.1);
     for (let t = 0.3; t < 0.4; t += 0.001) expect(level(t)).toBeLessThanOrEqual(before + 1e-9);
-    expect(level(0.34)).toBeCloseTo(0.8 * (1 - 0.334 / 0.4), 6);
+    expect(level(0.34)).toBeCloseTo(0.8 * Math.exp((-T60 * 0.334) / 2), 6);
     expect(level(0.356)).toBeLessThan(0.001);
   });
   it('a note that makes room before it ever starts stays silent', () => {
@@ -259,5 +293,87 @@ describe('the virtual box', () => {
     const before = nodes.map((n) => n.gain.calls.length).reduce((a, b) => a + b, 0);
     box.play(tone, { name: 'b' });
     expect(nodes.map((n) => n.gain.calls.length).reduce((a, b) => a + b, 0)).toBe(before + 3);   // only its own envelope
+  });
+});
+
+const kick: SoundRecipe = { wave: 'kit', kit: 'kick', pitch: 50, decay_ms: 500, volume: 0.9 };
+const hat = (name: 'hat_closed' | 'hat_open'): SoundRecipe => ({ wave: 'kit', kit: name, pitch: 8000, decay_ms: 1000, volume: 1, choke: 'hats' });
+
+describe('a kit drum on the virtual box', () => {
+  it('plans pitch as a speed, volume as a gain, a shorter LENGTH as a cut, and tone as a low-pass', () => {
+    const kit = readKit(KIT_JSON);
+    expect(planKit(kick, kit)).toEqual({ drum: 'kick', rate: 1, gain: 0.9, cutAt: null, lowpassHz: null });
+    expect(planKit({ ...kick, pitch: 75, decay_ms: 200, tone_hz: 2000 }, kit)).toEqual({ drum: 'kick', rate: 1.5, gain: 0.9, cutAt: 0.2, lowpassHz: 2000 });
+    expect(planKit({ ...kick, pitch: 1000 }, kit)!.rate).toBe(2);                  // at most an octave up
+    expect(planKit({ ...kick, pitch: 1 }, kit)!.rate).toBe(0.5);                   // and down
+    expect(planKit({ ...kick, decay_ms: 9000 }, kit)!.cutAt).toBeNull();          // longer plays as made
+    expect(planKit({ ...kick, tone_hz: 20000 }, kit)!.lowpassHz).toBe(9700);
+    expect(planKit({ ...kick, kit: 'banjo' }, kit)).toBeNull();
+  });
+
+  it('plays the drum\'s preview at its speed and volume, through the effects', async () => {
+    const { box, sources, loads, reaches } = fakeContext();
+    box.play(kick, { name: 'a' });
+    await settle();
+    expect(loads).toEqual(['kick']);
+    expect(sources).toHaveLength(1);
+    const [drum] = sources;
+    expect(drum.kind).toBe('player');
+    expect(drum.playbackRate.at(1)).toBe(1);
+    expect(drum.to[0].gain.at(0.1)).toBeCloseTo(0.9, 9);
+    expect(reaches(drum, 'shaper')).toBe(true);
+    expect(drum.stopped.at(-1)).toBeCloseTo(0.005 + 0.5 + 0.01, 6);
+    box.play({ ...kick, pitch: 100 }, { name: 'b' });
+    expect(sources[1].playbackRate.at(1)).toBe(2);
+    expect(sources[1].stopped.at(-1)).toBeCloseTo(0.005 + 0.25 + 0.01, 6);   // twice as fast is half as long
+    expect(loads).toEqual(['kick']);                                            // loaded once
+  });
+
+  it('cuts a drum off at LENGTH with a 20 ms fall, and darkens it with tone', async () => {
+    const { box, sources, nodes } = fakeContext();
+    box.play({ ...kick, decay_ms: 100, tone_hz: 3000 }, { name: 'a' });
+    await settle();
+    const level = (t: number) => sources[0].to[0].gain.at(t);
+    expect(level(0.1)).toBeCloseTo(0.9, 9);
+    expect(level(0.105 + RELEASE / 2)).toBeCloseTo(0.45, 6);
+    expect(level(0.105 + RELEASE)).toBeCloseTo(0, 9);
+    const filter = nodes.find((n) => n.kind === 'filter')!;
+    expect(filter.frequency.at(0)).toBe(3000);
+    expect(filter.Q.at(0)).toBeCloseTo(20 * Math.log10(0.7), 6);
+  });
+
+  it('a hat cuts the other hat off over 20 ms, and a re-hit cuts its own last hit', async () => {
+    const { box, sources, context } = fakeContext();
+    box.play(hat('hat_open'), { name: 'hat_open' });
+    await settle();
+    context.currentTime = 0.1;
+    box.play(hat('hat_closed'), { name: 'hat_closed' });
+    await settle();
+    const open = (t: number) => sources[0].to[0].gain.at(t);
+    expect(open(0.104)).toBeCloseTo(1, 9);
+    expect(open(0.105 + RELEASE)).toBeCloseTo(0, 9);
+    expect(sources[0].stopped.at(-1)).toBeCloseTo(0.105 + RELEASE + 0.01, 6);
+    context.currentTime = 0.2;
+    box.play(hat('hat_closed'), { name: 'hat_closed' });
+    expect(sources[1].to[0].gain.at(0.205 + RELEASE)).toBeCloseTo(0, 9);
+    expect(sources[2].to[0].gain.at(0.3)).toBeCloseTo(1, 9);                    // the new hit plays on
+  });
+
+  it('a drum with no preview, or one the kit does not have, is silent and breaks nothing', async () => {
+    const { box, sources } = fakeContext();
+    box.play({ ...kick, kit: 'cymbal' }, { name: 'a' });
+    box.play({ ...kick, kit: 'banjo' }, { name: 'b' });
+    await settle();
+    box.play({ ...kick, kit: 'cymbal' }, { name: 'a' });
+    expect(sources).toHaveLength(0);
+    box.play(tone, { name: 'c' });
+    expect(sources).toHaveLength(1);
+  });
+
+  it('starts loading every drum when the box is unlocked, so the first hit is on time', async () => {
+    const { box, loads } = fakeContext();
+    box.unlock();
+    await settle();
+    expect(loads.sort()).toEqual(Object.keys(KIT_JSON.voices).sort());
   });
 });

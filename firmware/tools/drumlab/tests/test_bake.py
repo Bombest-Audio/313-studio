@@ -184,7 +184,7 @@ class BoxsimGolden(unittest.TestCase):
         # starts on block 3, not block 2
         n = 100
         cyc = common.Table("cyc", np.sin(2 * np.pi * np.arange(n) / n), rate=BOX_RATE, pack="loop", peak_db=None)
-        dur = 32 * common.LFO_LEAD_MS                                # one LFO point per block, as CP1 does
+        dur = 32 * common.LFO_LEAD_MS                                # one LFO point per block, as a live clap tail would
         amp = common.amp_lfo(common.delayed_tail(3 * common.LFO_LEAD_MS, 300.0), dur, dur + 80.0)
         v = common.Voice(tables=[cyc], notes=[common.NoteSpec("cyc", level=0.5, gate_ms=dur + 80.0, amp=amp)])
         with tempfile.TemporaryDirectory() as d:

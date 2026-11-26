@@ -57,7 +57,7 @@ Use [From pad to speaker](../app/public/lessons/advanced.html) as a 25-minute gu
 | Minutes | Activity and check |
 |---|---|
 | 0-3 | Find the flat section in the wave and point to the jump when sound returns. |
-| 3-9 | Trace a pad hit from Python to the speaker. Compare the same kick with Pitch drop at 2 and 0. Describe how its start changes. |
+| 3-9 | Trace a pad hit from Python to the speaker. Compare the same kick with Pitch at its lowest and its highest. Describe how its start changes. |
 | 9-16 | Fire the 27 ms cleanup at 23 ms and 46 ms, with automatic repeats off. Explain why one gives the box more time to fill the next block. |
 | 16-22 | Compare 23 ms and 46 ms timing at the same tempo. Explain why the size that sounds steadier may pop during a long job. |
 | 22-25 | Report one observation, what it means for the demo, and one test the team can run. |
