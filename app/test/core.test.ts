@@ -162,8 +162,9 @@ describe('virtual box', () => {
   it('plans a kick with a pitch drop and a snare with a noise layer', () => {
     const p = starter();
     const [kick] = planVoices(p.sounds.kick);
-    expect(kick.startHz).toBe(220);
-    expect(kick.endHz).toBe(55);
+    expect(kick.startHz).toBeCloseTo(p.sounds.kick.pitch * 2 ** p.sounds.kick.drop!.octaves);
+    expect(kick.startHz).toBeGreaterThan(kick.endHz * 2);       // a long fall into the boom
+    expect(kick.endHz).toBe(p.sounds.kick.pitch);
     const snare = planVoices(p.sounds.snare);
     expect(snare).toHaveLength(2);
     expect(snare[1].type).toBe('noise');

@@ -14,7 +14,7 @@ def hit(n):                  # n = 0-15, from the bottom-left pad, left to right
 
 @box.every(0.05)             # runs 20 times a second
 def bend():
-    box.sounds["bass"].pitch = 41 + box.motion.tilt_x() * 12
+    box.sounds["kick"].pitch = 49 + box.motion.tilt_x() * 12
 ```
 
 ## Hooks (decorators)

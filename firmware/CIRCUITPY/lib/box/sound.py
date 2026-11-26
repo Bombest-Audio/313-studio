@@ -1,5 +1,7 @@
 # Turning a sound recipe from project.json into synthio notes. CircuitPython only.
 # Recipe fields: docs/project-format.md. Built from the drum voices proven in pocket_audio.py.
+# The starter kit in project.json is voiced after the classic early-80s analog drum machine: a long tuned boom kick,
+# a snare with a noise snap, band-passed noise for hats, clap, cymbal and maracas, and two squares for the cowbell.
 import random
 import synthio
 

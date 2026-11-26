@@ -20,6 +20,7 @@ from box import project as projectmod  # noqa: E402
 RATE = 22050
 BLOCK = 256                  # SYNTHIO_MAX_DUR
 SIZE, AMP = 512, 32000       # the wave tables, as in lib/box/sound.py
+NOISE_SIZE, NOISE_STEP, NOISE_TOP, NOISE_Q = 1024, 1.618, 9900, 0.7   # noise, as in lib/box/sound.py
 CHANNELS = 24                # CIRCUITPY_SYNTHIO_MAX_CHANNELS on this chip
 KNEE = 28000
 SQUEEZE = 0xFFFFFFF // (32768 * CHANNELS - KNEE)
@@ -37,7 +38,7 @@ def tables():
         "triangle": [int((4 * abs(i / SIZE - 0.5) - 1) * AMP) for i in range(SIZE)],
         "square": [AMP if i < SIZE // 2 else -AMP for i in range(SIZE)],
         "saw": [int((2 * i / SIZE - 1) * AMP) for i in range(SIZE)],
-        "noise": [noise.randint(-AMP, AMP) for _ in range(SIZE)],
+        "noise": [noise.randint(-AMP, AMP) for _ in range(NOISE_SIZE)],
     }
 
 
@@ -58,23 +59,39 @@ def low_pass(hz, q):
     return b0, 2 * b0, b0, -2 * math.cos(w) / a0, (1 - alpha) / a0
 
 
+def band_pass(hz, q):
+    """Constant 0 dB peak band-pass, the shape synthio's BAND_PASS Biquad has."""
+    w = 2 * math.pi * hz / RATE
+    alpha = math.sin(w) / (2 * q)
+    a0 = 1 + alpha
+    return alpha / a0, 0.0, -alpha / a0, -2 * math.cos(w) / a0, (1 - alpha) / a0
+
+
 def voice(wave_name, pitch, attack_ms, decay_ms, volume, drop=None, tone_hz=0, resonance=0.7):
-    """One note, from hit to silence, as a list of numbers on the box's 16-bit scale."""
+    """One note, from hit to silence, as a list of numbers on the box's 16-bit scale. Noise reads its long table at a
+    fixed speed and, with the tone off, goes through a band at its pitch (lib/box/sound.py)."""
     table = TABLES[wave_name]
+    noise = wave_name == "noise"
     up, down = env_step(max(attack_ms, 0.5) / 1000.0), env_step(max(decay_ms, 5) / 1000.0)
     level, rising = min(up, 32767), up < 32767
-    coeffs = low_pass(tone_hz, resonance) if tone_hz else None
+    if tone_hz:
+        coeffs = low_pass(tone_hz, resonance)
+    elif noise:
+        coeffs = band_pass(min(max(pitch, 30), NOISE_TOP), resonance)
+    else:
+        coeffs = None
     x1 = x2 = y1 = y2 = 0.0
     phase, blocks, out = 0.0, 0, []
     while level > 0:
         bend = 0.0
         if drop and drop["octaves"] > 0:
             bend = drop["octaves"] * max(0.0, 1.0 - (blocks + 1) * BLOCK / RATE * 1000.0 / drop["ms"])
-        step = pitch * 2 ** bend * SIZE / RATE
-        if step <= SIZE / 2:                                # above that the synth plays nothing
+        size = len(table)
+        step = NOISE_STEP * 2 ** bend if noise else pitch * 2 ** bend * SIZE / RATE
+        if step <= size / 2:                                # above that the synth plays nothing
             gain = level * volume / 65536.0
             for _ in range(BLOCK):
-                phase = (phase + step) % SIZE
+                phase = (phase + step) % size
                 x = table[int(phase)]
                 if coeffs:
                     b0, b1, b2, a1, a2 = coeffs
@@ -101,7 +118,7 @@ def hit(sound):
                 sound["tone_hz"], sound["resonance"])
     layer = sound["layer"]
     if layer:
-        extra = voice(layer["wave"], layer["pitch"], 1, layer["decay_ms"], layer["volume"])
+        extra = voice(layer["wave"], layer["pitch"], 1, layer["decay_ms"], layer["volume"], resonance=NOISE_Q)
         if len(extra) > len(out):
             out, extra = extra, out
         for i, v in enumerate(extra):

@@ -14,7 +14,7 @@ from box import sound  # noqa: E402  (boxcase installs the pretend synthio first
 from sim.fake_synthio import Synthesizer  # noqa: E402
 
 STARTER = os.path.join(ROOT, "CIRCUITPY", "project.json")
-NOISE_PADS = ("snare", "hat_closed", "hat_open", "clap", "shaker", "crash")
+NOISE_PADS = ("snare", "hat_closed", "hat_open", "clap", "cymbal", "maracas")
 
 
 def starter_sounds():
