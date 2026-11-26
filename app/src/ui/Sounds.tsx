@@ -5,6 +5,7 @@ import { LIMITS, projectFacts, type AskInput } from '../ai/packText';
 import { copyChatPrompt, type ChatDraft, type PatchDraft } from '../ai/chatDraft';
 import { freshName, parseRecipe } from '../project/soundRecipe';
 import { latestSoundNames } from '../state/useClips';
+import { freshFlash, type PadFlash } from './live';
 import { PrintPanel } from './PrintPanel';
 import { PromptCopy } from './PromptCopy';
 import { Recorder } from './Recorder';
@@ -49,6 +50,7 @@ export function Sounds(props: {
   boxNote: string;
   busy: string | null;
   onBoxProject?: () => Promise<unknown>;
+  flash?: PadFlash | null;                             // the last pad pressed, on the box or the picture of it
 }) {
   const names = Object.keys(props.project.sounds);
   const effectsBox = props.project.personality === 'effects_box';
@@ -87,6 +89,9 @@ export function Sounds(props: {
     <>
       <div class="row">
         <h1>{sel.replace(/_/g, ' ')}</h1>
+        {props.flash && freshFlash(props.flash) && (
+          <span key={props.flash.id} class="pad-flash" role="status">Pad {props.flash.pad + 1}: {props.flash.name}</span>
+        )}
         <span class="spacer" />
         <button class="btn" onClick={() => addSound(freshName(names), { ...s })}>New sound from this one</button>
         {props.connected && <button class="btn primary" onClick={() => props.onPlay(sel, 'box')}>Play on box</button>}

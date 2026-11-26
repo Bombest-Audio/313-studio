@@ -2,11 +2,11 @@ import { useEffect, useRef } from 'preact/hooks';
 import type { Project } from '../project/types';
 import type { Hand } from '../serial/link';
 import {
-  dragKnob, FACE_KEYS, KNOBS, MIC, OLED_MODULE, OLED_SCREEN, OUTLINE, PADS, PICTURE, POWER_LED, SENSE_WINDOW,
+  dragKnob, FACE_KEYS, FLASH_SPOT, KNOBS, MIC, OLED_MODULE, OLED_SCREEN, OUTLINE, PADS, PICTURE, POWER_LED, SENSE_WINDOW,
   SHOULDER_KEYS, stepKnob,
 } from './boxLayout';
 import { KNOB_IDS, knobLabel, knobWords } from './knobLabel';
-import type { Live } from './live';
+import { FLASH_MS, freshFlash, type Live } from './live';
 import { Oled } from './Oled';
 import { idleScreen } from './oledView';
 import { padForCode, PadKeys } from './padKeys';
@@ -184,6 +184,12 @@ export function BoxModel(props: { project: Project; live: Live; onPad: (n: numbe
           <text x={k.x < 65 ? k.x - 5.5 : k.x + 5.5} y={k.y + 0.8} class={'bm-label ' + (k.x < 65 ? 'bm-left' : 'bm-right')}>{k.name}</text>
         </g>
       ))}
+
+      {freshFlash(live.flash) && live.flash && (
+        // Keyed by the press, so the fade starts again on every one. The "Last thing you did" card says it in words.
+        <text key={live.flash.id} x={FLASH_SPOT.x} y={FLASH_SPOT.y} class="bm-flash" aria-hidden="true"
+          style={{ animationDuration: `${FLASH_MS}ms` }}>{live.flash.name.toUpperCase()}</text>
+      )}
 
       {PADS.map((spot, n) => {
         const sound = project.pads[n];
