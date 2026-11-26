@@ -75,7 +75,18 @@ PIN_POCKET = (12.5, 4.0, 1.2)  # w, h, depth up into the lid over the module's h
 # ---- other openings -------------------------------------------------------------------------
 KNOB_HOLE_D = 10.5
 LED_HOLE_D = 3.2
-SHOULDER_NOTCH = (8.0, 8.0)  # width, height in the skirt for SHIFT/LIVE
+# SHIFT / LIVE: a flexure tab cut in the skirt over each right-angle switch. Two slots free it at the sides and
+# underneath; it bends from the top, so a press on its lower half pushes the switch's actuator inward.
+SHOULDER_TAB_W = 8.0
+SHOULDER_SLOT = 0.6
+SHOULDER_HINGE_Z = 13.8  # slots run up to here (0.6 mm under the lid): a 10.5 mm long, 1.5 mm thick flexure
+SHOULDER_LIFT = 0.4  # tab bottom above the bottom shell's rim, so it moves freely
+# Where the actuator tip is, not measured yet: the C&K drawing for the right-angle PTS645 wasn't to hand. The
+# tab's inner face is the contact plane when the tip is flush with the board edge. Measure the tip after
+# soldering (in board y, edge = -50.0) and set this; the tab grows a rib or a pocket to keep SHOULDER_GAP.
+SHOULDER_TIP_Y = B.TOP_Y
+SHOULDER_GAP = 0.3  # tab to actuator tip at rest; a press moves the tab gap + 0.25 mm switch travel
+SHOULDER_CONTACT_Z = (0.8, 7.0)  # the rib or pocket covers any actuator height in this band
 SENSE_WINDOW = False  # cut the lid over the board's SENSE window (no hand sensor on event boxes)
 LABEL_CAP = 3.0  # cap height, mm
 # ---- knob caps ------------------------------------------------------------------------------
@@ -154,6 +165,12 @@ def outline():
     return off(poly(B.OUTLINE), B.SHELL_GROW)
 
 
+def shoulder_wall_y():
+    """Inner and outer face of the skirt along the top edge, board y."""
+    out = B.TOP_Y + B.SHELL_GROW
+    return out - WALL, out
+
+
 def sleeve_bottom():
     return LID_TOP - LID - SLEEVE_DEPTH
 
@@ -184,6 +201,12 @@ def shell_body():
     for x, y in B.FACE_KEYS.values():
         # +0.8 so the sleeves of keys 12 mm apart overlap instead of just touching (that makes a bad edge)
         parts.append(cyl(FACE_CAP_D + 2 * (CLEAR + SLEEVE_WALL) + 0.8, zs, under + 0.01, x, y))
+    # SHIFT / LIVE contact rib, only when the actuator tip stops short of the wall's inner face
+    y_in, _ = shoulder_wall_y()
+    rib = y_in - (SHOULDER_TIP_Y + SHOULDER_GAP)
+    if rib > 0:
+        for x in B.SHOULDERS.values():
+            parts.append(box(x - 2.5, x + 2.5, y_in - rib, y_in + 0.01, *SHOULDER_CONTACT_Z))
     # OLED cradle
     (mx, my), _ = oled_frame()
     inner = rrect(B.OLED_PCB[0] + 2 * CRADLE_CLEAR, B.OLED_PCB[1] + 2 * CRADLE_CLEAR, 0.5, mx, my)
@@ -224,9 +247,16 @@ def shell_cuts():
     if SENSE_WINDOW:
         x0, x1, y0, y1 = B.SENSE_CUTOUT
         cuts.append(hole_with_chamfer(rrect(x1 - x0, y1 - y0, 1.0, (x0 + x1) / 2, (y0 + y1) / 2), under - 1, LID_TOP, 0.6))
-    nw, nh = SHOULDER_NOTCH
+    y_in, y_out = shoulder_wall_y()
+    w, sl = SHOULDER_TAB_W, SHOULDER_SLOT
     for x in B.SHOULDERS.values():
-        cuts.append(box(x - nw / 2, x + nw / 2, B.TOP_Y - 3, B.TOP_Y + 5, -1, nh))
+        for side in (-1, 1):
+            xa = x + side * w / 2
+            cuts.append(box(min(xa, xa + side * sl), max(xa, xa + side * sl), y_in - 1, y_out + 1, -1, SHOULDER_HINGE_Z))
+        cuts.append(box(x - w / 2, x + w / 2, y_in - 1, y_out + 1, -1, SHOULDER_LIFT))
+        pocket = (SHOULDER_TIP_Y + SHOULDER_GAP) - y_in  # > 0: the tip reaches past the wall's inner face
+        if pocket > 0:
+            cuts.append(box(x - 2.5, x + 2.5, y_in - 1, y_in + pocket, *SHOULDER_CONTACT_Z))
     return union(cuts)
 
 
@@ -405,11 +435,21 @@ def rings_cs():
     return out
 
 
+def shoulder_marks_cs():
+    """A short highlight bar on the lid's top edge over each shoulder button."""
+    y_in, _ = shoulder_wall_y()
+    out = None
+    for x in B.SHOULDERS.values():
+        bar = rrect(SHOULDER_TAB_W - 2, 0.8, 0.39, x, y_in - 0.6)
+        out = bar if out is None else out + bar
+    return out
+
+
 def color_parts():
     """The top shell as four parts by colour, box frame. Their union is the whole shell."""
     body = shell_body() - shell_cuts()
     band = box(30, 200, -180, -30, LID_TOP - COLOR_DEPTH, LID_TOP + 1)
-    highlight = (prism(rings_cs(), LID_TOP - COLOR_DEPTH, LID_TOP + 1) ^ body) + prism(numbers_cs(), LID_TOP - COLOR_DEPTH, LID_TOP)
+    highlight = (prism(rings_cs(), LID_TOP - COLOR_DEPTH, LID_TOP + 1) ^ body) + prism(numbers_cs() + shoulder_marks_cs(), LID_TOP - COLOR_DEPTH, LID_TOP)
     pad_caps = [pad_cap(x, y) for x, y in B.PADS]
     key_caps = [face_cap(x, y) for x, y in B.FACE_KEYS.values()]
     lower = [c - band for c in pad_caps + key_caps]
@@ -504,6 +544,10 @@ def main():
     x0, x1, y0, y1 = 76.0, 137.0, -110.0, -51.0
     region = box(x0, x1, y0, y1, -2, LID_TOP + 2)
     coupon = union([body ^ region] + caps(lambda x, y: x0 + 6 < x < x1 - 6 and y0 + 4 < y < y1))
+    # and the SHIFT corner (its flexure tab), moved 4 mm left so the two pieces stand apart
+    sx = B.SHOULDERS["SHIFT"]
+    shift = (body ^ box(sx - 8, sx + 8, -60, -46, -2, LID_TOP + 2)).translate((-4, 0, 0))
+    coupon = union([coupon, shift])
     save(for_print(to_trimesh(coupon), flip=True), args.out / "313box_p5_top_fit_coupon.stl")
 
     # small parts: knob caps (3 + a spare), the shaft gauge, and the screen rest lying on its side

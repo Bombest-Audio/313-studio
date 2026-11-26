@@ -13,7 +13,7 @@ but no fit has been tried on a real box. Print the fit coupon first.
 
 | File | What it is |
 |---|---|
-| `313box_p5_top_fit_coupon_A1_project.3mf` | **Print this first.** One color. The middle of the lid: screen window and cradle, knob 2's hole, the top two left keys, the first row of pads. About 1 h 25 min, 10 g. |
+| `313box_p5_top_fit_coupon_A1_project.3mf` | **Print this first.** One color. The middle of the lid (screen window and cradle, knob 2's hole, the top two left keys, the first row of pads) and the SHIFT corner with its flexure tab. About 1 h 35 min. |
 | `313box_p5_top_shell_color_A1_project.3mf` | Top shell with all 22 caps in place, in 4 colors (needs the AMS lite). About 2 h 5 min, 55 g plus purge, 11 filament swaps. |
 | `313box_p5_small_parts_color_A1_project.3mf` | 4 knob caps (3 and a spare) with orange pointers, a shaft gauge and the screen rest. 2 colors, same 4 spools. About 50 min, 13 g. |
 | `313box_p5_top_shell_A1_project.3mf` | The top shell in one color, for a printer without an AMS. The highlight is engraved 0.4 mm instead. About 6 h 45 min, 49 g (the stock shell project's slower speeds). |
@@ -29,7 +29,7 @@ but no fit has been tried on a real box. Print the fit coupon first.
 | 1 | Bambu PLA Matte Charcoal | Shell |
 | 2 | Bambu PLA Matte Ash Gray | Pad tops |
 | 3 | Bambu PLA Matte Ivory White | Side-key tops; knobs, gauge, screen rest |
-| 4 | Bambu PLA Basic Pumpkin Orange | Highlight: a ring in the groove round every pad and side key, the knob numbers; the knob pointers |
+| 4 | Bambu PLA Basic Pumpkin Orange | Highlight: a ring in the groove round every pad and side key, the knob numbers, a bar over each shoulder button; the knob pointers |
 
 The lid prints face down, so a color that only has to show on top needs only the first layers. The pad tops, side-key
 tops and highlight are the top 0.6 mm (3 layers) of their parts, and everything under them is Charcoal. That keeps the
@@ -112,8 +112,13 @@ These come from datasheets and the board files, not from a real box. The coupon 
 4. **Knobs.** Try the gauge on a pot shaft (1 to 4 notches: 5.9, 6.0, 6.1, 6.2 mm bores). Set `BORE_D` to the one that
    grips without forcing. The knob bore fits a shaft tip from 18 to 23.5 mm above the board; the datasheet only gives the
    20 mm shaft length from the pot's back, so check where the tip actually is.
-5. **SHIFT and LIVE.** Boards with the right-angle shoulder switches get 8 x 8 mm notches in the top edge of the skirt
-   above them. Press-test on a board that has them.
+5. **SHIFT and LIVE.** Each is an 8 mm wide flexure tab cut into the back wall over the right-angle switch: two slots
+   free its sides and a 0.4 mm gap frees its bottom, and it bends from the top (10.5 mm long, 1.5 mm thick, about 1.2%
+   strain per press in PLA). An orange bar on the lid's back edge marks each one. **Where the switch's actuator tip sits
+   is not measured**: the C&K drawing for the right-angle PTS645 wasn't to hand. The design assumes the tip is flush
+   with the board's back edge, with 0.3 mm between it and the tab. After soldering, measure how far the tip sticks out
+   past the board edge and set `SHOULDER_TIP_Y` (board edge is -50.0, outward is up): the tab then grows a rib, or
+   gets a pocket, to keep that 0.3 mm. The coupon includes the SHIFT corner to try it.
 
 ## What is left out
 

@@ -130,6 +130,7 @@ def blender_renders(bottom_stl, tmp):
          "lift": {**{n: (0, 0, 32) for n in top}, "knobs": (0, 0, 60), "pointers": (0, 0, 60)}},
         {"out": str(RENDERS / "board_under_top.png"), "show": inside, "dir": (-0.45, -1.0, 1.0), "dist": 300},
         {"out": str(RENDERS / "underside.png"), "show": top, "dir": (0.35, -0.6, -1.0), "dist": 300},
+        {"out": str(RENDERS / "shoulders.png"), "show": everything, "dir": (-0.25, 1.0, 0.45), "dist": 260, "target": (0, 47, 0)},
     ]
     script = tmp / "render.py"
     script.write_text(BPY)
