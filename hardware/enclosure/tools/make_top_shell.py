@@ -13,7 +13,7 @@ How the shell goes together:
   - 4 bosses come down onto the board around the M3 holes. A screw goes in from the top, through
     the boss and the board, into the bottom shell's boss (2.49 mm pilot, 9 mm deep).
   - Pads and face keys are caps printed in place inside guide sleeves under the lid. Each cap has
-    capture tabs below its sleeve, so it cannot fall out, and a post that rests on the switch
+    capture tabs below its sleeve, so it cannot fall out, and a square post the size of the switch that rests on its
     plunger. At rest the cap top is flush with the lid.
   - The OLED module sits in a cradle (4 walls round its PCB) under a framed window. Its socket holds
     its top edge; a separate screen rest standing on the board carries its bottom edge.
@@ -63,7 +63,8 @@ CAP_CHAMFER = 0.5  # cap top edge and hole top edge: a V groove round each cap
 TAB_GAP = 0.3  # sleeve bottom to the top of the tab at the cap wall
 TAB_OUT = 0.8  # tab reach past the cap wall (0.5 mm past the sleeve hole)
 TAB_H = 1.6  # tab height (45 degree top + vertical edge)
-POST_D = 3.2  # rests on the 3.5 mm plunger
+POST = 6.0  # square post, the size of the 6 x 6 mm switch body. Only the 3.5 mm plunger (5.0 mm tall) touches it:
+           # the body top is 3.5 mm, 1.5 mm below, so a 0.25 mm press never reaches the body
 # ---- screen ---------------------------------------------------------------------------------
 WINDOW = (31.0, 16.4, 0.8)  # a little inside the 31.42 x 16.70 viewing area: 0.8 mm round the pixels
 WINDOW_CHAMFER = 1.2
@@ -246,7 +247,7 @@ def cap(shape_cs, tab_parts):
     body = prism(shape_cs, z_tab_bot, LID_TOP - CAP_CHAMFER + 0.001)
     (x0, y0), (x1, y1) = shape_cs.bounds()[:2], shape_cs.bounds()[2:]
     cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
-    post = cyl(POST_D, B.SWITCH_TOP, z_tab_bot + 0.01, cx, cy)
+    post = prism(rrect(POST, POST, 0.5, cx, cy), B.SWITCH_TOP, z_tab_bot + 0.01)
     return union([top, body, post] + tab_parts(z_tab_bot))
 
 

@@ -13,8 +13,8 @@ but no fit has been tried on a real box. Print the fit coupon first.
 
 | File | What it is |
 |---|---|
-| `313box_p5_top_fit_coupon_A1_project.3mf` | **Print this first.** The middle of the lid: screen window and cradle, knob 2's hole, the top two left keys, the first row of pads. About 1 h 25 min, 9 g. |
-| `313box_p5_top_shell_A1_project.3mf` | Top shell with all 22 caps in place. About 6 h 40 min, 48 g. |
+| `313box_p5_top_fit_coupon_A1_project.3mf` | **Print this first.** The middle of the lid: screen window and cradle, knob 2's hole, the top two left keys, the first row of pads. About 1 h 25 min, 10 g. |
+| `313box_p5_top_shell_A1_project.3mf` | Top shell with all 22 caps in place. About 6 h 45 min, 49 g. |
 | `313box_p5_knob_caps_A1_project.3mf` | Small parts: 4 knob caps (3 and a spare), a shaft gauge and the screen rest. About 1 h 15 min, 8 g. |
 | `*.stl` | The same parts for any slicer, already turned the way they print. |
 | `renders/` | Pictures and cut-through drawings (`sections.png`) for review. |
@@ -37,7 +37,7 @@ from underneath with a blunt pencil once; that breaks any whisker between cap an
 ## The keys: why caps printed in place
 
 Each cap slides in a 6 mm deep guide (the 2 mm lid plus a 4 mm sleeve under it), 0.3 mm clear on every side. Below the
-sleeve, 45° tabs reach 0.5 mm past the hole, so a cap cannot fall out, and a post rests on the switch plunger. At rest the
+sleeve, 45° tabs reach 0.5 mm past the hole, so a cap cannot fall out, and a 6 x 6 mm square post, the size of the switch, rests on the switch plunger. At rest the
 cap top is flush with the lid and outlined by a small V groove. A press moves the cap straight down onto the switch.
 
 | Option | For | Against |
@@ -53,7 +53,7 @@ cap top is flush with the lid and outlined by a small V groove. A press moves th
 |---|---|
 | Cap to sleeve, each side | 0.30 mm (`CLEAR`) |
 | Cap lift before the tabs catch | 0.6 mm (so a switch 0.6 mm taller than its 5.0 mm datasheet height still isn't held down) |
-| Cap post to switch plunger | 0 at rest: the post sits on the 5.0 mm plunger top |
+| Cap post to switch | 0 at rest: the 6 x 6 mm post sits on the 5.0 mm plunger top, 1.5 mm clear of the switch body |
 | Screen rest | Top 0.2 mm above the screen PCB's nominal bottom (11.24 mm above the board), so it carries the bottom edge with a hair of preload. 3 x 2.5 mm slots clear the Pico socket's solder tails by 0.3 mm |
 | Lid underside to OLED glass | 0.16 mm with the screen sitting on its rest |
 | OLED PCB to cradle wall, each side | 0.5 mm; the walls hold the lower 1.0 mm of the PCB edge |
