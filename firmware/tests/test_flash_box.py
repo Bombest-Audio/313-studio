@@ -495,10 +495,10 @@ class OneBoxCase(TempCase):
         self.mac = PretendMac(os.path.join(self.temp, "volumes"))
         self.release = self.load()
 
-    def go(self, rows=(), shoulder_keys=False, box=7, with_serial=True):
+    def go(self, rows=(), shoulder_keys=False, box=7, with_serial=True, keep=None):
         self.recorded = []
         return flash_box.do_box(self.mac, self.release, box, list(rows), shoulder_keys, lambda: TheLog.WHEN,
-                                self.record if with_serial else None)
+                                self.record if with_serial else None, keep)
 
     def record(self, row):
         self.recorded.append((row, list(self.mac.calls)))
@@ -582,6 +582,41 @@ class OneBox(OneBoxCase):
         put(self.mac.drive, {"code.txt": b"theirs"})
         self.fails_at("copy files", "code.txt")
         self.assertEqual(self.drive_files(), {"code.txt": b"theirs"})
+
+    def test_stray_code_is_moved_to_the_mac_on_a_yes_and_the_box_passes(self):
+        keep = os.path.join(self.temp, "moved-off", "box-7")
+        put(self.mac.drive, {"bench_clocks.py": b"bench", "box/__init__.py": b"theirs", "lib/extra.mpy": b"x",
+                             "notes.txt": b"keep"})
+        self.assertEqual(self.go(keep=keep)[3], "PASS")
+        self.assertEqual(flash_box.read_tree(keep),
+                         {"bench_clocks.py": b"bench", "box/__init__.py": b"theirs", "lib/extra.mpy": b"x"})
+        self.assertEqual(self.drive_files(), {**self.release.files, "notes.txt": b"keep"})
+        self.assertTrue(any("Move it to" in q for q in self.mac.questions))
+
+    def test_stray_code_stays_and_the_box_stops_on_a_no(self):
+        put(self.mac.drive, {"bench_clocks.py": b"bench"})
+        self.mac.no_to = ("Move it to",)
+        keep = os.path.join(self.temp, "keep")
+        self.fails_at("copy files", "bench_clocks.py", keep=keep)
+        self.assertEqual(self.drive_files(), {"bench_clocks.py": b"bench"})
+        self.assertFalse(os.path.exists(keep))
+
+    def test_nothing_on_the_mac_is_overwritten_by_a_move(self):
+        keep = os.path.join(self.temp, "keep")
+        put(keep, {"bench_clocks.py": b"older"})
+        put(self.mac.drive, {"bench_clocks.py": b"bench"})
+        self.fails_at("copy files", "already in", keep=keep)
+        self.assertEqual(self.drive_files(), {"bench_clocks.py": b"bench"})
+        self.assertEqual(flash_box.read_tree(keep), {"bench_clocks.py": b"older"})
+
+    def test_a_copy_that_does_not_match_leaves_the_drive_alone(self):
+        keep = os.path.join(self.temp, "keep")
+        put(self.mac.drive, {"box/__init__.py": b"theirs"})
+        real = flash_box.read_tree
+        wrong = lambda folder: {"__init__.py": b"bad"} if folder.startswith(keep) else real(folder)  # noqa: E731
+        with mock.patch.object(flash_box, "read_tree", wrong):
+            self.fails_at("copy files", "does not match", keep=keep)
+        self.assertEqual(self.drive_files(), {"box/__init__.py": b"theirs"})
 
     def test_a_stray_that_turns_up_during_the_copy_is_seen_at_the_read_back(self):
         self.mac.corrupts = "main.py"
@@ -741,6 +776,14 @@ class OneBox(OneBoxCase):
             self.mac = PretendMac(os.path.join(self.temp, words.replace(":", "")))
             self.mac.run_check = mock.Mock(side_effect=problem)
             self.fails_at("engine check", words)
+
+
+class BoxNumbers(unittest.TestCase):
+    def test_the_label_number_or_its_serial(self):
+        for typed, number in (("7", 7), (" 19 ", 19), ("313-007", 7), ("313-019", 19), ("313-099", 99)):
+            self.assertEqual(flash_box.box_number(typed), number, typed)
+        for typed in ("0", "100", "313-000", "313-100", "313-7", "x", "", "٣", "313-0071"):
+            self.assertIsNone(flash_box.box_number(typed), typed)
 
 
 class SerialRows(unittest.TestCase):

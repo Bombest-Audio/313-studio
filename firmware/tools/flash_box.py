@@ -447,7 +447,10 @@ def hands_problems(printed: str, expected: list[str], shoulder_keys: bool) -> li
 # ---------------------------------------------------------------- the log
 
 def box_number(text: str) -> int | None:
+    """The number on the label, typed as 7 or as its serial 313-007."""
     text = text.strip()
+    if re.fullmatch(r"313-[0-9]{3}", text):
+        text = text[4:].lstrip("0")
     return int(text) if text.isascii() and text.isdecimal() and 1 <= int(text) <= 99 else None
 
 
@@ -909,10 +912,15 @@ def open_circuitpy(mac: Mac) -> Volume:
     return volume
 
 
-def copy_files(mac: Mac, volume: Volume, plan: dict[str, bytes]) -> None:
+def copy_files(mac: Mac, volume: Volume, plan: dict[str, bytes], keep: str | None = None) -> None:
+    """keep: a folder on this Mac where stray code may be moved, after a yes. None: stray code stops the box."""
     number = mac.is_drive(volume)
     top = guarded(mac, volume, DRIVE, number)
     try:
+        stray = find_stray_code(top, plan)
+        if stray and keep and mac.yes("CIRCUITPY has code that is not from this release: %s. Move it to %s on this "
+                                      "Mac and go on?" % (", ".join(stray), keep)):
+            move_off(mac, volume, number, stray, keep)
         stop_on_stray_code(top, plan)
         remove_lib_box(mac, volume, number)
         for path, data in sorted(plan.items()):
@@ -926,15 +934,48 @@ def copy_files(mac: Mac, volume: Volume, plan: dict[str, bytes]) -> None:
                    "Unplug, hold MUTE while plugging in, and start this box over.") from problem
 
 
-def stop_on_stray_code(top: str, plan: dict[str, bytes]) -> None:
+def find_stray_code(top: str, plan: dict[str, bytes]) -> list[str]:
     try:
-        stray = stray_code(list_drive(top), plan)
+        return stray_code(list_drive(top), plan)
     except OSError as problem:
         raise Stop("Could not read all of CIRCUITPY: %s" % problem,
                    "Unplug, hold MUTE while plugging in, and start this box over.") from problem
+
+
+def move_off(mac: Mac, volume: Volume, number: int | None, stray: list[str], keep: str) -> None:
+    """Copy each stray file or folder to keep, check every copy byte for byte, and only then remove it from the drive.
+    A name that is already in keep stops the box: nothing is overwritten on this Mac. A file inside a stray folder goes
+    with the folder."""
+    stray = [path for path in stray if not any(path.startswith(other + "/") for other in stray)]
+    for path in stray:
+        if path.startswith("/") or not path or {"", ".", ".."} & set(path.split("/")):
+            raise Stop("A strange name on CIRCUITPY: %r" % path, "Put this box aside.")
+        source = guarded(mac, volume, DRIVE, number, path)
+        target = os.path.join(keep, *path.split("/"))
+        if os.path.lexists(target):
+            raise Stop("%s is already in %s" % (path, keep), "Move it away there, and start this box over.")
+        files = read_tree(source) if os.path.isdir(source) else {"": open(source, "rb", opener=no_links).read()}
+        for inside, data in files.items():
+            copy = os.path.join(target, inside) if inside else target
+            os.makedirs(os.path.dirname(copy), exist_ok=True)
+            with open(copy, "xb") as f:
+                f.write(data)
+        copied = read_tree(target) if os.path.isdir(source) else {"": open(target, "rb").read()}
+        if copied != files:
+            raise Stop("The copy of %s on this Mac does not match the drive" % path, "Start this box over.")
+        source = guarded(mac, volume, DRIVE, number, path)
+        if os.path.isdir(source):
+            shutil.rmtree(source)
+        else:
+            os.unlink(source)
+        mac.say("Moved %s to %s" % (path, target))
+
+
+def stop_on_stray_code(top: str, plan: dict[str, bytes]) -> None:
+    stray = find_stray_code(top, plan)
     if stray:
         raise Stop("CIRCUITPY has code that is not from this release: %s" % ", ".join(stray),
-                   "Look at it, move it off the drive by hand, and start this box over.")
+                   "Start this box over and say yes to moving it, or move it off the drive by hand.")
 
 
 def remove_lib_box(mac: Mac, volume: Volume, number: int | None) -> None:
@@ -1055,9 +1096,10 @@ def check_box(mac: Mac, release: Release, port: Port, mark: Callable[[str], None
 
 
 def do_box(mac: Mac, release: Release, box: int, rows: list[dict[str, str]], shoulder_keys: bool,
-           now: Callable[[], datetime.datetime], record: Callable[[list[str]], None] | None) -> list[str]:
+           now: Callable[[], datetime.datetime], record: Callable[[list[str]], None] | None,
+           keep: str | None = None) -> list[str]:
     """Take one box from start to finish. Returns its row for the log. record writes a row in the log at once, for the
-    moment before a burn; None is --no-serial."""
+    moment before a burn; None is --no-serial. keep: where stray code on the drive may be moved, after a yes."""
     at, board_id, failed, next_step = ["start"], None, None, ""
     burned = None                               # the serial the chip holds, or may hold after a burn that went wrong
 
@@ -1109,7 +1151,7 @@ def do_box(mac: Mac, release: Release, box: int, rows: list[dict[str, str]], sho
                        "Use number %s for it, or fix the log by hand if that is wrong." % before)
         mark("copy files")
         mac.say("Copying %d files..." % len(release.files))
-        copy_files(mac, volume, release.files)
+        copy_files(mac, volume, release.files, keep)
         mark("check files")
         mac.say("Reading them back...")
         volume = verify_files(mac, volume, release.files)
@@ -1206,6 +1248,11 @@ def dry_run(mac: Mac, release: Release, log: str, rows: list[dict[str, str]], wi
     return 0 if ready else 1
 
 
+def moved_off_folder(log: str, box: int, when: datetime.datetime) -> str:
+    """Where stray code from one box goes: beside the log, one folder per box and run."""
+    return os.path.join(os.path.dirname(os.path.abspath(log)), "moved-off", "box-%d-%s" % (box, when.strftime("%Y%m%d-%H%M%S")))
+
+
 def default_log(release_path: str) -> str:
     folder = release_path if os.path.isdir(release_path) else os.path.dirname(os.path.abspath(release_path))
     return os.path.join(folder, "box-log.csv")
@@ -1264,7 +1311,8 @@ def main(argv: list[str] | None = None, mac: Mac | None = None) -> int:
             mac.say("STOP: %s\nNEXT: %s" % (stop.what, stop.next_step))
             return 1
         row = do_box(mac, release, box, rows, args.shoulder_keys, lambda: datetime.datetime.now().astimezone(),
-                     None if args.no_serial else lambda burning: add_row(log, burning))
+                     None if args.no_serial else lambda burning: add_row(log, burning),
+                     moved_off_folder(log, box, datetime.datetime.now()))
         try:
             add_row(log, row)
         except OSError as problem:
