@@ -1,4 +1,5 @@
-"""The first box has no shoulder switches. Face-key chords supply SHIFT and LIVE without stealing single keys."""
+"""A box without shoulder switches: face-key chords supply SHIFT and LIVE without stealing single keys. The first real
+SHIFT or LIVE press turns the chords off for good on that box."""
 import os
 import sys
 import unittest
@@ -71,6 +72,68 @@ class SoftShoulderTests(unittest.TestCase):
         self.s.feed([key("SOUND", True, 300)], 300)
         self.assertEqual(self.s.feed([key("PATTERN", True, 320)], 320, locked=True),
                          [key("PATTERN", True, 320)])
+
+
+class FittedTests(unittest.TestCase):
+    """A box with real shoulder switches: the first real SHIFT or LIVE press turns the chords off for good."""
+
+    def setUp(self):
+        self.calls = []
+        self.s = SoftShoulders(on_fitted=lambda: self.calls.append(1))
+
+    def test_first_real_press_makes_it_fitted_once(self):
+        self.assertFalse(self.s.fitted)
+        self.assertEqual(self.s.feed([key("SHIFT", True, 0)], 0), [key("SHIFT", True, 0)])
+        self.assertTrue(self.s.fitted)
+        self.s.feed([key("SHIFT", False, 50), key("LIVE", True, 60), key("LIVE", False, 90)], 90)
+        self.assertEqual(self.calls, [1])
+
+    def test_a_real_release_alone_does_not_fit(self):
+        self.s.feed([key("SHIFT", False, 0)], 0)
+        self.assertFalse(self.s.fitted)
+
+    def test_after_fitting_chord_keys_pass_straight_through(self):
+        self.s.feed([key("LIVE", True, 0), key("LIVE", False, 10)], 10)
+        evs = [key("SOUND", True, 100), key("PATTERN", True, 120), key("SOUND", False, 150),
+               key("PATTERN", False, 160)]
+        self.assertEqual(self.s.feed(evs, 160), evs)
+        self.assertIsNone(self.s.layer)
+        self.assertIsNone(self.s.pending)
+
+    def test_a_waiting_key_goes_on_first_in_order(self):
+        self.s.feed([key("SOUND", True, 0)], 0)
+        self.assertEqual(self.s.feed([key("SHIFT", True, 30)], 30), [key("SOUND", True, 0), key("SHIFT", True, 30)])
+
+    def test_a_latched_layer_is_let_go_when_fitting(self):
+        self.s.feed([key("SOUND", True, 0), key("PATTERN", True, 20)], 20)
+        self.assertEqual(self.s.layer, "SHIFT")
+        self.assertEqual(self.s.feed([key("LIVE", True, 500)], 500),
+                         [key("SHIFT", False, 500), ("soft", "SHIFT", False, 500), key("LIVE", True, 500)])
+        self.assertIsNone(self.s.layer)
+
+    def test_a_latch_on_the_same_switch_is_not_pressed_twice(self):
+        """SHIFT is latched (down for the controls) and the real SHIFT goes down: the controls keep it down, and its
+        real release lets it go, so it is never stuck."""
+        self.s.feed([key("SOUND", True, 0), key("PATTERN", True, 20)], 20)
+        self.assertEqual(self.s.feed([key("SHIFT", True, 500)], 500), [("soft", "SHIFT", False, 500)])
+        self.assertEqual(self.s.feed([key("SOUND", False, 510)], 510), [])        # its press was the chord
+        self.assertEqual(self.s.feed([key("SHIFT", False, 600)], 600), [key("SHIFT", False, 600)])
+
+    def test_reset_keeps_fitted(self):
+        self.s.feed([key("SHIFT", True, 0)], 0)
+        self.s.reset()
+        self.assertTrue(self.s.fitted)
+        self.assertEqual(self.s.feed([key("STEP", True, 100)], 100), [key("STEP", True, 100)])
+
+    def test_a_real_press_while_locked_still_fits(self):
+        self.assertEqual(self.s.feed([key("LIVE", True, 0)], 0, locked=True), [key("LIVE", True, 0)])
+        self.assertTrue(self.s.fitted)
+        self.assertEqual(self.calls, [1])
+
+    def test_built_fitted_passes_through_from_the_start(self):
+        s = SoftShoulders(fitted=True)
+        self.assertEqual(s.feed([key("STEP", True, 0)], 0), [key("STEP", True, 0)])
+        self.assertEqual(s.feed([key("MUTE", True, 20)], 20), [key("MUTE", True, 20)])
 
 
 class EngineChordTests(unittest.TestCase):
@@ -195,49 +258,74 @@ class EngineChordTests(unittest.TestCase):
         self.assertEqual(len(engine.beat.patterns), patterns)
         self.assertEqual(engine.project["sounds"][name]["decay_ms"], 200)       # not reset
 
-    def test_with_the_real_shift_held_the_live_chord_is_undo_not_live(self):
-        """A box with shoulder switches: SHIFT held + STEP + MUTE is SHIFT + LIVE, one undo. The screen must not
-        say LIVE ON, and the next chord, once SHIFT is let go, must turn LIVE on."""
+    def test_a_real_switch_turns_the_chords_off_and_is_remembered(self):
         engine = self.box.engine
+        self.assertFalse(engine.soft_shoulders.fitted)
+        self.assertFalse(os.path.exists(os.path.join(self.box.root, "shoulders")))
         self.box.hw.press_key("SHIFT")
         self.box.run(.05)
-        self.chord("STEP", "MUTE")
-        self.assertFalse(engine.controls.live)
-        self.assertNotEqual(engine.toasts.current(self.box.now_ms())[0], "LIVE ON")
+        self.assertTrue(engine.controls.shift)
         self.box.hw.release_key("SHIFT")
         self.box.run(.05)
-        self.chord("STEP", "MUTE")
-        self.assertTrue(engine.controls.live)
-
-    def test_a_real_shift_held_stays_on_when_the_chord_turns_its_latch_off(self):
-        """SHIFT is on while either the latch or the real switch is: one letting go must not end the other."""
-        c = self.box.engine.controls
-        self.chord("SOUND", "PATTERN")                     # latch on
-        self.box.hw.press_key("SHIFT")
-        self.box.run(.05)
-        self.chord("SOUND", "PATTERN")                     # latch off, the switch still held
-        self.assertTrue(c.shift)
-        self.box.hw.release_key("SHIFT")
-        self.box.run(.05)
-        self.assertFalse(c.shift)
-
-    def test_a_latch_stays_on_when_the_real_shift_is_let_go(self):
-        c = self.box.engine.controls
-        self.box.hw.press_key("SHIFT")
-        self.box.run(.05)
-        self.chord("SOUND", "PATTERN")                     # latch on, while the switch is held
-        self.box.hw.release_key("SHIFT")
-        self.box.run(.05)
-        self.assertTrue(c.shift)
+        self.assertFalse(engine.controls.shift)
+        self.assertTrue(engine.soft_shoulders.fitted)
+        self.assertEqual(self.box.read_disk("shoulders"), b"fitted\n")
         self.chord("SOUND", "PATTERN")
-        self.assertFalse(c.shift)
+        self.assertFalse(engine.controls.shift)            # the chord is two plain key presses now
+        self.box.hw.press_key("STEP")
+        self.box.run(.01)
+        self.assertEqual(engine.controls.mode, "STEP")     # no wait for a partner
 
-    def test_a_real_live_held_stays_on_when_the_chord_turns_its_latch_off(self):
+    def test_the_marker_is_written_once(self):
+        engine = self.box.engine
+        writes = []
+        real = engine._shoulders_fitted
+        engine.soft_shoulders.on_fitted = lambda: (writes.append(1), real())
+        for _ in range(3):
+            self.box.hw.press_key("LIVE")
+            self.box.run(.05)
+            self.box.hw.release_key("LIVE")
+            self.box.run(.05)
+        self.assertEqual(len(writes), 1)
+
+    def test_a_box_with_the_marker_starts_with_the_chords_off(self):
+        self.box.disk("fitted\n", "shoulders")
+        self.box.reboot()
+        self.box.run(1.7)
+        self.assertTrue(self.box.engine.soft_shoulders.fitted)
+        self.chord("STEP", "MUTE")
+        self.assertFalse(self.box.engine.controls.live)
+
+    def test_a_read_only_drive_keeps_the_box_playing(self):
+        engine = self.box.engine
+        engine.root = os.path.join(self.box.root, "no_such_folder")    # every write fails with OSError
+        self.box.hw.press_key("SHIFT")
+        self.box.run(.05)
+        self.box.hw.release_key("SHIFT")
+        self.box.run(.05)
+        self.assertTrue(engine.soft_shoulders.fitted)
+        played = len(self.box.hw.played)
+        self.box.hw.press_pad(0)
+        self.box.run(.05)
+        self.assertEqual(len(self.box.hw.played), played + 1)
+
+    def test_a_latched_shift_is_let_go_when_a_real_live_is_pressed(self):
+        c = self.box.engine.controls
+        self.chord("SOUND", "PATTERN")
+        self.assertTrue(c.shift)
+        self.box.hw.press_key("LIVE")
+        self.box.run(.05)
+        self.assertFalse(c.shift)
+        self.assertTrue(c.live)
+        self.box.hw.release_key("LIVE")
+        self.box.run(.05)
+        self.assertFalse(c.live)
+
+    def test_a_latched_live_hands_over_to_the_real_live_switch(self):
         c = self.box.engine.controls
         self.chord("STEP", "MUTE")
         self.box.hw.press_key("LIVE")
         self.box.run(.05)
-        self.chord("STEP", "MUTE")
         self.assertTrue(c.live)
         self.box.hw.release_key("LIVE")
         self.box.run(.05)

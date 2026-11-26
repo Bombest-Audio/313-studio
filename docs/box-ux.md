@@ -20,13 +20,17 @@ directly. The screen designs are mocked in Claude Design and signed off before t
 
 ### Temporary controls without shoulder switches
 
-On the first board, GP1 SHIFT and GP0 LIVE have no fitted switches. SOUND + PATTERN pressed together toggles
+These chords are for a box without SHIFT (GP1) and LIVE (GP0) switches. The first press of a real SHIFT or LIVE
+switch turns them off for good on that box: the box writes a small file, `/shoulders`, and checks for it at every
+start. From then on SOUND, PATTERN, STEP and MUTE never wait and the chords do nothing. Delete `/shoulders` to bring
+the chords back. If a chord had SHIFT or LIVE on at that first press, it is let go, so nothing stays stuck on.
+
+On a box without switches, SOUND + PATTERN pressed together toggles
 SHIFT; STEP + MUTE pressed together toggles LIVE. Repeat the same chord to leave that layer. While SHIFT is on,
 STEP + MUTE runs undo once instead of latching LIVE. Entering SHIFT ends a LIVE take. The four chord keys wait up
 to 100 ms before doing their normal job, so a chord does not also reset, copy, clear or mute. PLAY, TEMPO and the
 pads do not wait, except while SHIFT is on: then a pad or key that comes while a chord key waits waits with it, so
-SOUND, a pad and PATTERN still make the chord that turns SHIFT off. With a real SHIFT switch held, STEP + MUTE is
-undo, as SHIFT + LIVE is. The physical shoulder switches keep their original jobs when fitted. When a chord changes the
+SOUND, a pad and PATTERN still make the chord that turns SHIFT off. When a chord changes the
 layer, the screen shows it on the next refresh: the S mark for SHIFT, the LIVE label (REC while the beat plays) for LIVE.
 The "SHIFT ON/OFF" and "LIVE ON/OFF" messages still go to the toasts and the log, not to the screen. Locking the box lets a latched layer go, and a LIVE take that was
 open ends there, so it is still one undo after unlocking.

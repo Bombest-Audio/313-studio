@@ -59,6 +59,11 @@ def run(e, go):
     def kick_row():
         return beat.pattern().get("kick", "." * 16)
 
+    # The pretend SHIFT and LIVE presses below must not teach a box without switches that it has them, so nothing
+    # is remembered while the checks run, and the box goes back to what it knew before.
+    shoulders = e.soft_shoulders
+    was_fitted, on_fitted = shoulders.fitted, shoulders.on_fitted
+    shoulders.on_fitted = None
     e.hw.poll, e.hw.knob, e.hw.midi_send = poll, knob, midi_send
     try:
         # ---- a chain made with the keys ----
@@ -164,6 +169,8 @@ def run(e, go):
         e.settings.set("sounds.kick.fx", 0)
 
         # ---- temporary shoulder substitute, through the same input path as the face keys ----
+        shoulders.reset()
+        shoulders.fitted = False                # checked even on a box with switches, where the chords are off
         key("SOUND", 0, 120)
         key("PATTERN", 40, 120)
         go(300)
@@ -182,6 +189,7 @@ def run(e, go):
         check("chord: STEP + MUTE turns LIVE off", e.controls.live, False)
     finally:
         e.hw.poll, e.hw.knob, e.hw.midi_send = real_poll, real_knob, real_midi
+        shoulders.fitted, shoulders.on_fitted = was_fitted, on_fitted
         if beat.playing:
             beat.stop()
     return results
