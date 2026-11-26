@@ -1,0 +1,112 @@
+# 313 Box top shell, key caps and knob caps (P5 board)
+
+The top half of the case for the P5 board. It sits on the rim of the printed bottom shell (any `p5-shell` depth), and four
+M3 screws go in from the top, through the board, into the bottom shell's bosses. The 16 pads and 6 face keys are caps
+printed in place inside the lid, the screen sits in a cradle under a framed window, and the three knobs are separate caps
+that press onto the pot shafts.
+
+**Status: nothing here has been printed yet.** The geometry is checked against the board files (no part on the board
+touches the shell, every cap clears its sleeve by 0.3 mm, all STLs are watertight, the A1 projects slice with no supports),
+but no fit has been tried on a real box. Print the fit coupon first.
+
+![assembled](renders/assembled.jpg)
+
+| File | What it is |
+|---|---|
+| `313box_p5_top_fit_coupon_A1_project.3mf` | **Print this first.** The middle of the lid: screen window and cradle, DECAY knob hole, SOUND and PATTERN, the first row of pads. About 1 h 25 min, 9 g. |
+| `313box_p5_top_shell_A1_project.3mf` | Top shell with all 22 caps in place. About 6 h 40 min, 48 g. |
+| `313box_p5_knob_caps_A1_project.3mf` | 4 knob caps (3 and a spare) and a shaft gauge. About 1 h 5 min, 7 g. |
+| `*.stl` | The same parts for any slicer, already turned the way they print. |
+| `renders/` | Pictures and cut-through drawings (`sections.png`) for review. |
+
+## Print settings
+
+All three projects use the stock shell project's A1 setup: Bambu PLA Basic, 0.20 mm Standard, 2 walls (arachne), 20%
+infill. Changed from it: **brim off**, because a brim would weld the key caps to the lid.
+
+- **Top shell and coupon: lid face down on the plate**, as the files are. Every overhang is 45° or a short bridge (the
+  screw head seats, the label floors), so **no supports**. The top face takes the plate's finish: smooth on the Cool Plate,
+  grained on Textured PEI. Pick the plate in Bambu Studio to match the one on the printer.
+- **Knobs: upright**, as the files are. No supports. The bore has a pointed roof, so nothing bridges.
+- PETG: rebuild the shell with `--clear 0.4` (PETG fuses tighter gaps) and change the filament in the project.
+
+After printing, push each cap down from the top and let it go. It should drop back freely. If one sticks, push it out
+from underneath with a blunt pencil once; that breaks any whisker between cap and sleeve.
+
+## The keys: why caps printed in place
+
+Each cap slides in a 6 mm deep guide (the 2 mm lid plus a 4 mm sleeve under it), 0.3 mm clear on every side. Below the
+sleeve, 45° tabs reach 0.5 mm past the hole, so a cap cannot fall out, and a post rests on the switch plunger. At rest the
+cap top is flush with the lid and outlined by a small V groove. A press moves the cap straight down onto the switch.
+
+| Option | For | Against |
+|---|---|---|
+| **Caps printed in place (chosen)** | One print, nothing to lose or assemble, straight press anywhere on the cap, can't fall out | Caps sit flush (a print-in-place cap can't stand proud of a lid printed face down); 0.3 mm side play and 0.6 mm lift, so a cap can tick if the box is shaken upside down |
+| Flexure flaps cut in the lid | No play at all | The 8 mm pad pitch leaves hinges only 6-7 mm long: a 0.5 mm press strains PLA close to its limit, and the feel changes across the pad (stiff at the hinge) |
+| Separate caps, dropped in from below | Caps can stand proud | 22 small parts per box, 440 for the event; an assembly step and parts to lose |
+| Silicone-style mat | Best drum-pad feel | Needs TPU or a mould; neither is set up here |
+
+## Fit and tolerances
+
+| Where | Value |
+|---|---|
+| Cap to sleeve, each side | 0.30 mm (`CLEAR`) |
+| Cap lift before the tabs catch | 0.6 mm (so a switch 0.6 mm taller than its 5.0 mm datasheet height still isn't held down) |
+| Cap post to switch plunger | 0 at rest: the post sits on the 5.0 mm plunger top |
+| Lid underside to OLED glass | 0.36 mm |
+| OLED PCB to cradle wall, each side | 0.5 mm; the walls hold the lower 1.0 mm of the PCB edge |
+| Window | 31.0 x 16.4 mm, 0.8 mm round the 29.42 x 14.70 mm pixels, 1.2 mm bevel |
+| Knob hole / knob hub | 10.5 mm / 8.6 mm |
+| Knob bore | D shape, 6.0 mm round, 4.5 mm across the flat: a light press once printed |
+| Screw | **4 x M3 x 20** thread-forming (or plain M3 into the 2.49 mm pilot), pan or socket head up to 6 mm: 3.4 mm clearance hole, 6.4 mm head seat 10.4 mm above the board, 8 mm into the bottom boss |
+| Shell height | 16.4 mm above the board top, 2 mm lid. Whole box: 54.5 mm with the deep shell, 38.4 mm with the stock one |
+
+## Assembly
+
+1. Plug the screen into its socket. Pull any knobs off the pots: the caps go on the bare shafts.
+2. Lay the top shell on. The screen goes into its cradle and the pot shafts come up through their holes.
+3. Drive the 4 screws until they're snug. They cut their own thread in the bottom bosses, so stop there.
+4. Turn each pot fully left. Push a knob on with its pointer toward the shaft's flat, until it clears the lid by about
+   1 mm.
+
+## Check with the coupon before the full print
+
+These come from datasheets and the board files, not from a real box. The coupon shows the first three in about an hour.
+
+1. **Screen window over the pixels.** The 1.3" module size (35.4 x 33.5 mm), its pin row 1.8 mm under its top edge, and
+   the pixels' centre 15.0 mm under the top edge are the common module's numbers; clones vary. Hold the coupon over a
+   running box: all 128 x 64 pixels must show with a little border. Set `OLED_ACTIVE_FROM_TOP`, `OLED_PIN_TO_TOP` or
+   `OLED_PCB` in `tools/p5_board.py` if not.
+2. **Screen height.** The lid assumes the glass top is 14.0 mm above the board (8.5 mm socket + 2.54 mm header + PCB +
+   glass). Measure it on the box: if it's more than 14.3 mm, raise `LID_TOP` by the difference.
+3. **Caps.** All 6 coupon caps move freely and spring back with the switch. If they're tight, rebuild with `--clear 0.35`.
+4. **Knobs.** Try the gauge on a pot shaft (1 to 4 notches: 5.9, 6.0, 6.1, 6.2 mm bores). Set `BORE_D` to the one that
+   grips without forcing. The knob bore fits a shaft tip from 18 to 23.5 mm above the board; the datasheet only gives the
+   20 mm shaft length from the pot's back, so check where the tip actually is.
+5. **SHIFT and LIVE.** Boards with the right-angle shoulder switches get 8 x 8 mm notches in the top edge of the skirt
+   above them. Press-test on a board that has them.
+
+## What is left out
+
+- The hand-sensor window (`SENSE` on the board) and the mic are closed over: the event boxes have neither. Set
+  `SENSE_WINDOW = True` to cut the window.
+- Labels are engraved 0.4 mm deep (TONE, DECAY, FX, the six key names, SHIFT, LIVE). `LABELS = False` drops them.
+
+## Rebuild
+
+From `hardware/enclosure`:
+
+```sh
+python3 tools/make_top_shell.py                 # STLs; --clear 0.35 for looser caps
+python3 tools/make_top_shell_projects.py --slice  # A1 projects; needs p5-shell/313box_p5_shell_A1_project.3mf (or --template)
+python3 tools/render_top_shell.py               # renders/; needs Blender and a p5-shell STL (--bottom)
+```
+
+`tools/p5_board.py` has every board position (from the P5 Gerbers, the placement file and the front silkscreen) and every
+part height (from datasheets), with where each came from. `tools/make_top_shell.py` has the shell's own sizes at the top.
+Needs Python with `manifold3d`, `trimesh`, `numpy`, `matplotlib`.
+
+![exploded](renders/exploded.jpg)
+![top](renders/top_view.jpg)
+![underside](renders/underside.jpg)
+![sections](renders/sections.png)

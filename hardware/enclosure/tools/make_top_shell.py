@@ -1,0 +1,398 @@
+#!/usr/bin/env python3
+"""Generate the 313 Box top shell (with print-in-place key caps), the knob caps and a fit coupon.
+
+All geometry comes from tools/p5_board.py (Gerbers, placement file, datasheets). Edit the
+parameters below, run this, then build the A1 projects with tools/make_a1_project.py.
+
+Frame while modelling: the Gerbers' x/y, z = 0 on the board's top face, z up ("box frame").
+The top shell sits on the bottom shell's rim, which is flush with the board's top face.
+
+How the shell goes together:
+  - Lid plate LID thick, its top at LID_TOP above the board. Skirt wall WALL thick on the bottom
+    shell's rim, same outline (board grown 1.8 mm), so the two shells meet flush.
+  - 4 bosses come down onto the board around the M3 holes. A screw goes in from the top, through
+    the boss and the board, into the bottom shell's boss (2.49 mm pilot, 9 mm deep).
+  - Pads and face keys are caps printed in place inside guide sleeves under the lid. Each cap has
+    capture tabs below its sleeve, so it cannot fall out, and a post that rests on the switch
+    plunger. At rest the cap top is flush with the lid.
+  - The OLED module sits in a cradle (4 walls round its PCB) under a framed window.
+  - Knob caps are separate; they press onto the bare D shafts.
+
+Printing: the shell prints upside down (lid top on the plate), so every overhang is 45 degrees or a
+short bridge and nothing needs supports. Knobs print upright.
+
+Usage (from hardware/enclosure):
+  python3 tools/make_top_shell.py            # writes top-shell/*.stl
+  python3 tools/make_top_shell.py --clear 0.35   # looser print-in-place gaps (PETG)
+"""
+import argparse
+import math
+from pathlib import Path
+
+import numpy as np
+import trimesh
+from manifold3d import CrossSection, FillRule, JoinType, Manifold
+from matplotlib.font_manager import FontProperties
+from matplotlib.textpath import TextPath
+
+import p5_board as B
+
+HERE = Path(__file__).resolve().parent
+OUT = HERE.parent / "top-shell"
+FONT = "/System/Library/Fonts/Supplemental/DIN Condensed Bold.ttf"
+SEG = 96  # circle segments
+
+# ---- shell ----------------------------------------------------------------------------------
+LID_TOP = 16.4  # lid top above the board. OLED glass top is at 8.5 + 2.54 + 1.6 + 1.4 = 14.04
+LID = 2.0  # lid thickness, so the underside is 0.36 mm above the glass
+WALL = 1.5  # skirt wall, same as the bottom shell
+EDGE_CHAMFER = 1.0  # outer top edge
+# ---- screws (M3 x 20, pan or socket head) -----------------------------------------------------
+BOSS_D = 7.5
+SCREW_CLEAR_D = 3.4
+HEAD_D = 6.4  # counterbore for a head up to 6 mm
+SEAT_Z = 10.4  # head seat above the board: M3 x 20 -> 20 - 10.4 - 1.6 = 8.0 mm into the 9 mm pilot
+# ---- keys -----------------------------------------------------------------------------------
+CLEAR = 0.3  # print-in-place gap, cap to sleeve, each side (PLA; use 0.35-0.4 for PETG)
+PAD_CAP = (8.2, 6.2, 1.0)  # w, h, corner radius. Pitch is 10 x 8 mm, so the webs are 1.2 mm
+FACE_CAP_D = 9.0
+SLEEVE_WALL = 1.2
+SLEEVE_DEPTH = 4.0  # guide below the lid underside: cap guided over LID + SLEEVE_DEPTH = 6 mm
+CAP_CHAMFER = 0.5  # cap top edge and hole top edge: a V groove round each cap
+TAB_GAP = 0.3  # sleeve bottom to the top of the tab at the cap wall
+TAB_OUT = 0.8  # tab reach past the cap wall (0.5 mm past the sleeve hole)
+TAB_H = 1.6  # tab height (45 degree top + vertical edge)
+POST_D = 3.2  # rests on the 3.5 mm plunger
+# ---- screen ---------------------------------------------------------------------------------
+WINDOW = (31.0, 16.4, 0.8)  # a little inside the 31.42 x 16.70 viewing area: 0.8 mm round the pixels
+WINDOW_CHAMFER = 1.2
+CRADLE_CLEAR = 0.5  # module PCB to cradle wall, each side
+CRADLE_WALL = 1.2
+CRADLE_OVERLAP = 0.6  # cradle walls stop this far above the module PCB's bottom face: they hold 1.0 mm of its edge
+PIN_POCKET = (12.5, 4.0, 1.2)  # w, h, depth up into the lid over the module's header pins
+# ---- other openings -------------------------------------------------------------------------
+KNOB_HOLE_D = 10.5
+LED_HOLE_D = 3.2
+SHOULDER_NOTCH = (8.0, 8.0)  # width, height in the skirt for SHIFT/LIVE
+SENSE_WINDOW = False  # cut the lid over the board's SENSE window (no hand sensor on event boxes)
+LABELS = True
+LABEL_CAP = 2.6  # cap height, mm
+LABEL_DEPTH = 0.4
+# ---- knob caps ------------------------------------------------------------------------------
+KNOB_D = 15.0  # TONE and DECAY are 17 mm apart
+KNOB_H = 15.0
+HUB_D = 8.6
+HUB_H = 4.0  # hub drops into the lid hole; skirt cone above it
+BORE_D = 6.0  # D bore along the whole depth; printed holes come out about 0.1 mm small: a light press
+BORE_FLAT = 4.5
+BORE_DEPTH = 10.5  # the 45 degree roof peaks 1.2 mm under the top dish. Push the knob on until it clears
+                   # the lid by about 1 mm; the bore takes a shaft tip anywhere from 18 to 23.5 mm above the
+                   # board. (Shaft tip height above the board is not measured yet.)
+LEAD_IN = 1.0  # round entry at the bottom of the bore
+KNOB_SEAT = 13.0  # hub bottom above the board when the skirt clears the lid by 0.6 mm (renders)
+FLUTES = 20
+
+
+# ---- 2D/3D helpers --------------------------------------------------------------------------
+def poly(points):
+    return CrossSection([np.asarray(points, float)], FillRule.NonZero)  # either winding
+
+
+def off(cs, d):
+    """Round offset. simplify() drops the repeated points offset() can leave, which would
+    otherwise turn into coincident vertices and break the STL."""
+    return cs.offset(d, JoinType.Round, 2, SEG).simplify(1e-3)
+
+
+def rrect(w, h, r, cx=0.0, cy=0.0):
+    return off(CrossSection.square((w - 2 * r, h - 2 * r), True), r).translate((cx, cy))
+
+
+def circle(d, cx=0.0, cy=0.0):
+    return CrossSection.circle(d / 2, SEG).translate((cx, cy))
+
+
+def prism(cs, z0, z1):
+    return Manifold.extrude(cs, z1 - z0).translate((0, 0, z0))
+
+
+def box(x0, x1, y0, y1, z0, z1):
+    return Manifold.cube((x1 - x0, y1 - y0, z1 - z0)).translate((x0, y0, z0))
+
+
+def union(parts):
+    return Manifold.batch_boolean(list(parts), _ADD)
+
+
+def cyl(d, z0, z1, cx, cy, d_top=None):
+    return Manifold.cylinder(z1 - z0, d / 2, (d_top or d) / 2, SEG).translate((cx, cy, z0))
+
+
+def hole_with_chamfer(cs, z0, z_top, chamfer):
+    """Cut shape for a convex hole through to z_top, opened by a 45 degree chamfer at the top."""
+    straight = prism(cs, z0, z_top + 1)
+    if chamfer <= 0:
+        return straight
+    cone = Manifold.batch_hull([prism(cs, z_top - chamfer, z_top - chamfer + 0.001), prism(off(cs, chamfer), z_top, z_top + 1)])
+    return straight + cone
+
+
+def text_cs(text, size, x, y, align="center"):
+    path = TextPath((0, 0), text, size=size * 1.38, prop=FontProperties(fname=FONT))  # DIN cap height ~0.72 em
+    polys = [p for p in path.to_polygons() if len(p) > 2]
+    cs = CrossSection([np.asarray(p, float) for p in polys], FillRule.EvenOdd)
+    (x0, y0), (x1, y1) = cs.bounds()[:2], cs.bounds()[2:]
+    dx = {"center": -(x0 + x1) / 2, "left": -x0, "right": -x1}[align]
+    return cs.translate((x + dx, y - (y0 + y1) / 2))
+
+
+_ADD = None  # set in main (OpType.Add)
+
+
+# ---- top shell ------------------------------------------------------------------------------
+def outline():
+    return off(poly(B.OUTLINE), B.SHELL_GROW)
+
+
+def sleeve_bottom():
+    return LID_TOP - LID - SLEEVE_DEPTH
+
+
+def oled_frame():
+    px, py = B.OLED_PIN_ROW
+    top = py + B.OLED_PIN_TO_TOP
+    mod_c = (px, top - B.OLED_PCB[1] / 2)
+    act_c = (px, top - B.OLED_ACTIVE_FROM_TOP)
+    return mod_c, act_c
+
+
+def shell_body():
+    out = outline()
+    under = LID_TOP - LID
+    parts = []
+    parts.append(prism(out, under, LID_TOP))
+    # skirt
+    parts.append(prism(out - off(out, -WALL), 0, under + 0.01))
+    # screw bosses
+    for x, y in B.SCREWS:
+        parts.append(cyl(BOSS_D, 0, under + 0.01, x, y))
+    # key sleeves
+    zs = sleeve_bottom()
+    w, h, r = PAD_CAP
+    for x, y in B.PADS:
+        parts.append(prism(off(rrect(w, h, r, x, y), CLEAR + SLEEVE_WALL), zs, under + 0.01))
+    for x, y in B.FACE_KEYS.values():
+        # +0.8 so the sleeves of keys 12 mm apart overlap instead of just touching (that makes a bad edge)
+        parts.append(cyl(FACE_CAP_D + 2 * (CLEAR + SLEEVE_WALL) + 0.8, zs, under + 0.01, x, y))
+    # OLED cradle
+    (mx, my), _ = oled_frame()
+    inner = rrect(B.OLED_PCB[0] + 2 * CRADLE_CLEAR, B.OLED_PCB[1] + 2 * CRADLE_CLEAR, 0.5, mx, my)
+    ring = off(inner, CRADLE_WALL) - inner
+    cradle_bottom = B.OLED_PCB_BOTTOM + CRADLE_OVERLAP
+    parts.append(prism(ring, cradle_bottom, under + 0.01))
+    # stepped 45 degree chamfer on the outer top edge (0.2 mm steps = layer height). Cut as rings that
+    # stay near the edge, so no extra planes cross the lid where the holes are.
+    steps = max(1, round(EDGE_CHAMFER / 0.2))
+    rings = []
+    for i in range(steps):
+        z0 = LID_TOP - EDGE_CHAMFER + i * EDGE_CHAMFER / steps
+        rings.append(prism(off(out, 1.0) - off(out, -(i + 1) * EDGE_CHAMFER / steps), z0, LID_TOP + 1))
+    return union(parts) - union(rings)
+
+
+def shell_cuts():
+    under = LID_TOP - LID
+    zs = sleeve_bottom()
+    cuts = []
+    for x, y in B.SCREWS:
+        cuts.append(cyl(SCREW_CLEAR_D, -1, LID_TOP + 1, x, y))
+        cuts.append(hole_with_chamfer(circle(HEAD_D, x, y), SEAT_Z, LID_TOP, 0.4))
+    w, h, r = PAD_CAP
+    for x, y in B.PADS:
+        cuts.append(hole_with_chamfer(off(rrect(w, h, r, x, y), CLEAR), zs - 0.01, LID_TOP, CAP_CHAMFER))
+    for x, y in B.FACE_KEYS.values():
+        cuts.append(hole_with_chamfer(circle(FACE_CAP_D + 2 * CLEAR, x, y), zs - 0.01, LID_TOP, CAP_CHAMFER))
+    for x, y in B.KNOBS.values():
+        cuts.append(hole_with_chamfer(circle(KNOB_HOLE_D, x, y), under - 1, LID_TOP, 0.4))
+    cuts.append(hole_with_chamfer(circle(LED_HOLE_D, *B.LED), under - 1, LID_TOP, 0.4))
+    (mx, my), (ax, ay) = oled_frame()
+    ww, wh, wr = WINDOW
+    cuts.append(hole_with_chamfer(rrect(ww, wh, wr, ax, ay), under - 1, LID_TOP, WINDOW_CHAMFER))
+    pw, ph, pd = PIN_POCKET
+    px, py = B.OLED_PIN_ROW
+    cuts.append(prism(rrect(pw, ph, 0.5, px, py), under - 1, under + pd))
+    if SENSE_WINDOW:
+        x0, x1, y0, y1 = B.SENSE_CUTOUT
+        cuts.append(hole_with_chamfer(rrect(x1 - x0, y1 - y0, 1.0, (x0 + x1) / 2, (y0 + y1) / 2), under - 1, LID_TOP, 0.6))
+    nw, nh = SHOULDER_NOTCH
+    for x in B.SHOULDERS.values():
+        cuts.append(box(x - nw / 2, x + nw / 2, B.TOP_Y - 3, B.TOP_Y + 5, -1, nh))
+    if LABELS:
+        for name, (x, y) in B.KNOBS.items():
+            cuts.append(prism(text_cs(name, LABEL_CAP, x, y - KNOB_D / 2 - 3.2), LID_TOP - LABEL_DEPTH, LID_TOP + 1))
+        for name, (x, y) in B.FACE_KEYS.items():
+            left = x < 115
+            tx = x - (FACE_CAP_D / 2 + 2.4) if left else x + (FACE_CAP_D / 2 + 2.4)
+            cuts.append(prism(text_cs(name, LABEL_CAP, tx, y, "right" if left else "left"), LID_TOP - LABEL_DEPTH, LID_TOP + 1))
+        for name, x in B.SHOULDERS.items():
+            cuts.append(prism(text_cs(name, LABEL_CAP * 0.85, x, B.TOP_Y - 3.6), LID_TOP - LABEL_DEPTH, LID_TOP + 1))
+    return union(cuts)
+
+
+def cap(shape_cs, tab_parts):
+    """One key cap: chamfered top flush with the lid, body through the sleeve, tabs, post."""
+    zs = sleeve_bottom()
+    z_tab_bot = zs - TAB_GAP - TAB_H
+    top = Manifold.batch_hull([prism(shape_cs, LID_TOP - CAP_CHAMFER - 0.01, LID_TOP - CAP_CHAMFER),
+                               prism(off(shape_cs, -CAP_CHAMFER), LID_TOP - 0.001, LID_TOP)])
+    body = prism(shape_cs, z_tab_bot, LID_TOP - CAP_CHAMFER + 0.001)
+    (x0, y0), (x1, y1) = shape_cs.bounds()[:2], shape_cs.bounds()[2:]
+    cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
+    post = cyl(POST_D, B.SWITCH_TOP, z_tab_bot + 0.01, cx, cy)
+    return union([top, body, post] + tab_parts(z_tab_bot))
+
+
+def tab_hull(inner_cs, outer_cs, z_tab_bot):
+    """45 degree capture tab: starts at the cap wall TAB_GAP under the sleeve, reaches TAB_OUT out."""
+    zs = sleeve_bottom()
+    return Manifold.batch_hull([prism(inner_cs, zs - TAB_GAP - 0.001, zs - TAB_GAP),
+                               prism(outer_cs, z_tab_bot, zs - TAB_GAP - TAB_OUT)])
+
+
+def pad_cap(x, y):
+    w, h, r = PAD_CAP
+
+    def tabs(zb):
+        # one tab per side (left/right), offset in y so a neighbour's tabs never face each other
+        out = []
+        for side, (ya, yb) in ((1, (0.3, 2.8)), (-1, (-2.8, -0.3))):
+            xe = x + side * w / 2
+            inner = poly([(xe - side * 0.6, y + ya), (xe, y + ya), (xe, y + yb), (xe - side * 0.6, y + yb)])
+            outer = poly([(xe - side * 0.6, y + ya), (xe + side * TAB_OUT, y + ya), (xe + side * TAB_OUT, y + yb), (xe - side * 0.6, y + yb)])
+            out.append(tab_hull(inner, outer, zb))
+        return out
+
+    return cap(rrect(w, h, r, x, y), tabs)
+
+
+def face_cap(x, y):
+    def tabs(zb):
+        return [tab_hull(circle(FACE_CAP_D, x, y), circle(FACE_CAP_D + 2 * TAB_OUT, x, y), zb)]
+
+    return cap(circle(FACE_CAP_D, x, y), tabs)
+
+
+def caps(keep=lambda x, y: True):
+    parts = [pad_cap(x, y) for x, y in B.PADS if keep(x, y)]
+    parts += [face_cap(x, y) for x, y in B.FACE_KEYS.values() if keep(x, y)]
+    return parts
+
+
+# ---- knob caps ------------------------------------------------------------------------------
+def d_cut(d, flat):
+    # keep x <= flat - d/2 (flat at +x)
+    xf = flat - d / 2
+    return circle(d) ^ CrossSection.square((d + 2, d + 2)).translate((xf - (d + 2), -(d + 2) / 2))
+
+
+def knob():
+    """Fluted knob, pointer at +x (same side as the shaft flat). Hub bottom at z = 0."""
+    r, rh = KNOB_D / 2, HUB_D / 2
+    cone_top = HUB_H + (r - rh)  # 45 degree skirt
+    profile = poly([(0, 0), (rh - 0.4, 0), (rh, 0.4), (rh, HUB_H), (r, cone_top), (r, KNOB_H - 0.8),
+                    (r - 0.8, KNOB_H), (r - 1.6, KNOB_H), (0, KNOB_H - 0.6)])
+    body = Manifold.revolve(profile, SEG * 2)
+    cuts = []
+    for i in range(FLUTES):
+        a = (i + 0.5) * 2 * math.pi / FLUTES
+        cuts.append(cyl(1.8, cone_top + 0.8, KNOB_H + 1, (r + 0.35) * math.cos(a), (r + 0.35) * math.sin(a)))
+    cuts.append(box(1.6, r + 1, -0.45, 0.45, KNOB_H - 1.3, KNOB_H + 1))  # pointer groove on top
+    cuts.append(box(r - 0.6, r + 1, -0.5, 0.5, cone_top + 0.8, KNOB_H + 1))  # pointer line down the side
+    # bore: short round lead-in, then D to the top, with a 45 degree roof so it prints without a bridge
+    cuts.append(cyl(BORE_D + 0.3, -1, LEAD_IN, 0, 0))
+    cuts.append(cyl(BORE_D + 1.1, -1, 0.4, 0, 0, BORE_D + 0.3))  # chamfer
+    cuts.append(prism(d_cut(BORE_D, BORE_FLAT), LEAD_IN - 0.2, BORE_DEPTH))
+    roof_r = BORE_D / 2 - 0.05  # starts a little inside the D part so no surfaces or edges coincide
+    cuts.append(Manifold.cylinder(roof_r, roof_r, 0, SEG).translate((0, 0, BORE_DEPTH - 0.3)) ^ prism(d_cut(BORE_D - 0.1, BORE_FLAT - 0.1), BORE_DEPTH - 1, BORE_DEPTH + 4))
+    return body - union(cuts)
+
+
+def shaft_gauge():
+    """Bar with D holes 5.9 / 6.0 / 6.1 / 6.2 (1-4 notches). Pick the one that grips; set BORE_D to it."""
+    sizes = (5.9, 6.0, 6.1, 6.2)
+    bar = prism(rrect(50, 13, 2), 0, 5)
+    cuts = []
+    for i, d in enumerate(sizes):
+        x = -18.75 + i * 12.5
+        cuts.append(prism(d_cut(d, BORE_FLAT + (d - BORE_D)).translate((x, 1.0)), -1, 6))
+        for k in range(i + 1):
+            cuts.append(box(x - (i * 1.6) / 2 + k * 1.6 - 0.4, x - (i * 1.6) / 2 + k * 1.6 + 0.4, -7, -5.3, -1, 6))
+    return bar - union(cuts)
+
+
+# ---- export ---------------------------------------------------------------------------------
+def to_trimesh(m):
+    mesh = m.to_mesh()
+    tris = np.asarray(mesh.tri_verts, dtype=np.int64)
+    # manifold splits a vertex where faces from different inputs meet; the merge vectors join them again
+    remap = np.arange(len(mesh.vert_properties))
+    remap[np.asarray(mesh.merge_from_vert, dtype=np.int64)] = np.asarray(mesh.merge_to_vert, dtype=np.int64)
+    return trimesh.Trimesh(np.asarray(mesh.vert_properties)[:, :3], remap[tris], process=False)
+
+
+def for_print(t, flip, bed=128.0):
+    """Flip (lid top onto the plate) if asked, centre on the A1 bed, sit on z = 0."""
+    t = t.copy()
+    if flip:
+        t.apply_transform(trimesh.transformations.rotation_matrix(math.pi, (1, 0, 0)))
+    lo, hi = t.bounds
+    t.apply_translation((bed - (lo[0] + hi[0]) / 2, bed - (lo[1] + hi[1]) / 2, -lo[2]))
+    return t
+
+
+def save(t, path):
+    t.export(path)
+    back = trimesh.load(path, force="mesh")  # what the slicer and make_a1_project.py will see
+    bodies = len(back.split(only_watertight=False))
+    print(f"{path.name}: {back.extents.round(1).tolist()} mm, watertight={back.is_watertight}, bodies={bodies}")
+    if not back.is_watertight:
+        raise SystemExit(f"{path.name} is not watertight after the STL round trip")
+
+
+def main():
+    global _ADD, CLEAR
+    from manifold3d import OpType
+
+    _ADD = OpType.Add
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--clear", type=float, default=CLEAR, help="print-in-place gap per side, mm")
+    ap.add_argument("--out", type=Path, default=OUT)
+    args = ap.parse_args()
+    CLEAR = args.clear
+    args.out.mkdir(parents=True, exist_ok=True)
+
+    body = shell_body() - shell_cuts()
+    all_caps = caps()
+    shell = union([body] + all_caps)
+    shell_t = to_trimesh(shell)
+    save(for_print(shell_t, flip=True), args.out / "313box_p5_top_shell.stl")
+    save(shell_t, args.out / "313box_p5_top_shell_box_frame.stl")  # for renders and checks, not for printing
+
+    # fit coupon: the middle of the lid (DECAY knob hole, screen window and cradle, 2 face keys, first pad
+    # row). Hold it over the box to check the window lines up with the pixels and the caps move freely.
+    x0, x1, y0, y1 = 76.0, 137.0, -110.0, -51.0
+    region = box(x0, x1, y0, y1, -2, LID_TOP + 2)
+    coupon = union([body ^ region] + caps(lambda x, y: x0 + 6 < x < x1 - 6 and y0 + 4 < y < y1))
+    save(for_print(to_trimesh(coupon), flip=True), args.out / "313box_p5_top_fit_coupon.stl")
+
+    # knob caps: 3 + a spare, and the shaft gauge
+    k = knob()
+    parts = [k.translate((-30 + i * 20, 12, 0)) for i in range(4)]
+    parts.append(shaft_gauge().translate((0, -12, 0)))
+    knobs_t = to_trimesh(union(parts))
+    save(for_print(knobs_t, flip=False), args.out / "313box_p5_knob_caps.stl")
+    save(to_trimesh(k), args.out / "313box_p5_knob_cap_single.stl")
+
+
+if __name__ == "__main__":
+    main()
