@@ -90,7 +90,9 @@ These come from datasheets and the board files, not from a real box. The coupon 
 
 - The hand-sensor window (`SENSE` on the board) and the mic are closed over: the event boxes have neither. Set
   `SENSE_WINDOW = True` to cut the window.
-- Labels are engraved 0.4 mm deep (TONE, DECAY, FX, the six key names, SHIFT, LIVE). `LABELS = False` drops them.
+- No key names on the lid, and the knobs are numbered 1, 2, 3 from the left (engraved 0.4 mm deep), the same as
+  `box.knobs.one`, `.two` and `.three`. Code can give any knob or key a new job, so the lid doesn't name one.
+  `LABELS = False` drops the numbers too.
 
 ## Rebuild
 

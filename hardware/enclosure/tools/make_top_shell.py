@@ -75,8 +75,8 @@ KNOB_HOLE_D = 10.5
 LED_HOLE_D = 3.2
 SHOULDER_NOTCH = (8.0, 8.0)  # width, height in the skirt for SHIFT/LIVE
 SENSE_WINDOW = False  # cut the lid over the board's SENSE window (no hand sensor on event boxes)
-LABELS = True
-LABEL_CAP = 2.6  # cap height, mm
+LABELS = True  # knob numbers 1, 2, 3; no key names
+LABEL_CAP = 3.0  # cap height, mm
 LABEL_DEPTH = 0.4
 # ---- knob caps ------------------------------------------------------------------------------
 KNOB_D = 15.0  # TONE and DECAY are 17 mm apart
@@ -228,14 +228,11 @@ def shell_cuts():
     for x in B.SHOULDERS.values():
         cuts.append(box(x - nw / 2, x + nw / 2, B.TOP_Y - 3, B.TOP_Y + 5, -1, nh))
     if LABELS:
-        for name, (x, y) in B.KNOBS.items():
-            cuts.append(prism(text_cs(name, LABEL_CAP, x, y - KNOB_D / 2 - 3.2), LID_TOP - LABEL_DEPTH, LID_TOP + 1))
-        for name, (x, y) in B.FACE_KEYS.items():
-            left = x < 115
-            tx = x - (FACE_CAP_D / 2 + 2.4) if left else x + (FACE_CAP_D / 2 + 2.4)
-            cuts.append(prism(text_cs(name, LABEL_CAP, tx, y, "right" if left else "left"), LID_TOP - LABEL_DEPTH, LID_TOP + 1))
-        for name, x in B.SHOULDERS.items():
-            cuts.append(prism(text_cs(name, LABEL_CAP * 0.85, x, B.TOP_Y - 3.6), LID_TOP - LABEL_DEPTH, LID_TOP + 1))
+        # Knobs only, numbered 1-3 from the left (box.knobs.one/.two/.three), so code can give them any job.
+        # The keys stay unlabelled for the same reason.
+        knobs = sorted(B.KNOBS.values())
+        for i, (x, y) in enumerate(knobs, 1):
+            cuts.append(prism(text_cs(str(i), LABEL_CAP, x, y - KNOB_D / 2 - 3.2), LID_TOP - LABEL_DEPTH, LID_TOP + 1))
     return union(cuts)
 
 
