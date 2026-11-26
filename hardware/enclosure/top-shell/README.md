@@ -14,7 +14,7 @@ but no fit has been tried on a real box. Print the fit coupon first.
 | File | What it is |
 |---|---|
 | `313box_p5_top_fit_coupon_A1_project.3mf` | **Print this first.** One color. The middle of the lid (screen window and cradle, knob 2's hole, the top two left keys, the first row of pads) and the SHIFT corner with its flexure tab. About 1 h. |
-| `313box_p5_top_shell_color_A1_project.3mf` | Top shell with all 22 caps in place, in black and gray (needs the AMS lite). About 2 h 10 min plus purge, 5 filament swaps. |
+| `313box_p5_top_shell_color_A1_project.3mf` | Top shell with all 22 caps in place, black with gray outlines and lettering (needs the AMS lite). About 2 h 10 min plus purge, 5 filament swaps. |
 | `313box_p5_small_parts_color_A1_project.3mf` | 4 gray knob caps (3 and a spare) with black pointers, a shaft gauge and the screen rest. Same 2 spools. About 55 min. |
 | `313box_p5_top_shell_A1_project.3mf` | The top shell in one color, for a printer without an AMS. The highlight is engraved 0.4 mm instead. About 3 h 55 min. |
 | `313box_p5_knob_caps_A1_project.3mf` | The small parts in one color. About 50 min. |
@@ -26,14 +26,14 @@ but no fit has been tried on a real box. Print the fit coupon first.
 
 | AMS lite slot | Filament | Where |
 |---|---|---|
-| 2 | Bambu PETG Basic Black | Case and side keys (matches the PETG bottom shell); the knob pointers |
-| 3 | Bambu PETG Basic Gray | Pad tops; a ring in the groove round every pad and side key, the knob numbers, a bar over each shoulder button, the 313 BOX wordmark; the knobs, gauge and screen rest |
+| 2 | Bambu PETG Basic Black | Case, pads and side keys (matches the PETG bottom shell); the knob pointers |
+| 3 | Bambu PETG Basic Gray | A ring in the groove round every pad and side key, the knob numbers, a bar over each shoulder button, the 313 BOX wordmark; the knobs, gauge and screen rest |
 
-Same slots as the PETG bottom shell's back-logo project, so the AMS lite needs no reloading. Black side keys with gray
-rings and gray pads keep the two groups of buttons apart.
+Same slots as the PETG bottom shell's back-logo project, so the AMS lite needs no reloading. Every key is black with a gray
+ring round it; the pad rings join into one grid.
 
-The lid prints face down, so a color that only has to show on top needs only the first layers. The pad tops and the
-gray highlights are the top 0.6 mm (3 layers) of their parts, and everything under them is black. That keeps the color
+The lid prints face down, so a color that only has to show on top needs only the first layers. The gray highlights are
+the top 0.6 mm (3 layers) of their parts, and everything under them is black. That keeps the color
 swaps to those 3 layers (5 swaps) instead of every layer. The knobs are gray with the pointer filled in black in their
 last few layers. Both color projects use the same two spools, so print them back to back.
 

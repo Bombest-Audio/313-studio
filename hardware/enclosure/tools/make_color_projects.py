@@ -4,8 +4,8 @@
 Reads the per-colour STLs that make_top_shell.py writes to top-shell/color/ and puts each one in its
 AMS lite slot. Both projects use the same two spools, so nothing is reloaded between them:
 
-  slot 2  Bambu PETG Basic Black    shell and side keys; knob pointers
-  slot 3  Bambu PETG Basic Gray     pad tops, key rings, knob numbers, shoulder bars, wordmark; knobs, gauge, rest
+  slot 2  Bambu PETG Basic Black    shell, pads and side keys; knob pointers
+  slot 3  Bambu PETG Basic Gray     key rings, knob numbers, shoulder bars, wordmark; knobs, gauge, rest
 
 The same two slots as the PETG bottom shell with the back logo, so the AMS lite doesn't need reloading.
 Slots 1 and 4 are set to the same PETG presets but not used.
@@ -48,7 +48,7 @@ SLOTS = {  # slot: (Bambu Studio preset, colour)
 FLUSH = {(2, 3): 450, (3, 2): 200}  # black -> gray needs more, as in the back-logo project
 PROJECTS = {
     "313box_p5_top_shell_color_A1_project.3mf": [
-        ("313box_p5_top_shell_shell.stl", 2), ("313box_p5_top_shell_pads.stl", 3),
+        ("313box_p5_top_shell_shell.stl", 2), ("313box_p5_top_shell_pads.stl", 2),
         ("313box_p5_top_shell_keys.stl", 2), ("313box_p5_top_shell_highlight.stl", 3),
     ],
     "313box_p5_small_parts_color_A1_project.3mf": [

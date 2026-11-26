@@ -110,7 +110,7 @@ COLORS = {
     "shafts": (0.75, 0.75, 0.72), "oled_pcb": (0.10, 0.25, 0.60), "oled_glass": (0.02, 0.02, 0.03),
     "oled_pixels": (0.55, 0.85, 1.0), "rest": (0.56, 0.56, 0.54),
     # the print colours (make_top_shell.COLORS), as render colours
-    "shell": (0.11, 0.11, 0.11), "pads": (0.56, 0.56, 0.54), "keys": (0.11, 0.11, 0.11), "highlight": (0.56, 0.56, 0.54),
+    "shell": (0.11, 0.11, 0.11), "pads": (0.11, 0.11, 0.11), "keys": (0.11, 0.11, 0.11), "highlight": (0.56, 0.56, 0.54),
     "knobs": (0.56, 0.56, 0.54), "pointers": (0.08, 0.08, 0.08),
 }
 

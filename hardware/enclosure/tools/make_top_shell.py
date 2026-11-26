@@ -403,9 +403,9 @@ RING_EXTRA = 0.7  # highlight ring: how far it reaches past the outer edge of ea
 ENGRAVE = 0.4  # one-colour print: the highlight is engraved this deep instead
 COLORS = {  # part: (AMS lite slot, filament, approximate colour)
     # Two spools, in the same AMS lite slots as the PETG bottom shell with the back logo (2 black, 3 gray).
-    # Black case and side keys, gray pads; gray rings round every key, gray knob numbers, bars and wordmark.
+    # Black case, pads and side keys; gray rings round every key, gray knob numbers, bars and wordmark.
     "shell": (2, "Bambu PETG Basic Black", "#1B1B1B"),
-    "pads": (3, "Bambu PETG Basic Gray", "#8E9089"),
+    "pads": (2, "Bambu PETG Basic Black", "#1B1B1B"),
     "keys": (2, "Bambu PETG Basic Black", "#1B1B1B"),
     "highlight": (3, "Bambu PETG Basic Gray", "#8E9089"),
 }
