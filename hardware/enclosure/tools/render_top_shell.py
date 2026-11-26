@@ -45,7 +45,9 @@ def context_parts():
     parts["oled_glass"] = box(mx - 17.25, mx + 17.25, top - 27.5, top - 4.5, B.OLED_PCB_BOTTOM + 1.6, B.OLED_PCB_BOTTOM + 3.0)
     parts["oled_pixels"] = box(ax - 14.71, ax + 14.71, ay - 7.35, ay + 7.35, B.OLED_PCB_BOTTOM + 3.0, B.OLED_PCB_BOTTOM + 3.15)
     parts["rest"] = T.screen_rest()
-    parts["knobs"] = T.union([T.knob().translate((x, y, T.KNOB_SEAT)) for x, y in B.KNOBS.values()])
+    kb, kp = T.knob_parts()
+    parts["knobs"] = T.union([kb.translate((x, y, T.KNOB_SEAT)) for x, y in B.KNOBS.values()])
+    parts["pointers"] = T.union([kp.translate((x, y, T.KNOB_SEAT)) for x, y in B.KNOBS.values()])
     return parts
 
 
@@ -99,7 +101,10 @@ COLORS = {
     "bottom": (0.10, 0.10, 0.11), "top": (0.16, 0.17, 0.19), "board": (0.55, 0.10, 0.10),
     "switches": (0.05, 0.05, 0.05), "plungers": (0.05, 0.05, 0.05), "pots": (0.15, 0.30, 0.65),
     "shafts": (0.75, 0.75, 0.72), "oled_pcb": (0.10, 0.25, 0.60), "oled_glass": (0.02, 0.02, 0.03),
-    "oled_pixels": (0.55, 0.85, 1.0), "knobs": (0.95, 0.66, 0.23), "rest": (0.95, 0.66, 0.23),
+    "oled_pixels": (0.55, 0.85, 1.0), "rest": (0.94, 0.93, 0.89),
+    # Graphite and amber (make_top_shell.COLORS), as linear-ish render colours
+    "shell": (0.20, 0.20, 0.20), "pads": (0.61, 0.62, 0.63), "keys": (0.94, 0.93, 0.89), "highlight": (1.0, 0.56, 0.09),
+    "knobs": (0.94, 0.93, 0.89), "pointers": (1.0, 0.56, 0.09),
 }
 
 
@@ -109,20 +114,22 @@ def blender_renders(bottom_stl, tmp):
         p = tmp / f"{name}.stl"
         T.to_trimesh(m).export(p)
         parts[name] = [str(p), COLORS[name], (0, 0, 0)]
-    parts["top"] = [str(TOP / "313box_p5_top_shell_box_frame.stl"), COLORS["top"], (0, 0, 0)]
+    top = ["shell", "pads", "keys", "highlight"]
+    for n in top:
+        parts[n] = [str(TOP / "color" / f"box_frame_{n}.stl"), COLORS[n], (0, 0, 0)]
     shell = trimesh.load(bottom_stl)
     shell.apply_translation((*SHELL_OFFSET, -shell.bounds[1][2]))  # rim (board top) at z = 0
     shell.export(tmp / "bottom.stl")
     parts["bottom"] = [str(tmp / "bottom.stl"), COLORS["bottom"], (0, 0, 0)]
     everything = list(parts)
-    inside = [p for p in everything if p not in ("top", "knobs")]
+    inside = [p for p in everything if p not in top + ["knobs", "pointers"]]
     shots = [
         {"out": str(RENDERS / "assembled.png"), "show": everything, "dir": (-0.55, -1.0, 0.95), "dist": 330},
         {"out": str(RENDERS / "top_view.png"), "show": everything, "dir": (0, -0.001, 1), "dist": 300, "lens": 55},
         {"out": str(RENDERS / "exploded.png"), "show": everything, "dir": (-0.6, -1.0, 0.75), "dist": 420, "target": (0, 0, 20),
-         "lift": {"top": (0, 0, 32), "knobs": (0, 0, 60)}},
+         "lift": {**{n: (0, 0, 32) for n in top}, "knobs": (0, 0, 60), "pointers": (0, 0, 60)}},
         {"out": str(RENDERS / "board_under_top.png"), "show": inside, "dir": (-0.45, -1.0, 1.0), "dist": 300},
-        {"out": str(RENDERS / "underside.png"), "show": ["top"], "dir": (0.35, -0.6, -1.0), "dist": 300},
+        {"out": str(RENDERS / "underside.png"), "show": top, "dir": (0.35, -0.6, -1.0), "dist": 300},
     ]
     script = tmp / "render.py"
     script.write_text(BPY)

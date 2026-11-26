@@ -13,16 +13,38 @@ but no fit has been tried on a real box. Print the fit coupon first.
 
 | File | What it is |
 |---|---|
-| `313box_p5_top_fit_coupon_A1_project.3mf` | **Print this first.** The middle of the lid: screen window and cradle, knob 2's hole, the top two left keys, the first row of pads. About 1 h 25 min, 10 g. |
-| `313box_p5_top_shell_A1_project.3mf` | Top shell with all 22 caps in place. About 6 h 45 min, 49 g. |
-| `313box_p5_knob_caps_A1_project.3mf` | Small parts: 4 knob caps (3 and a spare), a shaft gauge and the screen rest. About 1 h 15 min, 8 g. |
-| `*.stl` | The same parts for any slicer, already turned the way they print. |
+| `313box_p5_top_fit_coupon_A1_project.3mf` | **Print this first.** One color. The middle of the lid: screen window and cradle, knob 2's hole, the top two left keys, the first row of pads. About 1 h 25 min, 10 g. |
+| `313box_p5_top_shell_color_A1_project.3mf` | Top shell with all 22 caps in place, in 4 colors (needs the AMS lite). About 2 h 5 min, 55 g plus purge, 11 filament swaps. |
+| `313box_p5_small_parts_color_A1_project.3mf` | 4 knob caps (3 and a spare) with orange pointers, a shaft gauge and the screen rest. 2 colors, same 4 spools. About 50 min, 13 g. |
+| `313box_p5_top_shell_A1_project.3mf` | The top shell in one color, for a printer without an AMS. The highlight is engraved 0.4 mm instead. About 6 h 45 min, 49 g (the stock shell project's slower speeds). |
+| `313box_p5_knob_caps_A1_project.3mf` | The small parts in one color. About 1 h 15 min, 8 g. |
+| `color/*.stl` | The color parts as separate STLs, in place relative to each other, for any multi-color slicer. |
+| `*.stl` | The one-color parts for any slicer, already turned the way they print. |
 | `renders/` | Pictures and cut-through drawings (`sections.png`) for review. |
+
+## Colors: Graphite and amber
+
+| AMS lite slot | Filament | Where |
+|---|---|---|
+| 1 | Bambu PLA Matte Charcoal | Shell |
+| 2 | Bambu PLA Matte Ash Gray | Pad tops |
+| 3 | Bambu PLA Matte Ivory White | Side-key tops; knobs, gauge, screen rest |
+| 4 | Bambu PLA Basic Pumpkin Orange | Highlight: a frame round the pad grid, a frame round each column of side keys, the knob numbers; the knob pointers |
+
+The lid prints face down, so a color that only has to show on top needs only the first layers. The pad tops, side-key
+tops and highlight are the top 0.6 mm (3 layers) of their parts, and everything under them is Charcoal. That keeps the
+color swaps to those 3 layers (11 swaps) instead of every layer. The knobs are Ivory with the pointer filled in Orange in
+their last few layers. Both color projects use the same four spools in the same slots, so print them back to back.
+
+The pads share one frame because they are only 0.2 mm apart at the lid's surface; a frame round each pad won't fit.
+The colors in the projects and renders are approximate. Change a slot's filament in Bambu Studio to use another spool.
 
 ## Print settings
 
-All three projects use the stock shell project's A1 setup: Bambu PLA Basic, 0.20 mm Standard, 2 walls (arachne), 20%
-infill. Changed from it: **brim off**, because a brim would weld the key caps to the lid.
+The one-color projects use the stock shell project's A1 setup: Bambu PLA Basic, 0.20 mm Standard, 2 walls (arachne), 20%
+infill. The color projects use the 4-color replica project's A1 + AMS lite setup (Textured PEI, prime tower, Bambu's
+standard speeds) with the same infill and shells. All of them: **brim off**, because a brim would weld the key caps to
+the lid.
 
 - **Top shell and coupon: lid face down on the plate**, as the files are. Every overhang is 45° or a short bridge (the
   screw head seats, the label floors), so **no supports**. The top face takes the plate's finish: smooth on the Cool Plate,
@@ -95,9 +117,8 @@ These come from datasheets and the board files, not from a real box. The coupon 
 
 - The hand-sensor window (`SENSE` on the board) and the mic are closed over: the event boxes have neither. Set
   `SENSE_WINDOW = True` to cut the window.
-- No key names on the lid, and the knobs are numbered 1, 2, 3 from the left (engraved 0.4 mm deep), the same as
-  `box.knobs.one`, `.two` and `.three`. Code can give any knob or key a new job, so the lid doesn't name one.
-  `LABELS = False` drops the numbers too.
+- No key names on the lid, and the knobs are numbered 1, 2, 3 from the left, the same as `box.knobs.one`, `.two` and
+  `.three`. Code can give any knob or key a new job, so the lid doesn't name one.
 
 ## Rebuild
 
@@ -105,7 +126,8 @@ From `hardware/enclosure`:
 
 ```sh
 python3 tools/make_top_shell.py                 # STLs; --clear 0.35 for looser caps
-python3 tools/make_top_shell_projects.py --slice  # A1 projects; needs p5-shell/313box_p5_shell_A1_project.3mf (or --template)
+python3 tools/make_top_shell_projects.py --slice  # one-color A1 projects; needs p5-shell/313box_p5_shell_A1_project.3mf (or --template)
+python3 tools/make_color_projects.py --slice      # color A1 + AMS projects; needs replica/313box_replica_4c_project.3mf too
 python3 tools/render_top_shell.py               # renders/; needs Blender and a p5-shell STL (--bottom)
 ```
 

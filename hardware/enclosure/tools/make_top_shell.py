@@ -77,9 +77,7 @@ KNOB_HOLE_D = 10.5
 LED_HOLE_D = 3.2
 SHOULDER_NOTCH = (8.0, 8.0)  # width, height in the skirt for SHIFT/LIVE
 SENSE_WINDOW = False  # cut the lid over the board's SENSE window (no hand sensor on event boxes)
-LABELS = True  # knob numbers 1, 2, 3; no key names
 LABEL_CAP = 3.0  # cap height, mm
-LABEL_DEPTH = 0.4
 # ---- knob caps ------------------------------------------------------------------------------
 KNOB_D = 15.0  # TONE and DECAY are 17 mm apart
 KNOB_H = 15.0
@@ -229,12 +227,6 @@ def shell_cuts():
     nw, nh = SHOULDER_NOTCH
     for x in B.SHOULDERS.values():
         cuts.append(box(x - nw / 2, x + nw / 2, B.TOP_Y - 3, B.TOP_Y + 5, -1, nh))
-    if LABELS:
-        # Knobs only, numbered 1-3 from the left (box.knobs.one/.two/.three), so code can give them any job.
-        # The keys stay unlabelled for the same reason.
-        knobs = sorted(B.KNOBS.values())
-        for i, (x, y) in enumerate(knobs, 1):
-            cuts.append(prism(text_cs(str(i), LABEL_CAP, x, y - KNOB_D / 2 - 3.2), LID_TOP - LABEL_DEPTH, LID_TOP + 1))
     return union(cuts)
 
 
@@ -305,7 +297,6 @@ def knob():
     for i in range(FLUTES):
         a = (i + 0.5) * 2 * math.pi / FLUTES
         cuts.append(cyl(1.8, cone_top + 0.8, KNOB_H + 1, (r + 0.35) * math.cos(a), (r + 0.35) * math.sin(a)))
-    cuts.append(box(1.6, r + 1, -0.45, 0.45, KNOB_H - 1.3, KNOB_H + 1))  # pointer groove on top
     cuts.append(box(r - 0.6, r + 1, -0.5, 0.5, cone_top + 0.8, KNOB_H + 1))  # pointer line down the side
     # bore: short round lead-in, then D to the top, with a 45 degree roof so it prints without a bridge
     cuts.append(cyl(BORE_D + 0.3, -1, LEAD_IN, 0, 0))
@@ -314,6 +305,25 @@ def knob():
     roof_r = BORE_D / 2 - 0.05  # starts a little inside the D part so no surfaces or edges coincide
     cuts.append(Manifold.cylinder(roof_r, roof_r, 0, SEG).translate((0, 0, BORE_DEPTH - 0.3)) ^ prism(d_cut(BORE_D - 0.1, BORE_FLAT - 0.1), BORE_DEPTH - 1, BORE_DEPTH + 4))
     return body - union(cuts)
+
+
+POINTER = (1.6, 0.9, 1.3)  # starts this far from the centre, width, depth below the knob's top edge
+
+
+def knob_parts():
+    """(body, pointer): the knob and the pointer line on its top, for a two-colour print.
+
+    The pointer fills a groove in the top, so its colour is only in the last few layers."""
+    k = knob()
+    r0, w, d = POINTER
+    groove = box(r0, KNOB_D / 2 + 1, -w / 2, w / 2, KNOB_H - d, KNOB_H + 1)
+    return k - groove, k ^ groove
+
+
+def knob_single():
+    """One-colour knob: the pointer is a groove."""
+    body, _ = knob_parts()
+    return body
 
 
 def shaft_gauge():
@@ -354,6 +364,68 @@ def screen_rest():
     return bar - union(slots)
 
 
+# ---- colour: Graphite and amber -------------------------------------------------------------
+# The lid prints face down, so a colour that only has to show on top needs only the first layers:
+# the pad tops, the side-key tops and the highlight are COLOR_DEPTH deep; everything under them is
+# shell colour. That keeps the colour swaps to the first 3 layers instead of every layer.
+COLOR_DEPTH = 0.6  # 3 layers at 0.2 mm
+FRAME_GAP = 0.6  # highlight frame to the edge of the key holes' bevel
+FRAME_W = 0.8  # highlight line width (2 nozzle widths)
+ENGRAVE = 0.4  # one-colour print: the highlight is engraved this deep instead
+COLORS = {  # part: (AMS lite slot, filament, approximate colour)
+    "shell": (1, "Bambu PLA Matte Charcoal", "#333333"),
+    "pads": (2, "Bambu PLA Matte Ash Gray", "#9B9EA0"),
+    "keys": (3, "Bambu PLA Matte Ivory White", "#EFECE2"),
+    "highlight": (4, "Bambu PLA Basic Pumpkin Orange", "#FF9016"),
+}
+
+
+def highlight_cs():
+    """Frame round the pad grid, a stadium round each column of side keys, and the knob numbers.
+
+    The pads are only 0.2 mm apart at the lid's surface, so they share one frame."""
+    w, h, _ = PAD_CAP
+    bevel = CLEAR + CAP_CHAMFER  # cap edge to the outer edge of the hole's bevel
+    x0, x1 = min(B.PAD_X) - w / 2 - bevel - FRAME_GAP, max(B.PAD_X) + w / 2 + bevel + FRAME_GAP
+    y0, y1 = min(B.PAD_Y) - h / 2 - bevel - FRAME_GAP, max(B.PAD_Y) + h / 2 + bevel + FRAME_GAP
+    inner = rrect(x1 - x0, y1 - y0, 1.5, (x0 + x1) / 2, (y0 + y1) / 2)
+    shapes = [off(inner, FRAME_W) - inner]
+    rad = FACE_CAP_D / 2 + bevel + FRAME_GAP
+    for x in sorted({x for x, _ in B.FACE_KEYS.values()}):
+        ys = [y for kx, y in B.FACE_KEYS.values() if kx == x]
+        inner = rrect(2 * rad, max(ys) - min(ys) + 2 * rad, rad - 0.01, x, (max(ys) + min(ys)) / 2)
+        shapes.append(off(inner, FRAME_W) - inner)
+    # knobs numbered 1-3 from the left (box.knobs.one/.two/.three), so code can give them any job
+    for i, (x, y) in enumerate(sorted(B.KNOBS.values()), 1):
+        shapes.append(text_cs(str(i), LABEL_CAP, x, y - KNOB_D / 2 - 3.2))
+    out = shapes[0]
+    for sh in shapes[1:]:
+        out = out + sh
+    return out
+
+
+def color_parts():
+    """The top shell as four parts by colour, box frame. Their union is the whole shell."""
+    body = shell_body() - shell_cuts()
+    hl = highlight_cs()
+    band = box(30, 200, -180, -30, LID_TOP - COLOR_DEPTH, LID_TOP + 1)
+    pad_caps = [pad_cap(x, y) for x, y in B.PADS]
+    key_caps = [face_cap(x, y) for x, y in B.FACE_KEYS.values()]
+    lower = [c - band for c in pad_caps + key_caps]
+    return {
+        "shell": union([body - prism(hl, LID_TOP - COLOR_DEPTH, LID_TOP + 1)] + lower),
+        "pads": union([c ^ band for c in pad_caps]),
+        "keys": union([c ^ band for c in key_caps]),
+        "highlight": prism(hl, LID_TOP - COLOR_DEPTH, LID_TOP),
+    }
+
+
+def one_color_shell():
+    """The same shell for a printer without an AMS: the highlight is engraved instead."""
+    body = shell_body() - shell_cuts() - prism(highlight_cs(), LID_TOP - ENGRAVE, LID_TOP + 1)
+    return union([body] + caps())
+
+
 # ---- export ---------------------------------------------------------------------------------
 def to_trimesh(m):
     mesh = m.to_mesh()
@@ -372,6 +444,23 @@ def for_print(t, flip, bed=128.0):
     lo, hi = t.bounds
     t.apply_translation((bed - (lo[0] + hi[0]) / 2, bed - (lo[1] + hi[1]) / 2, -lo[2]))
     return t
+
+
+def for_print_set(meshes, flip, bed=128.0):
+    """for_print for several parts that must keep their places relative to each other."""
+    whole = for_print(trimesh.util.concatenate(list(meshes)), flip, bed)
+    t = trimesh.util.concatenate(list(meshes))
+    if flip:
+        t.apply_transform(trimesh.transformations.rotation_matrix(math.pi, (1, 0, 0)))
+    shift = whole.bounds[0] - t.bounds[0]
+    out = []
+    for m in meshes:
+        m = m.copy()
+        if flip:
+            m.apply_transform(trimesh.transformations.rotation_matrix(math.pi, (1, 0, 0)))
+        m.apply_translation(shift)
+        out.append(m)
+    return out
 
 
 def save(t, path):
@@ -395,13 +484,20 @@ def main():
     CLEAR = args.clear
     args.out.mkdir(parents=True, exist_ok=True)
 
-    body = shell_body() - shell_cuts()
-    all_caps = caps()
-    shell = union([body] + all_caps)
-    shell_t = to_trimesh(shell)
-    save(for_print(shell_t, flip=True), args.out / "313box_p5_top_shell.stl")
-    save(shell_t, args.out / "313box_p5_top_shell_box_frame.stl")  # for renders and checks, not for printing
+    color_dir = args.out / "color"
+    color_dir.mkdir(exist_ok=True)
+    parts = color_parts()
+    names = list(parts)
+    box_frame = [to_trimesh(parts[n]) for n in names]
+    for n, t in zip(names, for_print_set(box_frame, flip=True)):
+        save(t, color_dir / f"313box_p5_top_shell_{n}.stl")
+    # the whole shell the right way up, for renders and checks; not for printing (parts touch, so not one solid)
+    trimesh.util.concatenate(box_frame).export(args.out / "313box_p5_top_shell_box_frame.stl")
+    for n, t in zip(names, box_frame):
+        t.export(color_dir / f"box_frame_{n}.stl")  # renders and the 3D viewer, not for printing
+    save(for_print(to_trimesh(one_color_shell()), flip=True), args.out / "313box_p5_top_shell.stl")
 
+    body = shell_body() - shell_cuts()
     # fit coupon: the middle of the lid (DECAY knob hole, screen window and cradle, 2 face keys, first pad
     # row). Hold it over the box to check the window lines up with the pixels and the caps move freely.
     x0, x1, y0, y1 = 76.0, 137.0, -110.0, -51.0
@@ -410,16 +506,23 @@ def main():
     save(for_print(to_trimesh(coupon), flip=True), args.out / "313box_p5_top_fit_coupon.stl")
 
     # small parts: knob caps (3 + a spare), the shaft gauge, and the screen rest lying on its side
-    k = knob()
-    parts = [k.translate((-30 + i * 20, 12, 0)) for i in range(4)]
-    parts.append(shaft_gauge().translate((0, -12, 0)))
+    kb, kp = knob_parts()
+    spots = [(-30 + i * 20, 12, 0) for i in range(4)]
     rest = screen_rest()
     (rx0, ry0, rz0), (rx1, ry1, _) = rest.bounding_box()[:3], rest.bounding_box()[3:]
     rest = rest.translate((-(rx0 + rx1) / 2, -(ry0 + ry1) / 2, -rz0)).rotate((90, 0, 0))
     lo = rest.bounding_box()
-    parts.append(rest.translate((0, -27 - (lo[1] + lo[4]) / 2, -lo[2])))
-    knobs_t = to_trimesh(union(parts))
-    save(for_print(knobs_t, flip=False), args.out / "313box_p5_knob_caps.stl")
+    plate = {
+        "knobs": union([kb.translate(p) for p in spots]),
+        "pointers": union([kp.translate(p) for p in spots]),
+        "gauge_rest": union([shaft_gauge().translate((0, -12, 0)), rest.translate((0, -27 - (lo[1] + lo[4]) / 2, -lo[2]))]),
+    }
+    small = [to_trimesh(m) for m in plate.values()]
+    for n, t in zip(plate, for_print_set(small, flip=False)):
+        save(t, color_dir / f"313box_p5_small_parts_{n}.stl")
+    save(for_print(trimesh.util.concatenate([to_trimesh(knob_single().translate(p)) for p in spots] + small[2:]), flip=False),
+         args.out / "313box_p5_knob_caps.stl")
+    k = knob_single()
     save(to_trimesh(k), args.out / "313box_p5_knob_cap_single.stl")
 
 
