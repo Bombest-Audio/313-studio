@@ -418,7 +418,7 @@ def wordmark_cs():
     """The 313 BOX wordmark: a big condensed 313 over a letter-spaced BOX flanked by two short rules."""
     cx, cy = WORDMARK_C
     top = text_cs("313", WORDMARK_CAP, cx, cy + 2.4)
-    (x0, _), (x1, y1) = top.bounds()[:2], top.bounds()[2:]
+    (x0, _), (x1, _) = top.bounds()[:2], top.bounds()[2:]
     y_sub = cy + 2.4 - WORDMARK_CAP / 2 - 1.6 - WORDMARK_SUB / 2
     letters = [text_cs(ch, WORDMARK_SUB, 0, y_sub) for ch in "BOX"]
     widths = [b.bounds()[2] - b.bounds()[0] for b in letters]
