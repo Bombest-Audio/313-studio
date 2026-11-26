@@ -11,7 +11,7 @@ export const KEYS: [string, string][] = [
   ['MUTE', 'Tap a pad to silence its sound. Tap it again to bring it back.'],
   ['PLAY', 'Starts and stops the beat. It works in every mode.'],
   ['SHIFT', 'Hold it for the second job of a key, a pad or a knob. The jobs are listed below.'],
-  ['LIVE', 'Hold it while the beat plays and hit pads. Each hit lands on the nearest step. Tilt moves work while you hold it. Hold a pad down while you hold LIVE and it repeats on every step.'],
+  ['LIVE', 'Hold it while the beat plays and hit pads. Each hit lands on the nearest step. On a box with a tilt sensor, tilt moves work while you hold it. Hold a pad down while you hold LIVE and it repeats on every step.'],
 ];
 
 /** For boxes without the two top keys. docs/box-ux.md "Temporary controls without shoulder switches". */
