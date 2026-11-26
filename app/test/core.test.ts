@@ -5,7 +5,7 @@ import { suggest } from '../src/errors/completions';
 import { closest, errorLine, explain, KNOWN } from '../src/errors/friendly';
 import { buildPack, extractBlock, lineDiff } from '../src/ai/promptPack';
 import { projectFacts } from '../src/ai/packText';
-import { planVoices } from '../src/audio/virtualBox';
+import { NOISE_TOP, planVoices } from '../src/audio/virtualBox';
 import { setPath, starter, STARTER_MY_BOX } from '../src/project/starter';
 import { countSteps, toggleStep } from '../src/ui/Beat';
 
@@ -167,5 +167,15 @@ describe('virtual box', () => {
     const snare = planVoices(p.sounds.snare);
     expect(snare).toHaveLength(2);
     expect(snare[1].type).toBe('noise');
+  });
+
+  it('plays noise through a band at its pitch, like the box, unless a tone is set', () => {
+    const p = starter();
+    const [clap] = planVoices(p.sounds.clap);
+    expect(clap.bandpassHz).toBe(p.sounds.clap.pitch);
+    expect(clap.lowpassHz).toBeNull();
+    expect(planVoices({ ...p.sounds.clap, tone_hz: 2000 })[0]).toMatchObject({ lowpassHz: 2000, bandpassHz: null });
+    expect(planVoices({ ...p.sounds.hat_closed, pitch: 15000 })[0].bandpassHz).toBe(NOISE_TOP);
+    expect(planVoices(p.sounds.kick)[0].bandpassHz).toBeNull();
   });
 });

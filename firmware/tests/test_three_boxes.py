@@ -42,7 +42,7 @@ FALLBACKS = {
     "effects_box": pair(FALLBACK, "effects_box"),
 }
 DRUM_SHA256 = {
-    "project.json": "5e067ec2cb63ff44de5e3c798e9d5ee9a2fd4866006beac661de981e6798e6fa",
+    "project.json": "2efc409d33914d84fd083f7ea3454a1b9e243ec8e831b95d6285c9556d835496",
     "my_box.py": "184002a0a4ab6fa374be0e94d48014f1a7c0a7972337964274ee2903b974312d",
 }
 MISSION_4_JOB = {"beat_machine": "selected.pitch", "melodic_synth": "selected.pitch", "effects_box": "fx.echo.feedback",

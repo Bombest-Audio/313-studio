@@ -26,12 +26,12 @@ are `app/src/project/types.ts`. Change all three together.
 | Field | Default | Meaning |
 | --- | --- | --- |
 | `wave` | sine | sine, triangle, square, saw, noise, clip |
-| `pitch` | 220 | Hz (for noise: brightness of the noise) |
+| `pitch` | 220 | Hz. For noise it is where the hiss sits: the noise goes through a band at this pitch (up to 9900 Hz), so 8500 is a hat and 1300 a clap |
 | `drop` | null | `{"octaves": 2, "ms": 62}` = start 2 octaves up, fall to `pitch` in 62 ms (kick and tom punch) |
 | `attack_ms`, `decay_ms` | 1, 200 | Envelope; sustain is always 0, so every hit fades out by itself |
-| `tone_hz`, `resonance` | 0, 0.7 | Low-pass filter, 0 = off. `tone_hz` 0 to 20000, `resonance` 0.1 to 10 |
+| `tone_hz`, `resonance` | 0, 0.7 | Low-pass filter, 0 = off. `tone_hz` 0 to 20000, `resonance` 0.1 to 10. On noise, a tone replaces the band; with the tone off, `resonance` sets how narrow the band is |
 | `volume`, `fx` | 0.8, 0 | Level, and effect send: how much of this sound goes into the echo (0 to 1), on top of the echo `fx.echo.mix` puts on everything. Recorded clips have no send |
-| `layer` | null | A second voice: `{"wave", "pitch", "decay_ms", "volume"}` (snare = sine body + noise) |
+| `layer` | null | A second voice: `{"wave", "pitch", "decay_ms", "volume"}` (snare = sine body + noise). A noise layer gets its own band at its pitch |
 | `choke` | null | Sounds sharing a choke group cut each other off (closed hat stops open hat) |
 | `clip` | null | File in `/sounds/` for wave `clip` (22,050 Hz mono 16-bit WAV, about 88 KB per 2 s). The mixer refuses any other rate: the box logs it and plays on |
 

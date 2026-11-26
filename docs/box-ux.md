@@ -60,7 +60,7 @@ Pad priority: **LOCK > SHIFT held > LIVE held > mode > HOME.**
 
 | Input | Action | Feedback |
 |---|---|---|
-| Pad, HOME / DEMO | Plays the sound. Fires hooks and MIDI. | Map cell flashes |
+| Pad, HOME / DEMO | Plays the sound. Fires hooks and MIDI. | Map cell flashes; the note line left of the grid shows the name for 1 s (`SNARE`, or `EMPTY`) |
 | Pad, SOUND | Selects and previews. Stays latched. Empty pad: nothing. | Big line shows the name; "PAD 7 EMPTY" (p1) |
 | Pad, PATTERN | n < count: while the beat is stopped, switch now. While it plays, queue the switch for the end of the bar: the header shows P1>3 and the waiting map cell blinks until step 1 comes round (a second pad replaces the queued one). n == count (and fewer than 16): new empty pattern, switch, undoable. n > count: refused. Picking one pattern turns a chain off. | "NEW PAT 4" / "NO PAT 9" / "NO CHN" (p1) |
 | PATTERN held + 2 or more pattern pads | A chain: those patterns play in that order, one bar each, round and round (up to 16 bars, the same pattern may repeat). The first pad is still a plain pick; the chain is set from the second pad on. Stopped: the first pattern shows at once. Playing: the bar that is playing finishes, then the chain starts from its first pattern. If the bar that is playing already is the chain's first pattern, it counts as the first bar and the second pattern comes next. Each hold of PATTERN starts a new chain. With PATTERN latched, taps never chain. The new-pattern pad is never part of a chain. | "CHN 4" (bars in the chain) (p1) |
@@ -272,8 +272,8 @@ Bayer levels 4, 8 and 12 over the step (the splash's dither), and drops fade fra
 
 - A latched mode label is inverted: a white 36x9 tile at x0, y0 (always six columns wide) with black text. A held mode label is plain text.
   Label glyphs sit at y1, note glyphs at y11, and both start at x0.
-- **Note line:** replies to a pad tap inside a mode do not take over. They show for 1000 ms under the label, 6 characters at most:
-  the sound name on a SOUND pick or SHIFT+pad (`SNARE`), `OFF` / `ON` in MUTE, `TAP 2` in TEMPO, `NEW P4`, `NO P9`, `CHN 4`
+- **Note line:** replies to a pad tap do not take over. They show for 1000 ms under the label, 6 characters at most:
+  the sound name on any pad press or SOUND pick or SHIFT+pad (`SNARE`, left of the grid), `OFF` / `ON` in MUTE, `TAP 2` in TEMPO, `NEW P4`, `NO P9`, `CHN 4`
   in PATTERN, `EMPTY` for an empty pad. Names are upper-cased, underscores become spaces, and long ones are cut.
 - **Marks:** inverted `S` (a white 6x9 tile at x122, y0) while SHIFT is held, and `!` (glyph at x122, y11) while a team hook is paused after an error.
   Nothing else is ever in the right strip.
