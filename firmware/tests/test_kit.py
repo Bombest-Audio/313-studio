@@ -119,6 +119,25 @@ class TableLoader(unittest.TestCase):
         got = kitmod.load_tables(INDEX, FIXTURE + "/", kitmod.tables_for(INDEX, ["hat_open"]), got)
         self.assertEqual(set(got), {"kick_body", "noise_a", "noise_b"})     # rings count too
 
+    def test_a_pool_holds_every_table_in_one_array(self):
+        """One allocation for the whole kit: each table is a slice of the same block, with the same samples."""
+        want = kitmod.tables_for(INDEX, ["kick", "hat_open"])
+        pooled = kitmod.load_pool(INDEX, FIXTURE + "/", want)
+        alone = kitmod.load_tables(INDEX, FIXTURE + "/", want)
+        self.assertEqual(set(pooled), set(want))
+        for name in want:
+            self.assertIsInstance(pooled[name], memoryview)
+            self.assertEqual(list(pooled[name]), list(alone[name]))
+        blocks = {id(v.obj) for v in pooled.values()}
+        self.assertEqual(len(blocks), 1)
+
+    def test_a_pool_skips_tables_already_loaded(self):
+        have = kitmod.load_tables(INDEX, FIXTURE + "/", kitmod.tables_for(INDEX, ["kick"]))
+        first = have["kick_body"]
+        kitmod.load_pool(INDEX, FIXTURE + "/", kitmod.tables_for(INDEX, ["kick", "hat_open"]), have)
+        self.assertIs(have["kick_body"], first)
+        self.assertEqual(set(have), {"kick_body", "noise_a", "noise_b"})
+
     def test_zeros_makes_n_samples(self):
         for n in (0, 1, 4096):
             z = kitmod.zeros(n)

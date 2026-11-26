@@ -23,10 +23,13 @@ class Thing:
 
 
 def _check_table(owner, name, table):
-    """The real synthio takes waveforms of typecode 'h' only, 2 to 16,384 samples."""
+    """The real synthio takes waveforms of typecode 'h' only, 2 to 16,384 samples: an array('h'), or a memoryview of
+    one (a slice of the kit's pool, checked on the box)."""
     if table is None:
         return
-    if not (isinstance(table, array.array) and table.typecode == "h"):
+    is_h = (isinstance(table, array.array) and table.typecode == "h") or \
+        (isinstance(table, memoryview) and table.format == "h")
+    if not is_h:
         raise TypeError("%s.%s must be an array('h')" % (owner, name))
     if not 2 <= len(table) <= 16384:
         raise ValueError("%s.%s must hold 2 to 16384 samples" % (owner, name))

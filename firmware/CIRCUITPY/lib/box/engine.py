@@ -74,6 +74,7 @@ class Engine:
         self.kit_tables = {}               # kit table name -> array('h'), only the ones the project's sounds play
         self._cuts = []                    # [ms, notes]: kit hits shortened by decay_ms, let go when the time comes
         self.project, errors = self._load_project()
+        self._load_kit_pool()                  # now, while the heap still has big free stretches (kit.load_pool)
         self.beat = box.beat
         self.beat.load(self.project["beat"])
         self.beat.stop()                   # a restart always begins stopped (matters on a computer, where box.beat lives on)
@@ -194,6 +195,19 @@ class Engine:
         if not self._kit_said:
             self._kit_said = True
             self.log("kit drums play a short blip instead: %s. Tell a mentor." % why)
+
+    def _load_kit_pool(self):
+        """Read every table the project's kit drums play into one block, before the hardware and screen are set up.
+        A failure here is not said yet: _load_kit_tables tries again table by table and says why if that fails too."""
+        if not self.kit:
+            return None
+        try:
+            kitmod.load_pool(self.kit, self.root + kitmod.DIR,
+                             kitmod.tables_for(self.kit, kitmod.drums_in(self.project["sounds"])), self.kit_tables)
+        except (kitmod.KitError, OSError, MemoryError) as e:
+            self.kit_tables = {}
+            return str(e)
+        return None
 
     def _load_kit_tables(self):
         """Read the tables the project's kit drums play and are not loaded yet, then hand the kit to sound.py.

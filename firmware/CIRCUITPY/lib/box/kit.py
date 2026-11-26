@@ -259,19 +259,17 @@ def drums_in(sounds):
 
 # ---------- reading the tables ----------
 def zeros(n):
-    """An array('h') of n zeros, made without a list of n numbers (CircuitPython copies bytes in as raw samples)."""
-    a = array.array("h", bytearray(2 * n))
-    if len(a) != n:                       # CPython reads the bytes as numbers, one per item
-        a = array.array("h", [0]) * n
-    return a
+    """An array('h') of n zeros in one allocation of 2*n bytes (no list of n numbers, no bytes copied in)."""
+    return array.array("h", [0]) * n
 
 
 def _u32(b, at):
     return b[at] | (b[at + 1] << 8) | (b[at + 2] << 16) | (b[at + 3] << 24)
 
 
-def read_table(path, length):
-    """A mono 16-bit 22,050 Hz WAV -> array('h') of exactly `length` samples, read straight into the array."""
+def read_table(path, length, into=None):
+    """A mono 16-bit 22,050 Hz WAV -> array('h') of exactly `length` samples, read straight into the array.
+    into: a memoryview of `length` samples (a slice of a pool) to read into instead of a new array."""
     with open(path, "rb") as f:
         head = f.read(12)
         _need(len(head) == 12 and head[0:4] == b"RIFF" and head[8:12] == b"WAVE", path + " is not a WAV file")
@@ -289,12 +287,33 @@ def read_table(path, length):
             elif ch[0:4] == b"data":
                 _need(fmt_ok, path + " has its sound data before its format")
                 _need(size == 2 * length, path + " holds %d samples; kit.json says %d" % (size // 2, length))
-                out = zeros(length)
+                out = zeros(length) if into is None else into
                 got = f.readinto(out)
                 _need(got == 2 * length, path + " is cut short")
                 return out
             else:
                 f.seek(size + (size & 1), 1)
+
+
+def load_pool(index, folder, names_wanted, have=None):
+    """Read the named tables into ONE array('h'), made in one allocation, and hand out memoryview slices of it.
+    Call it early, before the rest of the engine breaks the heap into small pieces: on the box the heap soon has
+    no free stretch as big as one 12 KB table, though plenty of memory is free in total. Returns have (added to)."""
+    out = have if have is not None else {}
+    names = [n for n in sorted(names_wanted) if n not in out]
+    total = 0
+    for name in names:
+        total += index["tables"][name]["length"]
+    if not total:
+        return out
+    view = memoryview(zeros(total))
+    at = 0
+    for name in names:
+        t = index["tables"][name]
+        n = t["length"]
+        out[name] = read_table(folder + t["file"], n, view[at:at + n])
+        at += n
+    return out
 
 
 def load_tables(index, folder, names_wanted, have=None):
