@@ -2,8 +2,8 @@
 
 The top half of the case for the P5 board. It sits on the rim of the printed bottom shell (any `p5-shell` depth), and four
 M3 screws go in from the top, through the board, into the bottom shell's bosses. The 16 pads and 6 face keys are caps
-printed in place inside the lid, the screen sits in a cradle under a framed window, and the three knobs are separate caps
-that press onto the pot shafts.
+printed in place inside the lid, the screen sits in a cradle under a framed window with a printed rest under its free edge,
+and the three knobs are separate caps that press onto the pot shafts.
 
 **Status: nothing here has been printed yet.** The geometry is checked against the board files (no part on the board
 touches the shell, every cap clears its sleeve by 0.3 mm, all STLs are watertight, the A1 projects slice with no supports),
@@ -13,9 +13,9 @@ but no fit has been tried on a real box. Print the fit coupon first.
 
 | File | What it is |
 |---|---|
-| `313box_p5_top_fit_coupon_A1_project.3mf` | **Print this first.** The middle of the lid: screen window and cradle, DECAY knob hole, SOUND and PATTERN, the first row of pads. About 1 h 25 min, 9 g. |
+| `313box_p5_top_fit_coupon_A1_project.3mf` | **Print this first.** The middle of the lid: screen window and cradle, knob 2's hole, the top two left keys, the first row of pads. About 1 h 25 min, 9 g. |
 | `313box_p5_top_shell_A1_project.3mf` | Top shell with all 22 caps in place. About 6 h 40 min, 48 g. |
-| `313box_p5_knob_caps_A1_project.3mf` | 4 knob caps (3 and a spare) and a shaft gauge. About 1 h 5 min, 7 g. |
+| `313box_p5_knob_caps_A1_project.3mf` | Small parts: 4 knob caps (3 and a spare), a shaft gauge and the screen rest. About 1 h 15 min, 8 g. |
 | `*.stl` | The same parts for any slicer, already turned the way they print. |
 | `renders/` | Pictures and cut-through drawings (`sections.png`) for review. |
 
@@ -27,7 +27,8 @@ infill. Changed from it: **brim off**, because a brim would weld the key caps to
 - **Top shell and coupon: lid face down on the plate**, as the files are. Every overhang is 45° or a short bridge (the
   screw head seats, the label floors), so **no supports**. The top face takes the plate's finish: smooth on the Cool Plate,
   grained on Textured PEI. Pick the plate in Bambu Studio to match the one on the printer.
-- **Knobs: upright**, as the files are. No supports. The bore has a pointed roof, so nothing bridges.
+- **Knobs: upright**, as the files are. No supports. The bore has a pointed roof, so nothing bridges. The screen rest
+  prints lying on its side, so its slots are notches, not bridges.
 - PETG: rebuild the shell with `--clear 0.4` (PETG fuses tighter gaps) and change the filament in the project.
 
 After printing, push each cap down from the top and let it go. It should drop back freely. If one sticks, push it out
@@ -53,7 +54,8 @@ cap top is flush with the lid and outlined by a small V groove. A press moves th
 | Cap to sleeve, each side | 0.30 mm (`CLEAR`) |
 | Cap lift before the tabs catch | 0.6 mm (so a switch 0.6 mm taller than its 5.0 mm datasheet height still isn't held down) |
 | Cap post to switch plunger | 0 at rest: the post sits on the 5.0 mm plunger top |
-| Lid underside to OLED glass | 0.36 mm |
+| Screen rest | Top 0.2 mm above the screen PCB's nominal bottom (11.24 mm above the board), so it carries the bottom edge with a hair of preload. 3 x 2.5 mm slots clear the Pico socket's solder tails by 0.3 mm |
+| Lid underside to OLED glass | 0.16 mm with the screen sitting on its rest |
 | OLED PCB to cradle wall, each side | 0.5 mm; the walls hold the lower 1.0 mm of the PCB edge |
 | Window | 31.0 x 16.4 mm, 0.8 mm round the 29.42 x 14.70 mm pixels, 1.2 mm bevel |
 | Knob hole / knob hub | 10.5 mm / 8.6 mm |
@@ -63,7 +65,9 @@ cap top is flush with the lid and outlined by a small V groove. A press moves th
 
 ## Assembly
 
-1. Plug the screen into its socket. Pull any knobs off the pots: the caps go on the bare shafts.
+1. Stand the screen rest on the board under the screen's bottom edge, slots down over the two rows of Pico solder tails.
+   Plug the screen into its socket so its bottom edge sits on the rest. Pull any knobs off the pots: the caps go on the
+   bare shafts.
 2. Lay the top shell on. The screen goes into its cradle and the pot shafts come up through their holes.
 3. Drive the 4 screws until they're snug. They cut their own thread in the bottom bosses, so stop there.
 4. Turn each pot fully left. Push a knob on with its pointer toward the shaft's flat, until it clears the lid by about
@@ -78,7 +82,8 @@ These come from datasheets and the board files, not from a real box. The coupon 
    running box: all 128 x 64 pixels must show with a little border. Set `OLED_ACTIVE_FROM_TOP`, `OLED_PIN_TO_TOP` or
    `OLED_PCB` in `tools/p5_board.py` if not.
 2. **Screen height.** The lid assumes the glass top is 14.0 mm above the board (8.5 mm socket + 2.54 mm header + PCB +
-   glass). Measure it on the box: if it's more than 14.3 mm, raise `LID_TOP` by the difference.
+   glass). Measure it on the box: if it's more than 14.3 mm, raise `LID_TOP` by the difference. Measure the screen PCB's
+   bottom face too (11.04 mm expected): the rest's top should touch it. Change `REST_LIFT` if it doesn't.
 3. **Caps.** All 6 coupon caps move freely and spring back with the switch. If they're tight, rebuild with `--clear 0.35`.
 4. **Knobs.** Try the gauge on a pot shaft (1 to 4 notches: 5.9, 6.0, 6.1, 6.2 mm bores). Set `BORE_D` to the one that
    grips without forcing. The knob bore fits a shaft tip from 18 to 23.5 mm above the board; the datasheet only gives the

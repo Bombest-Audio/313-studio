@@ -15,7 +15,8 @@ How the shell goes together:
   - Pads and face keys are caps printed in place inside guide sleeves under the lid. Each cap has
     capture tabs below its sleeve, so it cannot fall out, and a post that rests on the switch
     plunger. At rest the cap top is flush with the lid.
-  - The OLED module sits in a cradle (4 walls round its PCB) under a framed window.
+  - The OLED module sits in a cradle (4 walls round its PCB) under a framed window. Its socket holds
+    its top edge; a separate screen rest standing on the board carries its bottom edge.
   - Knob caps are separate; they press onto the bare D shafts.
 
 Printing: the shell prints upside down (lid top on the plate), so every overhang is 45 degrees or a
@@ -327,6 +328,31 @@ def shaft_gauge():
     return bar - union(cuts)
 
 
+# ---- screen rest ----------------------------------------------------------------------------
+REST_LIFT = 0.2  # rest top above the nominal module PCB bottom: it carries the module, a hair of preload
+REST_DEPTH = 3.7  # front to back, under the module's bottom strip
+REST_SLOT = (3.0, 2.5)  # width, height of the slots over the Pico socket's solder tails
+
+
+def screen_rest():
+    """Bar standing on the board under the OLED module's bottom edge (the socket holds the top edge).
+
+    Box frame. Slots straddle the two columns of Pico solder tails, which also keep it from sliding
+    sideways. Its back face stays 0.8 mm clear of the lowest amp-header (J4) pin. With the lid on, the
+    module is held between the rest and the lid underside (0.16 mm play).
+    """
+    (mx, my), _ = oled_frame()
+    bottom = my - B.OLED_PCB[1] / 2
+    y0 = bottom + 0.2
+    y1 = min(y0 + REST_DEPTH, B.J4_LOWEST_PIN_Y - 1.2)
+    w = B.OLED_PCB[0] - 3.0
+    top = B.OLED_PCB_BOTTOM + REST_LIFT
+    bar = box(mx - w / 2, mx + w / 2, y0, y1, 0, top)
+    sw, sh = REST_SLOT
+    slots = [box(x - sw / 2, x + sw / 2, y0 - 1, y1 + 1, -1, sh) for x in B.PICO_PIN_X]
+    return bar - union(slots)
+
+
 # ---- export ---------------------------------------------------------------------------------
 def to_trimesh(m):
     mesh = m.to_mesh()
@@ -382,10 +408,15 @@ def main():
     coupon = union([body ^ region] + caps(lambda x, y: x0 + 6 < x < x1 - 6 and y0 + 4 < y < y1))
     save(for_print(to_trimesh(coupon), flip=True), args.out / "313box_p5_top_fit_coupon.stl")
 
-    # knob caps: 3 + a spare, and the shaft gauge
+    # small parts: knob caps (3 + a spare), the shaft gauge, and the screen rest lying on its side
     k = knob()
     parts = [k.translate((-30 + i * 20, 12, 0)) for i in range(4)]
     parts.append(shaft_gauge().translate((0, -12, 0)))
+    rest = screen_rest()
+    (rx0, ry0, rz0), (rx1, ry1, _) = rest.bounding_box()[:3], rest.bounding_box()[3:]
+    rest = rest.translate((-(rx0 + rx1) / 2, -(ry0 + ry1) / 2, -rz0)).rotate((90, 0, 0))
+    lo = rest.bounding_box()
+    parts.append(rest.translate((0, -27 - (lo[1] + lo[4]) / 2, -lo[2])))
     knobs_t = to_trimesh(union(parts))
     save(for_print(knobs_t, flip=False), args.out / "313box_p5_knob_caps.stl")
     save(to_trimesh(k), args.out / "313box_p5_knob_cap_single.stl")

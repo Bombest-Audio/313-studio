@@ -44,6 +44,7 @@ def context_parts():
                                  box(109.9, 120.1, -56.75, -54.25, 0, B.OLED_PCB_BOTTOM)])
     parts["oled_glass"] = box(mx - 17.25, mx + 17.25, top - 27.5, top - 4.5, B.OLED_PCB_BOTTOM + 1.6, B.OLED_PCB_BOTTOM + 3.0)
     parts["oled_pixels"] = box(ax - 14.71, ax + 14.71, ay - 7.35, ay + 7.35, B.OLED_PCB_BOTTOM + 3.0, B.OLED_PCB_BOTTOM + 3.15)
+    parts["rest"] = T.screen_rest()
     parts["knobs"] = T.union([T.knob().translate((x, y, T.KNOB_SEAT)) for x, y in B.KNOBS.values()])
     return parts
 
@@ -98,7 +99,7 @@ COLORS = {
     "bottom": (0.10, 0.10, 0.11), "top": (0.16, 0.17, 0.19), "board": (0.55, 0.10, 0.10),
     "switches": (0.05, 0.05, 0.05), "plungers": (0.05, 0.05, 0.05), "pots": (0.15, 0.30, 0.65),
     "shafts": (0.75, 0.75, 0.72), "oled_pcb": (0.10, 0.25, 0.60), "oled_glass": (0.02, 0.02, 0.03),
-    "oled_pixels": (0.55, 0.85, 1.0), "knobs": (0.95, 0.66, 0.23),
+    "oled_pixels": (0.55, 0.85, 1.0), "knobs": (0.95, 0.66, 0.23), "rest": (0.95, 0.66, 0.23),
 }
 
 
@@ -138,7 +139,7 @@ def section_drawings():
     cuts = [
         ("y", -113.0, "Through pad row 2 (y = -113) and TEMPO / PLAY", (76, 154)),
         ("x", 84.0, "Through SOUND, PATTERN, TEMPO (x = 84)", (-130, -48)),
-        ("x", 115.0, "Through the screen (x = 115)", (-110, -47)),
+        ("x", 115.0, "Through the screen and its rest (x = 115)", (-110, -47)),
         ("x", 83.0, "Through the DECAY knob (x = 83)", (-80, -50)),
     ]
     fig, axes = plt.subplots(len(cuts), 1, figsize=(12, 3.4 * len(cuts)))

@@ -88,5 +88,10 @@ OLED_GLASS_T = 1.4
 OLED_ACTIVE = (29.42, 14.70)
 OLED_ACTIVE_FROM_TOP = 15.0  # module top edge to the centre of the active area
 
+# Solder tails on the board's top face under the screen: the Pico sockets (U1A/U1B, two columns of 1.0 mm
+# holes, 2.54 mm pitch) and the amp header J4 (x 129, y -71.92 .. -82.08). Tails stand about 1.5 mm proud.
+PICO_PIN_X = (106.11, 123.89)
+J4_LOWEST_PIN_Y = -82.08
+
 # Mic socket J6 (1x5 female header, 8.5 mm) on top; not fitted on the event boxes.
 MIC_SOCKET = (162.0, -90.0)
