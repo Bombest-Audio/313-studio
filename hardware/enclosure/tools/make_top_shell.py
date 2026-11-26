@@ -66,9 +66,18 @@ TAB_H = 1.6  # tab height (45 degree top + vertical edge)
 POST = 6.0  # square post, the size of the 6 x 6 mm switch body. Only the 3.5 mm plunger (5.0 mm tall) touches it:
            # the body top is 3.5 mm, 1.5 mm below, so a 0.25 mm press never reaches the body
 # ---- screen ---------------------------------------------------------------------------------
-WINDOW = (31.0, 16.4, 0.8)  # a little inside the 31.42 x 16.70 viewing area: 0.8 mm round the pixels
-WINDOW_CHAMFER = 1.2
-CRADLE_CLEAR = 0.5  # module PCB to cradle wall, each side
+# The screen module's size, pin offset and pixel position are the common module's numbers and clones vary, so
+# these tolerate the spread instead of needing a test print:
+#  - window 1.4 mm round the pixels each way (still inside the 34.5 x 23 mm glass), so a pixel area up to
+#    1.4 mm off still shows whole;
+#  - cradle walls 1.5 mm off the PCB: the socket locates the module, the walls only guard it, and a module up
+#    to 38.4 x 36.5 mm fits;
+#  - a 0.6 mm relief over the module in the lid's underside: glass up to 15.0 mm above the board fits (nominal
+#    14.24 on the rest), so a taller header doesn't press the glass on the lid.
+WINDOW = (32.2, 17.6, 0.8)
+WINDOW_CHAMFER = 1.0
+CRADLE_CLEAR = 1.5  # module PCB to cradle wall, each side
+GLASS_RELIEF = 0.6  # pocket in the lid's underside over the whole module
 CRADLE_WALL = 1.2
 CRADLE_OVERLAP = 0.6  # cradle walls stop this far above the module PCB's bottom face: they hold 1.0 mm of its edge
 PIN_POCKET = (12.5, 4.0, 1.2)  # w, h, depth up into the lid over the module's header pins
@@ -93,8 +102,8 @@ KNOB_D = 15.0  # TONE and DECAY are 17 mm apart
 KNOB_H = 15.0
 HUB_D = 8.6
 HUB_H = 4.0  # hub drops into the lid hole; skirt cone above it
-BORE_D = 6.0  # D bore along the whole depth; printed holes come out about 0.1 mm small: a light press
-BORE_FLAT = 4.5
+BORE_D = 6.1  # D bore along the whole depth; PETG holes print about 0.1-0.15 mm small: a light press on 5.9-6.0
+BORE_FLAT = 4.6
 BORE_DEPTH = 10.5  # the 45 degree roof peaks 1.2 mm under the top dish. Push the knob on until it clears
                    # the lid by about 1 mm; the bore takes a shaft tip anywhere from 18 to 23.5 mm above the
                    # board. (Shaft tip height above the board is not measured yet.)
@@ -243,6 +252,8 @@ def shell_cuts():
     pw, ph, pd = PIN_POCKET
     px, py = B.OLED_PIN_ROW
     cuts.append(prism(rrect(pw, ph, 0.5, px, py), under - 1, under + pd))
+    cradle_in = rrect(B.OLED_PCB[0] + 2 * CRADLE_CLEAR, B.OLED_PCB[1] + 2 * CRADLE_CLEAR, 0.5, mx, my)
+    cuts.append(prism(off(cradle_in, -0.2), under - 1, under + GLASS_RELIEF))  # 0.2 inside the walls: no shared faces
     if SENSE_WINDOW:
         x0, x1, y0, y1 = B.SENSE_CUTOUT
         cuts.append(hole_with_chamfer(rrect(x1 - x0, y1 - y0, 1.0, (x0 + x1) / 2, (y0 + y1) / 2), under - 1, LID_TOP, 0.6))
@@ -571,6 +582,14 @@ def main():
     box_frame = [to_trimesh(parts[n]) for n in names]
     for n, t in zip(names, for_print_set(box_frame, flip=True)):
         save(t, color_dir / f"313box_p5_top_shell_{n}.stl")
+    # the screen rest rides along on the same plate, lying on its side in the shell's black (no extra swaps),
+    # long side along y, to the right of the shell
+    rest = screen_rest()
+    bb = rest.bounding_box()
+    rest = rest.translate((-(bb[0] + bb[3]) / 2, -(bb[1] + bb[4]) / 2, -bb[2])).rotate((90, 0, 0)).rotate((0, 0, 90))
+    bb = rest.bounding_box()
+    save(to_trimesh(rest.translate((209.0 - (bb[0] + bb[3]) / 2, 128.0 - (bb[1] + bb[4]) / 2, -bb[2]))),
+         color_dir / "313box_p5_top_shell_screen_rest.stl")
     # the whole shell the right way up, for renders and checks; not for printing (parts touch, so not one solid)
     trimesh.util.concatenate(box_frame).export(args.out / "313box_p5_top_shell_box_frame.stl")
     for n, t in zip(names, box_frame):

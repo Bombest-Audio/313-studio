@@ -13,8 +13,8 @@ but no fit has been tried on a real box. Print the fit coupon first.
 
 | File | What it is |
 |---|---|
-| `313box_p5_top_fit_coupon_A1_project.3mf` | **Print this first.** One color. The middle of the lid (screen window and cradle, knob 2's hole, the top two left keys, the first row of pads) and the SHIFT corner with its flexure tab. About 1 h. |
-| `313box_p5_top_shell_color_A1_project.3mf` | Top shell with all 22 caps in place, black with gray outlines and lettering (needs the AMS lite). About 2 h 10 min plus purge, 5 filament swaps. |
+| `313box_p5_top_fit_coupon_A1_project.3mf` | Optional. One color. The middle of the lid (screen window and cradle, knob 2's hole, the top two left keys, the first row of pads) and the SHIFT corner with its flexure tab. About 1 h. |
+| `313box_p5_top_shell_color_A1_project.3mf` | **The full top in one print:** shell with all 22 caps in place, black with gray outlines and lettering, plus the screen rest in black beside it (needs the AMS lite). About 2 h 11 min, 50.8 g black and 1.3 g gray, 5 filament swaps. |
 | `313box_p5_small_parts_color_A1_project.3mf` | 4 gray knob caps (3 and a spare) with black pointers, a shaft gauge and the screen rest. Same 2 spools. About 55 min. |
 | `313box_p5_top_shell_A1_project.3mf` | The top shell in one color, for a printer without an AMS. The highlight is engraved 0.4 mm instead. About 3 h 55 min. |
 | `313box_p5_knob_caps_A1_project.3mf` | The small parts in one color. About 50 min. |
@@ -81,11 +81,11 @@ cap top is flush with the lid and outlined by a small V groove. A press moves th
 | Cap lift before the tabs catch | 0.8 mm (so a switch 0.8 mm taller than its 5.0 mm datasheet height still isn't held down) |
 | Cap post to switch | 0 at rest: the 6 x 6 mm post sits on the 5.0 mm plunger top, 1.5 mm clear of the switch body |
 | Screen rest | Top 0.2 mm above the screen PCB's nominal bottom (11.24 mm above the board), so it carries the bottom edge with a hair of preload. 3 x 2.5 mm slots clear the Pico socket's solder tails by 0.3 mm |
-| Lid underside to OLED glass | 0.16 mm with the screen sitting on its rest |
-| OLED PCB to cradle wall, each side | 0.5 mm; the walls hold the lower 1.0 mm of the PCB edge |
-| Window | 31.0 x 16.4 mm, 0.8 mm round the 29.42 x 14.70 mm pixels, 1.2 mm bevel |
+| Lid underside to OLED glass | 0.76 mm with the screen on its rest: a 0.6 mm relief over the whole module, so glass up to 15.0 mm above the board fits |
+| OLED PCB to cradle wall, each side | 1.5 mm: the socket locates the module and the walls only guard it, so a module up to 38.4 x 36.5 mm fits |
+| Window | 32.2 x 17.6 mm, 1.4 mm round the 29.42 x 14.70 mm pixels each way (still inside the glass), 1.0 mm bevel: pixels up to 1.4 mm off still show whole |
 | Knob hole / knob hub | 10.5 mm / 8.6 mm |
-| Knob bore | D shape, 6.0 mm round, 4.5 mm across the flat: a light press once printed |
+| Knob bore | D shape, 6.1 mm round, 4.6 mm across the flat: PETG holes print about 0.1-0.15 mm small, so a light press |
 | Screw | **4 x M3 x 20** thread-forming (or plain M3 into the 2.49 mm pilot), pan or socket head up to 6 mm: 3.4 mm clearance hole, 6.4 mm head seat 10.4 mm above the board, 8 mm into the bottom boss |
 | Shell height | 16.4 mm above the board top, 2 mm lid. Whole box: 54.5 mm with the deep shell, 38.4 mm with the stock one |
 
@@ -99,21 +99,22 @@ cap top is flush with the lid and outlined by a small V groove. A press moves th
 4. Turn each pot fully left. Push a knob on with its pointer toward the shaft's flat, until it clears the lid by about
    1 mm.
 
-## Check with the coupon before the full print
+## What the design tolerates, and what's still a guess
 
-These come from datasheets and the board files, not from a real box. The coupon shows the first three in about an hour.
+These come from datasheets and the board files, not from a real box. The full top is meant to fit first time: the
+screen window, cradle, glass relief and knob bore are sized to take the spread between screen modules and shafts (see
+the tolerances above). The coupon is still there if you want an hour-long check first.
 
-1. **Screen window over the pixels.** The 1.3" module size (35.4 x 33.5 mm), its pin row 1.8 mm under its top edge, and
-   the pixels' centre 15.0 mm under the top edge are the common module's numbers; clones vary. Hold the coupon over a
-   running box: all 128 x 64 pixels must show with a little border. Set `OLED_ACTIVE_FROM_TOP`, `OLED_PIN_TO_TOP` or
-   `OLED_PCB` in `tools/p5_board.py` if not.
-2. **Screen height.** The lid assumes the glass top is 14.0 mm above the board (8.5 mm socket + 2.54 mm header + PCB +
-   glass). Measure it on the box: if it's more than 14.3 mm, raise `LID_TOP` by the difference. Measure the screen PCB's
-   bottom face too (11.04 mm expected): the rest's top should touch it. Change `REST_LIFT` if it doesn't.
-3. **Caps.** All 6 coupon caps move freely and spring back with the switch. If they're tight, rebuild with `--clear 0.35`.
-4. **Knobs.** Try the gauge on a pot shaft (1 to 4 notches: 5.9, 6.0, 6.1, 6.2 mm bores). Set `BORE_D` to the one that
-   grips without forcing. The knob bore fits a shaft tip from 18 to 23.5 mm above the board; the datasheet only gives the
-   20 mm shaft length from the pot's back, so check where the tip actually is.
+1. **Screen window.** The module size (35.4 x 33.5 mm), its pin row 1.8 mm under its top edge and the pixels' centre
+   15.0 mm under the top edge are the common module's numbers. The 1.4 mm window margin and 1.5 mm cradle clearance
+   cover clones that differ by up to that much. If the pixels are clipped, set `OLED_ACTIVE_FROM_TOP`,
+   `OLED_PIN_TO_TOP` or `OLED_PCB` in `tools/p5_board.py`.
+2. **Screen height.** Nominal glass top is 14.24 mm above the board on its rest (8.5 mm socket + 2.54 mm header + PCB +
+   glass + 0.2 mm lift). The lid takes up to 15.0 mm. The rest's top is 11.24 mm: a screen sitting lower than about
+   11.0 mm would be lifted off its socket by it, so leave the rest out (or sand it) if the screen PCB sits low.
+3. **Caps.** 0.4 mm clear for PETG. If one sticks after printing, push it out from underneath once.
+4. **Knobs.** The small-parts print has a gauge (1 to 4 notches: 5.9, 6.0, 6.1, 6.2 mm bores). The knob bore fits a
+   shaft tip anywhere from 18 to 23.5 mm above the board; push the knob on until it clears the lid by about 1 mm.
 5. **SHIFT and LIVE.** Each is an 8 mm wide flexure tab cut into the back wall over the right-angle switch: two slots
    free its sides and a 0.4 mm gap frees its bottom, and it bends from the top (10.5 mm long, 1.5 mm thick, about 1.2%
    strain per press, easy for PETG). A gray bar on the lid's back edge marks each one. The switch is the uxcell right-angle 6 x 6 x 5 mm
@@ -121,7 +122,7 @@ These come from datasheets and the board files, not from a real box. The coupon 
    7.4 mm wide and 7 mm tall, button centred 3.5 mm above the board with its tip 0.45 mm past the board's back edge.
    That is 0.15 mm into the wall, so each tab has a 5 x 4 mm pocket, 0.45 mm deep, over the button: 0.3 mm from the tip
    at rest. Check the tip on the soldered switch; if it differs, set `SHOULDER_TIP_Y` in `tools/make_top_shell.py` and
-   the pocket follows (or turns into a rib if the tip stops short). The coupon includes the SHIFT corner to try it. The
+   the pocket follows (or turns into a rib if the tip stops short). The
    listing gives the back legs 6.5 mm apart and the board's holes are 7.0 mm apart, so check they go in.
 
 ## What is left out
