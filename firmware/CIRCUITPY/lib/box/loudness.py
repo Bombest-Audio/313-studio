@@ -10,6 +10,7 @@ MAX_GAIN = 4.0            # full volume, against the old full volume (mixer leve
 MIX_HEADROOM = 0.5        # the mixer's level for every voice while the loud stage is there (-6 dB)
 FLOOR_DB = -60.0          # the least boost Distortion takes: silent at 0 volume
 CEILING_DB = 60.0         # the most boost Distortion takes
+DB_PER_LN = 20 / math.log(10)   # CircuitPython's math has no log10, so dB = DB_PER_LN * ln(gain)
 
 
 def pre_gain_db(level):
@@ -18,7 +19,7 @@ def pre_gain_db(level):
     gain = level * MAX_GAIN / MIX_HEADROOM
     if gain <= 0:
         return FLOOR_DB
-    return max(FLOOR_DB, min(CEILING_DB, 20 * math.log10(gain)))
+    return max(FLOOR_DB, min(CEILING_DB, DB_PER_LN * math.log(gain)))
 
 
 def voice_level(has_loud, level):
