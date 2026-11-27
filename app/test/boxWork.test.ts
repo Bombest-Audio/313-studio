@@ -145,9 +145,9 @@ describe('an imported project', () => {
 });
 
 describe('an engine that needs an update', () => {
-  it('is older than 0.2.0', () => {
-    for (const v of ['0.1.0', '0.1', '0.1.9', '0.0.5']) expect(engineIsOld(v), v).toBe(true);
-    for (const v of ['0.2.0', '0.2', '0.2.1', '0.10.0', '1.0.0', '0.2.0-test']) expect(engineIsOld(v), v).toBe(false);
+  it('warns below 0.5.0', () => {
+    for (const v of ['0.1.0', '0.1', '0.4.0', '0.4.9', '0.0.5']) expect(engineIsOld(v), v).toBe(true);
+    for (const v of ['0.5.0', '0.5', '0.5.1', '0.10.0', '1.0.0', '0.5.0-test']) expect(engineIsOld(v), v).toBe(false);
   });
 
   it('is not guessed at when the version can not be read', () => {
