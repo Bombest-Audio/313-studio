@@ -140,7 +140,7 @@ def check_moves(moves, errors, where="moves"):
                 errors.append('%s: there is no move called %s. Did you mean %s? Moves: %s'
                               % (where, key, closest(key, MOVES), ", ".join(MOVES)))
             continue
-        if not isinstance(m, (int, float)) or isinstance(m, bool) or m != m:
+        if not isinstance(m, (int, float)) or isinstance(m, bool) or m != m or m in (float("inf"), float("-inf")):
             errors.append("%s.%s should be a whole number from -3 to 3" % (where, key))
             continue
         step = int(math.floor(abs(m) + 0.5)) * (1 if m >= 0 else -1)
