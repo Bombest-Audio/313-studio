@@ -16,7 +16,8 @@ File names are inside the CircuitPython source tree.
 3. **A finished block raises an interrupt.** `audio_dma_irq_handler` (in RAM, runs at once) marks the channel as
    empty, turns that channel off so it cannot replay stale data, and queues a background task.
 4. **The refill is a background task.** `dma_callback_fun` calls `audio_dma_load_next_block`, which asks the mixer
-   for a new block (`audiomixer_mixer_get_buffer` in `shared-module/audiomixer/Mixer.c`). The mixer pulls the whole
+   for a new block from the loud stage, a `Distortion` that boosts and soft clips (see "Gain staging" below). That
+   asks the mixer (`audiomixer_mixer_get_buffer` in `shared-module/audiomixer/Mixer.c`). The mixer pulls the whole
    block through the chain at once: echo, the two distortion stages, then the synth, which renders in pieces of up to
    256 samples (`synthio_synth_synthesize`, `SYNTHIO_MAX_DUR`). The block is copied into the empty DMA buffer and the
    channel is turned back on.
@@ -29,6 +30,22 @@ File names are inside the CircuitPython source tree.
    waveform can produce a click. [I2S program](https://github.com/adafruit/circuitpython/blob/10.3.2/ports/raspberrypi/common-hal/audiobusio/I2SOut.c#L21-L44)
 
 ## Findings
+
+### Gain staging: a lot of room above the old full volume
+
+One synth note at full volume peaks at about half of full scale: the wave tables reach 32000, and the note's
+loudness halves them. Before the loud stage, the volume was the mixer's voice level, 1.0 at most. The starter kick
+(recipe volume 0.65) at the boot volume (0.6) then peaked about 15 dB under full scale, and on batteries the box takes
+another 6 dB off (`pins.BATTERY_VOLUME_CAP`).
+
+The box now ends `mixer -> loud -> I2S`. The mixer gives each of its three voices one third of full scale (`loudness.MIX_HEADROOM`). That lets the synth with echo,
+recorded clips, and the effects send add up without clipping in the mixer. At zero volume the mixer mutes all three voices.
+The loud stage is
+one `audiofilters.Distortion` in WAVESHAPE mode with drive 0 (it passes the sound as it is), `soft_clip=True` and the
+volume as its `pre_gain`. Knob 3 is linear: half the knob is half the level, and the whole knob is 4 times
+(`loudness.MAX_GAIN`, +12 dB) the old full volume. The soft clip is `1 - e^-x`, so a single note at full knob comes
+out at about 0.86 of full scale and a busy beat rounds off instead of hard clipping. A quarter turn of the knob is the
+old full volume. The build has no compressor or limiter module, so the soft clip is the limiter.
 
 ### One mixer block sets the refill budget
 
