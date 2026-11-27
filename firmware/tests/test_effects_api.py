@@ -374,7 +374,7 @@ class KnobNameTests(BoxCase):
 
 class WaveTests(BoxCase):
     def test_wave_reads_and_sets(self):
-        self.assertEqual(box.sounds["kick"].wave, "sine")
+        self.assertEqual(box.sounds["kick"].wave, "kit")             # a drum from the kit reads "kit"
         for wave in ("saw", "triangle", "square", "noise", "sine"):
             box.sounds["kick"].wave = wave
             self.assertEqual(self.engine.project["sounds"]["kick"]["wave"], wave)
@@ -385,7 +385,13 @@ class WaveTests(BoxCase):
                 with self.assertRaises(ValueError) as caught:
                     box.sounds["kick"].wave = bad
                 self.assertIn("sine, triangle, square, saw, noise", str(caught.exception))
-        self.assertEqual(box.sounds["kick"].wave, "sine")
+        self.assertEqual(box.sounds["kick"].wave, "kit")
+
+    def test_kit_is_not_a_wave_team_code_picks(self):
+        """A kit drum needs the drum's name too, which only project.json (the app) sets."""
+        with self.assertRaises(ValueError) as caught:
+            box.sounds["kick"].wave = "kit"
+        self.assertNotIn("kit", str(caught.exception).split("got")[0])
 
     def test_a_recording_has_no_wave_to_change(self):
         self.engine.project["sounds"]["ours"] = dict(self.engine.project["sounds"]["kick"], wave="clip", clip="a.wav")
@@ -416,7 +422,7 @@ class NoEngineTests(unittest.TestCase):
             box.effects.set(drive="loud")
 
     def test_the_engine_version(self):
-        self.assertEqual(box.VERSION, "0.3.0")
+        self.assertEqual(box.VERSION, "0.6.0")
 
 
 if __name__ == "__main__":

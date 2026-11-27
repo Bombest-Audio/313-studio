@@ -21,17 +21,26 @@ from .fake_hardware import FakeHardware  # noqa: E402
 from .fake_link import FakeLink  # noqa: E402
 
 TICK = 0.01        # seconds of pretend time per tick
+KIT = os.path.join(CIRCUITPY, "sounds", "kit")   # the drum kit the real box ships with
 KEY_NAMES = ("SOUND", "PATTERN", "TEMPO", "STEP", "MUTE", "PLAY", "SHIFT", "LIVE")
 PAD_COUNT = 16
 KNOB_COUNT = 3
 
 
 class SimBox:
-    def __init__(self, project_text=None, my_box_text=None, boot=False):
-        """boot=True puts splash.bin on the pretend disk, so the engine plays the boot animation like the real box."""
+    def __init__(self, project_text=None, my_box_text=None, boot=False, kit=KIT):
+        """boot=True puts splash.bin on the pretend disk, so the engine plays the boot animation like the real box.
+        kit: a folder with kit.json and its tables, put on the pretend disk as /sounds/kit (None: no kit)."""
         self.root = tempfile.mkdtemp(prefix="simbox-")
         self.disk(project_text, "project.json")
         self.disk(my_box_text, "my_box.py")
+        if kit and os.path.isdir(kit):
+            os.makedirs(os.path.join(self.root, "sounds"), exist_ok=True)
+            target = os.path.join(self.root, "sounds", "kit")
+            try:
+                os.symlink(os.path.abspath(kit), target)     # read only by the engine, so a link will do
+            except (OSError, NotImplementedError):
+                shutil.copytree(kit, target)
         if boot:
             shutil.copy(os.path.join(CIRCUITPY, "splash.bin"), os.path.join(self.root, "splash.bin"))
         sys.path.insert(0, self.root)

@@ -23,7 +23,8 @@ export type BoxMessage =
   | { project: unknown }
   | { saved: boolean }
   | { recorded: string | null; ok: boolean; error: string | null }
-  | { heard: Heard };
+  | { heard: Heard }
+  | { let_go: { sound?: string; pad?: number; at?: number } };
 
 /** Only from the pretend box in the page (firmware/sim/web.py): a sound it just played, for the page to play. `at` is the
  *  page's clock in ms. */
@@ -36,6 +37,9 @@ export interface Heard {
   echo: { mix?: number | null; time_ms?: number | null; feedback?: number | null };
   /** Drive and lo-fi, 0..1. Missing from an engine before 0.2.0: both off. */
   dirt?: { drive?: number | null; crush?: number | null };
+  /** The pad that holds a "hold" sound down: it rings until a let_go names this pad. Missing: it holds for decay_ms at
+   *  most (code can never leave a drone). */
+  pad?: number;
 }
 
 /** The serial number burned into the box, like 313-007, or null when it has none or is an older box. */

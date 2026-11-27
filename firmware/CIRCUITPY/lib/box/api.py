@@ -4,7 +4,8 @@
 # Documented for students in docs/box-api.md; keep the two in step (that page is also Gemini's cheat sheet).
 
 from .mapping import ECHO_QUIET
-from .project import PAD_COUNT, WAVES, clamp, need_number
+from .notes import check_moves, hz as note_hz
+from .project import PAD_COUNT, WAVES, clamp, need_number, preset_error
 from .settings import FX_RANGES
 from .validate import is_index
 
@@ -55,10 +56,18 @@ def _refused(owner, attr):
 
 
 def _no_sound_setting(attr):
-    _no_setting("a sound", attr, list(_SOUND_ATTRS) + ["wave"])
+    _no_setting("a sound", attr, list(_SOUND_ATTRS) + ["wave", "note"])
 
 
-SYNTH_WAVES = tuple(w for w in WAVES if w != "clip")      # a recording is not a wave the synth can make
+def _moves(moves):
+    """Checks tweak()'s moves the way the engine will, so a typo is caught even with no box attached."""
+    errors = []
+    check_moves(moves, errors, "tweak")
+    if errors:
+        raise ValueError(errors[0])
+
+
+SYNTH_WAVES = tuple(w for w in WAVES if w not in ("clip", "kit"))   # a recording or a kit drum is not a wave to pick
 
 
 class Sound:
@@ -84,6 +93,7 @@ class Sound:
             raise ValueError("%s is a recording, so it has no wave to change" % self.name)
         if _engine:
             _engine.project["sounds"][self.name]["wave"] = value
+            _engine.sounds_changed()
 
     waveform = _refused(_no_sound_setting, "waveform")
     frequency = _refused(_no_sound_setting, "frequency")
@@ -92,12 +102,45 @@ class Sound:
     decay_ms = _refused(_no_sound_setting, "decay_ms")
     attack_ms = _refused(_no_sound_setting, "attack_ms")
 
+    @property
+    def note(self):
+        """The note name it plays, like "C3", or None when its pitch was set in Hz."""
+        return _engine.project["sounds"][self.name].get("note") if _engine else None
+
+    @note.setter
+    def note(self, value):
+        """A note name ("C3", "F#2", "Bb4"; A4 is 440 Hz). A number is Hz, the same as .pitch."""
+        if isinstance(value, (int, float)) and not isinstance(value, bool):
+            self.pitch = value
+            return
+        if value is not None:
+            note_hz(value)                         # a name it can't read raises here, with or without a box
+        if _engine:
+            _engine.set_note(self.name, value)
+
     def __getattr__(self, attr):      # only called for names that don't exist: a friendly typo message
         _no_sound_setting(attr)
 
-    def play(self):
+    def play(self, note=None):
+        """Play it once. play("E3") (or play(330), in Hz) plays that note and leaves the sound as it is."""
+        if note is None:
+            if _engine:
+                _engine.play_sound(self.name)
+            return
+        pitch = note_hz(note)
         if _engine:
-            _engine.play_sound(self.name)
+            _engine.play_sound(self.name, pitch)
+
+    def stop(self):
+        """Let go of its held notes (a hold sound fades out by its release)."""
+        if _engine:
+            _engine.stop_sound(self.name)
+
+    def tweak(self, **moves):
+        """Word knobs, each a step from -3 to 3: bright, punch, length, space, fat. Changes the sound as it is now."""
+        _moves(moves)
+        if _engine:
+            _engine.tweak_sound(self.name, moves)
 
 
 class Sounds:
@@ -108,6 +151,20 @@ class Sounds:
 
     def names(self):
         return list(_engine.project["sounds"]) if _engine else []
+
+    def make(self, name, like, note=None, **moves):
+        """Make the sound called name (or remake it) from a preset: box.sounds.make("bass", like="pluck_bass",
+        note="C2"). Moves can follow: bright=1. Put it on a pad with box.pads.assign. Returns the sound."""
+        err = preset_error(like, "like")
+        if err and _engine:
+            raise ValueError(err)
+        if note is not None:
+            note_hz(note)
+        if moves:
+            _moves(moves)
+        if _engine:
+            _engine.make_sound(name, like, note, moves)
+        return Sound(name)
 
     def __contains__(self, name):
         return bool(_engine) and name in _engine.project["sounds"]

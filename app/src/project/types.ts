@@ -1,26 +1,36 @@
 // project.json, as the app sees it. Mirror of firmware/CIRCUITPY/lib/box/project.py and docs/project-format.md.
-export type Wave = 'sine' | 'triangle' | 'square' | 'saw' | 'noise' | 'clip';
+export type Wave = 'sine' | 'triangle' | 'square' | 'saw' | 'pulse' | 'noise' | 'clip' | 'kit';
+
+/** How tone_hz filters a synth wave: "low" keeps what is under it (the default), "high" what is over it, "band" what is near it. */
+export type FilterMode = 'low' | 'high' | 'band';
 
 export interface Layer {
-  wave: Exclude<Wave, 'clip'>;
-  pitch: number;
+  wave: Exclude<Wave, 'clip' | 'kit'>;
+  pitch: number;                                   // Hz. With semis set, the box works it out from the main note instead
+  semis?: number;                                  // -24..24 half steps from the main note, so the layer stays in tune
   decay_ms: number;
   volume: number;
 }
 
 export interface SoundRecipe {
   wave: Wave;
-  pitch: number;                                   // Hz
-  drop?: { octaves: number; ms: number } | null;  // start this many octaves up, fall to pitch over ms
+  pitch: number;                                   // Hz. For wave "kit": the drum's root_hz plays it as made
+  note?: string;                                   // "C3", "F#2", "Bb4" (A4 = 440 Hz). When set it wins over pitch
+  like?: string;                                   // the preset it was made from (docs/presets.json): its fields are the base
+  drop?: { octaves: number; ms: number } | null;  // start this many octaves up (-4..6; below 0: start lower and rise), reach pitch over ms
   attack_ms?: number;
-  decay_ms: number;
-  tone_hz?: number;                                // low-pass cutoff, 0 = off
-  resonance?: number;
+  decay_ms: number;                                // for wave "kit": LENGTH, which can only make the drum shorter
+  tone_hz?: number;                                // filter cutoff, 0 = off
+  filter?: FilterMode;                             // synth waves only. Missing: "low"
+  resonance?: number;                              // at most 2 on a synth wave
+  hold?: boolean;                                  // a pad press holds the note at full level until the pad is let go
+  release_ms?: number;                             // 5..3000, default 150: the fade after a held note is let go
   volume: number;                                  // 0..1
   fx?: number;                                     // effect send 0..1
   layer?: Layer | null;
   choke?: string | null;                           // sounds in one choke group cut each other off
   clip?: string | null;                            // file in /sounds on the box, for wave "clip"
+  kit?: string;                                    // for wave "kit": a voice in firmware/CIRCUITPY/sounds/kit/kit.json
 }
 
 export interface Mapping {

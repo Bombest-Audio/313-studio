@@ -25,15 +25,78 @@ are `app/src/project/types.ts`. Change all three together.
 
 | Field | Default | Meaning |
 | --- | --- | --- |
-| `wave` | sine | sine, triangle, square, saw, noise, clip |
-| `pitch` | 220 | Hz. For noise it is where the hiss sits: the noise goes through a band at this pitch (up to 9900 Hz), so 8500 is a hat and 1300 a clap |
-| `drop` | null | `{"octaves": 2, "ms": 62}` = start 2 octaves up, fall to `pitch` in 62 ms (kick and tom punch) |
-| `attack_ms`, `decay_ms` | 1, 200 | Envelope; sustain is always 0, so every hit fades out by itself |
-| `tone_hz`, `resonance` | 0, 0.7 | Low-pass filter, 0 = off. `tone_hz` 0 to 20000, `resonance` 0.1 to 10. On noise, a tone replaces the band; with the tone off, `resonance` sets how narrow the band is |
+| `wave` | sine | sine, triangle, square, saw, pulse, noise, clip, kit. saw, square and pulse (a 25% pulse) are band-limited: one 512-sample table per octave, picked from the note's pitch, so they stay clean up high |
+| `pitch` | 220 | Hz. For noise it is where the hiss sits: the noise goes through a band at this pitch (up to 9700 Hz), so 8500 is a hat and 1300 a clap |
+| `note` | null | A note name instead of Hz: "C3", "F#2", "Bb4" (A4 = 440 Hz, C4 is middle C). With both, `note` wins and `pitch` becomes its Hz. Never a MIDI number |
+| `like` | null | A preset from `docs/presets.json` (on the box: `lib/box/presets.py`). Its fields are the base and the sound's own fields go on top. A name that is not a preset is refused with the closest one |
+| `drop` | null | `{"octaves": 2, "ms": 62}` = start 2 octaves up, fall to `pitch` in 62 ms, fast then slow (kick and tom punch). `octaves` is -4 to 6: below 0 the pitch starts low and rises to the note (a riser) |
+| `attack_ms`, `decay_ms` | 1, 200 | `decay_ms` is the time to fall 60 dB after the attack. Every hit fades out by itself, and a re-hit or a choke cuts it in 20 ms |
+| `hold`, `release_ms` | false, 150 | `hold: true`: a pad press stays at full level until the pad is let go, then fades over `release_ms` (5 to 3000). Played from code or the beat, a held sound plays for at most `decay_ms`. A re-hit of the pad lets go of its last note; nothing holds longer than 10 s. At most 12 held voices sound at once, counting ones still fading; past that the oldest end in 20 ms, so the drums always have channels |
+| `tone_hz`, `resonance` | 0, 0.7 | Filter, 0 = off. `tone_hz` 0 to 20000 (the box plays at most 9700), `resonance` 0.1 to 10, but at most 2 on a synth wave (more clips inside the filter whatever the volume). On noise, a tone replaces the band; with the tone off, `resonance` sets how narrow the band is |
+| `filter` | low | What `tone_hz` does on a synth wave: `low` keeps what is under it, `high` what is over it (thin, no bass), `band` what is near it (nasal, like a phone) |
 | `volume`, `fx` | 0.8, 0 | Level, and effect send: how much of this sound goes into the echo (0 to 1), on top of the echo `fx.echo.mix` puts on everything. Recorded clips have no send |
-| `layer` | null | A second voice: `{"wave", "pitch", "decay_ms", "volume"}` (snare = sine body + noise). A noise layer gets its own band at its pitch |
+| `layer` | null | A second voice: `{"wave", "pitch", "decay_ms", "volume"}` (snare = sine body + noise). A noise layer gets its own band at its pitch. With `"semis"` (-24 to 24, may have decimals: 0.1 is a slight detune) the layer follows the main note at that interval instead of `pitch`, so changing the note keeps it in tune |
 | `choke` | null | Sounds sharing a choke group cut each other off (closed hat stops open hat) |
 | `clip` | null | File in `/sounds/` for wave `clip` (22,050 Hz mono 16-bit WAV, about 88 KB per 2 s). The mixer refuses any other rate: the box logs it and plays on |
+| `kit` | null | The drum for wave `kit`: one of the voices in `/sounds/kit/kit.json` (below) |
+
+### Edits: `moves` (never stored)
+
+A sound sent by the app or written by `box.sounds.make` may carry `"moves": {"bright": 1, "length": -1}`: word knobs,
+each a whole step from -3 to 3, applied once to the sound's fields after `like`, then dropped. They change the sound as
+it is now, never a preset, in this order:
+
+| Move | Changes |
+| --- | --- |
+| `bright` | `tone_hz` times 2^(0.5 m) (40 to 9700). The tone off is already as bright as it gets: brighter leaves it off, darker starts from 9700 Hz |
+| `punch` | `attack_ms` shorter for m > 0 (times 0.5^m), longer for m < 0; `decay_ms` times 0.9^m; m > 0 also adds 0.25 m octaves to a falling `drop` |
+| `length` | `decay_ms` and `release_ms` times 1.6^m |
+| `space` | `fx` plus 0.15 m (0 to 1) |
+| `fat` | m > 0: the layer gets 0.35 m louder, or a new layer 12 half steps down at 0.35 m; m < 0: no layer. Not on a kit drum or a recording |
+
+Lower and higher are not moves: they are a new `note`. `firmware/tests/fixtures/sound_moves.json` holds the cases the
+box (`lib/box/notes.py`) and the app (`app/src/project/soundRecipe.ts`) must both get right.
+
+Noise never repeats: it is a 4,096-sample white table played one sample at a time, times a 1,024-sample one as a ring
+(`lib/box/sound.py`).
+
+## Kit drums
+
+`{"wave": "kit", "kit": "snare", "pitch": 190, "decay_ms": 400, "volume": 0.8, "tone_hz": 0, "choke": null}` plays a
+drum baked on a computer (`firmware/tools/drumlab`). Only these fields count; a kit drum has no `layer`.
+
+| Field | Default | Meaning |
+| --- | --- | --- |
+| `kit` | | One of the voices in `kit.json`. Anything else is refused, and the message names the closest drum |
+| `pitch` | the drum's `root_hz` | Plays every note `pitch / root_hz` times faster (0.5 to 2). The ring noise keeps its speed |
+| `decay_ms` | the drum's `length_ms` | Only shortens: under `length_ms`, every note of the hit lets go at `decay_ms` (20 ms release) |
+| `tone_hz` | 0 | Above 0, a low-pass at `tone_hz` (at most 9700), Q 0.7, on each note with no filter of its own |
+| `volume` | 0.8 | Multiplies the drum's `level` and each note's `level` |
+
+The box reads `/sounds/kit/kit.json` and only the tables its sounds play when the project loads, never on a hit
+(`lib/box/kit.py`). A missing or broken kit does not stop the box: kit drums play a short blip and the console says
+so once. `firmware/sounds-preview/<drum>.wav` (not on the box) is each drum at its root pitch, full length and level,
+for the app's preview and `tools/starter_levels.py`.
+
+`/sounds/kit/<table>.wav` are mono 16-bit PCM at 22,050 Hz, each a baked synthio waveform (2 to 16,384 samples); a
+table two drums share is stored once. `kit.json`:
+
+```json
+{"version": 1, "rate": 22050,
+ "tables": {"<table>": {"file": "<table>.wav", "length": 3517, "loop_start": 3076, "loop_end": 3517}},
+ "voices": {"<drum>": {"root_hz": 49.8, "length_ms": 1063, "choke": "hats" | null, "level": 0.26,
+   "notes": [{"table": "<table>", "frequency": 50.0, "level": 0.8,
+              "amp": null | LFO, "bend": null | LFO, "gate_ms": 1063, "release_ms": 20,
+              "filter": null | {"mode": "LOW_PASS" | "HIGH_PASS" | "BAND_PASS", "hz": 1100, "q": 1.5},
+              "ring": null | {"table": "<table>", "hz": 28.53}}]}}}
+```
+
+Each note is one `synthio.Note`: the table with its loop points, at `frequency`; `Envelope(attack 0, decay gate_ms,
+sustain 0, release release_ms)`; the filter as a `Biquad`; the ring as `ring_waveform` and `ring_frequency`. An LFO is
+`{"table": [33 whole numbers], "rate", "scale", "offset", "phase_offset"}`, played once with interpolation. The
+amplitude is the amp LFO with its scale and offset times the level, or the level as a plain number. `phase_offset` is
+used as given, held at or above minus one control block so the first read never falls before the table. 1 to 4 notes
+per drum. These are the meanings `tools/drumlab/boxsim/run_box.py` plays.
 
 ## Targets and actions
 

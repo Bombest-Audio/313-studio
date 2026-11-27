@@ -147,7 +147,7 @@ try {
   await open('Sounds');
   await button('New sound from this one').click();
   await page.getByRole('heading', { name: 'my sound' }).waitFor();
-  await page.locator('.slider input[type=range]').first().fill('99');
+  await page.locator('.slider input[type=range]').first().fill('12');      // the starter kick is a kit drum: pitch is in half steps
   await open('Controls');
   await page.locator('.soundlist').getByRole('button', { name: 'my sound', exact: true }).click();
   await open('Beat');
@@ -155,7 +155,7 @@ try {
   await page.locator('button[aria-label="snare, step 2"]').click();
   await save();
   let p = await project();
-  check(p.pads[0] === 'my_sound' && p.sounds.my_sound.pitch === 99, 'a new sound keeps its changes and its pad on the virtual box');
+  check(p.pads[0] === 'my_sound' && p.sounds.my_sound.pitch === 99.54, 'a new sound keeps its changes and its pad on the virtual box');
   check(p.beat.patterns[0].snare[1] === 'x' && p.beat.patterns[0].my_sound[1] === 'x', 'the beat is kept, with the new sound in it');
   const before = JSON.stringify(p.beat.patterns);
 
@@ -173,14 +173,14 @@ try {
   await open('Sounds');
   await button('New sound from this one').click();
   await page.getByRole('heading', { name: 'my sound 2' }).waitFor();
-  await page.locator('.slider input[type=range]').first().fill('77');
+  await page.locator('.slider input[type=range]').first().fill('-5');
   await open('Controls');
   await page.locator('.pads button').nth(5).click();
   await page.locator('.soundlist').getByRole('button', { name: 'my sound 2', exact: true }).click();
   await page.waitForTimeout(1000);
   await save();
   p = await project();
-  check(p.sounds.my_sound_2?.pitch === 77 && p.pads.includes('my_sound_2'), 'a new sound goes on a pad of a real box');
+  check(p.sounds.my_sound_2?.pitch === 37.28 && p.pads.includes('my_sound_2'), 'a new sound goes on a pad of a real box');
   await page.locator('li[aria-label="Mission 2: Your sound, done"]').waitFor({ timeout: 5000 });
   check(true, 'mission 2 ticks on a real box');
   const ours = p.brief.team;
@@ -357,7 +357,7 @@ try {
   check(!(await page.evaluate(() => window.__sent.some((text) => text.includes('"set"')))), 'changes here are not sent to their box');
   await save();
   const onBox = await boxProject();
-  check(onBox.brief.team === ours && onBox.sounds.my_sound.pitch === 99 && !onBox.sounds.theirs, 'Save to box puts our project on it');
+  check(onBox.brief.team === ours && onBox.sounds.my_sound.pitch === 99.54 && !onBox.sounds.theirs, 'Save to box puts our project on it');
   check(onBox.beat.tempo === last.beat.tempo && JSON.stringify(onBox.beat.patterns) === JSON.stringify((await project()).beat.patterns) && JSON.stringify(onBox.beat) !== JSON.stringify(last.beat), 'with our beat, not theirs');
   check(!(await says(note)), 'and the note goes away');
   check(await page.locator('li[aria-label="Mission 2: Your sound, done"]').isVisible(), 'earned missions stay');

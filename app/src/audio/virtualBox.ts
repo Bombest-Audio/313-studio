@@ -1,5 +1,7 @@
 // The virtual box: plays sound recipes through the Chromebook speaker with Web Audio, so teammates can work
 // without the hardware. A close preview of the box's synthio voice, not an exact match (the UI says so).
+// Kit drums play the box's own render of each drum (firmware/sounds-preview/<drum>.wav) instead of a synth voice.
+import { KIT, kitRatio, pitchOfRecipe, RELEASE as HOLD_RELEASE, TONE_TOP, type Kit } from '../project/soundRecipe';
 import type { Layer, SoundRecipe } from '../project/types';
 import {
   dirtCurve, dirtSettings, ECHO_RANGE, echoCurve, echoFeedback, echoGains, echoSamples, LOUD_RANGE, loudCurve, loudGain, MAX_GAIN, MAX_NOTES, NOTE_PEAK,
@@ -9,7 +11,9 @@ import {
 import { BOX_RATE, decodeWav } from './wav';
 
 export interface VoicePlan {
-  type: OscillatorType | 'noise';
+  type: OscillatorType | 'noise';      // what to fall back to where there is no PeriodicWave
+  wave: BandWave | 'sine' | 'triangle' | 'noise';
+  band: number | null;                 // saw, square and pulse: which of the box's band-limited tables (bandOf)
   startHz: number;
   endHz: number;
   dropSeconds: number;
@@ -17,44 +21,120 @@ export interface VoicePlan {
   decay: number;
   gain: number;
   lowpassHz: number | null;
-  bandpassHz: number | null;           // noise with the tone off: a band at its pitch, like the box (lib/box/sound.py)
+  highpassHz: number | null;           // filter "high"
+  bandpassHz: number | null;           // filter "band", or noise with the tone off: a band at its pitch, like the box (lib/box/sound.py)
   q: number;
+  hold: boolean;                       // stays at full level until let go (recipe "hold")
+  release: number;                     // seconds: how long a held note takes to fall 60 dB once let go
 }
 
-/** The highest band centre the box can play: just under half its sample rate. Same as NOISE_TOP in lib/box/sound.py. */
-export const NOISE_TOP = 9900;
+// ---------- band-limited waves: the same tables the box plays (lib/box/notes.py band() and harmonics()) ----------
+
+/** The waves the box plays from band-limited tables, one table per octave band. */
+export type BandWave = 'saw' | 'square' | 'pulse';
+export const BAND_WAVES: BandWave[] = ['saw', 'square', 'pulse'];
+/** The top note of each band, in Hz: a note plays from the first band whose top is at or over its target pitch. */
+export const BAND_TOPS = [110, 220, 440, 880, 1760, 3520];
+/** Every harmonic of a band's top note stays under this, so nothing folds back from above half the box's rate. */
+export const HARMONIC_TOP = 9000;
+/** Above this even the second harmonic would pass HARMONIC_TOP: the note plays a sine. */
+export const SINE_ABOVE = 4400;
+/** The pulse wave is high for this part of each cycle. */
+export const PULSE_DUTY = 0.25;
+
+/** Which band a note plays from, by its target pitch (where a drop or rise ends): 0 to 5, or BAND_TOPS.length for
+ *  "play a sine". */
+export function bandOf(hz: number): number {
+  if (hz > SINE_ABOVE) return BAND_TOPS.length;
+  const i = BAND_TOPS.findIndex((top) => hz <= top);
+  return i < 0 ? BAND_TOPS.length - 1 : i;
+}
+
+/** How many harmonics a band's table has. A square keeps only the odd ones of these. */
+export const harmonicsIn = (band: number) => Math.floor(HARMONIC_TOP / BAND_TOPS[band]);
+
+/** A band's table as a PeriodicWave series (index = harmonic): 1/k for a saw, odd 1/k for a square, cosines of
+ *  sin(pi k d)/k for the pulse, each Lanczos-smoothed so the top does not ring. Web Audio scales it to full level. */
+export function bandSeries(wave: BandWave, band: number): { real: Float32Array; imag: Float32Array } {
+  const top = harmonicsIn(band);
+  const real = new Float32Array(top + 1);
+  const imag = new Float32Array(top + 1);
+  for (let k = 1; k <= top; k++) {
+    if (wave === 'square' && k % 2 === 0) continue;
+    const x = (Math.PI * k) / (top + 1);
+    const sigma = Math.sin(x) / x;
+    if (wave === 'pulse') real[k] = (Math.sin(Math.PI * k * PULSE_DUTY) / k) * sigma;
+    else imag[k] = sigma / k;
+  }
+  return { real, imag };
+}
+
+/** A held note releases itself after this many seconds, so a lost let-go can never leave a drone. */
+export const HOLD_SAFETY = 10;
+/** At most this many held notes ring at once: one more lets the oldest go. */
+export const MAX_HELD = 12;
+
+/** The highest band centre and tone the box plays (its filters go wrong above this). Same as NOISE_TOP in lib/box/sound.py. */
+export const NOISE_TOP = TONE_TOP;
+/** A choke, a re-hit or a kit drum's LENGTH lets a note go over this long (release_time 0.02 in lib/box/sound.py). */
+export const RELEASE = 0.02;
+/** A pitch drop of `ms` falls with a time constant of ms / this (drop_points in lib/box/sound.py: tau = ms / 3). */
+export const DROP_TAUS = 3;
+/** decay_ms is a T60: over it the level falls by 60 dB, which is e to the minus this. */
+const T60 = 3 * Math.LN10;
 const NOISE_Q = 0.7;                   // a noise layer's band width, as on the box
 
 function noiseBand(wave: string, pitch: number, toneHz?: number): number | null {
   return wave === 'noise' && !toneHz ? Math.min(Math.max(pitch, 30), NOISE_TOP) : null;
 }
 
-/** Pure: recipe -> what to schedule. Tested in test/virtualBox.test.ts. */
+const oscType = (wave: string): VoicePlan['type'] =>
+  wave === 'saw' ? 'sawtooth' : wave === 'pulse' ? 'square' : (wave as VoicePlan['type']);
+const bandFor = (wave: string, hz: number) => ((BAND_WAVES as string[]).includes(wave) ? bandOf(hz) : null);
+/** A band-limited wave too high for any band plays a sine, as on the box. */
+const voiceOf = (wave: string, band: number | null) => (band === BAND_TOPS.length ? 'sine' : wave);
+
+/** Pure: recipe -> what to schedule. Tested in test/virtualBox.test.ts. A kit drum is planned by planKit instead. */
 export function planVoices(r: SoundRecipe): VoicePlan[] {
-  if (r.wave === 'clip') return [];
+  if (r.wave === 'clip' || r.wave === 'kit') return [];
+  const pitch = pitchOfRecipe(r);
+  const tone = r.tone_hz ? Math.min(r.tone_hz, NOISE_TOP) : null;
+  // The tone filter's mode. Noise with the tone off keeps its band at its pitch, whatever the mode
+  const mode = r.filter ?? 'low';
+  const band = bandFor(r.wave, pitch);                     // from the target pitch: where a drop or a rise ends
+  const wave = voiceOf(r.wave, band);
   const main: VoicePlan = {
-    type: r.wave === 'saw' ? 'sawtooth' : r.wave,
-    startHz: r.drop && r.drop.octaves > 0 ? r.pitch * 2 ** r.drop.octaves : r.pitch,
-    endHz: r.pitch,
+    type: oscType(wave),
+    wave: wave as VoicePlan['wave'],
+    band: wave === 'sine' ? null : band,
+    startHz: r.drop && r.drop.octaves !== 0 ? pitch * 2 ** r.drop.octaves : pitch,
+    endHz: pitch,
     dropSeconds: r.drop ? r.drop.ms / 1000 : 0,
     attack: Math.max(r.attack_ms ?? 1, 0.5) / 1000,
     decay: Math.max(r.decay_ms, 5) / 1000,
     gain: r.volume,
-    lowpassHz: r.tone_hz ? r.tone_hz : null,
-    bandpassHz: noiseBand(r.wave, r.pitch, r.tone_hz),
+    lowpassHz: tone && mode === 'low' ? tone : null,
+    highpassHz: tone && mode === 'high' ? tone : null,
+    bandpassHz: tone && mode === 'band' ? tone : noiseBand(r.wave, pitch, r.tone_hz),
     q: r.resonance ?? 0.7,
+    hold: r.hold === true,
+    release: (r.release_ms ?? HOLD_RELEASE.fallback) / 1000,
   };
   const out = [main];
-  if (r.layer) out.push(layerPlan(r.layer));
+  if (r.layer) out.push(layerPlan(r.layer, pitch));
   return out;
 }
 
-function layerPlan(l: Layer): VoicePlan {
+/** A layer with semis follows the main note at that interval, so moving the note keeps the layer in tune. */
+function layerPlan(l: Layer, mainHz: number): VoicePlan {
+  const hz = typeof l.semis === 'number' ? Math.min(12000, Math.max(20, mainHz * 2 ** (l.semis / 12))) : l.pitch;
+  const band = bandFor(l.wave, hz);
+  const wave = voiceOf(l.wave, band);
   return {
-    type: l.wave === 'saw' ? 'sawtooth' : l.wave,
-    startHz: l.pitch, endHz: l.pitch, dropSeconds: 0,
+    type: oscType(wave), wave: wave as VoicePlan['wave'], band: wave === 'sine' ? null : band,
+    startHz: hz, endHz: hz, dropSeconds: 0,
     attack: 0.001, decay: Math.max(l.decay_ms, 5) / 1000, gain: l.volume,
-    lowpassHz: null, bandpassHz: noiseBand(l.wave, l.pitch), q: NOISE_Q,
+    lowpassHz: null, highpassHz: null, bandpassHz: noiseBand(l.wave, hz), q: NOISE_Q, hold: false, release: RELEASE,
   };
 }
 
@@ -64,6 +144,8 @@ function layerPlan(l: Layer): VoicePlan {
  *  Effects that are left out stay as they were. */
 export interface Hit {
   name?: string;                       // a sound lets go of its own last hit, like on the box
+  held?: boolean;                      // held down: a "hold" sound stays until stop(name) or letGoPad(pad). Otherwise it holds for decay_ms
+  pad?: number;                        // the pad that holds it, so that pad coming up lets it go
   at?: number;                         // ms from now; a beat step arrives a little early and waits its turn
   volume?: number;                     // the box volume, 0..1. Missing: the page plays this sound, not the box
   echo?: EchoSetting;
@@ -75,30 +157,83 @@ export interface Hit {
 export interface Ring {
   start: number;
   attack: number;
-  decay: number;
+  decay: number;                       // the T60: the note is 60 dB down this long after its attack
   letGo: boolean;                      // released on the box, so a new note may take its place
-  fall: { from: number; level: number } | null;   // let go during its attack: it falls from this level
+  fall: { from: number; level: number } | null;   // let go while it rang: it falls from this level to 0 over RELEASE
+  /** A held note: full level after its attack until `until` (let go, the 10 s safety, or decay_ms when no pad holds it),
+   *  then 60 dB down over `release` seconds. */
+  hold?: { until: number; release: number };
 }
 
-/** How loud a ringing note is at a time, 0 to 1 of its own peak. */
+/** How loud a ringing note is at a time, 0 to 1 of its own peak: a straight rise, then an exponential fall. A held note
+ *  stays at full level, then falls exponentially over its release. */
 export function ringLevel(ring: Ring, time: number): number {
-  if (time <= ring.start) return 0;
-  if (ring.fall && time >= ring.fall.from) return Math.max(0, ring.fall.level - (time - ring.fall.from) / ring.decay);
+  if (time <= ring.start || time >= ringEnd(ring)) return 0;
+  const fallFrom = ring.fall ? ring.fall.from : ring.hold ? ring.hold.until : Infinity;
+  if (time >= fallFrom) {
+    const level = ring.fall ? ring.fall.level : 1;
+    if (ring.hold) return level * Math.exp((-T60 * (time - fallFrom)) / ring.hold.release);
+    return Math.max(0, level * (1 - (time - fallFrom) / RELEASE));
+  }
   const age = time - ring.start;
   if (age < ring.attack) return age / ring.attack;
-  return Math.max(0, 1 - (age - ring.attack) / ring.decay);
+  if (ring.hold) return 1;
+  return Math.exp((-T60 * (age - ring.attack)) / ring.decay);
 }
 
-export const ringEnd = (ring: Ring) => ring.fall ? ring.fall.from + ring.fall.level * ring.decay : ring.start + ring.attack + ring.decay;
+export const ringEnd = (ring: Ring) => {
+  const over = ring.hold ? ring.hold.release : RELEASE;
+  if (ring.fall) return ring.fall.from + over;
+  return ring.hold ? ring.hold.until + ring.hold.release : ring.start + ring.attack + ring.decay;
+};
 
 /**
- * Let go of a note, as synthio does (release in shared-module/synthio/__init__.c). The box's notes have a release time
- * equal to their decay time (envelope in lib/box/sound.py), so a note that is already falling keeps falling as it was:
- * a re-hit or a choke does not cut it. Only a note still in its attack changes. It starts to fall from where it is.
+ * Let go of a note, as the box does on a re-hit or a choke: its release time is 20 ms (envelope in lib/box/sound.py),
+ * so a ringing note falls from where it is to silence in RELEASE. A held note falls over its own release instead. A note
+ * that has not started yet still plays, and a second let go changes nothing.
  */
 export function letGo(ring: Ring, time: number) {
   ring.letGo = true;
-  if (!ring.fall && time > ring.start && time < ring.start + ring.attack) ring.fall = { from: time, level: ringLevel(ring, time) };
+  if (ring.hold && time >= ring.hold.until) return;           // already on its way out
+  if (!ring.fall && time > ring.start && time < ringEnd(ring)) ring.fall = { from: time, level: ringLevel(ring, time) };
+}
+
+/** What a kit drum hit plays: its preview at a speed, a level, maybe cut short and darker. Times are in seconds. */
+export interface KitPlan {
+  drum: string;
+  rate: number;                        // pitch / root_hz, 0.5..2: the box moves every note's frequency by it
+  gain: number;                        // the recipe volume (the drum's own level is already in its preview)
+  cutAt: number | null;                // LENGTH shorter than the drum: let go here, over RELEASE. Null: plays as made
+  lowpassHz: number | null;            // tone_hz above 0, at most NOISE_TOP
+}
+
+/** Pure: a kit recipe -> what to play. Null for a drum the kit does not have. */
+export function planKit(r: SoundRecipe, kit: Kit = KIT): KitPlan | null {
+  const voice = r.kit ? kit.voices[r.kit] : undefined;
+  if (r.wave !== 'kit' || !voice) return null;
+  return {
+    drum: r.kit!,
+    rate: kitRatio(r, voice),
+    gain: Math.min(1, Math.max(0, r.volume)),
+    cutAt: Number.isFinite(r.decay_ms) && r.decay_ms < voice.length_ms ? Math.max(0, r.decay_ms) / 1000 : null,
+    lowpassHz: r.tone_hz && r.tone_hz > 0 ? Math.min(r.tone_hz, NOISE_TOP) : null,
+  };
+}
+
+// The box's render of each kit drum, at its root pitch, full length, with its level (firmware/sounds-preview).
+// A glob, so a drum with no preview yet is simply silent here rather than breaking the build.
+const PREVIEWS = import.meta.glob<string>('../../../firmware/sounds-preview/*.wav', { eager: true, query: '?url', import: 'default' });
+
+/** Fetch a drum's preview WAV. Null when there is none or it does not load. */
+export async function fetchPreview(drum: string): Promise<Uint8Array | null> {
+  const url = Object.entries(PREVIEWS).find(([path]) => path.endsWith(`/${drum}.wav`))?.[1];
+  if (!url) return null;
+  try {
+    const res = await fetch(url);
+    return res.ok ? new Uint8Array(await res.arrayBuffer()) : null;
+  } catch {
+    return null;
+  }
 }
 
 /** Which note makes room for a new one when all 24 are ringing: the quietest that was let go. Null: the new one is not
@@ -111,7 +246,20 @@ export function noteToReplace<R extends Ring>(rings: R[], time: number): R | nul
 
 interface LiveClip { start: number; end: number; src: AudioBufferSourceNode; gain: GainNode }
 
-interface LiveRing extends Ring { name: string; choke: string | null; env: GainNode; stop: (at: number) => void }
+interface LiveRing extends Ring { name: string; pad: number | null; choke: string | null; env: GainNode; stop: (at: number) => void }
+
+/** Start a ringing note's fall from `t` on its gain: 20 ms straight down, or a held note's exponential release. */
+function scheduleFall(ring: LiveRing, t: number) {
+  ring.env.gain.cancelAndHoldAtTime(t);          // keeps the part of the rise before t. cancelScheduledValues would drop it all
+  if (ring.hold) ring.env.gain.setTargetAtTime(0, t, ring.hold.release / T60);
+  else ring.env.gain.linearRampToValueAtTime(0, ringEnd(ring));
+  ring.stop(ringEnd(ring) + 0.01);
+}
+
+interface LiveKit {
+  name: string; choke: string | null; start: number; end: number; env: GainNode; src: AudioBufferSourceNode;
+  level: (t: number) => number;        // its gain at a time, so a let go can start a ramp from exactly there
+}
 
 // One full-volume note leaves the box at NOTE_PEAK of full scale, so drive and the mix-down get the level they get there.
 // The last gain brings the whole box to a comfortable level for a Chromebook speaker.
@@ -120,6 +268,7 @@ const MASTER = 0.35 / NOTE_PEAK;
 // preview on the page stays clean and does not jump in level.
 const PAGE_VOLUME = 1 / MAX_GAIN;
 const Q_MIN = 0.1;                     // the least resonance project.py lets into a project
+const KIT_Q = 0.7;                     // the tone filter a kit drum gets (a plain ratio, like the box)
 // Time constants, in seconds. Settings change fast, but without a click.
 const FADE = 0.004;
 const CUT = 0.002;
@@ -141,19 +290,29 @@ interface Parts {
   wet: GainNode;
   volume: GainNode;                    // the box volume's boost: the synth's effects and the clips both go through it
   loud: WaveShaperNode;                // then the loud stage's soft clip
+  kit: GainNode;                       // kit previews land here: full scale in, the synth's level out
   noise: AudioBuffer;
 }
 
 export class VirtualBox {
   private parts: Parts | null = null;
   private rings: LiveRing[] = [];
+  private kits: LiveKit[] = [];
   private dirt: { key: string; fade: GainNode; shaper: WaveShaperNode } | null = null;
   private echo: EchoSetting = { mix: 0, seconds: 0.25, feedback: 0 };
   private clips: LiveClip[] = [];      // the recording that plays, and a beat step's that waits its turn
   private page: VirtualBox | null = null;
   private buffers = new WeakMap<Uint8Array, AudioBuffer>();
+  private waves = new Map<string, PeriodicWave>();
 
-  constructor(private makeContext: () => AudioContext = () => new AudioContext(), private volume = 1) {}
+  constructor(
+    private makeContext: () => AudioContext = () => new AudioContext(),
+    private loadPreview: (drum: string) => Promise<Uint8Array | null> = fetchPreview,
+    private kit: Kit = KIT,
+    private previews = new Map<string, Promise<AudioBuffer | null>>(),
+    private ready = new Map<string, AudioBuffer | null>(),
+    private volume = 1,
+  ) {}
 
   /** The box's path: synth -> drive -> lo-fi -> echo -> volume -> loud. Clips join at the volume. */
   private ensure(): Parts {
@@ -177,8 +336,9 @@ export class VirtualBox {
       ctx, synth: gain(NOTE_PEAK / SYNTH_RANGE), dirty: gain(1), dry: gain(gains.dry), feed: gain(gains.feed), gate: gain(1),
       delay: ctx.createDelay(1), back: gain(echoFeedback(this.echo.feedback)), wet: gain(gains.wet),
       volume: gain(loudGain(this.volume) / LOUD_RANGE), loud: ctx.createWaveShaper(),
-      noise: ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate),
+      kit: gain(1 / NOTE_PEAK), noise: ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate),
     };
+    parts.kit.connect(parts.synth);
     parts.delay.delayTime.value = loopSeconds(ctx, this.echo.seconds);
     const wait = ctx.createDelay(1);
     wait.delayTime.value = BLOCK / ctx.sampleRate;
@@ -203,15 +363,39 @@ export class VirtualBox {
   unlock() {
     try {
       void this.ensure().ctx.resume();
+      for (const drum of this.kit.names) void this.preview(drum);   // so the first hit of each drum is on time
     } catch {
       /* no audio here: the rest still works */
     }
   }
 
+  /** A drum's preview as an AudioBuffer, loaded once. The page's own box shares the cache. */
+  private preview(drum: string): Promise<AudioBuffer | null> {
+    let known = this.previews.get(drum);
+    if (!known) {
+      const { ctx } = this.ensure();
+      known = this.loadPreview(drum).then((wav) => {
+        const sound = wav ? decodeWav(wav) : null;
+        let buffer: AudioBuffer | null = null;
+        if (sound?.samples.length) {
+          buffer = ctx.createBuffer(1, sound.samples.length, sound.rate);
+          buffer.getChannelData(0).set(sound.samples);
+        }
+        this.ready.set(drum, buffer);
+        return buffer;
+      }, () => {
+        this.ready.set(drum, null);
+        return null;
+      });
+      this.previews.set(drum, known);
+    }
+    return known;
+  }
+
   play(recipe: SoundRecipe, hit: Hit = {}) {
     const { ctx } = this.ensure();
     if (hit.volume === undefined) {
-      this.page ??= new VirtualBox(() => ctx, PAGE_VOLUME);
+      this.page ??= new VirtualBox(() => ctx, this.loadPreview, this.kit, this.previews, this.ready, PAGE_VOLUME);
       this.page.play(recipe, { ...hit, volume: PAGE_VOLUME });
       return;
     }
@@ -229,7 +413,98 @@ export class VirtualBox {
     const name = hit.name ?? '';
     const choke = recipe.choke ?? null;
     this.release(name, choke, t);
-    for (const v of planVoices(recipe)) this.note(v, name, choke, t);
+    if (recipe.wave === 'kit') {
+      const plan = planKit(recipe, this.kit);
+      if (plan) this.drum(plan, name, choke, t);
+      return;
+    }
+    const held = hit.held === true || hit.pad !== undefined;
+    for (const v of planVoices(recipe)) this.note(v, name, hit.pad ?? null, choke, t, held);
+  }
+
+  /** Let go of a sound's held notes (code stopped it, or the page's play button came up): each falls over its
+   *  release_ms. Notes that do not hold are left to ring out. */
+  stop(name: string) {
+    this.page?.stop(name);
+    this.letGoWhere((ring) => ring.name === name);
+  }
+
+  /** A pad came up on the pretend box: the held notes it started fall over their release_ms. */
+  letGoPad(pad: number) {
+    this.page?.letGoPad(pad);
+    this.letGoWhere((ring) => ring.pad === pad);
+  }
+
+  private letGoWhere(which: (ring: LiveRing) => boolean) {
+    if (!this.parts) return;
+    const t = this.parts.ctx.currentTime;
+    for (const ring of this.rings) {
+      if (!which(ring) || !ring.hold || ring.fall || t >= ring.hold.until) continue;
+      letGo(ring, t);
+      if (ring.fall) scheduleFall(ring, t);
+    }
+  }
+
+  /** The PeriodicWave for a band of a band-limited wave, made once. Null where Web Audio has none (then the plain type). */
+  private periodic(wave: BandWave, band: number): PeriodicWave | null {
+    const { ctx } = this.parts!;
+    if (typeof ctx.createPeriodicWave !== 'function') return null;
+    const key = `${wave}${band}`;
+    let made = this.waves.get(key);
+    if (!made) {
+      const { real, imag } = bandSeries(wave, band);
+      made = ctx.createPeriodicWave(real, imag);
+      this.waves.set(key, made);
+    }
+    return made;
+  }
+
+  /** Play a kit drum. Its preview may still be loading: then it plays as soon as it is here, if that is soon. */
+  private drum(plan: KitPlan, name: string, choke: string | null, t: number) {
+    const buffer = this.ready.get(plan.drum);
+    if (buffer !== undefined) {
+      if (buffer) this.startDrum(buffer, plan, name, choke, t);
+      return;
+    }
+    void this.preview(plan.drum).then((loaded) => {
+      const now = this.parts!.ctx.currentTime;
+      if (loaded && now < t + 0.15) this.startDrum(loaded, plan, name, choke, Math.max(t, now + 0.005));
+    });
+  }
+
+  private startDrum(buffer: AudioBuffer, plan: KitPlan, name: string, choke: string | null, t: number) {
+    const { ctx, kit } = this.parts!;
+    const src = ctx.createBufferSource();
+    src.buffer = buffer;
+    src.playbackRate.value = plan.rate;
+    const env = ctx.createGain();
+    env.gain.value = plan.gain;
+    env.gain.setValueAtTime(plan.gain, t);
+    let end = t + buffer.duration / plan.rate;
+    if (plan.cutAt !== null && t + plan.cutAt < end) {
+      env.gain.setValueAtTime(plan.gain, t + plan.cutAt);
+      env.gain.linearRampToValueAtTime(0, t + plan.cutAt + RELEASE);
+      end = t + plan.cutAt + RELEASE;
+    }
+    let node: AudioNode = src.connect(env);
+    if (plan.lowpassHz) {
+      const f = ctx.createBiquadFilter();
+      f.type = 'lowpass';
+      f.frequency.value = plan.lowpassHz;
+      f.Q.value = 20 * Math.log10(KIT_Q);       // Web Audio wants dB here, the box's Q is a plain ratio
+      node = node.connect(f);
+    }
+    node.connect(kit);
+    const cut = plan.cutAt === null ? Infinity : t + plan.cutAt;
+    const level = (at: number) => (at <= cut ? plan.gain : Math.max(0, plan.gain * (1 - (at - cut) / RELEASE)));
+    const mine: LiveKit = { name, choke, start: t, end, env, src, level };
+    src.onended = () => {
+      env.disconnect();
+      this.kits = this.kits.filter((k) => k !== mine);
+    };
+    src.start(t);
+    src.stop(end + 0.01);
+    this.kits.push(mine);
   }
 
   private setVolume(volume: number) {
@@ -280,21 +555,38 @@ export class VirtualBox {
     p.gate.gain.setTargetAtTime(1, now + GAP, GATE);
   }
 
-  /** The last hit of this sound, and any sound in its choke group, is let go as this one starts. */
+  /** The last hit of this sound, and any sound in its choke group, is let go as this one starts: it falls to silence
+   *  over RELEASE, like the box. */
   private release(name: string, choke: string | null, t: number) {
+    const mine = (x: { name: string; choke: string | null }) => x.name === name || (!!choke && x.choke === choke);
     this.rings = this.rings.filter((ring) => ringEnd(ring) > t);
     for (const ring of this.rings) {
-      if (ring.name !== name && !(choke && ring.choke === choke)) continue;
+      if (!mine(ring)) continue;
       const before = ring.fall;
       letGo(ring, t);
-      if (ring.fall === before) continue;
-      ring.env.gain.cancelAndHoldAtTime(t);        // keeps the part of the rise before t. cancelScheduledValues would drop it all
-      ring.env.gain.linearRampToValueAtTime(0, ringEnd(ring));
+      if (ring.fall !== before) scheduleFall(ring, t);
+    }
+    for (const hit of this.kits) {
+      if (!mine(hit) || hit.start >= t || hit.end <= t + RELEASE) continue;   // not started yet, or already on its way out
+      hit.env.gain.cancelAndHoldAtTime(t);
+      hit.env.gain.setValueAtTime(hit.level(t), t);   // or the ramp would start from the hit's own start, not from t
+      hit.env.gain.linearRampToValueAtTime(0, t + RELEASE);
+      hit.end = t + RELEASE;
+      hit.src.stop(hit.end + 0.01);
     }
   }
 
-  private note(v: VoicePlan, name: string, choke: string | null, t: number) {
+  private note(v: VoicePlan, name: string, pad: number | null, choke: string | null, t: number, held: boolean) {
     const { ctx, synth, noise } = this.parts!;
+    if (v.hold) {
+      // At most MAX_HELD held notes: one more lets the oldest still held go
+      const holding = this.rings.filter((ring) => ring.hold && !ring.fall && ring.hold.until > t && ringEnd(ring) > t);
+      if (holding.length >= MAX_HELD) {
+        const oldest = holding.reduce((a, b) => (b.start < a.start ? b : a));
+        letGo(oldest, t);
+        if (oldest.fall) scheduleFall(oldest, t);
+      }
+    }
     if (this.rings.length >= MAX_NOTES) {
       const old = noteToReplace(this.rings, t);
       if (!old) return;
@@ -307,7 +599,13 @@ export class VirtualBox {
     env.gain.value = 0;                // or it is at 1 until t, and a note cut before t would be held there
     env.gain.setValueAtTime(0, t);
     env.gain.linearRampToValueAtTime(v.gain, t + v.attack);
-    env.gain.linearRampToValueAtTime(0, t + v.attack + v.decay);
+    // A held note stays at full level while a pad holds it (at most HOLD_SAFETY), or for decay_ms when nothing does
+    // (code can never leave a drone). Then it falls 60 dB over its release.
+    const hold = v.hold ? { until: t + v.attack + (held ? HOLD_SAFETY : v.decay), release: Math.max(v.release, 0.005) } : undefined;
+    if (hold) {
+      env.gain.setValueAtTime(v.gain, hold.until);
+      env.gain.setTargetAtTime(0, hold.until, hold.release / T60);
+    } else env.gain.setTargetAtTime(0, t + v.attack, v.decay / T60);   // decay_ms is a T60: 60 dB down at its end
     let src: AudioScheduledSourceNode;
     if (v.type === 'noise') {
       const n = ctx.createBufferSource();
@@ -316,10 +614,13 @@ export class VirtualBox {
       src = n;
     } else {
       const o = ctx.createOscillator();
-      o.type = v.type;
+      const table = v.band !== null && (BAND_WAVES as string[]).includes(v.wave) ? this.periodic(v.wave as BandWave, v.band) : null;
+      if (table && typeof o.setPeriodicWave === 'function') o.setPeriodicWave(table);
+      else o.type = v.type;
       o.frequency.value = v.startHz;   // or Chrome starts the note at its own 440 Hz for up to 128 samples
       o.frequency.setValueAtTime(v.startHz, t);
-      if (v.dropSeconds > 0) o.frequency.exponentialRampToValueAtTime(v.endHz, t + v.dropSeconds);
+      // The box's drop: Hz fall exponentially to the pitch, most of the way in drop.ms (drumlab common.drop_lfo)
+      if (v.dropSeconds > 0) o.frequency.setTargetAtTime(v.endHz, t, v.dropSeconds / DROP_TAUS);
       src = o;
     }
     let node: AudioNode = src;
@@ -328,6 +629,14 @@ export class VirtualBox {
       f.type = 'lowpass';
       f.frequency.value = v.lowpassHz;
       f.Q.value = 20 * Math.log10(Math.max(v.q, Q_MIN));   // Web Audio wants dB here, the box's Q is a plain ratio
+      node.connect(f);
+      node = f;
+    }
+    if (v.highpassHz) {
+      const f = ctx.createBiquadFilter();
+      f.type = 'highpass';
+      f.frequency.value = v.highpassHz;
+      f.Q.value = 20 * Math.log10(Math.max(v.q, Q_MIN));
       node.connect(f);
       node = f;
     }
@@ -343,9 +652,10 @@ export class VirtualBox {
     env.connect(synth);
     src.onended = () => env.disconnect();
     src.start(t);
-    src.stop(t + v.attack + v.decay + 0.05);
+    src.stop((hold ? hold.until + hold.release : t + v.attack + v.decay) + 0.05);
     this.rings.push({
-      start: t, attack: v.attack, decay: v.decay, letGo: false, fall: null, name, choke, env, stop: (at) => src.stop(at),
+      start: t, attack: v.attack, decay: v.decay, letGo: false, fall: null, name, pad: v.hold && held ? pad : null, choke, env,
+      stop: (at) => src.stop(at), ...(hold ? { hold } : {}),
     });
   }
 

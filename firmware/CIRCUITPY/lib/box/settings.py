@@ -3,6 +3,7 @@
 # to the volume or an effect also has to reach the hardware. This is the one place that knows which is which, so
 # knobs, tilt, the hand sensor and the app (docs/live-link.md "set") all change settings the same way.
 from . import mapping
+from . import notes as notesmod
 from . import project as projectmod
 from . import validate
 
@@ -38,6 +39,7 @@ class Settings:
         if isinstance(echo, dict) and echo.get("mix") == mapping.ECHO_QUIET and echo.get("feedback") == 0:
             self.parked = REPEATS     # saved while it was off
         self._paths = {}              # (target, selected sound) -> path. The screen asks for the same few again and again
+        self.kit = None               # the loaded drum kit's voices (the engine sets it), so a drum name is checked
 
     def path(self, target):
         """The concrete path a mapping target means right now, or None ("none", or nothing selected)."""
@@ -93,6 +95,7 @@ class Settings:
                     sound[path[4:]] = value
         else:
             projectmod.set_path(self.project, path, value)
+            self._sync_note(path, value)
             self._unpark(path, value)
             self._tell_hardware(path, value)
 
@@ -101,11 +104,12 @@ class Settings:
         The value is checked first (validate.py), so a wrong kind of value is refused and nothing changes."""
         if isinstance(path, str) and path.split(".")[0] == "beat":
             return self._set_beat(path, value)
-        err, stored = validate.checked_value(self.project, path, value)
+        err, stored = validate.checked_value(self.project, path, value, self.kit)
         if err:
             return err
         err = projectmod.set_path(self.project, path, stored)
         if not err:
+            self._sync_note(path, stored)
             self._unpark(path, stored)
             self._tell_hardware(path, stored)
         return err
@@ -130,6 +134,18 @@ class Settings:
         echo = fx["echo"]
         self.hw.set_echo(mix=echo["mix"], time_ms=echo["time_ms"], feedback=echo["feedback"])
         self.hw.set_dirt(drive=fx["drive"], crush=fx["crush"])
+
+    def _sync_note(self, path, value):
+        """A sound's note and pitch say the same thing: a note sets the pitch, a pitch in Hz clears the note."""
+        parts = path.split(".")
+        if len(parts) != 3 or parts[0] != "sounds" or parts[1] not in self.project["sounds"]:
+            return
+        sound = self.project["sounds"][parts[1]]
+        if parts[2] == "pitch":
+            sound["note"] = None
+        elif parts[2] == "note" and isinstance(value, str):
+            sound["pitch"] = notesmod.hz(value)          # validate.py has read it already
+            sound["note"] = notesmod.name(value)
 
     def _unpark(self, path, value):
         """A knob or the app changed an echo setting. Raising the echo brings back the repeats code turned off with it."""
