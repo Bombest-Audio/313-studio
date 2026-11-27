@@ -6,11 +6,11 @@ box uses the normal shells.
 
 | File | What it is |
 |---|---|
-| `313box_p5_shell_deep35_logo_shoulders_under_A1_project.3mf` | **Print this.** The deep shell with the back logo, plus two flexure buttons in the back wall. Bambu PETG Basic, black in AMS slot 2 and gray (logo) in slot 3, the same as the shell you already printed. About 2 h, 5 swaps. |
+| `313box_p5_shell_deep35_logo_shoulders_under_A1_project.3mf` | **Print this.** The deep shell with the back logo, plus two flexure buttons in the back wall and the lip the top slots into (see `../bottom-lip/README.md`). Bambu PETG Basic, black in AMS slot 2 and gray (logo) in slot 3, the same as the shell you already printed. About 2 h 6 min, 5 swaps. |
 | `313box_p5_shell_deep35_logo_shoulders_under.stl`, `..._inlay.stl` | The shell and the logo inlay as STLs. |
 | `shift_section.png` | Cut through the SHIFT button: board, switch, and the tab with its pocket. |
 
-What changed from `p5-shell/313box_p5_shell_deep35_logo.stl`, and nothing else:
+What changed from `p5-shell/313box_p5_shell_deep35_logo.stl`: the lip from `bottom-lip/` (a collar the top slots into, with four bumps that hold it without screws), and:
 
 - **A 7 mm tab in the back wall over each switch** (SHIFT and LIVE). Two 0.6 mm slots free its sides. Its top stops
   0.4 mm under the rim, so the top shell never pins it. It bends from the bottom (15.7 mm long, about 1% strain per
