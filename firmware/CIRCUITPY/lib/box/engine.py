@@ -37,6 +37,7 @@ SCREEN_GAP_MS = 3        # leave this much time before the next step after a scr
 GC_MS = 16
 GC_FREE_BELOW = 48000    # free-memory fallback while there is no usable ceiling
 GC_CHECK_MS = 50         # the shortest wait between looks at the heap (gcplan.py decides when a look is worth it)
+WAVE_WORK_MS = 50         # a queued wavetable pass can take about 40 ms on the box
                          # 100 ms was too slow: with a long list CircuitPython got there first 69 times in 5 min
 _mem_free = getattr(gc, "mem_free", None)   # CircuitPython only; CPython has no mem_free, so there is nothing to do
 _mem_alloc = getattr(gc, "mem_alloc", None)
@@ -685,7 +686,7 @@ class Engine:
             self._stream()
         self._report_team_code_errors()
         self._release_cuts(now)
-        if self._work:
+        if self._work and (not self.beat.playing or self._room_before_step(self.clock(), WAVE_WORK_MS)):
             self._work()                       # a little of a saw, square or pulse table a sound now needs
         if self.display:
             self._screen(now, stepped)
