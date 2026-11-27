@@ -29,6 +29,7 @@ SENSOR_STREAM_MS = 50       # 20 Hz while the app watches
 MAP_MS = 20                 # 50 Hz knob/tilt mappings
 SCREEN_MS = 100
 SCREEN_GAP_MS = 3        # leave this much time before the next step after a screen send
+WAVE_WORK_MS = 50         # a queued wavetable pass can take about 40 ms on the box
 # Garbage collection: CircuitPython collects when its heap runs out, wherever the loop is: about 15 ms on the box
 # (measured with tools/bench_screen.py). While the beat plays, collect a little early, in a gap between steps.
 # gcplan.py decides when: it learns from gc.mem_alloc() where CircuitPython collects by itself, because gc.mem_free()
@@ -37,7 +38,6 @@ SCREEN_GAP_MS = 3        # leave this much time before the next step after a scr
 GC_MS = 16
 GC_FREE_BELOW = 48000    # free-memory fallback while there is no usable ceiling
 GC_CHECK_MS = 50         # the shortest wait between looks at the heap (gcplan.py decides when a look is worth it)
-WAVE_WORK_MS = 50         # a queued wavetable pass can take about 40 ms on the box
                          # 100 ms was too slow: with a long list CircuitPython got there first 69 times in 5 min
 _mem_free = getattr(gc, "mem_free", None)   # CircuitPython only; CPython has no mem_free, so there is nothing to do
 _mem_alloc = getattr(gc, "mem_alloc", None)
@@ -755,7 +755,7 @@ class Engine:
         self.display.refresh(now)
 
     def _room_before_step(self, now, send_ms):
-        """True if a send of send_ms started now ends SCREEN_GAP_MS before the next step is due."""
+        """True if work of this duration can finish with the guard time before the next beat step."""
         due = self.beat.next_at
         return due is not None and due - now >= send_ms + SCREEN_GAP_MS
 

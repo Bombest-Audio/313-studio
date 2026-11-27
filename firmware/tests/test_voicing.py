@@ -10,7 +10,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from boxcase import BoxCase  # noqa: E402
 import box  # noqa: E402
-from box import hooks, project as projectmod, sound, voicing  # noqa: E402
+from box import engine as enginemod, hooks, project as projectmod, sound, voicing  # noqa: E402
 
 
 def built(fields):
@@ -174,6 +174,26 @@ def chord(n):
 class Engine(BoxCase):
     PROJECT = json.dumps({"sounds": SOUNDS, "pads": ["keys", "lead", "kick", "pad"] + [None] * 12})
     MY_BOX = MY_BOX
+
+    def test_wavetable_work_waits_for_a_gap_or_a_stopped_beat(self):
+        engine = self.engine
+        work_times = []
+        engine._work = lambda: work_times.append(engine.clock())
+        now = engine.clock()
+        budget = enginemod.WAVE_WORK_MS + enginemod.SCREEN_GAP_MS
+
+        engine.beat.play(now + budget - 1)
+        engine.tick(now)
+        self.assertEqual(work_times, [])
+
+        engine.beat.stop()
+        engine.beat.play(now + budget)
+        engine.tick(now)
+        self.assertEqual(work_times, [now])
+
+        engine.beat.stop()
+        engine.tick(now)
+        self.assertEqual(work_times, [now, now])
 
     def test_notes_from_code_ring_together_up_to_four(self):
         for n in ("C3", "E3", "G3"):
