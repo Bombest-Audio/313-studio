@@ -12,6 +12,7 @@ import keypad
 import supervisor
 import synthio
 from . import audiobudget
+from . import loudness
 from . import pins as P
 from . import power
 from . import serialno
@@ -99,9 +100,10 @@ class Hardware:
             self.log("echo effect unavailable (%s); playing dry" % e)
             self.mixer.voice[0].play(source)
         self._make_send()
+        self.loud = self._make_loud()
         if self.out:
             try:
-                self.out.play(self.mixer)
+                self.out.play(self.loud or self.mixer)
             except (RuntimeError, MemoryError) as e:
                 # The sound card needs memory of its own for its buffers. If there is none, the box runs silent:
                 # the pads, keys, knobs and screen still work (seen once on the first box, docs/research-phase3a.md).
@@ -189,6 +191,22 @@ class Hardware:
             self._shape = self._crush = None
             return None
 
+    def _make_loud(self):
+        """The last stage before the sound card: a boost (the box volume) and a soft clip, so the box can play loud
+        and a busy beat rounds off instead of clipping hard. loudness.py has the sums. Returns the stage, or None:
+        then the mixer plays straight out and its voice levels carry the volume, as before this stage."""
+        try:
+            import audiofilters
+
+            loud = audiofilters.Distortion(mode=audiofilters.DistortionMode.WAVESHAPE, drive=0.0, soft_clip=True,
+                                           pre_gain=loudness.FLOOR_DB, post_gain=0.0, mix=1.0,
+                                           buffer_size=self.mixer_bytes, channel_count=1, sample_rate=RATE)
+            loud.play(self.mixer)
+            return loud
+        except (ImportError, AttributeError, TypeError, ValueError, RuntimeError, MemoryError) as e:
+            self.log("loud stage unavailable (%s); the volume tops out lower" % e)
+            return None
+
     def set_dirt(self, drive=0.0, crush=0.0):
         """fx.drive and fx.crush, 0..1 each. mapping.dirt_settings says what each one does to its stage."""
         if not self.dirt:
@@ -229,8 +247,14 @@ class Hardware:
         self._send_level(self._limit.ask(v))
 
     def _send_level(self, level):
+        """level 0..1, after the battery cap. With the loud stage it sets the boost; the mixer keeps its headroom."""
+        if self.loud:
+            try:
+                self.loud.pre_gain = loudness.pre_gain_db(level)
+            except (AttributeError, TypeError, ValueError) as e:
+                self.log("volume setting refused (%s)" % e)
         for voice in self.mixer.voice:
-            voice.level = level
+            voice.level = loudness.voice_level(bool(self.loud), level)
 
     def _check_power(self):
         """The box may have been plugged in or unplugged: put the battery volume cap on or take it off."""

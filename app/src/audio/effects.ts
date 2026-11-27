@@ -1,6 +1,6 @@
 // The box's effects as plain sums, so the virtual box and Print sound like the real one. The box plays:
-//   synth -> drive -> lo-fi -> echo -> volume
-// Recorded clips skip all of it but the volume. The numbers come from CircuitPython 10.3.2 (shared-module/audiofilters/
+//   synth -> drive -> lo-fi -> echo -> mixer -> loud (the volume: a boost, then a soft clip)
+// Recorded clips skip all of it but the mixer and the loud stage. The numbers come from CircuitPython 10.3.2 (shared-module/audiofilters/
 // Distortion.c, audiodelays/Echo.c and synthio/__init__.c) and from firmware/CIRCUITPY/lib/box/{mapping,hw}.py.
 // Samples here are 16-bit whole numbers, -32768 to 32767, as they are on the box.
 import { BOX_RATE } from './wav';
@@ -112,11 +112,41 @@ export class EchoLine {
   }
 }
 
+// ---------- the loud stage (firmware/CIRCUITPY/lib/box/loudness.py, hw._make_loud) ----------
+// The mixer keeps its voices at MIX_HEADROOM, then one Distortion boosts by the volume and soft clips. Knob 3 is
+// linear: half the knob is half the level, the whole knob is MAX_GAIN times the old full volume.
+/** Full volume against the old full volume (loudness.MAX_GAIN). */
+export const MAX_GAIN = 4;
+/** The mixer's level for every voice (loudness.MIX_HEADROOM). */
+export const MIX_HEADROOM = 0.5;
+const LOUD_FLOOR_DB = -60;
+const LOUD_CEILING_DB = 60;
+
+/** loudness.pre_gain_db: the loud stage's boost in dB for a volume 0..1. */
+export function loudPreGainDb(volume: number): number {
+  const gain = (volume * MAX_GAIN) / MIX_HEADROOM;
+  if (gain <= 0) return LOUD_FLOOR_DB;
+  return between(20 * Math.log10(gain), LOUD_FLOOR_DB, LOUD_CEILING_DB);
+}
+
+/** From a full-scale sound to the soft clip: the mixer's headroom, then the boost. 0 is silent. */
+export function loudGain(volume: number): number {
+  if (volume <= 0) return 0;
+  return MIX_HEADROOM * 10 ** (loudPreGainDb(volume) / 20);
+}
+
+/** Distortion.c's soft clip on a sample as a share of full scale: never quite reaches ±1. */
+export function softClip(x: number): number {
+  return x > 0 ? 1 - Math.exp(-x) : -1 + Math.exp(x);
+}
+
 // ---------- the same sums as curves for a Web Audio WaveShaper ----------
 const CURVE_POINTS = 65537;                // odd, so 0 is a point of its own and silence stays silent
 /** A curve covers sums up to this many times full scale. Scale the input down by it on the way in. */
 export const SYNTH_RANGE = 4;
 export const ECHO_RANGE = 2;
+/** The loud stage's input: the box's sounds added at full volume reach about this many times full scale. */
+export const LOUD_RANGE = 8;
 
 function curveOf(range: number, points: number, word: (sum: number) => number): Float32Array<ArrayBuffer> {
   const middle = (points - 1) / 2;
@@ -130,6 +160,11 @@ function curveOf(range: number, points: number, word: (sum: number) => number): 
 export function dirtCurve(dirt: Dirt): Float32Array<ArrayBuffer> {
   const stages = dirtSettings(dirt);
   return curveOf(SYNTH_RANGE, CURVE_POINTS, (sum) => dirtWord(mixDown(sum, MAX_NOTES), stages));
+}
+
+/** The loud stage's soft clip. */
+export function loudCurve(): Float32Array<ArrayBuffer> {
+  return curveOf(LOUD_RANGE, 4097, (sum) => softClip(sum / FULL_SCALE) * 32767);
 }
 
 /** Where the echo adds two sounds. A short curve is exact: it is straight lines. */

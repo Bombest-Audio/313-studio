@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
   dirtCurve, dirtSettings, dirtWord, driveWord, echoCurve, echoFeedback, echoGains, EchoLine, echoSamples, lofiWord, MAX_NOTES,
-  mixDown, NOTE_PEAK, SYNTH_RANGE,
+  LOUD_RANGE, loudCurve, loudGain, loudPreGainDb, MAX_GAIN, MIX_HEADROOM, mixDown, NOTE_PEAK, softClip, SYNTH_RANGE,
 } from '../src/audio/effects';
 
 // Where a list of numbers below has no working, it was printed by a small C program holding the lines of Distortion.c,
@@ -103,5 +103,36 @@ describe('the echo', () => {
   it('passes the sound only when the mix is off', () => {
     const line = new EchoLine({ mix: 0, seconds: 0.1, feedback: 0.5 });
     expect([1000, -5, 0].map((w) => line.next(w))).toEqual([1000, -5, 0]);
+  });
+});
+
+describe('the loud stage', () => {
+  it('uses the same numbers as loudness.py', () => {
+    const py = readFileSync(new URL('../../firmware/CIRCUITPY/lib/box/loudness.py', import.meta.url), 'utf8');
+    expect(py).toMatch(new RegExp(`^MAX_GAIN = ${MAX_GAIN.toFixed(1).replace('.', '\\.')}\\b`, 'm'));
+    expect(py).toMatch(new RegExp(`^MIX_HEADROOM = ${String(MIX_HEADROOM).replace('.', '\\.')}\\b`, 'm'));
+  });
+  it('gives the same boost as pre_gain_db', () => {
+    // Printed by loudness.pre_gain_db for 0, 0.1, 0.25, 0.5 and 1 (firmware/tests/test_loudness.py has the same list)
+    const want = [-60.0, -1.9382, 6.0206, 12.0412, 18.0618];
+    [0, 0.1, 0.25, 0.5, 1].forEach((v, i) => expect(loudPreGainDb(v)).toBeCloseTo(want[i], 3));
+  });
+  it('is linear in the knob, and silent at 0', () => {
+    expect(loudGain(0)).toBe(0);
+    expect(loudGain(1)).toBeCloseTo(MAX_GAIN, 6);
+    expect(loudGain(0.5) / loudGain(1)).toBeCloseTo(0.5, 6);
+    expect(loudGain(1 / MAX_GAIN)).toBeCloseTo(1, 6);           // a quarter turn is the old full volume
+  });
+  it('soft clips: odd, straight near 0, and never at full scale', () => {
+    expect(softClip(0)).toBe(0);
+    for (const x of [0.01, 0.5, 2, 8]) {
+      expect(softClip(-x)).toBeCloseTo(-softClip(x), 12);
+      expect(Math.abs(softClip(x))).toBeLessThan(1);
+    }
+    expect(softClip(0.01)).toBeCloseTo(0.00995, 5);
+    const curve = loudCurve();
+    expect(curve[(curve.length - 1) / 2]).toBe(0);
+    expect(Math.max(...curve)).toBeLessThan(1);
+    expect(curve.at(-1)).toBeCloseTo(softClip(LOUD_RANGE), 4);
   });
 });
