@@ -131,11 +131,70 @@ def lip():
     return collar
 
 
+# Speaker holder: a low ring on the floor centres the speaker over the grille, and a bar across its back, screwed
+# to two bosses with M3 x 8 screws, holds it down. The bar's centre pad lands on the magnet first and its ends stop
+# SPK_PRELOAD short of the bosses, so tightening the screws bends the bar and clamps the speaker. A speaker up to
+# SPK_PRELOAD taller or about 1.5 mm shorter than SPEAKER_H still clamps.
+FLOOR = 1.5  # floor top in shell coordinates
+SPK_CLEAR = 0.3  # speaker to ring, each side
+SPK_RING = (1.2, 1.2)  # ring wall thickness, height
+SPK_BOSS_D, SPK_PILOT_D = 6.5, 2.5
+SPK_BOSS_R = 18.5  # boss centres from the speaker centre
+SPK_BAR_ANGLE = 135.0  # degrees: diagonal, so one boss clears the front notch's wall (1 mm) and the other the
+# motion-sensor locators
+SPK_PRELOAD = 0.8
+SPK_BAR = (8.0, 1.6)  # bar width, thickness
+SPK_PAD = (10.0, 1.0)  # centre pad diameter, height below the bar
+
+
+def speaker_xy():
+    x, y = B.SPEAKER_C
+    return x + DX, y + DY
+
+
+def speaker_mount():
+    """Ring and bosses on the floor (shell frame), and the pilot holes to cut."""
+    T, _ = outline()
+    cx, cy = speaker_xy()
+    r_in = B.SPEAKER_D / 2 + SPK_CLEAR
+    wall, h = SPK_RING
+    ring = T.prism(T.circle(2 * (r_in + wall), cx, cy) - T.circle(2 * r_in, cx, cy), FLOOR - 0.01, FLOOR + h)
+    boss_top = FLOOR + B.SPEAKER_H + SPK_PAD[1] - SPK_PRELOAD
+    bosses, pilots = [], []
+    import math
+    a = math.radians(SPK_BAR_ANGLE)
+    for sgn in (-1, 1):
+        x, y = cx + sgn * SPK_BOSS_R * math.cos(a), cy + sgn * SPK_BOSS_R * math.sin(a)
+        bosses.append(T.cyl(SPK_BOSS_D, FLOOR - 0.01, boss_top, x, y))
+        pilots.append(T.cyl(SPK_PILOT_D, FLOOR - 1.0, boss_top + 1, x, y))  # 1 mm into the 1.5 mm floor
+    return T.union([ring] + bosses), T.union(pilots)
+
+
+def speaker_bar():
+    """The clamp bar, flat on the plate (pad up), at the origin."""
+    T, _ = outline()
+    w, t = SPK_BAR
+    length = 2 * SPK_BOSS_R + SPK_BOSS_D
+    bar = T.prism(T.rrect(w, length, w / 2 - 0.01), 0, t)
+    pad = T.cyl(SPK_PAD[0], t - 0.01, t + SPK_PAD[1], 0, 0)
+    holes = T.union([T.cyl(3.4, -1, t + 2, 0, sy * SPK_BOSS_R) for sy in (-1, 1)])
+    return (bar + pad) - holes
+
+
+def to_trimesh_m(m):
+    mesh = m.to_mesh()
+    tris = np.asarray(mesh.tri_verts, dtype=np.int64)
+    remap = np.arange(len(mesh.vert_properties))
+    remap[np.asarray(mesh.merge_from_vert, dtype=np.int64)] = np.asarray(mesh.merge_to_vert, dtype=np.int64)
+    return trimesh.Trimesh(np.asarray(mesh.vert_properties)[:, :3], remap[tris], process=False)
+
+
 def build(shell, with_tabs):
     m = to_manifold(shell)
     if with_tabs:
         m = m - cuts()
-    m = m + lip()
+    mount, pilots = speaker_mount()
+    m = (m + lip() + mount) - pilots
     mesh = m.to_mesh()
     tris = np.asarray(mesh.tri_verts, dtype=np.int64)
     remap = np.arange(len(mesh.vert_properties))
@@ -152,8 +211,13 @@ def write(shell, inlay, out_dir, name, args):
     print(f"{shell_p.name}: {back.extents.round(1).tolist()} mm, watertight={back.is_watertight}")
     if not back.is_watertight:
         sys.exit(f"{shell_p.name} is not watertight")
+    bar = speaker_bar()
+    bar_t = to_trimesh_m(bar)
+    bar_t.apply_translation((222.0, 128.0, -bar_t.bounds[0][2]))
+    bar_p = out_dir / f"{name}_speaker_bar.stl"
+    bar_t.export(bar_p)
     project = out_dir / f"{name}_A1_project.3mf"
-    CP.project([(str(shell_p), 2), (str(inlay_p), 3)], project, name)
+    CP.project([(str(shell_p), 2), (str(inlay_p), 3), (str(bar_p), 2)], project, name)
     if args.slice:
         sliced = project.with_name(project.stem + ".sliced.3mf")
         r = subprocess.run([str(CP.BAMBU), "--slice", "0", "--export-3mf", str(sliced.resolve()), str(project.resolve())],
