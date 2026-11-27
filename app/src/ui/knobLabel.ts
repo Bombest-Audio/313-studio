@@ -40,11 +40,13 @@ export function shortTarget(target: string | undefined): string {
   return (findTarget(target)?.label ?? parts[parts.length - 1]).slice(0, ROOM);
 }
 
+const normalTarget = (index: number, mapping: Mapping | undefined) => index === 2 ? "volume" : mapping?.target;
+
 /** "1 Drive" */
-export const knobLabel = (index: number, mapping: Mapping | undefined) => `${index + 1} ${shortTarget(mapping?.target)}`;
+export const knobLabel = (index: number, mapping: Mapping | undefined) => `${index + 1} ${shortTarget(normalTarget(index, mapping))}`;
 
 /** The same for a screen reader, in full: "Knob 1, Drive (crunch)". */
 export function knobWords(index: number, mapping: Mapping | undefined): string {
-  const target = mapping?.target ?? 'none';
+  const target = normalTarget(index, mapping) ?? 'none';
   return `Knob ${index + 1}, ${findTarget(target)?.label ?? shortTarget(target)}`;
 }

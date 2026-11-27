@@ -61,6 +61,16 @@ class WebBoxTest(unittest.TestCase):
         self.assertFalse(heard[0]["beat"])
         self.assertIn("pitch", heard[0]["recipe"])
 
+    def test_virtual_knob_starts_at_the_saved_volume(self):
+        self.start()
+        project = self.web.box.engine.project
+        project["volume"] = 0.23
+        self.save("project.json", json.dumps(project))
+        self.run_for(4000)
+        self.send(hand={"pad": 0, "on": True})
+        heard = [m["heard"] for m in self.run_for(50) if "heard" in m]
+        self.assertAlmostEqual(heard[0]["volume"], 0.23)
+
     def test_a_sound_is_heard_with_the_effects_it_goes_through(self):
         self.start({"/my_box.py": b"import box\n\n\n@box.on_pad\ndef hit(n):\n    box.effects.set(drive=0.6, lofi=0.4, "
                                   b"echo=0.3)\n"})

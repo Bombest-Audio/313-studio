@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { BoxConnection, serialSupported } from './serial/connection';
 import { simUrl } from './serial/simUrl';
-import { helloSensors, type BoxMessage, type Hand } from './serial/link';
+import { helloSensors, helloSerial, type BoxMessage, type Hand } from './serial/link';
 import type { Sensor } from './project/sensors';
 import { saveFiles, type BoxFile } from './serial/rawRepl';
 import { chooseStartingPoint, isUntouched, REPLACE_QUESTION, setPath, starter, starterCodeFor, starterFor, STARTER_MY_BOX } from './project/starter';
@@ -53,7 +53,7 @@ export function App() {
   const [virtual, setVirtual] = useState(false);           // the simple virtual box, for when the pretend one can't load
   const [virtualNote, setVirtualNote] = useState('');
   const [starting, setStarting] = useState(false);         // the pretend box is loading
-  const [hello, setHello] = useState<{ engine: string; project: string; addons: string[]; sensors: Sensor[] | null } | null>(null);
+  const [hello, setHello] = useState<{ engine: string; project: string; addons: string[]; sensors: Sensor[] | null; serial: string | null } | null>(null);
   const [project, setProject] = useStored<Project>('project', starter, upgradeProject);
   const [code, setCode] = useStored<string>('my_box', () => STARTER_MY_BOX);
   const [panel, setPanel] = useState<Panel>('play');
@@ -144,10 +144,12 @@ export function App() {
     setLive((live) => withPad(live, message.n, message.on, sound));
   }
 
-  function onKnob(knob: keyof Project['knobs']) {
+  function onKnob(knob: keyof Project['knobs'], target?: string, mapped?: boolean) {
     const mapping = projectRef.current.knobs[knob];
     const path = `knobs.${knob}`;
     if (!mapping || appWins() || sentSets.current[path] > 0 || refusedPaths.current.includes(path)) return;
+    // Fixed jobs do not prove the project mapping ran. Older firmware omits both fields.
+    if (mapped === false || (target !== undefined && target !== mapping.target)) return;
     setSeen((seen) => seen.knobTargets[knob] === mapping.target ? seen : ({
       ...seen, knobTargets: { ...seen.knobTargets, [knob]: mapping.target },
     }));
@@ -338,7 +340,7 @@ export function App() {
   function onMessage(m: BoxMessage) {
     if ('hello' in m) {
       boxSounds.current = Array.isArray(m.hello.sounds) ? m.hello.sounds : null;
-      setHello({ engine: m.hello.engine, project: m.hello.project, addons: m.hello.addons, sensors: helloSensors(m.hello) });
+      setHello({ engine: m.hello.engine, project: m.hello.project, addons: m.hello.addons, sensors: helloSensors(m.hello), serial: helloSerial(m.hello) });
       setLive((live) => ({ ...live, lit: [], keys: [] }));       // a box that just started has nothing held down
       playBoot(projectRef.current.screen.boot_text, projectRef.current.screen.logo);
       // Whose work is on this box? Asked once per connection, when the engine says it is up, so a box that was still starting answers too.
@@ -349,7 +351,7 @@ export function App() {
     }
     else if ('ev' in m && m.ev === 'pad') onPad(m);
     else if ('ev' in m && m.ev === 'key') onKey(m);
-    else if ('ev' in m && m.ev === 'knob') onKnob(m.k);
+    else if ('ev' in m && m.ev === 'knob') onKnob(m.k, m.t, m.mapped);
     else if ('ev' in m && (m.ev === 'swipe' || m.ev === 'shake' || m.ev === 'tap')) onGesture(m);
     else if ('recorded' in m) onRecorded(m);
     else if ('ack' in m) onAck(m);
@@ -794,7 +796,7 @@ export function App() {
           {clipNote && <p class="hint" role="alert">{clipNote}</p>}
           <PanelView
             panel={panel} project={project} live={live} boxPattern={boxPattern} code={code} connected={!!conn}
-            pluggedAddons={hello?.addons ?? []} sensors={sensors} boxNote={boxNote} consoleText={consoleText} error={error}
+            pluggedAddons={hello?.addons ?? []} sensors={sensors} serial={conn ? (hello?.serial ?? null) : null} boxNote={boxNote} consoleText={consoleText} error={error}
             busy={busy} aiLog={aiLog} aiDraft={aiDraft} canGoBack={canGoBack}
             earned={earnedNow} onStartFrom={startFrom}
             onChange={change} onClickStep={clickStep} onBrief={changeBrief} onPlay={playSound} onCode={setCode} onRun={runCode} onGoBack={goBack}

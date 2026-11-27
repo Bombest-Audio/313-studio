@@ -95,6 +95,47 @@ class TableLoader(unittest.TestCase):
             kitmod.read_table(path, 300)
         self.assertEqual(seen, [300])
 
+    def test_wav_format_extension_is_skipped_with_its_padding(self):
+        path = self.wav("t.wav", [3, -4])
+        with open(path, "rb") as f:
+            data = bytearray(f.read())
+        data[4:8] = (len(data) + 4 - 8).to_bytes(4, "little")
+        data[16:20] = (19).to_bytes(4, "little")
+        data[36:36] = b"\0" * 4
+        with open(path, "wb") as f:
+            f.write(data)
+        self.assertEqual(list(kitmod.read_table(path, 2)), [3, -4])
+
+    def test_corrupt_format_size_does_not_control_the_read_allocation(self):
+        path = self.wav("t.wav", [3, -4])
+        with open(path, "r+b") as f:
+            f.seek(16)
+            f.write(b"\xff" * 4)
+
+        real_open = open
+
+        class BoundedRead:
+            def __init__(self, name, mode):
+                self.file = real_open(name, mode)
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                self.file.close()
+
+            def read(self, size):
+                if not 0 <= size <= 16:
+                    raise AssertionError("read size came from the file header")
+                return self.file.read(size)
+
+            def seek(self, *args):
+                return self.file.seek(*args)
+
+        with mock.patch("builtins.open", BoundedRead):
+            with self.assertRaisesRegex(kitmod.KitError, "chunk outside the RIFF data"):
+                kitmod.read_table(path, 2)
+
     def test_a_table_of_the_wrong_length_is_refused(self):
         with self.assertRaises(kitmod.KitError) as caught:
             kitmod.read_table(self.wav("t.wav", [1] * 10), 12)
@@ -312,6 +353,10 @@ class KitBox(unittest.TestCase):
 
 
 class PlayingAKit(KitBox):
+    def test_running_out_of_memory_reading_the_index_marks_it_unusable(self):
+        with mock.patch("builtins.open", side_effect=MemoryError("kit too large")):
+            self.assertEqual(self.engine._load_kit_index(), (None, ("kit too large", True)))
+
     def test_a_hit_plays_the_baked_table_with_its_loop_points(self):
         note = self.hit("kick")[0]
         t = INDEX["tables"]["kick_body"]

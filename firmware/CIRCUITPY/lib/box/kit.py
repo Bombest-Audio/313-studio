@@ -273,17 +273,25 @@ def read_table(path, length, into=None):
     with open(path, "rb") as f:
         head = f.read(12)
         _need(len(head) == 12 and head[0:4] == b"RIFF" and head[8:12] == b"WAVE", path + " is not a WAV file")
+        left = _u32(head, 4) - 4     # RIFF size includes the four bytes of the WAVE tag
         fmt_ok = False
         while True:
+            _need(left >= 8, path + " has no sound data")
             ch = f.read(8)
             _need(len(ch) == 8, path + " has no sound data")
             size = _u32(ch, 4)
+            padded = size + (size & 1)
+            _need(padded <= left - 8, path + " has a chunk outside the RIFF data")
+            left -= 8 + padded
             if ch[0:4] == b"fmt ":
-                fmt = f.read(size + (size & 1))
-                _need(len(fmt) >= 16, path + " has a short format part")
+                _need(size >= 16, path + " has a short format part")
+                fmt = f.read(16)
+                _need(len(fmt) == 16, path + " has a short format part")
                 fmt_ok = (fmt[0] | fmt[1] << 8) == 1 and (fmt[2] | fmt[3] << 8) == 1 and _u32(fmt, 4) == RATE \
                     and (fmt[14] | fmt[15] << 8) == 16
                 _need(fmt_ok, path + " should be mono 16-bit PCM at %d Hz" % RATE)
+                if size != 16:
+                    f.seek(padded - 16, 1)
             elif ch[0:4] == b"data":
                 _need(fmt_ok, path + " has its sound data before its format")
                 _need(size == 2 * length, path + " holds %d samples; kit.json says %d" % (size // 2, length))
@@ -292,7 +300,7 @@ def read_table(path, length, into=None):
                 _need(got == 2 * length, path + " is cut short")
                 return out
             else:
-                f.seek(size + (size & 1), 1)
+                f.seek(padded, 1)
 
 
 def load_pool(index, folder, names_wanted, have=None):
