@@ -88,7 +88,7 @@ def measure_audio(hardware):
 
     hardware.play_notes([synthio.Note(frequency=f) for f in (110, 220, 330)])
     hardware.play_send([synthio.Note(frequency=f) for f in (110, 220, 330)])
-    hardware.out.play(hardware.mixer)
+    hardware.out.play(getattr(hardware, "loud", None) or hardware.mixer)
     work_ms()  # let the new stream settle before timing it
     playing = average_work_ms()
     hardware.synth.release_all()
