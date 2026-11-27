@@ -1,6 +1,7 @@
 # The pretend box inside a web page: app/src/sim/boxWorker.ts runs this in Pyodide, in a Web Worker. It is the same
 # SimBox and SimSerial the tests and serve.py use, plus three things a page needs: its own clock, a message for each
-# sound so the page can play it, and clean imports, so a team's new my_box.py is always the one that runs.
+# sound so the page can play it (heard, and let_go when a held pad comes up or code stops a sound), and clean
+# imports, so a team's new my_box.py is always the one that runs.
 import importlib
 import os
 import sys
@@ -51,17 +52,46 @@ class WebSimBox(SimBox):
         # The virtual knob starts where the project last saved its volume.
         self.hw.turn_knob(2, engine.project["volume"])
         play_sound, play_beat = engine.play_sound, engine._play_beat_sounds
+        hold_pad, let_go, stop_sound = engine.hold_pad, engine.let_go, engine.stop_sound
         on_the_beat = [False]
+        held_pads = set()                            # pads the page was told hold a note, until they come up
 
-        def heard(name):
-            play_sound(name)
+        def tell(name, pitch=None, pad=None):
             recipe = engine.project["sounds"].get(name)
-            if recipe is not None:
-                due = engine.beat.due_times if on_the_beat[0] else ()
-                when = due[0] if len(due) == 1 else self.now * 1000     # the step's own time, not this tick's
-                self.link.send({"heard": {"sound": name, "recipe": dict(recipe), "beat": on_the_beat[0],
-                                          "at": self.epoch + when, "volume": self.hw.volume,
-                                          "echo": dict(self.hw.echo), "dirt": dict(self.hw.dirt)}})
+            if recipe is None:
+                return
+            recipe = dict(recipe)
+            if pitch is not None:                    # play("E3") from code: this note, the project unchanged
+                recipe["pitch"], recipe["note"] = pitch, None
+            due = engine.beat.due_times if on_the_beat[0] else ()
+            when = due[0] if len(due) == 1 else self.now * 1000     # the step's own time, not this tick's
+            heard = {"sound": name, "recipe": recipe, "beat": on_the_beat[0], "at": self.epoch + when,
+                     "volume": self.hw.volume, "echo": dict(self.hw.echo), "dirt": dict(self.hw.dirt)}
+            if pad is not None:
+                heard["pad"] = pad                   # a hold sound: it sounds until a let_go for this pad
+            self.link.send({"heard": heard})
+
+        def heard_sound(name, pitch=None):
+            if pitch is None:
+                play_sound(name)
+            else:
+                play_sound(name, pitch)
+            tell(name, pitch)
+
+        def held(n, name):
+            hold_pad(n, name)
+            held_pads.add(n)
+            tell(name, pad=n)
+
+        def released(key):
+            let_go(key)
+            if key[0] == "pad" and key[1] in held_pads:     # even when the box let it go already (room, 10 s)
+                held_pads.discard(key[1])
+                self.link.send({"let_go": {"pad": key[1], "at": self.epoch + self.now * 1000}})
+
+        def stopped(name):
+            stop_sound(name)
+            self.link.send({"let_go": {"sound": name, "at": self.epoch + self.now * 1000}})
 
         def beat_sounds(now):
             on_the_beat[0] = True
@@ -70,7 +100,10 @@ class WebSimBox(SimBox):
             finally:
                 on_the_beat[0] = False
 
-        engine.play_sound = heard
+        engine.play_sound = heard_sound
+        engine.hold_pad = held
+        engine.let_go = released
+        engine.stop_sound = stopped
         engine._play_beat_sounds = beat_sounds
 
 

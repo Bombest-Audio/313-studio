@@ -46,6 +46,8 @@ export interface PanelViewProps {
   onClickStep: (click: Click) => void;
   onBrief: (brief: Brief) => void;
   onPlay: (name: string) => void;
+  /** Play here while a button is held: a "hold" sound lets go when it comes up. */
+  onHold?: (name: string, down: boolean) => void;
   onCode: (code: string) => void;
   onRun: () => void;
   onGoBack: () => void;
@@ -81,7 +83,7 @@ export function PanelView(p: PanelViewProps) {
     case 'sounds':
       return (
         <Sounds
-          project={project} onChange={onChange} onPlay={p.onPlay} connected={p.connected} code={p.code}
+          project={project} onChange={onChange} onPlay={p.onPlay} onHold={p.onHold} connected={p.connected} code={p.code}
           boxNote={p.boxNote} busy={p.busy} onBoxProject={p.onBoxProject}
           onRecordOnBox={hasNoSensors(p.sensors ?? null) ? undefined : p.onRecordOnBox} onAddSound={p.onAddSound}
           onClip={p.onClip} onLog={p.onLog} onUsed={p.onUsed} draft={p.soundDraft} onDraft={p.onSoundDraft}
