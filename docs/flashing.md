@@ -1,7 +1,7 @@
 # Flashing the event boxes
 
 The event firmware is CircuitPython 10.3.2 with two research patches and the box code (`lib/box`) built into it.
-It plays sound in 23 ms blocks instead of 46 ms, so the beat is tighter. Do this for 15 boxes plus 1 spare.
+It plays sound in 23 ms blocks instead of 46 ms, so the beat is tighter. Do this for all 19 boxes.
 
 One release is three things, all named after the repo commit it came from:
 
@@ -11,7 +11,7 @@ One release is three things, all named after the repo commit it came from:
 | `313box-<commit>-cp10.3.2.txt` | The manifest: the UF2's checksum, the commit, the patches, the drive files |
 | `313box-<commit>-CIRCUITPY/` | The files that go on the CIRCUITPY drive |
 
-Use the same release for every box. Write the commit on the box list below.
+Use the same release for every box. The flash tool writes the commit in its log.
 
 ## Before you start (once)
 
@@ -24,8 +24,8 @@ Use the same release for every box. Write the commit on the box list below.
 
    It prints where the files went (`firmware/cpfork/releases/` by default).
 2. Check the UF2 matches its manifest: `shasum -a 256 313box-*.uf2` gives the same number as the `sha256:` line.
-3. Get the libraries the screen and sensors need, once, while you have internet. Flash the first box (steps 1 to 4
-   below), and with its CIRCUITPY drive still open run:
+3. Get the libraries the screen needs, once, while you have internet. Flash the first box by hand ("By hand" below,
+   steps 1 to 4), and with its CIRCUITPY drive still open run:
 
    ```sh
    pip install circup
@@ -33,9 +33,66 @@ Use the same release for every box. Write the commit on the box list below.
    ```
 
    Copy that box's `lib` folder to your computer and delete `box` from the copy if it is there. That saved `lib`
-   folder is what step 5 copies onto every box. No internet is needed after this.
+   folder is what goes onto every box. No internet is needed after this. Keep every library, the sensor ones too:
+   the flash tool asks for all of `firmware/requirements.txt`. The sensors are not fitted, and the box runs without.
+4. Install what the tool needs: `pip install pyserial`.
 
-## For each box
+## Flash the boxes with the tool (Mac)
+
+**The tool has not run on a real box yet** (written Nov 24). Try it on one box first. If it gets stuck, do that box by
+hand with the steps further down: they end in the same place.
+
+```sh
+python3 firmware/tools/flash_box.py firmware/cpfork/releases path/to/saved/lib --dry-run   # writes nothing
+python3 firmware/tools/flash_box.py firmware/cpfork/releases path/to/saved/lib
+```
+
+The first path is the release folder, or the `.uf2` if the folder holds more than one release. Run `--dry-run` first: it
+checks the release, shows what is plugged in, and lists every step and file.
+
+**Plug in one box at a time.** With two boxes plugged in the tool stops. Close 313 Studio in Chrome first, since only
+one program can use the box's serial port. If the Mac asks whether Terminal may use files on a removable drive, say
+yes.
+
+Type the box number from its label. Then do what each line says:
+
+| It asks for | You do |
+| --- | --- |
+| A box is running. May I restart it? | `y` if this is the box to flash. Everything the release has on that box is replaced, `my_box.py` and `project.json` too. |
+| The boot drive | Unplug, hold BOOT on the board, plug in, let go when you see RP2350. |
+| The hidden drive | Unplug, hold MUTE, plug in, let go when you see CIRCUITPY. Only boxes that already ran our files need this. |
+| A replug | Unplug, count to three, plug in. Touch no key. (The boxes have no power switch.) |
+| Your hands | Press each pad and key, hold the three-pad groups, turn each knob. About two minutes. |
+| SHIFT and LIVE | Boxes with no such keys: press nothing and wait 15 seconds for each. |
+| The screen, the headphones | Look and listen, then `y` or `n`. |
+
+Every box ends in a large **PASS** or **FAIL** with what to do next. After a FAIL, fix what it names and type the same
+number again. Starting over is always safe: files that are already right are left alone, and the firmware is copied
+again. Press Enter at the box number to finish.
+
+Each run adds a row to `box-log.csv` beside the release: box, commit, time, result, the step and reason of a FAIL, and
+the board's own number. The newest row for a box is the one that counts. `--log` picks another file. Only PASS boxes
+ship.
+
+What the tool checks:
+
+- The UF2, and every drive file, against the manifest, before it looks for a box.
+- That the drive is `RP2350` with `INFO_UF2.TXT`, or `CIRCUITPY` with a `boot_out.txt` from a Waveshare RP2350-Plus, and
+  a FAT drive on USB. It writes to nothing else. The only thing it removes is `lib/box` on CIRCUITPY.
+- That CIRCUITPY holds no links, and no code the release did not put there that would change what the box runs: a
+  `code.txt` or `main.py`, a `box` folder at the top, any extra `.py` or `.mpy`, in `lib` too. The tool stops and names
+  it. Move it off by hand.
+- That the box came back on the firmware it just copied, by the version and build date.
+- Every copied file by size and sha256, read back from the box after unmounting and mounting the drive.
+- That the box starts the normal way with the drive hidden, runs the box code inside the firmware, uses 2048-byte sound
+  blocks, and passes `box_check.py` and `box_check.py --hands`. The chip number must also match after remounting and
+  after the replug. A mismatch or missing number stops the run.
+
+If boxes do have SHIFT and LIVE keys, add `--shoulder-keys`, so a missing one fails the box.
+
+## By hand, one box
+
+Use this for the first box (to get the libraries), and when the tool will not do.
 
 1. **Open the boot drive.** Pick one way:
    - **The box already runs CircuitPython and you have a terminal.** Connect to the box's serial port (for
@@ -61,7 +118,8 @@ Use the same release for every box. Write the commit on the box list below.
 
 ## Check it worked
 
-Do 1 and 2 on every box. Do 3 to 5 on the first box of each release and on any box that seems wrong.
+The tool does 1 to 4. By hand, do 1 and 2 on every box, and 3 and 4 on the first box of each release and on any box that
+seems wrong. Do 5 on the first box of each release either way.
 
 1. The screen plays the boot animation and then shows the pad grid, in about 3 to 4 seconds.
 2. Press a few pads and hear the sound. Start the beat with PLAY. It should play clean, with no clicks.
@@ -98,32 +156,19 @@ Do 1 and 2 on every box. Do 3 to 5 on the first box of each release and on any b
 - **Need the drive back** (to fix a file, or a team broke `code.py`): hold **MUTE** while you plug the box in. The
   CIRCUITPY drive shows up. Code on the box cannot write to it in this mode. Fix the file, eject, and restart without
   MUTE.
-- **The screen stays dark or the box does not start:** open the CIRCUITPY drive with MUTE and check the files from step 4
-  and the `lib` folder are there. Copy them again.
+- **The screen stays dark or the box does not start:** open the CIRCUITPY drive with MUTE and check the drive files and
+  the `lib` folder are there. Copy them again.
 - **The box has no sound but the screen works:** watch the serial console while it starts. A line that says "audio
   out" or "runs silent" tells you why. Check the sound board's wires and headphone plug first.
 - **Go back to stock CircuitPython:** open the boot drive (step 1), copy the stock `10.3.2` UF2 from
   `https://downloads.circuitpython.org/bin/waveshare_rp2350_plus/en_US/`, then copy `firmware/CIRCUITPY/lib/box` from
   the repo into `lib/box` on the drive. Stock firmware needs that folder. The box then plays in 46 ms blocks by itself.
-- **Flash the spare** with the same release, check it, and keep it with the mentors.
+- **"More than one board is plugged in", and only one is:** unplug it, wait 5 seconds, plug it in. If `/Volumes` in
+  Finder (Go, Go to Folder) still shows CIRCUITPY or RP2350 with nothing plugged in, restart the Mac.
+- **"This board is already box 4 in the log":** the label or the number typed is wrong. Use the number it names.
+- **Flash the spares** with the same release, check them, and keep them with the mentors.
 
 ## Box list
 
-| Box | Commit | Flashed | Checks 1 and 2 | Checks 3 to 5 | Who |
-| --- | --- | --- | --- | --- | --- |
-| 1 | | | | | |
-| 2 | | | | | |
-| 3 | | | | | |
-| 4 | | | | | |
-| 5 | | | | | |
-| 6 | | | | | |
-| 7 | | | | | |
-| 8 | | | | | |
-| 9 | | | | | |
-| 10 | | | | | |
-| 11 | | | | | |
-| 12 | | | | | |
-| 13 | | | | | |
-| 14 | | | | | |
-| 15 | | | | | |
-| Spare | | | | | |
+The list is `box-log.csv`, written by the tool. A box flashed by hand has no row: add one in the same shape, with
+`by hand` as the note.
