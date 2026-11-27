@@ -288,7 +288,7 @@ class NewFields(unittest.TestCase):
         s, errors = load_one({"moves": {"brigth": 1, "lower": 1, "fat": 9}})
         text = " | ".join(errors)
         self.assertIn("Did you mean bright?", text)
-        self.assertIn('Set "note" instead', text)
+        self.assertIn('Use octave (-1 is lower)', text)
         self.assertIn("so it used 3", text)
         self.assertIsNotNone(s["layer"])
 

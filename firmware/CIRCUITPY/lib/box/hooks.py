@@ -9,6 +9,7 @@ _swipe = {}        # direction -> [fn()]
 _shake = []
 _tap = []
 _start = []
+_step = []         # fn(n): every beat step, n = 0..15
 _timers = []       # [period_ms, next_at_ms, fn]
 _disabled = set()  # ids of hooks that crashed
 errors = []        # (hook name, line or None, message), newest last; the engine reports and clears it
@@ -59,6 +60,17 @@ def on_start(fn):
     return fn
 
 
+def on_step(fn):
+    """@box.on_step -> fn(n) on every step of the beat while it plays, n = 0..15. Play a bassline or an arp here."""
+    _step.append(fn)
+    return fn
+
+
+def fire_step(n):
+    for fn in _step:
+        safe_call(fn, n)
+
+
 def every(seconds):
     """@box.every(0.05) -> fn() repeatedly. Shortest period is 0.02 s (50 times a second)."""
     period = max(int(round(float(seconds) * 1000)), 20)     # teams write seconds; the engine counts whole ms
@@ -71,7 +83,7 @@ def every(seconds):
 
 def reset():
     """Forget all hooks (before re-importing my_box.py)."""
-    for lst in (_pad, _release, _key, _shake, _tap, _start, _timers):
+    for lst in (_pad, _release, _key, _shake, _tap, _start, _step, _timers):
         del lst[:]
     _swipe.clear()
     _disabled.clear()
@@ -197,7 +209,8 @@ def run_timers(now):
 
 
 def summary():
-    names = [_name(f) for f in _pad + _release + _key + _shake + _tap + _start] + [_name(t[2]) for t in _timers]
+    names = [_name(f) for f in _pad + _release + _key + _shake + _tap + _start + _step] + \
+        [_name(t[2]) for t in _timers]
     for fns in _swipe.values():
         names += [_name(f) for f in fns]
     return names

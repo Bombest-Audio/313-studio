@@ -1,9 +1,9 @@
 # The box API. A team's my_box.py does `import box` and uses what's here; code.py calls box.run().
-# Student-facing reference: docs/box-api.md (also the cheat sheet in every Gemini prompt pack).
+# Student-facing reference: docs/box-api.md (also the cheat sheet in every AI prompt pack).
 from . import hooks
-from .hooks import on_pad, on_release, on_key, on_swipe, on_shake, on_tap, on_start, every
+from .hooks import on_pad, on_release, on_key, on_swipe, on_shake, on_tap, on_start, on_step, every
 from .sequencer import Beat
-from .api import Sounds, Pads, Knobs, Motion, Hand, Screen, Midi, Addons, Effects
+from .api import Sounds, Pads, Knobs, Motion, Hand, Screen, Midi, Addons, Effects, Music
 from .notes import hz as _hz
 
 VERSION = "0.2.0"
@@ -18,6 +18,7 @@ screen = Screen()
 midi = Midi()
 addons = Addons()
 effects = Effects()
+music = Music()
 hooks.typo_check = effects.typo
 
 

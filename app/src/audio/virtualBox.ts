@@ -7,11 +7,14 @@ import {
   dirtCurve, dirtSettings, ECHO_RANGE, echoCurve, echoFeedback, echoGains, echoSamples, MAX_NOTES, NOTE_PEAK, SYNTH_RANGE,
   type Dirt, type EchoSetting,
 } from './effects';
+import {
+  DEFAULT_STEP_MS, EXTRA_WAVES, extraSeries, spread, wobbleHz, type ExtraWave, type SynthRecipe,
+} from './synthParts';
 import { BOX_RATE, decodeWav } from './wav';
 
 export interface VoicePlan {
   type: OscillatorType | 'noise';      // what to fall back to where there is no PeriodicWave
-  wave: BandWave | 'sine' | 'triangle' | 'noise';
+  wave: BandWave | ExtraWave | 'sine' | 'triangle' | 'noise';
   band: number | null;                 // saw, square and pulse: which of the box's band-limited tables (bandOf)
   startHz: number;
   endHz: number;
@@ -25,6 +28,15 @@ export interface VoicePlan {
   q: number;
   hold: boolean;                       // stays at full level until let go (recipe "hold")
   release: number;                     // seconds: how long a held note takes to fall 60 dB once let go
+  /** Slides from the sound's last note: starts this many cents away and moves straight (in octaves) to 0. */
+  glide: { cents: number; seconds: number } | null;
+  /** A sine pitch wobble this many cents deep, at full depth `fadeIn` seconds after `delay`. */
+  vibrato: { rateHz: number; cents: number; delay: number; fadeIn: number } | null;
+  ringHz: number | null;               // ring mod: the note times a sine at this pitch
+  /** The tone filter's cutoff falls once from fromHz to toHz, fast at first (a time constant of seconds / DROP_TAUS). */
+  sweep: { fromHz: number; toHz: number; seconds: number } | null;
+  /** The tone filter's cutoff moves `octaves` up and down around the tone, `hz` times a second. */
+  wobble: { hz: number; octaves: number } | null;
 }
 
 // ---------- band-limited waves: the same tables the box plays (lib/box/notes.py band() and harmonics()) ----------
@@ -87,39 +99,85 @@ function noiseBand(wave: string, pitch: number, toneHz?: number): number | null 
   return wave === 'noise' && !toneHz ? Math.min(Math.max(pitch, 30), NOISE_TOP) : null;
 }
 
-const oscType = (wave: string): VoicePlan['type'] =>
-  wave === 'saw' ? 'sawtooth' : wave === 'pulse' ? 'square' : (wave as VoicePlan['type']);
+/** The plain Web Audio type nearest each wave, for where there is no PeriodicWave. */
+const NEAREST: Record<string, OscillatorType> = {
+  saw: 'sawtooth', pulse: 'square', pulse12: 'square', dirty: 'square', warm: 'sine', organ: 'sine', chip_tri: 'triangle',
+};
+const oscType = (wave: string): VoicePlan['type'] => NEAREST[wave] ?? (wave as VoicePlan['type']);
+const isExtra = (wave: string): wave is ExtraWave => (EXTRA_WAVES as string[]).includes(wave);
 const bandFor = (wave: string, hz: number) => ((BAND_WAVES as string[]).includes(wave) ? bandOf(hz) : null);
 /** A band-limited wave too high for any band plays a sine, as on the box. */
 const voiceOf = (wave: string, band: number | null) => (band === BAND_TOPS.length ? 'sine' : wave);
 
-/** Pure: recipe -> what to schedule. Tested in test/virtualBox.test.ts. A kit drum is planned by planKit instead. */
-export function planVoices(r: SoundRecipe): VoicePlan[] {
-  if (r.wave === 'clip' || r.wave === 'kit') return [];
+/** A moving cutoff never leaves this range (CUTOFF_LO and NOISE_TOP in lib/box/sound.py). */
+export const CUTOFF_LO = 30;
+/** A ring tone at or above this is skipped, as synthio does (RING_TOP in lib/box/sound.py). */
+export const RING_TOP = 11000;
+/** A delayed vibrato fades in over this long (VIB_RAMP_MS in lib/box/sound.py). */
+export const VIB_FADE = 0.15;
+const clampCutoff = (hz: number) => Math.min(Math.max(hz, CUTOFF_LO), NOISE_TOP);
+
+/** What a hit needs beyond its recipe: the beat's step in ms (a wobble in time) and, for a gliding sound whose last
+ *  note still rings, that note's Hz. */
+export interface PlanContext { stepMs?: number; glideFromHz?: number | null }
+
+/**
+ * Pure: recipe -> what to schedule. Tested in test/virtualBox.test.ts. A kit drum is planned by planKit instead.
+ * One plan per chord note or unison copy (lib/box/voicing.py spread), each at volume / their count, then the layer.
+ * They share one pitch path (drop, glide, vibrato) and one moving cutoff (wobble, else sweep), as on the box.
+ */
+export function planVoices(recipe: SoundRecipe, at: PlanContext = {}): VoicePlan[] {
+  const r = recipe as SynthRecipe;
+  const waveName = r.wave as string;
+  if (waveName === 'clip' || waveName === 'kit') return [];
   const pitch = pitchOfRecipe(r);
   const tone = r.tone_hz ? Math.min(r.tone_hz, NOISE_TOP) : null;
   // The tone filter's mode. Noise with the tone off keeps its band at its pitch, whatever the mode
   const mode = r.filter ?? 'low';
-  const band = bandFor(r.wave, pitch);                     // from the target pitch: where a drop or a rise ends
-  const wave = voiceOf(r.wave, band);
-  const main: VoicePlan = {
-    type: oscType(wave),
-    wave: wave as VoicePlan['wave'],
-    band: wave === 'sine' ? null : band,
-    startHz: r.drop && r.drop.octaves !== 0 ? pitch * 2 ** r.drop.octaves : pitch,
-    endHz: pitch,
-    dropSeconds: r.drop ? r.drop.ms / 1000 : 0,
-    attack: Math.max(r.attack_ms ?? 1, 0.5) / 1000,
-    decay: Math.max(r.decay_ms, 5) / 1000,
-    gain: r.volume,
-    lowpassHz: tone && mode === 'low' ? tone : null,
-    highpassHz: tone && mode === 'high' ? tone : null,
-    bandpassHz: tone && mode === 'band' ? tone : noiseBand(r.wave, pitch, r.tone_hz),
-    q: r.resonance ?? 0.7,
-    hold: r.hold === true,
-    release: (r.release_ms ?? HOLD_RELEASE.fallback) / 1000,
-  };
-  const out = [main];
+  const noise = waveName === 'noise';
+  const parts = spread(r);
+  // The moving cutoff: only with the tone on. A wobble wins over a sweep (project.py keeps only one)
+  let wobble: VoicePlan['wobble'] = null;
+  let sweep: VoicePlan['sweep'] = null;
+  if (tone && r.wobble && r.wobble.octaves) {
+    wobble = { hz: wobbleHz(r.wobble.rate, at.stepMs ?? DEFAULT_STEP_MS), octaves: r.wobble.octaves };
+  } else if (tone && r.sweep && r.sweep.octaves) {
+    const ms = Math.max(r.sweep.ms ?? 200, 1);
+    sweep = { fromHz: clampCutoff(tone * 2 ** r.sweep.octaves), toHz: clampCutoff(tone), seconds: ms / 1000 };
+  }
+  // The pitch path, shared by every note of the hit: in cents, so each copy keeps its own detune under it
+  const glideMs = r.glide_ms ?? 0;
+  const from = at.glideFromHz;
+  const glide = !noise && glideMs > 0 && from && Math.abs(from - pitch) > 0.01
+    ? { cents: 1200 * Math.log2(from / pitch), seconds: Math.max(glideMs, 1) / 1000 } : null;
+  const v = r.vibrato;
+  const vibrato = !noise && v && v.cents
+    ? { rateHz: v.rate_hz ?? 5.5, cents: v.cents, delay: (v.delay_ms ?? 0) / 1000, fadeIn: v.delay_ms ? VIB_FADE : 0 } : null;
+  const ratio = noise ? 0 : r.ring_ratio ?? 0;
+  const out: VoicePlan[] = parts.map(([semis, cents]) => {
+    const p = semis || cents ? pitch * 2 ** (semis / 12 + cents / 1200) : pitch;
+    const band = bandFor(waveName, p);                       // from the target pitch: where a drop or a rise ends
+    const wave = voiceOf(waveName, band);
+    return {
+      type: oscType(wave),
+      wave: wave as VoicePlan['wave'],
+      band: wave === 'sine' || isExtra(wave) ? null : band,
+      startHz: r.drop && r.drop.octaves !== 0 ? p * 2 ** r.drop.octaves : p,
+      endHz: p,
+      dropSeconds: r.drop ? r.drop.ms / 1000 : 0,
+      attack: Math.max(r.attack_ms ?? 1, 0.5) / 1000,
+      decay: Math.max(r.decay_ms, 5) / 1000,
+      gain: r.volume / parts.length,
+      lowpassHz: tone && mode === 'low' ? tone : null,
+      highpassHz: tone && mode === 'high' ? tone : null,
+      bandpassHz: tone && mode === 'band' ? tone : noiseBand(waveName, pitch, r.tone_hz),
+      q: r.resonance ?? 0.7,
+      hold: r.hold === true,
+      release: (r.release_ms ?? HOLD_RELEASE.fallback) / 1000,
+      glide, vibrato, sweep, wobble,
+      ringHz: ratio && ratio * p < RING_TOP ? ratio * p : null,
+    };
+  });
   if (r.layer) out.push(layerPlan(r.layer, pitch));
   return out;
 }
@@ -134,6 +192,7 @@ function layerPlan(l: Layer, mainHz: number): VoicePlan {
     startHz: hz, endHz: hz, dropSeconds: 0,
     attack: 0.001, decay: Math.max(l.decay_ms, 5) / 1000, gain: l.volume,
     lowpassHz: null, highpassHz: null, bandpassHz: noiseBand(l.wave, hz), q: NOISE_Q, hold: false, release: RELEASE,
+    glide: null, vibrato: null, ringHz: null, sweep: null, wobble: null,
   };
 }
 
@@ -149,7 +208,14 @@ export interface Hit {
   echo?: EchoSetting;
   dirt?: Dirt;
   clip?: Uint8Array;                   // the WAV, for a recorded sound
+  /** Code played this sound at a note of its own: it rings with the sound's other notes (up to POLY_NOTES) instead of
+   *  cutting the last hit, as on the box. Only a re-hit at the same note, or a gliding sound, cuts. */
+  pitched?: boolean;
+  stepMs?: number;                     // the beat's step (a 16th) in ms, for a wobble in time. Missing: 120 BPM
 }
+
+/** Notes of one sound that ring at once when code plays it at different notes (POLY_NOTES in lib/box/engine.py). */
+export const POLY_NOTES = 4;
 
 /** One synth note that is ringing. Times are in seconds. */
 export interface Ring {
@@ -244,7 +310,11 @@ export function noteToReplace<R extends Ring>(rings: R[], time: number): R | nul
 
 interface LiveClip { start: number; end: number; src: AudioBufferSourceNode; gain: GainNode }
 
-interface LiveRing extends Ring { name: string; pad: number | null; choke: string | null; env: GainNode; stop: (at: number) => void }
+interface LiveRing extends Ring {
+  name: string; pad: number | null; choke: string | null; env: GainNode; stop: (at: number) => void;
+  hit: number;                         // which hit it is part of: a chord or unison hit is several notes
+  hz: number;                          // the note the hit was played at
+}
 
 /** Start a ringing note's fall from `t` on its gain: 20 ms straight down, or a held note's exponential release. */
 function scheduleFall(ring: LiveRing, t: number) {
@@ -299,6 +369,8 @@ export class VirtualBox {
   private page: VirtualBox | null = null;
   private buffers = new WeakMap<Uint8Array, AudioBuffer>();
   private waves = new Map<string, PeriodicWave>();
+  private hits = 0;
+  private lastNote = new Map<string, { hz: number; until: number }>();   // where a gliding sound glides from
 
   constructor(
     private makeContext: () => AudioContext = () => new AudioContext(),
@@ -404,14 +476,39 @@ export class VirtualBox {
     }
     const name = hit.name ?? '';
     const choke = recipe.choke ?? null;
-    this.release(name, choke, t);
+    const mine = (x: { name: string; choke: string | null }) => x.name === name || (!!choke && x.choke === choke);
     if (recipe.wave === 'kit') {
+      this.release(mine, t);
       const plan = planKit(recipe, this.kit);
       if (plan) this.drum(plan, name, choke, t);
       return;
     }
+    const r = recipe as SynthRecipe;
+    const hz = pitchOfRecipe(recipe);
     const held = hit.held === true || hit.pad !== undefined;
-    for (const v of planVoices(recipe)) this.note(v, name, hit.pad ?? null, choke, t, held);
+    if (hit.pitched && !r.glide_ms && (r.wave as string) !== 'noise') this.releasePoly(name, choke, hz, r.hold === true, t);
+    else this.release(mine, t);                              // a re-hit cuts the last hit of the same sound
+    const last = this.lastNote.get(name);
+    const glideFromHz = r.glide_ms && last && last.until > t ? last.hz : null;
+    const plans = planVoices(recipe, { stepMs: hit.stepMs, glideFromHz });
+    const id = ++this.hits;
+    for (const v of plans) this.note(v, name, hit.pad ?? null, choke, t, held, id, hz);
+    const rings = (r.hold === true && held ? HOLD_SAFETY : Math.max(r.decay_ms, 5) / 1000);
+    this.lastNote.set(name, { hz, until: t + rings });
+  }
+
+  /** Code plays a sound at a note of its own: a hit at the same note and the other sounds in its choke group are let
+   *  go, and the oldest hits of this sound make room so at most POLY_NOTES ring (engine.play_sound). Held notes only
+   *  make room by MAX_HELD, as on the box. */
+  private releasePoly(name: string, choke: string | null, hz: number, hold: boolean, t: number) {
+    this.release((x) => (x.name === name ? x.hz === hz : !!choke && x.choke === choke), t);
+    if (hold) return;
+    const ringing = this.rings.filter((ring) => ring.name === name && !ring.letGo && ringEnd(ring) > t);
+    const hits = [...new Set(ringing.map((ring) => ring.hit))].sort((a, b) => a - b);
+    while (hits.length >= POLY_NOTES) {
+      const oldest = hits.shift();
+      this.release((x) => x.name === name && x.hit === oldest, t);
+    }
   }
 
   /** Let go of a sound's held notes (code stopped it, or the page's play button came up): each falls over its
@@ -437,14 +534,17 @@ export class VirtualBox {
     }
   }
 
-  /** The PeriodicWave for a band of a band-limited wave, made once. Null where Web Audio has none (then the plain type). */
-  private periodic(wave: BandWave, band: number): PeriodicWave | null {
+  /** The PeriodicWave a note plays: a band of a band-limited wave, or an extra wave. Made once. Null where Web Audio has
+   *  none, or the wave is a plain one (then the plain type). */
+  private periodic(v: VoicePlan): PeriodicWave | null {
     const { ctx } = this.parts!;
     if (typeof ctx.createPeriodicWave !== 'function') return null;
-    const key = `${wave}${band}`;
+    const banded = v.band !== null && (BAND_WAVES as string[]).includes(v.wave);
+    if (!banded && !isExtra(v.wave)) return null;
+    const key = banded ? `${v.wave}${v.band}` : v.wave;
     let made = this.waves.get(key);
     if (!made) {
-      const { real, imag } = bandSeries(wave, band);
+      const { real, imag } = banded ? bandSeries(v.wave as BandWave, v.band!) : extraSeries(v.wave as ExtraWave);
       made = ctx.createPeriodicWave(real, imag);
       this.waves.set(key, made);
     }
@@ -547,10 +647,9 @@ export class VirtualBox {
     p.gate.gain.setTargetAtTime(1, now + GAP, GATE);
   }
 
-  /** The last hit of this sound, and any sound in its choke group, is let go as this one starts: it falls to silence
-   *  over RELEASE, like the box. */
-  private release(name: string, choke: string | null, t: number) {
-    const mine = (x: { name: string; choke: string | null }) => x.name === name || (!!choke && x.choke === choke);
+  /** The notes `mine` picks (the last hit of this sound, and any sound in its choke group) are let go as a new one
+   *  starts: each falls to silence over RELEASE, like the box. */
+  private release(mine: (x: { name: string; choke: string | null; hz?: number; hit?: number }) => boolean, t: number) {
     this.rings = this.rings.filter((ring) => ringEnd(ring) > t);
     for (const ring of this.rings) {
       if (!mine(ring)) continue;
@@ -568,7 +667,7 @@ export class VirtualBox {
     }
   }
 
-  private note(v: VoicePlan, name: string, pad: number | null, choke: string | null, t: number, held: boolean) {
+  private note(v: VoicePlan, name: string, pad: number | null, choke: string | null, t: number, held: boolean, hit = 0, hz = 0) {
     const { ctx, synth, noise } = this.parts!;
     if (v.hold) {
       // At most MAX_HELD held notes: one more lets the oldest still held go
@@ -599,6 +698,17 @@ export class VirtualBox {
       env.gain.setTargetAtTime(0, hold.until, hold.release / T60);
     } else env.gain.setTargetAtTime(0, t + v.attack, v.decay / T60);   // decay_ms is a T60: 60 dB down at its end
     let src: AudioScheduledSourceNode;
+    const others: AudioScheduledSourceNode[] = [];   // the LFOs and the ring tone: they start and stop with the note
+    /** A sine at `hz` into `param`, scaled by `depth`. Returns the depth's gain, so it can fade in. */
+    const lfo = (hz: number, depth: number, param: AudioParam) => {
+      const o = ctx.createOscillator();
+      o.frequency.value = hz;
+      const g = ctx.createGain();
+      g.gain.value = depth;
+      o.connect(g).connect(param);
+      others.push(o);
+      return g;
+    };
     if (v.type === 'noise') {
       const n = ctx.createBufferSource();
       n.buffer = noise;
@@ -606,48 +716,67 @@ export class VirtualBox {
       src = n;
     } else {
       const o = ctx.createOscillator();
-      const table = v.band !== null && (BAND_WAVES as string[]).includes(v.wave) ? this.periodic(v.wave as BandWave, v.band) : null;
+      const table = this.periodic(v);
       if (table && typeof o.setPeriodicWave === 'function') o.setPeriodicWave(table);
       else o.type = v.type;
       o.frequency.value = v.startHz;   // or Chrome starts the note at its own 440 Hz for up to 128 samples
       o.frequency.setValueAtTime(v.startHz, t);
       // The box's drop: Hz fall exponentially to the pitch, most of the way in drop.ms (drumlab common.drop_lfo)
       if (v.dropSeconds > 0) o.frequency.setTargetAtTime(v.endHz, t, v.dropSeconds / DROP_TAUS);
+      // A glide and a vibrato ride on top in cents, so a drop, a glide and a vibrato add up as the box chains them
+      if (v.glide && o.detune) {
+        o.detune.value = v.glide.cents;
+        o.detune.setValueAtTime(v.glide.cents, t);
+        o.detune.linearRampToValueAtTime(0, t + v.glide.seconds);   // straight in cents: straight in octaves
+      }
+      if (v.vibrato && o.detune) {
+        const { rateHz, cents, delay, fadeIn } = v.vibrato;
+        const depth = lfo(rateHz, fadeIn ? 0 : cents, o.detune);
+        if (fadeIn) {
+          depth.gain.setValueAtTime(0, t + delay);
+          depth.gain.linearRampToValueAtTime(cents, t + delay + fadeIn);
+        }
+      }
       src = o;
     }
     let node: AudioNode = src;
-    if (v.lowpassHz) {
+    if (v.ringHz) {
+      // Ring mod: the note times a sine. A gain at 0 whose gain the sine drives is exactly that product
+      const times = ctx.createGain();
+      times.gain.value = 0;
+      lfo(v.ringHz, 1, times.gain);
+      node.connect(times);
+      node = times;
+    }
+    const filter = (type: BiquadFilterType, hz: number | null, q: number) => {
+      if (!hz) return;
       const f = ctx.createBiquadFilter();
-      f.type = 'lowpass';
-      f.frequency.value = v.lowpassHz;
-      f.Q.value = 20 * Math.log10(Math.max(v.q, Q_MIN));   // Web Audio wants dB here, the box's Q is a plain ratio
+      f.type = type;
+      f.frequency.value = v.sweep ? v.sweep.fromHz : hz;
+      f.Q.value = q;
+      // A sweep falls from its start to the tone like a drop does; a wobble moves the cutoff in octaves (cents)
+      if (v.sweep) {
+        f.frequency.setValueAtTime(v.sweep.fromHz, t);
+        f.frequency.setTargetAtTime(v.sweep.toHz, t, v.sweep.seconds / DROP_TAUS);
+      } else if (v.wobble && f.detune) lfo(v.wobble.hz, v.wobble.octaves * 1200, f.detune);
       node.connect(f);
       node = f;
-    }
-    if (v.highpassHz) {
-      const f = ctx.createBiquadFilter();
-      f.type = 'highpass';
-      f.frequency.value = v.highpassHz;
-      f.Q.value = 20 * Math.log10(Math.max(v.q, Q_MIN));
-      node.connect(f);
-      node = f;
-    }
-    if (v.bandpassHz) {
-      const f = ctx.createBiquadFilter();
-      f.type = 'bandpass';
-      f.frequency.value = v.bandpassHz;
-      f.Q.value = Math.max(v.q, Q_MIN);                  // a band-pass Q is a plain ratio in Web Audio too
-      node.connect(f);
-      node = f;
-    }
+    };
+    // Web Audio wants dB for a low-pass and high-pass Q, the box's Q is a plain ratio. A band-pass Q is a plain ratio
+    filter('lowpass', v.lowpassHz, 20 * Math.log10(Math.max(v.q, Q_MIN)));
+    filter('highpass', v.highpassHz, 20 * Math.log10(Math.max(v.q, Q_MIN)));
+    filter('bandpass', v.bandpassHz, Math.max(v.q, Q_MIN));
     node.connect(env);
     env.connect(synth);
     src.onended = () => env.disconnect();
-    src.start(t);
-    src.stop((hold ? hold.until + hold.release : t + v.attack + v.decay) + 0.05);
+    const end = (hold ? hold.until + hold.release : t + v.attack + v.decay) + 0.05;
+    for (const s of [src, ...others]) {
+      s.start(t);
+      s.stop(end);
+    }
     this.rings.push({
       start: t, attack: v.attack, decay: v.decay, letGo: false, fall: null, name, pad: v.hold && held ? pad : null, choke, env,
-      stop: (at) => src.stop(at), ...(hold ? { hold } : {}),
+      stop: (at) => { for (const s of [src, ...others]) s.stop(at); }, hit, hz, ...(hold ? { hold } : {}),
     });
   }
 

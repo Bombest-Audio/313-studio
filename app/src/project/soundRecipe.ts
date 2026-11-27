@@ -3,9 +3,9 @@
 // numbers are pulled in; unknown waves, presets and moves are refused with the closest name.
 import { extractBlock } from '../ai/replyBlocks';
 import { editDistance } from '../errors/friendly';
-import type { Layer, SoundRecipe, Wave } from './types';
+import type { Chord, Layer, SoundRecipe, Wave, WobbleRate } from './types';
 
-const SYNTH_WAVES = ['sine', 'triangle', 'square', 'saw', 'pulse', 'noise'];
+const SYNTH_WAVES = ['sine', 'triangle', 'square', 'saw', 'pulse', 'noise', 'warm', 'dirty', 'organ', 'chip_tri', 'pulse12'];
 
 // ---------- the drum kit (firmware/CIRCUITPY/sounds/kit/kit.json, the one source of truth) ----------
 
@@ -227,12 +227,12 @@ export function presetProblem(name: unknown, presets: Presets = PRESETS): string
 // ---------- moves: small whole-number steps on the sound as it is now (lib/box/notes.py) ----------
 
 /** The moves, in the order they are applied. Each takes a whole number from -3 to 3. */
-export const MOVES = ['bright', 'punch', 'length', 'space', 'fat'] as const;
+export const MOVES = ['bright', 'punch', 'length', 'space', 'fat', 'grit', 'motion', 'octave', 'louder'] as const;
 export type Move = (typeof MOVES)[number];
 export type Moves = Partial<Record<Move, number>>;
 export const MOVE_MAX = 3;
 /** Words an AI may try as moves that are not: the note does that. */
-const NOT_MOVES = ['lower', 'higher', 'octave', 'pitch'];
+const NOT_MOVES = ['lower', 'higher', 'pitch'];
 
 export const FILTERS = ['low', 'high', 'band'] as const;
 export const RELEASE = { min: 5, max: 3000, fallback: 150 };
@@ -240,7 +240,16 @@ export const DROP_OCTAVES = { min: -4, max: 6 };
 export const LAYER_SEMIS = { min: -24, max: 24 };
 /** The most resonance a synth wave gets: more clips inside the box's filter, whatever the volume. Noise keeps 10. */
 export const SYNTH_RESONANCE_TOP = 2;
-const SYNTH = ['sine', 'triangle', 'square', 'saw', 'pulse'];
+const SYNTH = ['sine', 'triangle', 'square', 'saw', 'pulse', 'warm', 'dirty', 'organ', 'chip_tri', 'pulse12'];
+/** grit steps a wave along its ladder: one rung per step, two at most (lib/box/notes.py GRIT_LADDERS). */
+const GRIT_LADDERS: Wave[][] = [['sine', 'warm', 'dirty'], ['triangle', 'saw'], ['square', 'pulse', 'pulse12']];
+/** motion wobbles the filter of a sound under this pitch, a noise or a slow pad; anything else gets vibrato. */
+const WOBBLE_BELOW = 200;
+const PAD_ATTACK = 300;
+export const CHORDS = ['5', 'maj', 'min', 'sus4', 'maj7', 'min7', 'min9'] as const;
+export const WOBBLE_RATES = ['1/1', '1/2', '1/4', '1/8', '1/8t', '1/16'] as const;
+const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+const nameOf = (m: number) => `${NOTE_NAMES[((m % 12) + 12) % 12]}${Math.floor(m / 12) - 1}`;
 const TONE_MOVE = { min: 40, max: 9700 };
 
 /** Read a moves object as the box does (check_moves): each known move a whole step -3..3 (0 is left out). A move that
@@ -256,7 +265,7 @@ export function readMoves(raw: unknown, where = 'moves'): { moves: Moves; notes:
   for (const [key, m] of Object.entries(raw as Record<string, unknown>)) {
     if (!(MOVES as readonly string[]).includes(key)) {
       notes.push(NOT_MOVES.includes(key)
-        ? `${where}: ${key} is not a move. Set "note" instead, like "C3"`
+        ? `${where}: ${key} is not a move. Use octave (-1 is lower), or set "note", like "C3"`
         : `${where}: there is no move called ${key}. Did you mean ${closestName(key, MOVES)}? Moves: ${MOVES.join(', ')}`);
       continue;
     }
@@ -285,11 +294,20 @@ export function readMoves(raw: unknown, where = 'moves'): { moves: Moves; notes:
  *   space m:  fx + 0.15 m, in 0..1.
  *   fat m:    m < 0: no layer. m > 0: a layer's volume + 0.35 m, or a new layer 12 half steps down at 0.35 m
  *             (the sound's own wave, sine for noise). Not on a kit drum or a recording.
+ *   grit m:   the wave steps along its ladder (sine-warm-dirty, triangle-saw, square-pulse-pulse12), at most 2
+ *             rungs; a tone * 1.2^m; m >= 3 also resonance + 0.5 (at most 2).
+ *   motion m: a bass (under 200 Hz), noise or slow pad gets a filter wobble (octaves + 0.6 m, a tone of 4x the
+ *             pitch if it had none; noise its band), anything else vibrato (cents + 10 m). m < 0 halves it per step.
+ *   octave m: pitch * 2^m (the note name moves with it); a layer with its own pitch moves too.
+ *   louder m: volume * 1.25^m.
  * ms are kept to 1 place, levels and octaves to 3, Hz to 2.
  */
 export function applyMoves(recipe: SoundRecipe, moves: Moves): SoundRecipe {
   const s: SoundRecipe = { ...recipe, layer: recipe.layer ? { ...recipe.layer } : recipe.layer };
   if (recipe.drop) s.drop = { ...recipe.drop };
+  if (recipe.wobble) s.wobble = { ...recipe.wobble };
+  if (recipe.vibrato) s.vibrato = { ...recipe.vibrato };
+  if (recipe.sweep) s.sweep = { ...recipe.sweep };
   for (const key of MOVES) {
     const m = moves[key] ?? 0;
     if (!m) continue;
@@ -322,9 +340,69 @@ export function applyMoves(recipe: SoundRecipe, moves: Moves): SoundRecipe {
           volume: clampTo(rd(0.35 * m, 3), 0, 1),
         };
       }
+    } else if (key === 'grit') {
+      grit(s, m);
+    } else if (key === 'motion') {
+      motion(s, m);
+    } else if (key === 'octave') {
+      const target = rd(s.pitch * 2 ** m, 2);
+      s.pitch = clampTo(target, 20, 12000);
+      if (s.note) {
+        const n = noteMidi(s.note);
+        if (n === null || s.pitch !== target) delete s.note;
+        else s.note = nameOf(n + 12 * m);
+      }
+      if (s.layer && (s.layer.semis === undefined || s.layer.semis === null)) {
+        s.layer.pitch = clampTo(rd(s.layer.pitch * 2 ** m, 2), 20, 12000);
+      }
+    } else if (key === 'louder') {
+      s.volume = clampTo(rd(s.volume * 1.25 ** m, 3), 0, 1);
     }
   }
   return s;
+}
+
+function grit(s: SoundRecipe, m: number): void {
+  const wave = s.wave;
+  for (const ladder of GRIT_LADDERS) {
+    const i = ladder.indexOf(wave);
+    if (i < 0) continue;
+    const to = ladder[clampTo(i + clampTo(m, -2, 2), 0, ladder.length - 1)];
+    s.wave = to;
+    if (s.layer && s.layer.wave === wave) s.layer.wave = to as Layer['wave'];
+  }
+  if (s.tone_hz) s.tone_hz = clampTo(Math.floor(s.tone_hz * 1.2 ** m + 0.5), TONE_MOVE.min, TONE_MOVE.max);
+  if (m >= 3 && wave !== 'noise' && wave !== 'kit' && wave !== 'clip') {
+    s.resonance = clampTo(rd((s.resonance ?? 0.7) + 0.5, 3), 0.1, 2);
+  }
+}
+
+function motion(s: SoundRecipe, m: number): void {
+  if (s.wave === 'kit' || s.wave === 'clip') return;
+  if (s.wave === 'noise' || s.pitch < WOBBLE_BELOW || (s.attack_ms ?? 1) >= PAD_ATTACK) {
+    const w = s.wobble ?? null;
+    if (m > 0) {
+      if (!s.tone_hz) {
+        const noise = s.wave === 'noise';
+        s.tone_hz = clampTo(Math.floor(s.pitch * (noise ? 1 : 4) + 0.5), TONE_MOVE.min, TONE_MOVE.max);
+        if (noise) s.filter = 'band';
+      }
+      const rate = w?.rate || ((s.attack_ms ?? 1) >= PAD_ATTACK ? 0.3 : '1/8');
+      s.wobble = { rate, octaves: clampTo(rd((w?.octaves ?? 0) + 0.6 * m, 3), 0, 4) };
+      s.sweep = null;
+    } else if (w) {
+      const o = rd(w.octaves * 0.5 ** -m, 3);
+      s.wobble = o >= 0.05 ? { ...w, octaves: o } : null;
+    }
+    return;
+  }
+  const v = s.vibrato ?? null;
+  if (m > 0) {
+    s.vibrato = { rate_hz: v?.rate_hz ?? 5.5, cents: clampTo(rd((v?.cents ?? 0) + 10 * m, 1), 0, 1200), delay_ms: v?.delay_ms ?? 250 };
+  } else if (v) {
+    const c = rd(v.cents * 0.5 ** -m, 1);
+    s.vibrato = c >= 1 ? { ...v, cents: c } : null;
+  }
 }
 
 // ---------- reading a recipe: from project fields, a preset, or an answer from the team's AI chat ----------
@@ -381,7 +459,49 @@ export function clampSynth(r: Record<string, unknown>, notes: string[] = []): So
   if (r.release_ms !== undefined) recipe.release_ms = between(r.release_ms, RELEASE.min, RELEASE.max, RELEASE.fallback);
   if (typeof r.choke === 'string' && /^[a-z0-9_]{1,20}$/.test(r.choke)) recipe.choke = r.choke;
   if (typeof r.like === 'string') recipe.like = r.like;
+  readMotion(r, recipe, notes);
   return recipe;
+}
+
+const group = (v: unknown) => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : null);
+
+/** sweep, wobble, vibrato, chord, voices, glide and ring, as lib/box/project.py _motion_parts checks them. Only the ones
+ *  given are kept, so a plain sound stays plain. */
+function readMotion(r: Record<string, unknown>, recipe: SoundRecipe, notes: string[]): void {
+  const sweep = group(r.sweep);
+  if (sweep) recipe.sweep = { octaves: between(sweep.octaves, -4, 4, 2), ms: between(sweep.ms, 20, 4000, 200) };
+  const wobble = group(r.wobble);
+  if (wobble) {
+    let rate: WobbleRate = '1/8';
+    if (typeof wobble.rate === 'string') {
+      if ((WOBBLE_RATES as readonly string[]).includes(wobble.rate)) rate = wobble.rate as WobbleRate;
+      else notes.push(`wobble.rate "${wobble.rate.slice(0, 10)}" is not one of ${WOBBLE_RATES.join(', ')}, or a number of Hz`);
+    } else if (wobble.rate !== undefined) rate = between(wobble.rate, 0.05, 12, 2);
+    recipe.wobble = { rate, octaves: between(wobble.octaves, 0, 4, 1) };
+    if (recipe.sweep) {
+      notes.push('a sound has a sweep or a wobble: the wobble moves the filter, the sweep was left out');
+      delete recipe.sweep;
+    }
+  }
+  const vib = group(r.vibrato);
+  if (vib) recipe.vibrato = { rate_hz: between(vib.rate_hz, 0.5, 10, 5.5), cents: between(vib.cents, 0, 1200, 15), delay_ms: between(vib.delay_ms, 0, 2000, 0) };
+  if (r.chord !== undefined && r.chord !== null) {
+    if ((CHORDS as readonly unknown[]).includes(r.chord)) recipe.chord = r.chord as Chord;
+    else notes.push(`chord "${String(r.chord).slice(0, 10)}" is not one of ${CHORDS.join(', ')}`);
+  }
+  if (r.voices !== undefined) {
+    recipe.voices = Math.floor(between(r.voices, 1, 3, 1) + 0.5);
+    if (recipe.chord && recipe.voices > 1) {
+      notes.push('a chord plays 1 voice per note');
+      recipe.voices = 1;
+    }
+  }
+  if (r.detune_cents !== undefined) recipe.detune_cents = between(r.detune_cents, 0, 40, 0);
+  if (r.glide_ms !== undefined) recipe.glide_ms = between(r.glide_ms, 0, 1000, 0);
+  if (r.ring_ratio !== undefined) {
+    const ring = between(r.ring_ratio, 0, 16, 0);
+    recipe.ring_ratio = ring > 0 && ring < 0.25 ? 0.25 : ring;
+  }
 }
 
 const INSTRUCTION_KEYS = ['moves', 'edit', 'new', 'name', 'pad'];

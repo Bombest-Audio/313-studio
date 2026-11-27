@@ -2,8 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { MAX_NOTES } from '../src/audio/effects';
 import {
   BAND_TOPS, bandOf, bandSeries, harmonicsIn, HOLD_SAFETY, letGo, MAX_HELD, noteToReplace, planKit, planVoices, RELEASE, ringEnd,
-  ringLevel, VirtualBox, type Ring,
+  ringLevel, POLY_NOTES, VirtualBox, type Ring,
 } from '../src/audio/virtualBox';
+import { EXTRA_WAVES, extraSeries, extraShape, wobbleHz, type SynthRecipe } from '../src/audio/synthParts';
 import { encodeWav } from '../src/audio/wav';
 import { readKit } from '../src/project/soundRecipe';
 import type { SoundRecipe } from '../src/project/types';
@@ -95,6 +96,7 @@ function fakeContext() {
     playbackRate = new FakeParam(1);
     frequency = new FakeParam();
     Q = new FakeParam();
+    detune = new FakeParam();
     delayTime = new FakeParam();
     curve: Float32Array | null = null;
     buffer: unknown = null;
@@ -106,7 +108,8 @@ function fakeContext() {
     periodic: unknown = null;
     constructor(public kind: string) { nodes.push(this); }
     setPeriodicWave(w: unknown) { this.periodic = w; }
-    connect(next: FakeNode) { this.to.push(next); return next; }
+    connect(next: FakeNode | FakeParam) { if (next instanceof FakeNode) this.to.push(next); else this.params.push(next); return next; }
+    params: FakeParam[] = [];             // the settings it drives (an LFO into a detune, a ring tone into a gain)
     disconnect() { this.to = []; }
     start(t: number) { this.started = t; }
     stop(t: number) { this.stopped.push(t); }
@@ -535,5 +538,150 @@ describe('hold', () => {
     context.currentTime = 1;
     box.play(pad, { name: 'pad', held: true });
     expect(sources[0].to[0].gain.at(1.005 + 0.3 / T60)).toBeCloseTo(0.5 / Math.E, 4);
+  });
+});
+
+describe('chords, unison, sweeps, wobbles, glides and the new waves (lib/box/sound.py, voicing.py)', () => {
+  const saw: SynthRecipe = { wave: 'saw', pitch: 220, decay_ms: 400, volume: 0.8 };
+  const ratio = (cents: number) => 2 ** (cents / 1200);
+
+  it('a chord plays one note per chord tone, each at volume / their count', () => {
+    const plans = planVoices({ ...saw, chord: 'min7' } as SoundRecipe);
+    expect(plans).toHaveLength(4);
+    plans.forEach((p, i) => expect(p.endHz).toBeCloseTo(220 * 2 ** ([0, 3, 7, 10][i] / 12), 6));
+    expect(plans.map((p) => p.gain)).toEqual([0.2, 0.2, 0.2, 0.2]);
+    expect(planVoices({ ...saw, chord: '5', voices: 3, detune_cents: 20 } as SoundRecipe)).toHaveLength(2);   // a chord plays 1 voice each
+    const layered = planVoices({ ...saw, chord: 'maj', layer: { wave: 'sine', pitch: 110, decay_ms: 200, volume: 0.3 } } as SoundRecipe);
+    expect(layered).toHaveLength(4);
+    expect(layered[3].gain).toBe(0.3);                         // the layer keeps its own volume
+    expect(planVoices({ wave: 'noise', pitch: 3000, decay_ms: 100, volume: 0.5, chord: 'maj' } as SoundRecipe)).toHaveLength(1);
+  });
+
+  it('unison copies sit detune_cents either side, sharing the volume', () => {
+    const three = planVoices({ ...saw, voices: 3, detune_cents: 20 } as SoundRecipe);
+    expect(three.map((p) => p.endHz / 220)).toEqual([ratio(-20), 1, ratio(20)].map((x) => expect.closeTo(x, 9)));
+    expect(three[0].gain).toBeCloseTo(0.8 / 3, 9);
+    const two = planVoices({ ...saw, voices: 2, detune_cents: 12 } as SoundRecipe);
+    expect(two.map((p) => p.endHz / 220)).toEqual([ratio(-12), ratio(12)].map((x) => expect.closeTo(x, 9)));
+    expect(two[1].gain).toBeCloseTo(0.4, 9);
+    expect(planVoices({ ...saw, voices: 2, detune_cents: 0 } as SoundRecipe).map((p) => p.endHz)).toEqual([220, 220]);
+  });
+
+  it('a sweep starts the cutoff at tone x 2^octaves and falls to the tone over ms, inside 30..9700 Hz', () => {
+    const [v] = planVoices({ ...saw, tone_hz: 1000, sweep: { octaves: 2, ms: 300 } } as SoundRecipe);
+    expect(v.sweep).toEqual({ fromHz: 4000, toHz: 1000, seconds: 0.3 });
+    expect(planVoices({ ...saw, tone_hz: 5000, sweep: { octaves: 2, ms: 300 } } as SoundRecipe)[0].sweep!.fromHz).toBe(9700);
+    expect(planVoices({ ...saw, tone_hz: 100, sweep: { octaves: -4, ms: 300 } } as SoundRecipe)[0].sweep!.fromHz).toBe(30);
+    expect(planVoices({ ...saw, sweep: { octaves: 2, ms: 300 } } as SoundRecipe)[0].sweep).toBeNull();   // tone off: no sweep
+
+    const { box, nodes } = fakeContext();
+    box.play({ ...saw, tone_hz: 1000, sweep: { octaves: 2, ms: 300 } } as SoundRecipe, { name: 'a', volume: 1 });
+    const f = nodes.find((n) => n.kind === 'filter')!;
+    expect(f.frequency.at(0.005)).toBeCloseTo(4000, 6);
+    expect(f.frequency.at(0.005 + 0.1)).toBeCloseTo(1000 + 3000 * Math.exp(-1), 3);   // a time constant of ms / 3
+    expect(f.frequency.at(5)).toBeCloseTo(1000, 3);
+  });
+
+  it('a wobble at "1/8" is 4 Hz at 120 BPM, and wins over a sweep', () => {
+    const step = 60000 / 120 / 4;
+    expect(wobbleHz('1/8', step)).toBeCloseTo(4, 9);
+    expect(wobbleHz('1/8t', step)).toBeCloseTo(6, 9);
+    expect(wobbleHz(2.5, step)).toBe(2.5);
+    const recipe = { ...saw, tone_hz: 800, wobble: { rate: '1/8', octaves: 1.5 }, sweep: { octaves: 2, ms: 300 } } as SoundRecipe;
+    const [v] = planVoices(recipe, { stepMs: step });
+    expect(v.wobble).toEqual({ hz: 4, octaves: 1.5 });
+    expect(v.sweep).toBeNull();
+    expect(planVoices(recipe, { stepMs: 60000 / 90 / 4 })[0].wobble!.hz).toBeCloseTo(3, 9);   // follows the beat
+
+    const { box, nodes, sources } = fakeContext();
+    box.play(recipe, { name: 'a', volume: 1, stepMs: step });
+    const f = nodes.find((n) => n.kind === 'filter')!;
+    const depth = nodes.find((n) => n.params.includes(f.detune))!;
+    expect(depth.gain.at(0)).toBe(1800);                       // 1.5 octaves, in cents
+    expect(sources.find((s) => s.to.includes(depth))!.frequency.at(0)).toBe(4);
+  });
+
+  it('a glide starts at the last note while it still rings, and slides straight to the new one', () => {
+    const glider = { ...saw, glide_ms: 200 } as SoundRecipe;
+    expect(planVoices(glider, { glideFromHz: 110 })[0].glide).toEqual({ cents: -1200, seconds: 0.2 });
+    expect(planVoices(glider)[0].glide).toBeNull();
+    expect(planVoices({ ...saw } as SoundRecipe, { glideFromHz: 110 })[0].glide).toBeNull();   // no glide_ms: no glide
+
+    const { box, sources, context } = fakeContext();
+    box.play(glider, { name: 'g', volume: 1 });
+    context.currentTime = 0.1;
+    box.play({ ...glider, pitch: 440 }, { name: 'g', volume: 1, pitched: true });
+    const second = sources[1];
+    expect(second.frequency.at(0.2)).toBe(440);
+    expect(second.detune.at(0.105)).toBeCloseTo(-1200, 6);     // starts at 220 Hz
+    expect(second.detune.at(0.205)).toBeCloseTo(-600, 6);      // half way, in octaves
+    expect(second.detune.at(0.305)).toBeCloseTo(0, 6);
+    expect(sources[0].to[0].gain.at(0.125)).toBeCloseTo(0, 6);   // a gliding sound is mono: the last note is let go
+    context.currentTime = 2;                                     // the last note has stopped ringing: no glide
+    box.play(glider, { name: 'g', volume: 1, pitched: true });
+    expect(sources[2].detune.calls).toEqual([]);
+  });
+
+  it('a vibrato wobbles the pitch, fading in after its delay', () => {
+    const [v] = planVoices({ ...saw, vibrato: { rate_hz: 6, cents: 30, delay_ms: 400 } } as SoundRecipe);
+    expect(v.vibrato).toEqual({ rateHz: 6, cents: 30, delay: 0.4, fadeIn: 0.15 });
+    const { box, nodes, sources } = fakeContext();
+    box.play({ ...saw, vibrato: { rate_hz: 6, cents: 30, delay_ms: 400 } } as SoundRecipe, { name: 'a', volume: 1 });
+    const depth = nodes.find((n) => n.params.includes(sources[0].detune))!;
+    expect(depth.gain.at(0.3)).toBe(0);
+    expect(depth.gain.at(0.405 + 0.075)).toBeCloseTo(15, 6);
+    expect(depth.gain.at(1)).toBeCloseTo(30, 6);
+  });
+
+  it('ring mod multiplies the note by a sine at ratio x pitch, skipped at 11 kHz and up', () => {
+    expect(planVoices({ ...saw, ring_ratio: 1.5 } as SoundRecipe)[0].ringHz).toBeCloseTo(330, 9);
+    expect(planVoices({ ...saw, pitch: 1000, ring_ratio: 11 } as SoundRecipe)[0].ringHz).toBeNull();
+    expect(planVoices({ wave: 'noise', pitch: 3000, decay_ms: 100, volume: 0.5, ring_ratio: 2 } as SoundRecipe)[0].ringHz).toBeNull();
+    const { box, nodes, sources } = fakeContext();
+    box.play({ ...saw, ring_ratio: 2 } as SoundRecipe, { name: 'a', volume: 1 });
+    const times = sources[0].to[0];
+    expect(times.gain.at(0)).toBe(0);
+    const tone = sources.find((s) => s !== sources[0] && s.frequency.at(0) === 440)!;
+    expect(nodes.find((n) => n.params.includes(times.gain))).toBe(tone.to[0]);
+    expect(tone.stopped).toEqual(sources[0].stopped);           // it ends with the note
+  });
+
+  it('the new waves are the box tables, played from a PeriodicWave', () => {
+    for (const wave of EXTRA_WAVES) {
+      const { real, imag } = extraSeries(wave);
+      expect(Math.hypot(real[1], imag[1])).toBeGreaterThan(0.1);
+    }
+    const organ = extraSeries('organ').imag;
+    expect([organ[1], organ[2], organ[3], organ[4]].map((x) => x / organ[1])).toEqual([1, 0.7, 0.5, 0.4].map((x) => expect.closeTo(x, 6)));
+    const warm = extraSeries('warm').imag;
+    expect(warm[3] / warm[1]).toBeCloseTo(0.125 / 1.125, 6);   // 1.5 sin - 0.5 sin^3 = 1.125 sin + 0.125 sin 3x
+    expect(new Set(Array.from({ length: 512 }, (_, i) => extraShape('chip_tri', i))).size).toBe(16);
+    expect(extraShape('pulse12', 0)).toBe(1);
+    expect(Array.from({ length: 512 }, (_, i) => extraShape('pulse12', i)).reduce((a, b) => a + b)).toBeCloseTo(0, 9);   // no DC
+    expect(Array.from({ length: 512 }, (_, i) => Math.abs(extraShape('dirty', i))).every((x) => x <= 1)).toBe(true);
+
+    const { box, sources } = fakeContext();
+    box.play({ ...saw, wave: 'organ' } as unknown as SoundRecipe, { name: 'a', volume: 1 });
+    const [v] = planVoices({ ...saw, wave: 'organ' } as unknown as SoundRecipe);
+    expect([v.wave, v.band, v.type]).toEqual(['organ', null, 'sine']);
+    expect((sources[0] as unknown as { periodic: { imag: Float32Array } }).periodic.imag[2]).toBeCloseTo(organ[2], 9);
+  });
+
+  it(`code playing other notes lets them ring together, ${POLY_NOTES} at most; the same note cuts`, () => {
+    const { box, sources, context } = fakeContext();
+    const level = (i: number, t: number) => sources[i].to[0].gain.at(t);
+    [220, 277, 330].forEach((pitch) => box.play({ ...saw, pitch }, { name: 'k', volume: 1, pitched: true }));
+    expect([0, 1, 2].every((i) => level(i, 0.05) > 0.3)).toBe(true);           // all three ring
+    context.currentTime = 0.02;
+    box.play({ ...saw, pitch: 220 }, { name: 'k', volume: 1, pitched: true });   // the same note again: the first goes
+    expect(level(0, 0.06)).toBeCloseTo(0, 6);
+    expect(level(1, 0.06)).toBeGreaterThan(0.3);
+    box.play({ ...saw, pitch: 392 }, { name: 'k', volume: 1, pitched: true });
+    box.play({ ...saw, pitch: 440 }, { name: 'k', volume: 1, pitched: true });   // a 5th note: the oldest left goes
+    expect(level(1, 0.06)).toBeCloseTo(0, 6);
+    expect(level(2, 0.06)).toBeGreaterThan(0.3);
+    context.currentTime = 0.04;
+    box.play({ ...saw, pitch: 494 }, { name: 'k', volume: 1 });                    // not pitched: cuts them all
+    expect([2, 3, 4, 5].map((i) => level(i, 0.07))).toEqual([0, 0, 0, 0]);
   });
 });

@@ -6,132 +6,237 @@
     {"name": "punch", "about": "hits harder and snappier (+) or softer, fading in (-)"},
     {"name": "length", "about": "rings longer (+) or shorter and tighter (-)"},
     {"name": "space", "about": "more echo, further away (+) or drier and closer (-)"},
-    {"name": "fat", "about": "thicker, with a low layer (+) or thinner, layer off (-)"}
+    {"name": "fat", "about": "thicker, with a low layer (+) or thinner, layer off (-)"},
+    {"name": "grit", "about": "dirtier, crunchier, more buzz (+) or cleaner and rounder (-)"},
+    {"name": "motion", "about": "wobbles or shakes (+) or holds steadier (-): filter wobble or vibrato"},
+    {"name": "octave", "about": "an octave higher (+) or lower and deeper (-)"},
+    {"name": "louder", "about": "louder (+) or quieter (-)"}
   ],
   "presets": [
     {
       "name": "sub_bass", "family": "bass", "tags": ["trap", "rnb", "house"],
       "about": "clean deep bass that holds while the pad is down",
-      "sound": {"wave": "sine", "note": "A1", "hold": true, "attack_ms": 2, "decay_ms": 1500, "release_ms": 120,
-                "volume": 0.65, "layer": {"wave": "sine", "semis": 12, "decay_ms": 1500, "volume": 0.3}}
+      "sound": {"wave": "sine", "note": "A1", "hold": true, "attack_ms": 2, "decay_ms": 1500, "release_ms": 120, "volume": 0.65, "layer": {"wave": "sine", "semis": 12, "decay_ms": 1500, "volume": 0.3}}
     },
     {
       "name": "boom_bass", "family": "bass", "tags": ["trap", "drill", "boom_bap", "jersey_club"],
       "about": "long booming bass with a thump at the start",
-      "sound": {"wave": "sine", "note": "F1", "drop": {"octaves": 1.5, "ms": 40}, "attack_ms": 1, "decay_ms": 1800,
-                "volume": 0.7, "layer": {"wave": "sine", "semis": 12, "decay_ms": 1200, "volume": 0.25}}
+      "sound": {"wave": "sine", "note": "F1", "drop": {"octaves": 1.5, "ms": 40}, "attack_ms": 1, "decay_ms": 1800, "volume": 0.7, "layer": {"wave": "sine", "semis": 12, "decay_ms": 1200, "volume": 0.25}}
     },
     {
       "name": "pluck_bass", "family": "bass", "tags": ["house", "funk", "afrobeats", "boom_bap"],
       "about": "short plucked synth bass with a sub under it",
-      "sound": {"wave": "saw", "note": "E2", "attack_ms": 2, "decay_ms": 350, "tone_hz": 700, "resonance": 1.0,
-                "volume": 0.6, "layer": {"wave": "sine", "semis": -12, "decay_ms": 350, "volume": 0.4}}
+      "sound": {"wave": "saw", "note": "E2", "attack_ms": 2, "decay_ms": 350, "tone_hz": 700, "resonance": 1.0, "volume": 0.6, "layer": {"wave": "sine", "semis": -12, "decay_ms": 350, "volume": 0.4}}
     },
     {
       "name": "acid_bass", "family": "bass", "tags": ["acid_house", "detroit_techno", "electro"],
       "about": "squelchy rubbery bass with a peaky filter",
-      "sound": {"wave": "saw", "note": "C2", "attack_ms": 1, "decay_ms": 260, "tone_hz": 500, "resonance": 2.0,
-                "volume": 0.65}
+      "sound": {"wave": "saw", "note": "C2", "attack_ms": 1, "decay_ms": 260, "tone_hz": 500, "resonance": 2.0, "volume": 0.65, "sweep": {"octaves": 2.5, "ms": 220}, "glide_ms": 60}
     },
     {
       "name": "reese_bass", "family": "bass", "tags": ["dnb", "jungle", "techno"],
       "about": "dark growling bass of two saws a hair apart, holds",
-      "sound": {"wave": "saw", "note": "A1", "hold": true, "attack_ms": 5, "decay_ms": 2000, "release_ms": 150,
-                "tone_hz": 900, "resonance": 1.0, "volume": 0.38,
-                "layer": {"wave": "saw", "semis": 0.12, "decay_ms": 2000, "volume": 0.38}}
+      "sound": {"wave": "saw", "note": "A1", "hold": true, "attack_ms": 5, "decay_ms": 2000, "release_ms": 150, "tone_hz": 900, "resonance": 1.0, "volume": 0.6, "layer": {"wave": "sine", "semis": -12, "decay_ms": 2000, "volume": 0.3}, "voices": 2, "detune_cents": 12}
     },
     {
       "name": "chip_lead", "family": "lead", "tags": ["chiptune", "game", "trap"],
       "about": "8-bit video game lead that holds",
-      "sound": {"wave": "pulse", "note": "C5", "hold": true, "attack_ms": 1, "decay_ms": 400, "release_ms": 10,
-                "volume": 0.55}
+      "sound": {"wave": "pulse", "note": "C5", "hold": true, "attack_ms": 1, "decay_ms": 400, "release_ms": 10, "volume": 0.55}
     },
     {
       "name": "saw_lead", "family": "lead", "tags": ["trance", "edm", "pop"],
       "about": "bright buzzy lead of two saws that holds",
-      "sound": {"wave": "saw", "note": "A4", "hold": true, "attack_ms": 5, "decay_ms": 800, "release_ms": 200,
-                "tone_hz": 3500, "resonance": 1.0, "volume": 0.35, "fx": 0.25,
-                "layer": {"wave": "saw", "semis": 0.1, "decay_ms": 800, "volume": 0.3}}
+      "sound": {"wave": "saw", "note": "A4", "hold": true, "attack_ms": 5, "decay_ms": 800, "release_ms": 200, "tone_hz": 3500, "resonance": 1.0, "volume": 0.55, "fx": 0.25, "voices": 2, "detune_cents": 8, "glide_ms": 70, "vibrato": {"rate_hz": 5.5, "cents": 12, "delay_ms": 300}}
     },
     {
       "name": "square_lead", "family": "lead", "tags": ["synthwave", "pop", "game"],
       "about": "hollow square lead that holds",
-      "sound": {"wave": "square", "note": "A4", "hold": true, "attack_ms": 5, "decay_ms": 800, "release_ms": 150,
-                "tone_hz": 4000, "volume": 0.4}
+      "sound": {"wave": "square", "note": "A4", "hold": true, "attack_ms": 5, "decay_ms": 800, "release_ms": 150, "tone_hz": 4000, "volume": 0.4, "vibrato": {"rate_hz": 5.5, "cents": 15, "delay_ms": 250}}
     },
     {
       "name": "soft_pad", "family": "pad", "tags": ["lo_fi", "rnb", "ambient"],
       "about": "soft slow pad that swells in and fades out",
-      "sound": {"wave": "triangle", "note": "C4", "hold": true, "attack_ms": 1200, "decay_ms": 3000,
-                "release_ms": 2500, "tone_hz": 1200, "volume": 0.45, "fx": 0.4,
-                "layer": {"wave": "sine", "semis": 12, "decay_ms": 3000, "volume": 0.2}}
+      "sound": {"wave": "triangle", "note": "C4", "hold": true, "attack_ms": 1200, "decay_ms": 3000, "release_ms": 2500, "tone_hz": 1200, "volume": 0.55, "fx": 0.4, "layer": {"wave": "sine", "semis": 12, "decay_ms": 3000, "volume": 0.2}, "voices": 2, "detune_cents": 6, "wobble": {"rate": 0.2, "octaves": 0.5}}
     },
     {
       "name": "string_pad", "family": "pad", "tags": ["rnb", "synthwave", "detroit_techno", "pop"],
       "about": "string section pad with a slow start that holds",
-      "sound": {"wave": "saw", "note": "C4", "hold": true, "attack_ms": 600, "decay_ms": 3000, "release_ms": 1500,
-                "tone_hz": 2800, "volume": 0.35, "fx": 0.2,
-                "layer": {"wave": "saw", "semis": 0.1, "decay_ms": 3000, "volume": 0.3}}
+      "sound": {"wave": "saw", "note": "C4", "hold": true, "attack_ms": 600, "decay_ms": 3000, "release_ms": 1500, "tone_hz": 2800, "volume": 0.55, "fx": 0.2, "voices": 3, "detune_cents": 9, "vibrato": {"rate_hz": 5, "cents": 6, "delay_ms": 500}}
     },
     {
       "name": "organ", "family": "keys", "tags": ["gospel", "house", "reggae"],
-      "about": "church organ that holds while the pad is down",
-      "sound": {"wave": "sine", "note": "C4", "hold": true, "attack_ms": 2, "decay_ms": 2000, "release_ms": 30,
-                "volume": 0.45, "layer": {"wave": "sine", "semis": 12, "decay_ms": 2000, "volume": 0.35}}
+      "about": "drawbar organ that holds, with a little vibrato",
+      "sound": {"wave": "organ", "note": "C4", "hold": true, "attack_ms": 2, "decay_ms": 2000, "release_ms": 30, "volume": 0.5, "vibrato": {"rate_hz": 6.7, "cents": 8, "delay_ms": 0}}
     },
     {
       "name": "ep_keys", "family": "keys", "tags": ["rnb", "neo_soul", "lo_fi", "gospel"],
       "about": "soft electric piano with a bell-like top",
-      "sound": {"wave": "sine", "note": "C4", "attack_ms": 1, "decay_ms": 2200, "volume": 0.5, "fx": 0.15,
-                "layer": {"wave": "triangle", "semis": 12, "decay_ms": 600, "volume": 0.15}}
+      "sound": {"wave": "sine", "note": "C4", "attack_ms": 1, "decay_ms": 2200, "volume": 0.5, "fx": 0.15, "layer": {"wave": "triangle", "semis": 12, "decay_ms": 600, "volume": 0.15}}
     },
     {
       "name": "marimba", "family": "keys", "tags": ["reggaeton", "dancehall", "afrobeats"],
       "about": "woody mallet that knocks and fades",
-      "sound": {"wave": "sine", "note": "C4", "attack_ms": 1, "decay_ms": 600, "volume": 0.55,
-                "layer": {"wave": "sine", "semis": 24, "decay_ms": 150, "volume": 0.25}}
+      "sound": {"wave": "sine", "note": "C4", "attack_ms": 1, "decay_ms": 600, "volume": 0.55, "layer": {"wave": "sine", "semis": 24, "decay_ms": 150, "volume": 0.25}}
     },
     {
       "name": "bell", "family": "bell", "tags": ["trap", "ambient", "lo_fi"],
-      "about": "glassy bell with a long ring",
-      "sound": {"wave": "sine", "note": "C5", "attack_ms": 1, "decay_ms": 2500, "volume": 0.4, "fx": 0.3,
-                "layer": {"wave": "sine", "semis": 17.6, "decay_ms": 1200, "volume": 0.25}}
+      "about": "glassy metal bell with a long ring",
+      "sound": {"wave": "sine", "note": "C5", "attack_ms": 1, "decay_ms": 2500, "volume": 0.35, "fx": 0.3, "layer": {"wave": "sine", "semis": 0, "decay_ms": 3500, "volume": 0.4}, "ring_ratio": 3.5}
     },
     {
       "name": "pluck", "family": "pluck", "tags": ["house", "future_bass", "trap", "pop"],
       "about": "short synth pluck, good for melodies and as a guitar stand-in",
-      "sound": {"wave": "saw", "note": "C4", "attack_ms": 1, "decay_ms": 450, "tone_hz": 1800, "resonance": 1.5,
-                "volume": 0.5, "fx": 0.3}
+      "sound": {"wave": "saw", "note": "C4", "attack_ms": 1, "decay_ms": 450, "tone_hz": 600, "resonance": 1.5, "volume": 0.5, "fx": 0.3, "sweep": {"octaves": 3, "ms": 200}}
     },
     {
       "name": "stab", "family": "stab", "tags": ["house", "garage", "rave"],
       "about": "short bright hit to play on the beat",
-      "sound": {"wave": "saw", "note": "C4", "attack_ms": 1, "decay_ms": 200, "tone_hz": 2500, "resonance": 1.0,
-                "volume": 0.5, "layer": {"wave": "square", "semis": 12, "decay_ms": 150, "volume": 0.3}}
+      "sound": {"wave": "saw", "note": "C4", "attack_ms": 1, "decay_ms": 200, "tone_hz": 2500, "resonance": 1.0, "volume": 0.5, "layer": {"wave": "square", "semis": 12, "decay_ms": 150, "volume": 0.3}}
     },
     {
       "name": "chord_stab", "family": "stab", "tags": ["detroit_techno", "dub_techno", "house"],
-      "about": "two-note chord hit with echo, a dubby techno stab",
-      "sound": {"wave": "saw", "note": "C4", "attack_ms": 1, "decay_ms": 350, "tone_hz": 1800, "resonance": 1.0,
-                "volume": 0.38, "fx": 0.35, "layer": {"wave": "saw", "semis": 7, "decay_ms": 350, "volume": 0.38}}
+      "about": "minor seventh chord hit that closes like a dub techno stab",
+      "sound": {"wave": "saw", "note": "C4", "attack_ms": 1, "decay_ms": 350, "tone_hz": 1800, "resonance": 1.0, "volume": 0.6, "fx": 0.35, "chord": "min7", "sweep": {"octaves": 1.5, "ms": 180}}
     },
     {
       "name": "riser", "family": "fx", "tags": ["edm", "pop", "trap"],
       "about": "rises up for two seconds, before a drop",
-      "sound": {"wave": "saw", "note": "C5", "drop": {"octaves": -3, "ms": 2000}, "attack_ms": 1500,
-                "decay_ms": 2500, "tone_hz": 4000, "volume": 0.55, "fx": 0.4}
+      "sound": {"wave": "saw", "note": "C5", "drop": {"octaves": -3, "ms": 2000}, "attack_ms": 1500, "decay_ms": 2500, "tone_hz": 4000, "volume": 0.55, "fx": 0.4}
     },
     {
       "name": "zap", "family": "fx", "tags": ["electro", "game", "dancehall"],
       "about": "quick zap that falls fast",
-      "sound": {"wave": "square", "note": "C5", "drop": {"octaves": 3, "ms": 120}, "attack_ms": 1,
-                "decay_ms": 200, "volume": 0.5}
+      "sound": {"wave": "square", "note": "C5", "drop": {"octaves": 3, "ms": 120}, "attack_ms": 1, "decay_ms": 200, "volume": 0.5}
     },
     {
       "name": "laser", "family": "fx", "tags": ["game", "electro", "trap"],
       "about": "long falling laser with echo",
-      "sound": {"wave": "sine", "note": "A4", "drop": {"octaves": 3, "ms": 350}, "attack_ms": 1,
-                "decay_ms": 400, "volume": 0.6, "fx": 0.4}
+      "sound": {"wave": "sine", "note": "A4", "drop": {"octaves": 3, "ms": 350}, "attack_ms": 1, "decay_ms": 400, "volume": 0.6, "fx": 0.4}
+    },
+    {
+      "name": "dirty_boom", "family": "bass", "tags": ["drill", "rage", "trap"],
+      "about": "distorted boom that cuts through small speakers",
+      "sound": {"wave": "dirty", "note": "F1", "drop": {"octaves": 2, "ms": 50}, "attack_ms": 1, "decay_ms": 1500, "tone_hz": 3000, "glide_ms": 120, "volume": 0.6, "layer": {"wave": "sine", "semis": 12, "decay_ms": 1000, "volume": 0.2}}
+    },
+    {
+      "name": "growl_bass", "family": "bass", "tags": ["dnb", "jungle", "techno"],
+      "about": "thick growling saws with a slow moving filter, holds",
+      "sound": {"wave": "saw", "note": "A1", "hold": true, "attack_ms": 5, "decay_ms": 2000, "release_ms": 150, "tone_hz": 900, "resonance": 1.2, "voices": 3, "detune_cents": 18, "wobble": {"rate": 0.3, "octaves": 0.7}, "volume": 0.6}
+    },
+    {
+      "name": "wobble_bass", "family": "bass", "tags": ["dubstep", "riddim", "trap"],
+      "about": "bass whose filter wobbles in time with the beat, holds",
+      "sound": {"wave": "saw", "note": "A1", "hold": true, "attack_ms": 2, "decay_ms": 2000, "release_ms": 80, "tone_hz": 300, "resonance": 2.0, "voices": 2, "detune_cents": 10, "wobble": {"rate": "1/8", "octaves": 2.5}, "volume": 0.6}
+    },
+    {
+      "name": "funk_bass", "family": "bass", "tags": ["boom_bap", "synthwave", "electro", "funk"],
+      "about": "round square bass with a little bite, holds",
+      "sound": {"wave": "square", "note": "E2", "hold": true, "attack_ms": 2, "decay_ms": 600, "release_ms": 80, "tone_hz": 1200, "resonance": 1.5, "sweep": {"octaves": 1.5, "ms": 120}, "volume": 0.55}
+    },
+    {
+      "name": "organ_bass", "family": "bass", "tags": ["deep_house", "garage"],
+      "about": "warm organ bass",
+      "sound": {"wave": "organ", "note": "C2", "attack_ms": 2, "decay_ms": 600, "volume": 0.6}
+    },
+    {
+      "name": "log_drum", "family": "bass", "tags": ["amapiano", "afro_house"],
+      "about": "knocky pitched log drum that slides between notes",
+      "sound": {"wave": "warm", "note": "C2", "drop": {"octaves": 1, "ms": 15}, "attack_ms": 1, "decay_ms": 500, "glide_ms": 80, "volume": 0.65, "layer": {"wave": "sine", "semis": 19, "decay_ms": 40, "volume": 0.2}}
+    },
+    {
+      "name": "chip_bass", "family": "bass", "tags": ["chiptune", "game"],
+      "about": "stepped retro triangle bass that holds",
+      "sound": {"wave": "chip_tri", "note": "C2", "hold": true, "attack_ms": 1, "decay_ms": 800, "release_ms": 10, "volume": 0.6}
+    },
+    {
+      "name": "whistle", "family": "lead", "tags": ["west_coast", "rnb", "trap"],
+      "about": "high gliding whistle that holds",
+      "sound": {"wave": "sine", "note": "C5", "hold": true, "attack_ms": 30, "decay_ms": 2000, "release_ms": 150, "glide_ms": 120, "vibrato": {"rate_hz": 5.5, "cents": 30, "delay_ms": 200}, "volume": 0.45, "fx": 0.3}
+    },
+    {
+      "name": "flute", "family": "lead", "tags": ["reggaeton", "dancehall", "ambient"],
+      "about": "breathy soft flute that holds",
+      "sound": {"wave": "triangle", "note": "C5", "hold": true, "attack_ms": 60, "decay_ms": 2000, "release_ms": 120, "vibrato": {"rate_hz": 5, "cents": 12, "delay_ms": 300}, "volume": 0.45, "layer": {"wave": "noise", "semis": 0, "decay_ms": 300, "volume": 0.15}}
+    },
+    {
+      "name": "rave_saw", "family": "lead", "tags": ["rave", "jungle", "hardcore"],
+      "about": "huge detuned saws that dip in, holds",
+      "sound": {"wave": "saw", "note": "C3", "hold": true, "attack_ms": 10, "decay_ms": 2000, "release_ms": 200, "drop": {"octaves": 1, "ms": 150}, "tone_hz": 5000, "voices": 3, "detune_cents": 25, "volume": 0.6}
+    },
+    {
+      "name": "brass", "family": "lead", "tags": ["synthwave", "funk", "gospel", "detroit_techno"],
+      "about": "blatty synth horn with a scoop, holds",
+      "sound": {"wave": "saw", "note": "C3", "hold": true, "attack_ms": 30, "decay_ms": 2000, "release_ms": 150, "drop": {"octaves": -0.08, "ms": 40}, "tone_hz": 600, "resonance": 1.2, "sweep": {"octaves": 2, "ms": 250}, "voices": 2, "detune_cents": 7, "volume": 0.55}
+    },
+    {
+      "name": "vox_ah", "family": "lead", "tags": ["pop", "future_bass", "house", "jersey_club", "afrobeats"],
+      "about": "vocal-ish ah sound that holds",
+      "sound": {"wave": "saw", "note": "C4", "hold": true, "attack_ms": 40, "decay_ms": 2000, "release_ms": 200, "tone_hz": 800, "resonance": 2.0, "filter": "band", "vibrato": {"rate_hz": 5, "cents": 10, "delay_ms": 300}, "volume": 0.6}
+    },
+    {
+      "name": "air_horn", "family": "lead", "tags": ["reggaeton", "dancehall", "trap"],
+      "about": "loud air horn blast that holds",
+      "sound": {"wave": "square", "note": "C5", "hold": true, "attack_ms": 5, "decay_ms": 2000, "release_ms": 100, "drop": {"octaves": -0.1, "ms": 60}, "chord": "5", "volume": 0.5, "fx": 0.2, "layer": {"wave": "square", "semis": 12, "decay_ms": 2000, "volume": 0.2}}
+    },
+    {
+      "name": "music_box", "family": "bell", "tags": ["lofi", "ambient", "game"],
+      "about": "tiny music box",
+      "sound": {"wave": "triangle", "note": "C6", "attack_ms": 1, "decay_ms": 1100, "volume": 0.45, "layer": {"wave": "sine", "semis": 12, "decay_ms": 500, "volume": 0.3}}
+    },
+    {
+      "name": "steel_drum", "family": "keys", "tags": ["dancehall", "game"],
+      "about": "bright steel pan with a dip",
+      "sound": {"wave": "sine", "note": "C4", "drop": {"octaves": 0.03, "ms": 60}, "attack_ms": 1, "decay_ms": 1000, "volume": 0.5, "layer": {"wave": "sine", "semis": 12, "decay_ms": 700, "volume": 0.35}}
+    },
+    {
+      "name": "kalimba", "family": "pluck", "tags": ["afrobeats", "rnb", "lofi"],
+      "about": "thumb piano",
+      "sound": {"wave": "sine", "note": "C4", "attack_ms": 1, "decay_ms": 900, "volume": 0.5, "layer": {"wave": "triangle", "semis": 19, "decay_ms": 120, "volume": 0.2}}
+    },
+    {
+      "name": "space_pad", "family": "pad", "tags": ["ambient", "lofi"],
+      "about": "wide floating pad that holds",
+      "sound": {"wave": "sine", "note": "C3", "hold": true, "attack_ms": 2000, "decay_ms": 4000, "release_ms": 3000, "voices": 2, "detune_cents": 5, "volume": 0.5, "fx": 0.7, "layer": {"wave": "triangle", "semis": 12, "decay_ms": 4000, "volume": 0.3}}
+    },
+    {
+      "name": "house_stab", "family": "stab", "tags": ["house", "garage"],
+      "about": "organ chord stab",
+      "sound": {"wave": "organ", "note": "C3", "attack_ms": 2, "decay_ms": 300, "chord": "min7", "volume": 0.6}
+    },
+    {
+      "name": "big_chord", "family": "stab", "tags": ["future_bass", "trance", "pop"],
+      "about": "big bright saw chord",
+      "sound": {"wave": "saw", "note": "C3", "attack_ms": 1, "decay_ms": 600, "chord": "min7", "tone_hz": 2500, "volume": 0.6, "fx": 0.3}
+    },
+    {
+      "name": "coin", "family": "fx", "tags": ["game", "chiptune"],
+      "about": "video game coin pickup jump",
+      "sound": {"wave": "pulse", "note": "B5", "drop": {"octaves": -0.42, "ms": 50}, "attack_ms": 1, "decay_ms": 300, "volume": 0.45}
+    },
+    {
+      "name": "sub_drop", "family": "fx", "tags": ["trap", "pop", "cinematic"],
+      "about": "big falling boom",
+      "sound": {"wave": "sine", "note": "E1", "drop": {"octaves": 2.5, "ms": 1200}, "attack_ms": 1, "decay_ms": 2000, "volume": 0.7, "layer": {"wave": "noise", "semis": 0, "decay_ms": 300, "volume": 0.4}}
+    },
+    {
+      "name": "siren", "family": "fx", "tags": ["jungle", "dancehall", "reggaeton"],
+      "about": "wailing siren that holds",
+      "sound": {"wave": "square", "note": "C5", "hold": true, "attack_ms": 10, "decay_ms": 2000, "release_ms": 100, "tone_hz": 3000, "vibrato": {"rate_hz": 3, "cents": 500, "delay_ms": 0}, "volume": 0.4}
+    },
+    {
+      "name": "ufo", "family": "fx", "tags": ["game", "electro"],
+      "about": "warbly flying saucer",
+      "sound": {"wave": "sine", "note": "C5", "attack_ms": 1, "decay_ms": 3000, "vibrato": {"rate_hz": 8, "cents": 300, "delay_ms": 0}, "volume": 0.5, "fx": 0.5}
+    },
+    {
+      "name": "wind", "family": "noise", "tags": ["ambient", "cinematic"],
+      "about": "breathy wind that holds",
+      "sound": {"wave": "noise", "pitch": 800, "hold": true, "attack_ms": 1500, "decay_ms": 3000, "release_ms": 2000, "tone_hz": 800, "resonance": 2.0, "filter": "band", "wobble": {"rate": 0.15, "octaves": 1.5}, "volume": 0.5}
+    },
+    {
+      "name": "hiss", "family": "noise", "tags": ["lofi", "ambient"],
+      "about": "soft tape hiss that holds",
+      "sound": {"wave": "noise", "pitch": 6000, "hold": true, "attack_ms": 50, "decay_ms": 3000, "release_ms": 300, "tone_hz": 4000, "filter": "high", "volume": 0.15}
     }
   ]
 }

@@ -26,6 +26,7 @@ def bend():
 | `@box.on_key` | `name`: "SOUND", "PATTERN", "TEMPO", "STEP", "MUTE", "PLAY", "SHIFT", "LIVE" | a key is pressed |
 | `@box.on_swipe("up")` | nothing | a hand swipes over the window: "up", "down", "left", "right" |
 | `@box.on_shake` / `@box.on_tap` | nothing | the box is shaken / tapped |
+| `@box.on_step` | `n` (0-15) | the beat plays a step (while the beat plays) |
 | `@box.every(seconds)` | nothing | repeatedly (fastest 0.02 s) |
 | `@box.on_start` | nothing | once, when the box starts |
 
@@ -33,11 +34,13 @@ def bend():
 
 | Name | What it does |
 | --- | --- |
-| `box.sounds["kick"]` | A sound by name. Settings: `.pitch` (Hz), `.note` (a note name, below), `.decay` (seconds), `.attack` (seconds), `.tone` (Hz, 0 = off), `.volume` (0-1), `.fx` (0-1), `.wave` ("sine", "triangle", "square", "saw", "pulse" or "noise"; a recording reads "clip" and can't be changed). |
-| `.play()`, `.play("E3")`, `.stop()` | Play it once; play it at that note without changing the sound; let go of its held notes |
-| `.tweak(bright=1, length=-1)` | Moves, each a step from -3 to 3 from how the sound is now: `bright` (darker is -), `punch` (softer is -), `length`, `space` (echo), `fat` |
+| `box.sounds["kick"]` | A sound by name. Settings: `.pitch` (Hz), `.note` (a note name, below), `.decay` (seconds), `.attack` (seconds), `.tone` (Hz, 0 = off), `.volume` (0-1), `.fx` (0-1), `.wave` ("sine", "triangle", "square", "saw", "pulse", "noise", "warm", "dirty", "organ", "chip_tri" or "pulse12"; a recording reads "clip" and can't be changed). |
+| `.play()`, `.play("E3")`, `.play(up=7)`, `.stop()` | Play it once; play it at that note (or that many half steps up) without changing the sound; let go of its held notes. Up to 4 notes from code ring together, so a loop of `.play` calls makes a chord |
+| `.tweak(bright=1, length=-1)` | Moves, each a step from -3 to 3 from how the sound is now: `bright` (darker is -), `punch` (softer is -), `length`, `space` (echo), `fat`, `grit` (dirtier), `motion` (wobble or vibrato), `octave`, `louder` |
 | `box.sounds.make("bass", like="pluck_bass", note="C2")` | Make or remake a sound from a preset (list below). Put it on a pad with `box.pads.assign` |
 | `box.note("A4")` | A note name in Hz: 440.0 |
+| `box.music.key` | The song's key, read or set: "A minor", "C major", "F# minor pentatonic", "D blues" |
+| `box.music.scale(3)` | The key's notes from octave 3, one octave up: A minor pentatonic gives ["A3", "C4", "D4", "E4", "G4", "A4"] |
 | Kit drums | The starter drums read `.wave` "kit". On a kit drum, `.pitch` moves at most an octave up or down, `.decay` can only make it shorter, and `.attack` does nothing. |
 | `box.sounds.names()` | List of your sound names |
 | `box.pads.sound(n)` / `box.pads.assign(n, "snare")` / `box.pads.pressed(n)` | Which sound pad `n` plays, change it, is it held |
@@ -79,16 +82,41 @@ Presets for `like`:
 - `square_lead`: hollow square lead that holds
 - `soft_pad`: soft slow pad that swells in and fades out
 - `string_pad`: string section pad with a slow start that holds
-- `organ`: church organ that holds while the pad is down
+- `organ`: drawbar organ that holds, with a little vibrato
 - `ep_keys`: soft electric piano with a bell-like top
 - `marimba`: woody mallet that knocks and fades
-- `bell`: glassy bell with a long ring
+- `bell`: glassy metal bell with a long ring
 - `pluck`: short synth pluck, good for melodies and as a guitar stand-in
 - `stab`: short bright hit to play on the beat
-- `chord_stab`: two-note chord hit with echo, a dubby techno stab
+- `chord_stab`: minor seventh chord hit that closes like a dub techno stab
 - `riser`: rises up for two seconds, before a drop
 - `zap`: quick zap that falls fast
 - `laser`: long falling laser with echo
+- `dirty_boom`: distorted boom that cuts through small speakers
+- `growl_bass`: thick growling saws with a slow moving filter, holds
+- `wobble_bass`: bass whose filter wobbles in time with the beat, holds
+- `funk_bass`: round square bass with a little bite, holds
+- `organ_bass`: warm organ bass
+- `log_drum`: knocky pitched log drum that slides between notes
+- `chip_bass`: stepped retro triangle bass that holds
+- `whistle`: high gliding whistle that holds
+- `flute`: breathy soft flute that holds
+- `rave_saw`: huge detuned saws that dip in, holds
+- `brass`: blatty synth horn with a scoop, holds
+- `vox_ah`: vocal-ish ah sound that holds
+- `air_horn`: loud air horn blast that holds
+- `music_box`: tiny music box
+- `steel_drum`: bright steel pan with a dip
+- `kalimba`: thumb piano
+- `space_pad`: wide floating pad that holds
+- `house_stab`: organ chord stab
+- `big_chord`: big bright saw chord
+- `coin`: video game coin pickup jump
+- `sub_drop`: big falling boom
+- `siren`: wailing siren that holds
+- `ufo`: warbly flying saucer
+- `wind`: breathy wind that holds
+- `hiss`: soft tape hiss that holds
 
 ## Rules
 
