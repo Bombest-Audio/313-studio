@@ -127,7 +127,8 @@ class Notes(unittest.TestCase):
         notes = self.notes(wave="sine", pitch=4000, ring_ratio=3.5)            # 14 kHz: synthio would skip it
         self.assertNotIn("ring_frequency", notes[0].settings)
         for wave in sound.EXTRA_WAVES:
-            t = self.notes(wave=wave)[0].settings["waveform"]
+            t = sound.extra_wave(wave)
+            self.assertIs(self.notes(wave=wave)[0].settings["waveform"], t)
             self.assertEqual(len(t), sound.SIZE)
             self.assertLessEqual(max(abs(v) for v in t), sound.AMP)
             self.assertGreater(max(abs(v) for v in t), sound.AMP - 2)

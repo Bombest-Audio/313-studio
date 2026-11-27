@@ -13,7 +13,10 @@
 # synthio moves an LFO one 256-sample block before its first read, so every LFO table here starts one block early
 # (LEAD_MS) and is built with phase_offset 0.
 # saw, square and pulse are band-limited: one table per octave band (notes.band), built from harmonics at project
-# load, or a few harmonics a pass when a sound changes (work()), at most TABLE_LIMIT of them in all (1 KB each). A hold sound sustains until the engine lets it go,
+# load, or a few harmonics a pass when a sound changes (work()), at most TABLE_LIMIT of them in all (1 KB each). A hit
+# never builds a band: summing even 10 harmonics takes about 70 ms on the box, longer than the mixer can wait.
+# The EXTRA_WAVES are built at project load too, or EXTRA_STEP samples a pass by work(); until then a hit plays
+# EXTRA_STAND_IN. A hold sound sustains until the engine lets it go,
 # then fades by release_ms (fade()).
 # A hit may spread into several notes (voicing.spread: a chord, or unison copies detune_cents apart), share one pitch
 # path (drop, glide from the last note, vibrato: LFOs chained through their offsets, no Math blocks) and one filter
@@ -47,10 +50,9 @@ BLIP_MS = 80             # a kit drum whose table is missing plays a short sine 
 BAND_WAVES = ("saw", "square", "pulse")
 TABLE_LIMIT = 6          # band tables kept at once: 6 KB in all
 STEP_HARMONICS = 2       # harmonics work() adds to a queued band table per pass (about 1,000 sums)
-CHEAP_HARMONICS = 10     # a band with this many harmonics or fewer (440 Hz and up) is built right at the hit
 SYNTH_RES_MAX = 2.0      # project.SYNTH_RES_MAX: a synth wave's resonance clips inside the filter above this
 FILTER_MODES = {"low": "LOW_PASS", "high": "HIGH_PASS", "band": "BAND_PASS"}
-EXTRA_WAVES = ("warm", "dirty", "organ", "chip_tri", "pulse12")   # built the first time a sound plays one
+EXTRA_WAVES = ("warm", "dirty", "organ", "chip_tri", "pulse12")   # built at load (prepare), else by work()
 CUTOFF_LO = 30           # a moving cutoff never goes under this (a low-pass near 0 Hz sticks)
 RING_TOP = 11000         # a ring tone at or above half the sample rate is skipped by synthio: none is set
 VIB_RAMP_MS = 150        # a delayed vibrato fades in over this long
@@ -81,13 +83,16 @@ _band_order = []         # the same keys, oldest first
 _wanted = []             # the keys the project's sounds play (prepare): kept when room is made
 _queue = []              # keys waiting to be built a few harmonics at a time (work())
 _job = None              # the build in progress: [key, sums, harmonics, next harmonic]
+_extra_queue = []        # EXTRA_WAVES names waiting for work()
+_extra_job = None        # the extra wave being built: [wave, sums so far]
+EXTRA_STEP = 128         # samples of an extra wave work() adds per pass (a whole one is about 40 ms on the box)
+EXTRA_STAND_IN = {"warm": "sine", "organ": "sine", "dirty": "triangle", "chip_tri": "triangle", "pulse12": "triangle"}
 
 
 # ---------- band-limited saw, square and pulse ----------
 # A low band sums up to 81 harmonics of 512 samples: far too long for one pass of the main loop. At project load
-# prepare() builds them all at once; after that a band is queued and work() adds STEP_HARMONICS per pass. A cheap band
-# (CHEAP_HARMONICS or fewer) is built right at the hit. Until a band is ready the note plays a higher band of its wave
-# (duller, never harsh) or the triangle.
+# prepare() builds them all at once; after that a band is queued and work() adds STEP_HARMONICS per pass. Until a band
+# is ready the note plays a higher band of its wave (duller, never harsh) or the triangle.
 def _band_start(wave, b):
     acc = array.array("f")
     for _ in range(SIZE):
@@ -127,10 +132,6 @@ def build_band(wave, b):
     return _band_finish(job)
 
 
-def _cheap(b):
-    return notesmod.HARM_TOP // notesmod.BAND_TOPS[b] <= CHEAP_HARMONICS    # the most harmonics band b has
-
-
 def _keep(key, t):
     _bands[key] = t
     _band_order.append(key)
@@ -162,8 +163,18 @@ def _queue_band(key):
 def work(count=STEP_HARMONICS):
     """One small piece of a queued band build: the engine calls it once a pass. Returns True while work is left.
     Never raises: a table there is no memory for is left out, and its notes keep their stand-in."""
-    global _job
+    global _job, _extra_job
     try:
+        if _job is None and (_extra_job or _extra_queue):
+            if _extra_job is None:
+                _extra_job = [_extra_queue.pop(0), array.array("f")]
+            wave, acc = _extra_job
+            for i in range(len(acc), min(len(acc) + EXTRA_STEP, SIZE)):
+                acc.append(_shape(wave, i))
+            if len(acc) >= SIZE:
+                _extra_job = None
+                _extras[wave] = _extra_finish(acc)
+            return bool(_extra_job or _extra_queue or _queue)
         if _job is None:
             while _queue and _queue[0] in _bands:
                 _queue.pop(0)
@@ -176,13 +187,13 @@ def work(count=STEP_HARMONICS):
             _make_room(job[0])
             _keep(job[0], t)
     except MemoryError:
-        _job = None
-    return _job is not None or bool(_queue)
+        _job = _extra_job = None
+    return _job is not None or bool(_queue) or bool(_extra_job or _extra_queue)
 
 
 def band_table(wave, pitch):
     """The table a note of wave at pitch plays. The best band if it is built. Else, while it is queued, a higher band
-    (duller, never harsh), a cheap band built now, or the triangle. With no room left for another table, the wave's
+    (duller, never harsh), or the triangle. With no room left for another table, the wave's
     newest table."""
     b = notesmod.band(pitch)
     if b >= len(notesmod.BAND_TOPS):
@@ -193,12 +204,6 @@ def band_table(wave, pitch):
         return t
     room = _room() or key in _queue or (_job is not None and _job[0] == key)
     if room:
-        if _cheap(b) and key not in _queue:
-            try:
-                _make_room(key)
-                return _keep(key, build_band(wave, b))
-            except MemoryError:
-                pass
         _queue_band(key)
     for up in range(b + 1, len(notesmod.BAND_TOPS)):
         if (wave, up) in _bands:
@@ -211,8 +216,9 @@ def band_table(wave, pitch):
 
 # ---------- the other waves (built on first use, 1 KB each) ----------
 def _shape(wave, i):
-    x = 2 * math.pi * i / SIZE
-    v = math.sin(x)
+    sine = WAVES["sine"]                             # reads of the sine table, not math.sin: 512 calls add up
+    mask = SIZE - 1
+    v = sine[i] / AMP
     if wave == "warm":
         return 1.5 * v - 0.5 * v * v * v             # a soft round edge: mostly the fundamental, a little 3rd
     if wave == "dirty":
@@ -221,7 +227,7 @@ def _shape(wave, i):
             v = (2 if v > 1 else -2) - v
         return v
     if wave == "organ":                              # drawbars at the note, an octave up, a fifth above that, 2 up
-        return v + 0.7 * math.sin(2 * x) + 0.5 * math.sin(3 * x) + 0.4 * math.sin(4 * x)
+        return v + (0.7 * sine[(2 * i) & mask] + 0.5 * sine[(3 * i) & mask] + 0.4 * sine[(4 * i) & mask]) / AMP
     if wave == "chip_tri":                           # a 16-step triangle, as old game chips play it
         return math.floor((4 * abs(i / SIZE - 0.5) - 1) * 7.5 + 0.5) / 7.5
     if wave == "pulse12":                            # a thin 12.5% pulse, its DC taken out
@@ -229,12 +235,22 @@ def _shape(wave, i):
     return v
 
 
+def _extra_finish(acc):
+    peak = max(max(acc), -min(acc)) or 1.0
+    k = AMP / peak
+    return _table(lambda i: acc[i] * k)
+
+
 def extra_wave(wave):
+    """The whole table of an extra wave, built now if it is not yet: about 40 ms on the box, so only at load."""
     t = _extras.get(wave)
     if t is None:
-        peak = max(abs(_shape(wave, i)) for i in range(SIZE)) or 1.0
-        k = AMP / peak
-        t = _extras[wave] = _table(lambda i: _shape(wave, i) * k)
+        acc = array.array("f")
+        for i in range(SIZE):                        # one pass of the shape, then scaled: half the work of two
+            acc.append(_shape(wave, i))
+        t = _extras[wave] = _extra_finish(acc)
+        if wave in _extra_queue:
+            _extra_queue.remove(wave)
     return t
 
 
@@ -242,10 +258,12 @@ def wave_table(wave, pitch):
     if wave in BAND_WAVES:
         return band_table(wave, pitch)
     if wave in EXTRA_WAVES:
-        try:
-            return extra_wave(wave)
-        except MemoryError:
-            return WAVES["triangle"]
+        t = _extras.get(wave)
+        if t is not None:
+            return t
+        if wave not in _extra_queue and not (_extra_job and _extra_job[0] == wave):
+            _extra_queue.append(wave)                # a hit never builds it: work() does, a piece a pass
+        return WAVES[EXTRA_STAND_IN[wave]]
     return WAVES.get(wave, WAVES["sine"])
 
 
@@ -259,16 +277,29 @@ def _voice_pitches(recipe):
 
 
 def prepare(sounds, now=True):
-    """The band tables these sounds play: built now (project load), or with now=False queued for work() (a sound
-    changed while the box plays, so nothing waits). Tables no sound wants go first when there is no room. Never
+    """The band tables and extra waves these sounds play: built now (project load), or with now=False queued for
+    work() (a sound changed while the box plays, so nothing waits). Tables no sound wants go first when there is no room. Never
     raises: a table that can't be built is left to the hit, which plays a stand-in."""
     want = []
+    extras = []
     for recipe in sounds.values():
         for wave, pitch in _voice_pitches(recipe):
+            if wave in EXTRA_WAVES and wave not in _extras and wave not in extras and not (
+                    _extra_job and _extra_job[0] == wave):
+                extras.append(wave)
             b = notesmod.band(pitch)
             if wave in BAND_WAVES and b < len(notesmod.BAND_TOPS) and (wave, b) not in want:
                 want.append((wave, b))
     _wanted[:] = want
+    for wave in extras:
+        if not now:
+            if wave not in _extra_queue:
+                _extra_queue.append(wave)
+            continue
+        try:
+            extra_wave(wave)
+        except MemoryError:
+            break
     for key in list(_queue):
         if key not in want:
             _queue.remove(key)
