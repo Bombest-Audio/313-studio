@@ -3,7 +3,7 @@ import type { Project, SoundRecipe, Wave } from '../project/types';
 import { buildPack, proseOf, type AiLogEntry } from '../ai/promptPack';
 import { LIMITS, projectFacts, type AskInput } from '../ai/packText';
 import { copyChatPrompt, type ChatDraft, type PatchDraft } from '../ai/chatDraft';
-import { freshName, parseRecipe } from '../project/soundRecipe';
+import { freshName, KIT, KIT_PITCH, kitRecipe, parseRecipe, TONE_TOP, type Kit, type KitVoice } from '../project/soundRecipe';
 import { latestSoundNames } from '../state/useClips';
 import { freshFlash, type PadFlash } from './live';
 import { PrintPanel } from './PrintPanel';
@@ -11,6 +11,32 @@ import { PromptCopy } from './PromptCopy';
 import { Recorder } from './Recorder';
 
 const WAVES: Wave[] = ['sine', 'triangle', 'square', 'saw', 'noise'];
+
+/** How far a kit drum's pitch can move: an octave down to an octave up, in half steps (the box clamps the same). */
+const SEMITONES = Math.round(12 * Math.log2(KIT_PITCH.max));
+
+/** A kit drum's pitch in Hz as half steps from its own pitch, and back. Pure, tested in test/kit.test.ts. */
+export function halfSteps(pitch: number, root: number): number {
+  const st = Math.round(12 * Math.log2(pitch / root));
+  return Number.isFinite(st) ? Math.min(SEMITONES, Math.max(-SEMITONES, st)) : 0;
+}
+export const pitchOf = (steps: number, root: number) => Math.round(root * 2 ** (steps / 12) * 100) / 100;
+export const halfStepWords = (st: number) => (st === 0 ? 'as made' : `${st > 0 ? '+' : ''}${st} (${st > 0 ? 'higher' : 'lower'})`);
+
+/** What switching a sound to another wave or drum gives. A kit drum starts as it was made, at the sound's volume; a
+ *  wave keeps the sound's numbers but drops what only a kit drum has. Pure, tested in test/kit.test.ts. */
+export function switchedSound(s: SoundRecipe, to: Wave, drum: string | null, kit: Kit = KIT): SoundRecipe {
+  if (to === 'kit') {
+    const pick = drum && kit.voices[drum] ? drum : s.kit && kit.voices[s.kit] ? s.kit : kit.names[0];
+    const made = kitRecipe(pick, s.volume, kit);
+    if (s.fx !== undefined) made.fx = s.fx;
+    if (!kit.voices[pick].choke && s.choke) made.choke = s.choke;
+    return made;
+  }
+  const { kit: _drum, ...rest } = s;
+  const fromKit = s.wave === 'kit';
+  return { ...rest, wave: to, ...(fromKit ? { tone_hz: 0, decay_ms: Math.min(s.decay_ms, 1500) } : {}) };
+}
 
 interface SliderDef {
   key: keyof SoundRecipe;
@@ -62,6 +88,9 @@ export function Sounds(props: {
   const s = props.project.sounds[sel];
   if (!s) return null;
   const set = (key: string, v: unknown) => props.onChange(`sounds.${sel}.${key}`, v);
+  // A wave change replaces the whole sound: a kit drum has a field (kit) a wave does not, and the reverse
+  const replace = (to: Wave, drum: string | null = null) => props.onChange(`sounds.${sel}`, switchedSound(s, to, drum));
+  const kitVoice: KitVoice | undefined = s.wave === 'kit' && s.kit ? KIT.voices[s.kit] : undefined;
   const parsed = pasted.trim() ? parseRecipe(pasted) : null;
 
   function addSound(name: string, recipe: SoundRecipe) {
@@ -103,13 +132,16 @@ export function Sounds(props: {
         ))}
       </div>
       <div class="row" role="radiogroup" aria-label="Source">
-        {WAVES.map((w) => (
+        {(KIT.names.length ? [...WAVES, 'kit' as Wave] : WAVES).map((w) => (
           <button key={w} class="btn" role="radio" aria-checked={s.wave === w}
             style={s.wave === w ? { borderColor: 'var(--amber)', color: 'var(--amber)' } : undefined}
-            onClick={() => set('wave', w)}>{w}</button>
+            onClick={() => (s.wave === w ? undefined : s.wave === 'kit' || w === 'kit' ? replace(w) : set('wave', w))}>
+            {w === 'kit' ? 'drum kit' : w}
+          </button>
         ))}
       </div>
-      <div class="grid2">
+      {s.wave === 'kit' && <KitControls s={s} voice={kitVoice} set={set} pick={(drum) => replace('kit', drum)} />}
+      {s.wave !== 'kit' && <div class="grid2">
         {SLIDERS.map((d) => {
           const value = (s[d.key] as number | undefined) ?? 0;
           return (
@@ -128,7 +160,7 @@ export function Sounds(props: {
               set('drop', oct ? { octaves: oct, ms: s.drop?.ms ?? 60 } : null);
             }} />
         </label>
-      </div>
+      </div>}
       <label class="row">
         <input type="checkbox" checked={showCode} onChange={() => setShowCode(!showCode)} /> Show the code
       </label>
@@ -174,5 +206,43 @@ export function Sounds(props: {
         </div>
       </div>
     </>
+  );
+}
+
+/** A kit drum's controls: which drum, then pitch in half steps, LENGTH up to the drum's own length, TONE and volume. */
+function KitControls(props: { s: SoundRecipe; voice: KitVoice | undefined; set: (key: string, v: unknown) => void; pick: (drum: string) => void }) {
+  const { s, voice, set } = props;
+  const range = (label: string, shown: string, min: number, max: number, step: number, value: number, to: (v: number) => void) => (
+    <label class="slider">
+      <span><span>{label}</span><b>{shown}</b></span>
+      <input type="range" min={min} max={max} step={step} value={value} onInput={(e) => to(Number((e.target as HTMLInputElement).value))} />
+    </label>
+  );
+  return (
+    <div class="grid2">
+      <label class="slider">
+        <span><span>Drum</span></span>
+        <select value={voice ? s.kit : ''} onChange={(e) => props.pick((e.target as HTMLSelectElement).value)}>
+          {!voice && <option value="" disabled>Pick a drum</option>}
+          {KIT.names.map((n) => <option key={n} value={n}>{n.replace(/_/g, ' ')}</option>)}
+        </select>
+      </label>
+      {voice && (() => {
+        const steps = halfSteps(s.pitch, voice.root_hz);
+        const length = Math.min(s.decay_ms, voice.length_ms);
+        const tone = s.tone_hz ?? 0;
+        return (
+          <>
+            {range('Pitch (half steps)', halfStepWords(steps), -SEMITONES, SEMITONES, 1, steps, (v) => set('pitch', pitchOf(v, voice.root_hz)))}
+            {range('Length (shorter cuts the drum off)', length >= voice.length_ms ? 'full' : `${Math.round(length)} ms`,
+              20, Math.round(voice.length_ms), 1, Math.round(length), (v) => set('decay_ms', v >= Math.round(voice.length_ms) ? voice.length_ms : v))}
+            {range('Tone (darker, 0 = off)', tone ? `${(tone / 1000).toFixed(1)} kHz` : 'off', 0, TONE_TOP, 100, tone, (v) => set('tone_hz', v))}
+            {range('Volume', `${Math.round(s.volume * 100)}%`, 0, 1, 0.01, s.volume, (v) => set('volume', v))}
+            {range('Effect send', `${Math.round((s.fx ?? 0) * 100)}%`, 0, 1, 0.01, s.fx ?? 0, (v) => set('fx', v))}
+          </>
+        );
+      })()}
+      {!voice && <p class="hint" role="alert">This sound names a drum the kit does not have. Pick one from the list.</p>}
+    </div>
   );
 }

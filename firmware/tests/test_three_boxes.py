@@ -42,7 +42,7 @@ FALLBACKS = {
     "effects_box": pair(FALLBACK, "effects_box"),
 }
 DRUM_SHA256 = {
-    "project.json": "6c2ab22fe1d5b79adb07b171c20761ce20e3c75fa7507a13591851174a6b90d9",
+    "project.json": "318e2b8725af3b9c1bea26968ae2c3b5af08ad817bb7349c2b8442b75c0601ac",
     "my_box.py": "184002a0a4ab6fa374be0e94d48014f1a7c0a7972337964274ee2903b974312d",
 }
 MISSION_4_JOB = {"beat_machine": "selected.pitch", "melodic_synth": "selected.pitch", "effects_box": "fx.echo.feedback",
@@ -595,15 +595,20 @@ class LevelTest(unittest.TestCase):
         for name, m in self.levels.items():
             self.assertLess(m["peak"], -1.0, name)
 
-    def test_a_choked_note_rings_on_as_it_does_on_the_box(self):
-        """sound.envelope() releases as slowly as it decays, so a choke changes nothing you can hear."""
+    def test_a_choked_note_stops_as_it_does_on_the_box(self):
+        """Every note lets go in 20 ms (sound.RELEASE_S, the kit's release_ms), so the closed hat cuts the open hat.
+        The closed hat is silent here, so what is left after the cut is the open hat's tail."""
         project = starter_levels.load(DRUM[0])
-        project["beat"]["patterns"] = [{"hat_open": "x...............", "hat_closed": "..x............."}]
-        choked = starter_levels.pattern_audio(project)
+        project["beat"]["patterns"] = [{"hat_open": "x...............", "hat_closed": ".x.............."}]
+        project["sounds"]["hat_closed"]["volume"] = 0
         self.assertEqual(project["sounds"]["hat_closed"]["choke"], project["sounds"]["hat_open"]["choke"])
+        step = int(round(60.0 / project["beat"]["tempo"] / 4 * starter_levels.RATE))
+        after = slice(step + int(0.021 * starter_levels.RATE), 2 * step)
+        choked = starter_levels.pattern_audio(project)[after]
+        self.assertEqual(max(abs(v) for v in choked), 0)
         for name in ("hat_closed", "hat_open"):
             project["sounds"][name]["choke"] = None
-        self.assertEqual(starter_levels.pattern_audio(project), choked)
+        self.assertGreater(max(abs(v) for v in starter_levels.pattern_audio(project)[after]), 100)
 
     def test_the_fallbacks_play_the_same_beat(self):
         for name, label in (("melodic_synth", "melodic synth"), ("effects_box", "effects processor")):

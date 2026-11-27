@@ -1,10 +1,11 @@
 // The prompt pack: everything an AI needs to help with the box. "Copy prompt for your team's AI chat" puts it on the
 // clipboard. The team pastes the answer back, and the Code page shows the code block in it as a diff to accept.
 import cheatSheet from '../../../docs/box-api.md?raw';
+import { KIT } from '../project/soundRecipe';
 import { buildPackText, type AskInput } from './packText';
 
 export function buildPack(input: AskInput): string {
-  return buildPackText(input, cheatSheet);
+  return buildPackText(input, cheatSheet, KIT.names);
 }
 
 export { extractBlock, findBlock, proseOf, type FoundBlock } from './replyBlocks';

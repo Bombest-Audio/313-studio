@@ -59,10 +59,11 @@ class PlayingTests(SimTestCase):
         self.box.run(0.02)
         self.assertIn("filter", self.hw.played[-1][0].settings)
 
-    def test_snare_has_a_second_layer(self):
+    def test_a_kit_drum_plays_every_note_of_its_voice(self):
         self.hw.press_pad(1)
         self.box.run(0.02)
-        self.assertEqual(len(self.hw.played[-1]), 2)
+        voice = self.box.engine.kit["voices"]["snare"]
+        self.assertEqual(len(self.hw.played[-1]), len(voice["notes"]))
 
     def test_closed_hat_chokes_open_hat(self):
         self.hw.press_pad(3)

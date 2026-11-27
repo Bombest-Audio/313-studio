@@ -38,6 +38,7 @@ class Settings:
         if isinstance(echo, dict) and echo.get("mix") == mapping.ECHO_QUIET and echo.get("feedback") == 0:
             self.parked = REPEATS     # saved while it was off
         self._paths = {}              # (target, selected sound) -> path. The screen asks for the same few again and again
+        self.kit = None               # the loaded drum kit's voices (the engine sets it), so a drum name is checked
 
     def path(self, target):
         """The concrete path a mapping target means right now, or None ("none", or nothing selected)."""
@@ -101,7 +102,7 @@ class Settings:
         The value is checked first (validate.py), so a wrong kind of value is refused and nothing changes."""
         if isinstance(path, str) and path.split(".")[0] == "beat":
             return self._set_beat(path, value)
-        err, stored = validate.checked_value(self.project, path, value)
+        err, stored = validate.checked_value(self.project, path, value, self.kit)
         if err:
             return err
         err = projectmod.set_path(self.project, path, stored)

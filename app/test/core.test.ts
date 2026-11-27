@@ -6,6 +6,7 @@ import { closest, errorLine, explain, KNOWN } from '../src/errors/friendly';
 import { buildPack, extractBlock, lineDiff } from '../src/ai/promptPack';
 import { projectFacts } from '../src/ai/packText';
 import { NOISE_TOP, planVoices } from '../src/audio/virtualBox';
+import type { SoundRecipe } from '../src/project/types';
 import { setPath, starter, STARTER_MY_BOX } from '../src/project/starter';
 import { countSteps, toggleStep } from '../src/ui/Beat';
 
@@ -164,24 +165,36 @@ describe('project and beat helpers', () => {
 });
 
 describe('virtual box', () => {
+  // Synth recipes written out here: the starter kit plays kit drums, which planVoices leaves to planKit.
+  const kick: SoundRecipe = { wave: 'sine', pitch: 49, drop: { octaves: 1.6, ms: 45 }, decay_ms: 900, volume: 0.65 };
+  const snare: SoundRecipe = { wave: 'sine', pitch: 180, decay_ms: 140, volume: 0.9, layer: { wave: 'noise', pitch: 5000, decay_ms: 190, volume: 1 } };
+  const clap: SoundRecipe = { wave: 'noise', pitch: 1200, resonance: 1.5, decay_ms: 200, volume: 1 };
+
   it('plans a kick with a pitch drop and a snare with a noise layer', () => {
-    const p = starter();
-    const [kick] = planVoices(p.sounds.kick);
-    expect(kick.startHz).toBeCloseTo(p.sounds.kick.pitch * 2 ** p.sounds.kick.drop!.octaves);
-    expect(kick.startHz).toBeGreaterThan(kick.endHz * 2);       // a long fall into the boom
-    expect(kick.endHz).toBe(p.sounds.kick.pitch);
-    const snare = planVoices(p.sounds.snare);
-    expect(snare).toHaveLength(2);
-    expect(snare[1].type).toBe('noise');
+    const [k] = planVoices(kick);
+    expect(k.startHz).toBeCloseTo(kick.pitch * 2 ** kick.drop!.octaves);
+    expect(k.startHz).toBeGreaterThan(k.endHz * 2);           // a long fall into the boom
+    expect(k.endHz).toBe(kick.pitch);
+    const s = planVoices(snare);
+    expect(s).toHaveLength(2);
+    expect(s[1].type).toBe('noise');
   });
 
   it('plays noise through a band at its pitch, like the box, unless a tone is set', () => {
-    const p = starter();
-    const [clap] = planVoices(p.sounds.clap);
-    expect(clap.bandpassHz).toBe(p.sounds.clap.pitch);
-    expect(clap.lowpassHz).toBeNull();
-    expect(planVoices({ ...p.sounds.clap, tone_hz: 2000 })[0]).toMatchObject({ lowpassHz: 2000, bandpassHz: null });
-    expect(planVoices({ ...p.sounds.hat_closed, pitch: 15000 })[0].bandpassHz).toBe(NOISE_TOP);
-    expect(planVoices(p.sounds.kick)[0].bandpassHz).toBeNull();
+    const [c] = planVoices(clap);
+    expect(c.bandpassHz).toBe(clap.pitch);
+    expect(c.lowpassHz).toBeNull();
+    expect(planVoices({ ...clap, tone_hz: 2000 })[0]).toMatchObject({ lowpassHz: 2000, bandpassHz: null });
+    expect(planVoices({ ...clap, pitch: 15000 })[0].bandpassHz).toBe(NOISE_TOP);
+    expect(planVoices(kick)[0].bandpassHz).toBeNull();
+  });
+
+  it('caps the tone and the noise band at 9,700 Hz, as the box does', () => {
+    expect(NOISE_TOP).toBe(9700);
+    expect(planVoices({ ...clap, tone_hz: 12000 })[0].lowpassHz).toBe(9700);
+  });
+
+  it('leaves a kit drum to the kit player', () => {
+    expect(planVoices({ wave: 'kit', kit: 'kick', pitch: 50, decay_ms: 500, volume: 1 })).toEqual([]);
   });
 });

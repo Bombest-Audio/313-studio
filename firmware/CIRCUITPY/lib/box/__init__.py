@@ -5,7 +5,7 @@ from .hooks import on_pad, on_release, on_key, on_swipe, on_shake, on_tap, on_st
 from .sequencer import Beat
 from .api import Sounds, Pads, Knobs, Motion, Hand, Screen, Midi, Addons, Effects
 
-VERSION = "0.2.1"
+VERSION = "0.3.1"
 
 beat = Beat()
 sounds = Sounds()
