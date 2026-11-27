@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Try one change in code | 313 Box Lab</title>
+<title>Connect hardware and change code | 313 Box Lab</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;600&family=Public+Sans:wght@400;600&family=JetBrains+Mono:wght@400;600&display=swap">
 <link rel="stylesheet" href="lesson.css">
 </head>
@@ -11,39 +11,21 @@
 <main class="wrap">
   <nav class="topnav" id="topnav" aria-label="Lessons"><a class="home" href="index.html">313 Box Lab</a></nav>
   <header>
-    <div class="eyebrow">Everyone · Hardware workshop · 20 minutes · Mission 5</div>
-    <h1>Try one change in code</h1>
+    <div class="eyebrow">Programming lead · Hardware and code · 25 minutes · Mission 5</div>
+    <h1>Connect hardware and change code</h1>
     <p class="lede">A hook runs when something happens on the box. Try a small change that a teammate can test right away.</p>
   </header>
 
-    <section class="cols">
-      <div>
-        <h2>Read, run, check</h2>
-        <ol>
-          <li><b>4 min.</b> Open Code. Read the pad hook. Say what pad 16 will do, then hit it.</li>
-          <li><b>2 min.</b> Write a small, exact ask. Try: "When I press pad 16, show READY instead of DROP!. Keep the rest."</li>
-          <li><b>3 min.</b> Press Write code. Type your ask in "What do you want?". Press "Copy prompt for your team's AI chat". Paste it into the chat and send it.</li>
-          <li><b>3 min.</b> Copy only the code block. Synth and effects teams have more code below, and it must still be there. Put it in "Paste the answer here". Press "Show the changes". Read every line.</li>
-          <li><b>3 min.</b> Press "Accept changes" only if you can explain the lines. Press Run on box. On Play, wait for the pad grid, then hit pad 16. The tick takes ten seconds.</li>
-          <li><b>2 min.</b> Did it break? Read the error. Press "Fix my error". Or press "Back to last working", then Run on box.</li>
-          <li><b>3 min.</b> Have a teammate repeat the test. Press Save to box. Write down what you kept from the AI answer.</li>
-        </ol>
-      </div>
-      <div>
-        <h2>Starter example</h2>
-        <p>On a fresh project, try this in <code>my_box.py</code>. If your project already has a pad hook, edit its message instead.</p>
-        <pre><code>import box
-
-@box.on_pad
-def show_pad(n):
-    box.screen.text("HELLO")</code></pre>
-        <p class="note">The prompt you copy holds your code and the box details, so the chat knows the box. The AI log records each copied prompt and each accepted answer. Never put real names in the chat.</p>
-        <p class="note">If AI access fails, type the example and test it anyway. Record what you did. The AI mission will need an answer you used.</p>
-      </div>
-    </section>
-    <section class="try"><h2>Ready for the sprint</h2><p>A teammate explains what event runs your hook and checks the result on the box. Keep the working version.</p></section>
-    <section><h2>More practice</h2><a href="hooks.html">See how hooks run</a> · <a href="make-it-yours.html">Find an idea to try</a></section>
-  <nav class="pager" id="pager" aria-label="Previous and next lesson"><a href="team-beat.html">Back: Make a beat and a move</a><a href="team-demo.html">Next: Build, rehearse, and pitch</a></nav>
+    <section><h2>Save and change code</h2><ol>
+      <li><b>5 min.</b> Plug in a real box with a data cable. Press Connect my box, choose 313 Box, then press Connect.</li>
+      <li><b>4 min.</b> Press Save to box. Wait for Saved, then play a pad on the real box.</li>
+      <li><b>3 min.</b> Open Code. Find the pad 16 message. Pick one new word to show.</li>
+      <li><b>4 min.</b> Ask the AI helper for that one change. Copy the prompt to your team AI chat.</li>
+      <li><b>4 min.</b> Paste the code back. Read the changed line before you press Accept changes.</li>
+      <li><b>5 min.</b> Press Run on box and test pad 16. Save again. Note what you will teach your team after lunch.</li>
+    </ol></section>
+    <section class="try"><h2>Ready to move on</h2><p>Your project plays on the real box, and pad 16 shows your new word. If hardware fails, keep your virtual work and ask a helper.</p></section>
+  <nav class="pager" id="pager" aria-label="Previous and next lesson"><a href="team-beat.html">Back: Learn sound basics</a><a href="team-demo.html">Next: Build, rehearse, and pitch</a></nav>
 </main>
 <script src="lesson.js"></script>
 </body>
