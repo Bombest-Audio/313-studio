@@ -3,7 +3,7 @@ import { KNOWN } from './friendly';
 
 /** The box object each name on `box.` leads to. */
 const OBJECT_OF: Record<string, string> = {
-  beat: 'Beat', screen: 'Screen', motion: 'Motion', hand: 'Hand', knobs: 'Knobs', effects: 'Effects', pads: 'Pads', midi: 'Midi',
+  beat: 'Beat', sounds: 'Sounds', screen: 'Screen', motion: 'Motion', hand: 'Hand', knobs: 'Knobs', effects: 'Effects', pads: 'Pads', midi: 'Midi',
   addons: 'Addons',
 };
 

@@ -59,7 +59,7 @@ describe('the drum kit list', () => {
 describe('describe a sound: kit drums', () => {
   it('reads a kit drum out of an AI answer, with the drum\'s own numbers for what is left out', () => {
     const r = parseRecipe('```json\n{"wave":"kit","kit":"snare","decay_ms":120}\n```\nShort and tight.', kit);
-    expect(r).toEqual({ ok: true, recipe: { wave: 'kit', kit: 'snare', pitch: 180, decay_ms: 120, tone_hz: 0, volume: 0.8 } });
+    expect(r).toEqual({ ok: true, edit: null, notes: [], recipe: { wave: 'kit', kit: 'snare', pitch: 180, decay_ms: 120, tone_hz: 0, volume: 0.8 } });
   });
 
   it('refuses a kit drum the box does not have, and says the closest one', () => {

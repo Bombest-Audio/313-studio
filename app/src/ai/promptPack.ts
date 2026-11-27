@@ -1,11 +1,20 @@
 // The prompt pack: everything an AI needs to help with the box. "Copy prompt for your team's AI chat" puts it on the
 // clipboard. The team pastes the answer back, and the Code page shows the code block in it as a diff to accept.
 import cheatSheet from '../../../docs/box-api.md?raw';
+import presetsJson from '../../../docs/presets.json';
+import soundWords from '../../../docs/sound-words.md?raw';
 import { KIT } from '../project/soundRecipe';
 import { buildPackText, type AskInput } from './packText';
+import { bookFrom, type SoundBook } from './soundWords';
+
+/** The presets, moves and word table every Sounds prompt and answer use (docs/presets.json, docs/sound-words.md). */
+export const SOUND_BOOK: SoundBook = bookFrom(presetsJson, soundWords);
+
+/** Each kit drum's own pitch, for the "Each sound" line of a prompt (projectFacts). */
+export const KIT_ROOTS: Record<string, number> = Object.fromEntries(KIT.names.map((n) => [n, KIT.voices[n].root_hz]));
 
 export function buildPack(input: AskInput): string {
-  return buildPackText(input, cheatSheet, KIT.names);
+  return buildPackText(input, cheatSheet, KIT.names, SOUND_BOOK);
 }
 
 export { extractBlock, findBlock, proseOf, type FoundBlock } from './replyBlocks';

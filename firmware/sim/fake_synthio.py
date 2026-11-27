@@ -50,6 +50,24 @@ class Note(Thing):
     def frequency(self):
         return self.args[0] if self.args else self.settings["frequency"]
 
+    @property
+    def amplitude(self):
+        """Settable while the note plays, as on the box (sound.fade swaps in a falling LFO on release)."""
+        return self.settings.get("amplitude", 1.0)
+
+    @amplitude.setter
+    def amplitude(self, value):
+        self.settings["amplitude"] = value
+
+    @property
+    def envelope(self):
+        """Settable while the note plays or releases, as on the box (sound.cut swaps in a 20 ms release)."""
+        return self.settings.get("envelope")
+
+    @envelope.setter
+    def envelope(self, value):
+        self.settings["envelope"] = value
+
 
 class Envelope(Thing):
     KEYWORDS = ("attack_time", "decay_time", "release_time", "attack_level", "sustain_level")

@@ -4,8 +4,9 @@ from . import hooks
 from .hooks import on_pad, on_release, on_key, on_swipe, on_shake, on_tap, on_start, every
 from .sequencer import Beat
 from .api import Sounds, Pads, Knobs, Motion, Hand, Screen, Midi, Addons, Effects
+from .notes import hz as _hz
 
-VERSION = "0.3.1"
+VERSION = "0.4.1"
 
 beat = Beat()
 sounds = Sounds()
@@ -18,6 +19,11 @@ midi = Midi()
 addons = Addons()
 effects = Effects()
 hooks.typo_check = effects.typo
+
+
+def note(name):
+    """A note name -> Hz: box.note("A4") is 440.0, box.note("C3") is 130.81."""
+    return _hz(name)
 
 
 def run():

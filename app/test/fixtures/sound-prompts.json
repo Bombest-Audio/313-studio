@@ -1,0 +1,684 @@
+{
+ "about": "40 student asks for the Sounds page, each with a hand-written answer in the prompt's answer format and the change it must come to. app/test/soundPrompts.test.ts runs each answer through parseSoundAnswer and resolveEdit (app/src/ai/chatDraft.ts). project is a starting point id. In expect: sound n* means every n1..n16; moves give the sign each move must have; note is same, lower, higher or a note name; volume lower means under the sound's volume now; rise means the pitch starts below the note; pad counts from 1. No live model wrote these: they prove the answer format can say all 40.",
+ "cases": [
+  {
+   "id": 1,
+   "project": "effects_box",
+   "prompt": "make the bass hit harder",
+   "answer": "I gave the bass more punch.\n```json\n{\"sound\": \"bass\", \"moves\": {\"punch\": 1}}\n```",
+   "expect": {
+    "edits": [
+     {
+      "sound": "bass",
+      "moves": {
+       "punch": "+"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "id": 2,
+   "project": "effects_box",
+   "prompt": "the bass is too muddy",
+   "answer": "I made the bass brighter so it cuts through.\n```json\n{\"sound\": \"bass\", \"moves\": {\"bright\": 1}}\n```",
+   "expect": {
+    "edits": [
+     {
+      "sound": "bass",
+      "moves": {
+       "bright": "+"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "id": 3,
+   "project": "effects_box",
+   "prompt": "make the bass deeper",
+   "answer": "I moved the bass down an octave.\n```json\n{\"sound\": \"bass\", \"note\": \"A0\"}\n```",
+   "expect": {
+    "edits": [
+     {
+      "sound": "bass",
+      "note": "lower"
+     }
+    ]
+   }
+  },
+  {
+   "id": 4,
+   "project": "effects_box",
+   "prompt": "I want a squelchy acid bass",
+   "answer": "I turned the bass into the acid bass preset, on the same note.\n```json\n{\"sound\": \"bass\", \"like\": \"acid_bass\"}\n```",
+   "expect": {
+    "edits": [
+     {
+      "sound": "bass",
+      "like": "acid_bass",
+      "note": "same"
+     }
+    ]
+   }
+  },
+  {
+   "id": 5,
+   "project": "effects_box",
+   "prompt": "make the bass wobble like dubstep",
+   "answer": "The box can't wobble a sound yet, so I made the bass a dark growling one instead.\n```json\n{\"sound\": \"bass\", \"like\": \"reese_bass\"}\n```",
+   "expect": {
+    "edits": [
+     {
+      "sound": "bass",
+      "like": "reese_bass",
+      "note": "same"
+     }
+    ],
+    "words": "can't wobble"
+   }
+  },
+  {
+   "id": 6,
+   "project": "beat_machine",
+   "prompt": "I need a long booming trap bass",
+   "answer": "I made a new booming bass on pad 16 and made it ring longer.\n```json\n{\"sound\": \"boom\", \"like\": \"boom_bass\", \"note\": \"G1\", \"moves\": {\"length\": 1}, \"pad\": 16}\n```",
+   "expect": {
+    "edits": [
+     {
+      "sound": "boom",
+      "new": true,
+      "like": "boom_bass",
+      "note": "G1",
+      "moves": {
+       "length": "+"
+      },
+      "pad": 16
+     }
+    ]
+   }
+  },
+  {
+   "id": 7,
+   "project": "effects_box",
+   "prompt": "the bass is way too loud",
+   "answer": "I turned the bass down.\n```json\n{\"sound\": \"bass\", \"volume\": 0.35}\n```",
+   "expect": {
+    "edits": [
+     {
+      "sound": "bass",
+      "volume": "lower"
+     }
+    ]
+   }
+  },
+  {
+   "id": 8,
+   "project": "effects_box",
+   "prompt": "make the bass fatter",
+   "answer": "I made the bass fatter with a low layer.\n```json\n{\"sound\": \"bass\", \"moves\": {\"fat\": 2}}\n```",
+   "expect": {
+    "edits": [
+     {
+      "sound": "bass",
+      "moves": {
+       "fat": "+"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "id": 9,
+   "project": "melodic_synth",
+   "prompt": "I want a spacey synth like a video game",
+   "answer": "All 16 notes are now an 8-bit game lead with more echo.\n```json\n{\"sound\": \"n*\", \"like\": \"chip_lead\", \"moves\": {\"space\": 2}}\n```",
+   "expect": {
+    "edits": [
+     {
+      "sound": "n*",
+      "like": "chip_lead",
+      "note": "same",
+      "moves": {
+       "space": "+"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "id": 10,
+   "project": "melodic_synth",
+   "prompt": "make it sound like Detroit techno",
+   "answer": "I made every note a dubby techno chord stab. Set the tempo to about 128 on the Beat page.\n```json\n{\"sound\": \"n*\", \"like\": \"chord_stab\"}\n```",
+   "expect": {
+    "edits": [
+     {
+      "sound": "n*",
+      "like": "chord_stab",
+      "note": "same"
+     }
+    ],
+    "words": "Beat page"
+   }
+  },
+  {
+   "id": 11,
+   "project": "melodic_synth",
+   "prompt": "sounds like an old game console",
+   "answer": "Your notes now sound like an old game console.\n```json\n{\"sound\": \"n*\", \"like\": \"chip_lead\"}\n```",
+   "expect": {
+    "edits": [
+     {
+      "sound": "n*",
+      "like": [
+       "chip_lead",
+       "square_lead"
+      ],
+      "note": "same"
+     }
+    ]
+   }
+  },
+  {
+   "id": 12,
+   "project": "melodic_synth",
+   "prompt": "make the notes softer, like they fade in",
+   "answer": "I gave every note a slow soft start.\n```json\n{\"sound\": \"n*\", \"moves\": {\"punch\": -2}}\n```",
+   "expect": {
+    "edits": [
+     {
+      "sound": "n*",
+      "moves": {
+       "punch": "-"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "id": 13,
+   "project": "melodic_synth",
+   "prompt": "make it sound like a piano",
+   "answer": "The box has no real piano, so I used the soft electric piano on every note.\n```json\n{\"sound\": \"n*\", \"like\": \"ep_keys\"}\n```",
+   "expect": {
+    "edits": [
+     {
+      "sound": "n*",
+      "like": "ep_keys",
+      "note": "same"
+     }
+    ]
+   }
+  },
+  {
+   "id": 14,
+   "project": "melodic_synth",
+   "prompt": "make it sound like church organ",
+   "answer": "Every note is now an organ that holds while you hold the pad.\n```json\n{\"sound\": \"n*\", \"like\": \"organ\"}\n```",
+   "expect": {
+    "edits": [
+     {
+      "sound": "n*",
+      "like": "organ",
+      "note": "same",
+      "hold": true
+     }
+    ]
+   }
+  },
+  {
+   "id": 15,
+   "project": "melodic_synth",
+   "prompt": "dreamy background pad",
+   "answer": "I made every note a soft dreamy pad.\n```json\n{\"sound\": \"n*\", \"like\": \"soft_pad\"}\n```",
+   "expect": {
+    "edits": [
+     {
+      "sound": "n*",
+      "like": [
+       "soft_pad",
+       "string_pad"
+      ],
+      "note": "same",
+      "hold": true
+     }
+    ]
+   }
+  },
+  {
+   "id": 16,
+   "project": "melodic_synth",
+   "prompt": "strings like a movie that keep playing while I hold the pad",
+   "answer": "Every note is now a string pad that holds.\n```json\n{\"sound\": \"n*\", \"like\": \"string_pad\", \"hold\": true}\n```",
+   "expect": {
+    "edits": [
+     {
+      "sound": "n*",
+      "like": "string_pad",
+      "note": "same",
+      "hold": true
+     }
+    ]
+   }
+  },
+  {
+   "id": 17,
+   "project": "effects_box",
+   "prompt": "make the bell more metallic",
+   "answer": "I made the bell glassier with a narrow filter.\n```json\n{\"sound\": \"bell\", \"like\": \"bell\", \"filter\": \"band\"}\n```",
+   "expect": {
+    "edits": [
+     {
+      "sound": "bell",
+      "like": "bell",
+      "note": "same",
+      "filter": "band"
+     }
+    ]
+   }
+  },
+  {
+   "id": 18,
+   "project": "effects_box",
+   "prompt": "the pluck should be shorter and snappier",
+   "answer": "The pluck is now shorter and hits harder.\n```json\n{\"sound\": \"pluck\", \"moves\": {\"length\": -1, \"punch\": 1}}\n```",
+   "expect": {
+    "edits": [
+     {
+      "sound": "pluck",
+      "moves": {
+       "length": "-",
+       "punch": "+"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "id": 19,
+   "project": "effects_box",
+   "prompt": "make the stab sound like a house record",
+   "answer": "The stab now uses the house stab preset.\n```json\n{\"sound\": \"stab\", \"like\": \"stab\"}\n```",
+   "expect": {
+    "edits": [
+     {
+      "sound": "stab",
+      "like": "stab",
+      "note": "same"
+     }
+    ]
+   }
+  },
+  {
+   "id": 20,
+   "project": "effects_box",
+   "prompt": "the brass needs more grit",
+   "answer": "The box has no distortion per sound, so I made the brass brighter and buzzier. Drive in Controls then Effects adds more.\n```json\n{\"sound\": \"brass\", \"wave\": \"saw\", \"moves\": {\"bright\": 1}}\n```",
+   "expect": {
+    "edits": [
+     {
+      "sound": "brass",
+      "wave": "saw",
+      "moves": {
+       "bright": "+"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "id": 21,
+   "project": "effects_box",
+   "prompt": "put echo on the keys",
+   "answer": "I put more echo on the keys.\n```json\n{\"sound\": \"keys\", \"moves\": {\"space\": 2}}\n```",
+   "expect": {
+    "edits": [
+     {
+      "sound": "keys",
+      "moves": {
+       "space": "+"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "id": 22,
+   "project": "effects_box",
+   "prompt": "make the lead brighter",
+   "answer": "I made the lead brighter.\n```json\n{\"sound\": \"lead\", \"moves\": {\"bright\": 1}}\n```",
+   "expect": {
+    "refuse": "There is no sound called \"lead\""
+   }
+  },
+  {
+   "id": 23,
+   "project": "effects_box",
+   "prompt": "make the keys darker and warmer",
+   "answer": "The keys are darker now.\n```json\n{\"sound\": \"keys\", \"moves\": {\"bright\": -1}}\n```",
+   "expect": {
+    "edits": [
+     {
+      "sound": "keys",
+      "moves": {
+       "bright": "-"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "id": 24,
+   "project": "beat_machine",
+   "prompt": "make the kick punchier",
+   "answer": "The kick hits harder now.\n```json\n{\"sound\": \"kick\", \"moves\": {\"punch\": 1}}\n```",
+   "expect": {
+    "edits": [
+     {
+      "sound": "kick",
+      "moves": {
+       "punch": "+"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "id": 25,
+   "project": "beat_machine",
+   "prompt": "the snare is too long",
+   "answer": "I made the snare shorter.\n```json\n{\"sound\": \"snare\", \"moves\": {\"length\": -1}}\n```",
+   "expect": {
+    "edits": [
+     {
+      "sound": "snare",
+      "moves": {
+       "length": "-"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "id": 26,
+   "project": "beat_machine",
+   "prompt": "make the hats crispier",
+   "answer": "Both hats are crisper now.\n```json\n[{\"sound\": \"hat_closed\", \"moves\": {\"bright\": 1}}, {\"sound\": \"hat_open\", \"moves\": {\"bright\": 1}}]\n```",
+   "expect": {
+    "edits": [
+     {
+      "sound": "hat_closed",
+      "moves": {
+       "bright": "+"
+      }
+     },
+     {
+      "sound": "hat_open",
+      "moves": {
+       "bright": "+"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "id": 27,
+   "project": "beat_machine",
+   "prompt": "tune the kick lower",
+   "answer": "I tuned the kick down from G1 to D1.\n```json\n{\"sound\": \"kick\", \"note\": \"D1\"}\n```",
+   "expect": {
+    "edits": [
+     {
+      "sound": "kick",
+      "note": "lower"
+     }
+    ]
+   }
+  },
+  {
+   "id": 28,
+   "project": "beat_machine",
+   "prompt": "make the clap wetter",
+   "answer": "The clap has more echo now.\n```json\n{\"sound\": \"clap\", \"moves\": {\"space\": 1}}\n```",
+   "expect": {
+    "edits": [
+     {
+      "sound": "clap",
+      "moves": {
+       "space": "+"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "id": 29,
+   "project": "beat_machine",
+   "prompt": "add a laser sound",
+   "answer": "I made a laser on pad 16.\n```json\n{\"sound\": \"laser\", \"like\": \"laser\", \"pad\": 16}\n```",
+   "expect": {
+    "edits": [
+     {
+      "sound": "laser",
+      "new": true,
+      "like": [
+       "laser",
+       "zap"
+      ],
+      "pad": 16
+     }
+    ]
+   }
+  },
+  {
+   "id": 30,
+   "project": "beat_machine",
+   "prompt": "I want a coin sound like a game",
+   "answer": "There is no coin preset, so I made a short 8-bit note that jumps up, on pad 15.\n```json\n{\"sound\": \"coin\", \"like\": \"chip_lead\", \"note\": \"B5\", \"hold\": false, \"drop\": {\"octaves\": -1, \"ms\": 40}, \"decay_ms\": 300, \"pad\": 15}\n```",
+   "expect": {
+    "edits": [
+     {
+      "sound": "coin",
+      "new": true,
+      "like": "chip_lead",
+      "note": "B5",
+      "hold": false,
+      "rise": true,
+      "pad": 15
+     }
+    ]
+   }
+  },
+  {
+   "id": 31,
+   "project": "beat_machine",
+   "prompt": "make a siren for the drop",
+   "answer": "The box can't do a siren yet, so I made a riser on pad 13 instead.\n```json\n{\"sound\": \"riser\", \"like\": \"riser\", \"pad\": 13}\n```",
+   "expect": {
+    "edits": [
+     {
+      "sound": "riser",
+      "new": true,
+      "like": "riser",
+      "rise": true,
+      "pad": 13
+     }
+    ],
+    "words": "can't do a siren"
+   }
+  },
+  {
+   "id": 32,
+   "project": "beat_machine",
+   "prompt": "a riser before the drop",
+   "answer": "I made a riser on pad 12.\n```json\n{\"sound\": \"riser\", \"like\": \"riser\", \"pad\": 12}\n```",
+   "expect": {
+    "edits": [
+     {
+      "sound": "riser",
+      "new": true,
+      "like": "riser",
+      "rise": true,
+      "pad": 12
+     }
+    ]
+   }
+  },
+  {
+   "id": 33,
+   "project": "beat_machine",
+   "prompt": "make it lo-fi",
+   "answer": "I made the snare and hats darker. The lo-fi effect is in Controls, then Effects.\n```json\n[{\"sound\": \"snare\", \"moves\": {\"bright\": -1}}, {\"sound\": \"hat_closed\", \"moves\": {\"bright\": -1}}, {\"sound\": \"hat_open\", \"moves\": {\"bright\": -1}}]\n```",
+   "expect": {
+    "edits": [
+     {
+      "sound": "snare",
+      "moves": {
+       "bright": "-"
+      }
+     },
+     {
+      "sound": "hat_closed",
+      "moves": {
+       "bright": "-"
+      }
+     },
+     {
+      "sound": "hat_open",
+      "moves": {
+       "bright": "-"
+      }
+     }
+    ],
+    "words": "Effects"
+   }
+  },
+  {
+   "id": 34,
+   "project": "beat_machine",
+   "prompt": "make it sound like boom bap",
+   "answer": "The kick and snare hit harder now. Slow the tempo to about 90 on the Beat page.\n```json\n[{\"sound\": \"kick\", \"moves\": {\"punch\": 1}}, {\"sound\": \"snare\", \"moves\": {\"punch\": 1}}]\n```",
+   "expect": {
+    "edits": [
+     {
+      "sound": "kick",
+      "moves": {
+       "punch": "+"
+      }
+     },
+     {
+      "sound": "snare",
+      "moves": {
+       "punch": "+"
+      }
+     }
+    ],
+    "words": "Beat page"
+   }
+  },
+  {
+   "id": 35,
+   "project": "melodic_synth",
+   "prompt": "give it vibrato",
+   "answer": "The box can't do vibrato yet, so I gave your notes more echo to make them float.\n```json\n{\"sound\": \"n*\", \"moves\": {\"space\": 1}}\n```",
+   "expect": {
+    "edits": [
+     {
+      "sound": "n*",
+      "moves": {
+       "space": "+"
+      }
+     }
+    ],
+    "words": "can't do vibrato"
+   }
+  },
+  {
+   "id": 36,
+   "project": "melodic_synth",
+   "prompt": "make the synth sound like a robot",
+   "answer": "I gave every note a narrow, brighter filter so it sounds like a robot.\n```json\n{\"sound\": \"n*\", \"filter\": \"band\", \"moves\": {\"bright\": 1}}\n```",
+   "expect": {
+    "edits": [
+     {
+      "sound": "n*",
+      "filter": "band",
+      "moves": {
+       "bright": "+"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "id": 37,
+   "project": "effects_box",
+   "prompt": "make it even brighter",
+   "answer": "I made the bass one step brighter again.\n```json\n{\"sound\": \"bass\", \"moves\": {\"bright\": 1}}\n```",
+   "expect": {
+    "edits": [
+     {
+      "sound": "bass",
+      "moves": {
+       "bright": "+"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "id": 38,
+   "project": "effects_box",
+   "prompt": "undo the last change, the bass was brighter before",
+   "answer": "I made the bass one step darker, back to how it was.\n```json\n{\"sound\": \"bass\", \"moves\": {\"bright\": -1}}\n```",
+   "expect": {
+    "edits": [
+     {
+      "sound": "bass",
+      "moves": {
+       "bright": "-"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "id": 39,
+   "project": "effects_box",
+   "prompt": "make it sound like a real guitar",
+   "answer": "The box has no real guitar, so I made the pluck the closest thing: a short synth pluck.\n```json\n{\"sound\": \"pluck\", \"like\": \"pluck\"}\n```",
+   "expect": {
+    "edits": [
+     {
+      "sound": "pluck",
+      "like": [
+       "pluck",
+       "pluck_bass"
+      ],
+      "note": "same"
+     }
+    ],
+    "words": "no real guitar"
+   }
+  },
+  {
+   "id": 40,
+   "project": "melodic_synth",
+   "prompt": "make it fire",
+   "answer": "That could mean a lot, so I picked: harder hits and more echo on every note.\n```json\n{\"sound\": \"n*\", \"moves\": {\"punch\": 1, \"space\": 1}}\n```",
+   "expect": {
+    "edits": [
+     {
+      "sound": "n*",
+      "moves": {
+       "punch": "+",
+       "space": "+"
+      }
+     }
+    ],
+    "words": "I picked"
+   }
+  }
+ ]
+}

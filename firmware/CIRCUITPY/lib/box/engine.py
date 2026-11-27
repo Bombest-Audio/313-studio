@@ -9,6 +9,7 @@ import sys
 import box
 from . import api, audiobudget, bootanim, fxsend, hooks, keymodel, mic, toast, validate, view
 from . import kit as kitmod
+from . import notes as notesmod
 from . import project as projectmod
 from .controls import Controls, KNOB_NAMES
 from .gcplan import GcPlan
@@ -52,6 +53,9 @@ NO_STEPS = (False,) * 16        # the strip of a pad with no sound, or a sound w
 FLASH_MS = 120              # a pad that fired shows solid on the map for about one step
 GLITCH_MS = 60              # SAVED lands with one glitch frame
 KNOB_SHOW_MS = 1000         # a knob turn takes over the screen until this long after the last move
+HOLD_VOICES = 12            # held notes (hold sounds) at once, all sounds together, counting the ones still fading
+                            # after a let-go: past it the oldest end fast, so drums always find a free channel of the 24
+HOLD_SAFETY_MS = 10000      # a held note lets go by itself after this long, so a lost pad-up can't leave a drone
 INPUT_KINDS = ("pad", "key")  # a press of one of these ends the boot early
 
 
@@ -74,6 +78,10 @@ class Engine:
         self.kit, kit_error = self._load_kit_index()   # before the project: kit drum names are checked against it
         self.kit_tables = {}               # kit table name -> array('h'), only the ones the project's sounds play
         self._cuts = []                    # [ms, notes]: kit hits shortened by decay_ms, let go when the time comes
+        self._held = []                    # [key, sound, (notes, echo notes), release_ms, let go at ms]: hold sounds,
+                                           # oldest first. key is ("pad", n), or ("code", sound, Hz)
+        self._tails = []                   # [(gone at ms, (notes, echo notes))]: held notes fading after a let-go.
+                                           # They keep their synthio channels until then, so they count too
         self.project, errors = self._load_project()
         self._load_kit_pool()                  # now, while the heap still has big free stretches (kit.load_pool)
         self.beat = box.beat
@@ -126,13 +134,14 @@ class Engine:
             from .display import Display
             self.display = Display(self.hw.i2c, self.log)
         # after the screen, so the screen never goes short of memory for it
-        self._notes_for, self._cut_ms, self._use_kit = self._load_sound()
+        self._notes_for, self._cut_ms, self._use_kit, self._fade, self._prepare, self._cut, self._work = \
+            self._load_sound()
         self.settings = Settings(self.project, self.beat, self.hw, self.selected_sound)
         self.settings.kit = self._kit_voices()
         self._kit_said = False             # the box said once that the kit could not be used
         if kit_error and (kit_error[1] or kitmod.drums_in(self.project["sounds"])):
             self._kit_trouble(kit_error[0])
-        self._load_kit_tables()
+        self._load_kit_tables(True)
         self.knobs = KnobPickup(self.controls, self.settings, self.hw.knob, self._knob_turned)
         self.moves = Moves(self.controls, self.settings, self.hw)
         self.knob_cc = KnobCC()
@@ -184,14 +193,14 @@ class Engine:
     def _load_sound(self):
         """Load the synth voices now. sound.py builds its wave tables when it loads, about half a second on the box,
         and a first hit must not wait for that. If it can't load (no memory left for the tables), the box still
-        starts: synth sounds stay silent and recorded clips play. Returns sound.py's (notes_for, cut_ms, use_kit), or
-        three Nones."""
+        starts: synth sounds stay silent and recorded clips play. Returns sound.py's (notes_for, cut_ms, use_kit,
+        fade, prepare, cut, work), or seven Nones."""
         try:
-            from .sound import notes_for, cut_ms, use_kit
-            return notes_for, cut_ms, use_kit
+            from .sound import notes_for, cut_ms, use_kit, fade, prepare, cut, work
+            return notes_for, cut_ms, use_kit, fade, prepare, cut, work
         except (ImportError, MemoryError) as e:
             self.log("synth sounds are off: the sound module did not load (%s). Recorded clips still play." % e)
-            return None, None, None
+            return None, None, None, None, None, None, None
 
     # ---------- the drum kit (sounds/kit, kit.py) ----------
     def _load_kit_index(self):
@@ -228,7 +237,7 @@ class Engine:
             return str(e)
         return None
 
-    def _load_kit_tables(self):
+    def _load_kit_tables(self, now=False):
         """Read the tables the project's kit drums play and are not loaded yet, then hand the kit to sound.py.
         Runs at project load and after the app changes a sound, never when a pad is hit. A table that will not load
         leaves its drums on the blip; the rest of the box carries on."""
@@ -242,6 +251,8 @@ class Engine:
                 except (kitmod.KitError, OSError, MemoryError) as e:
                     self._kit_trouble("a kit table did not load (%s)" % e)
         self._use_kit(self.kit, self.kit_tables)
+        # the saw, square and pulse bands the sounds play: built at once at project load, else a little each pass
+        self._prepare(self.project["sounds"], now)
 
     def _load_hooks(self):
         hooks.reset()
@@ -294,9 +305,66 @@ class Engine:
         """box.sounds[name].<setting> = value, from team code. api.py has checked it is a number. A number out of
         range is pulled into range, not refused: a sum made from a knob or a tilt overshoots all the time."""
         lo, hi = projectmod.sound_range(key)
-        self.project["sounds"][name][key] = projectmod.clamp(value, lo, hi)
+        sound = self.project["sounds"][name]
+        old = sound[key]
+        sound[key] = projectmod.clamp(value, lo, hi)
+        if key == "pitch":
+            sound["note"] = None                               # a pitch in Hz replaces the note name
+            if notesmod.band(old) != notesmod.band(sound[key]):
+                self.sounds_changed()                          # code may set a pitch often: only on a new band
 
-    def play_sound(self, name):
+    def sounds_changed(self):
+        """A sound's wave, pitch or recipe changed outside a load: get its band tables ready now, not on the next
+        hit (sound.prepare)."""
+        if self._prepare:
+            self._prepare(self.project["sounds"], False)          # queued: work() builds it a little each pass
+
+    def set_note(self, name, value):
+        """box.sounds[name].note = "C3" (or None, which keeps the pitch). Raises ValueError for a name it can't read."""
+        sound = self.project["sounds"][name]
+        if value is None:
+            sound["note"] = None
+            return
+        if not isinstance(value, str):
+            raise ValueError(notesmod.note_error(value))
+        sound["pitch"] = notesmod.hz(value)
+        sound["note"] = notesmod.name(value)
+        self.sounds_changed()
+
+    def tweak_sound(self, name, moves):
+        """box.sounds[name].tweak(bright=1, ...): moves on the sound as it is now. Raises ValueError on a bad move."""
+        errors = []
+        checked = notesmod.check_moves(moves, errors, "tweak")
+        if errors:
+            raise ValueError(errors[0])
+        notesmod.apply_moves(self.project["sounds"][name], checked)
+        self.sounds_changed()
+
+    def make_sound(self, name, like, note=None, moves=None):
+        """box.sounds.make: create or replace sound name from a preset. Only the recipe: pads stay as they are.
+        Raises ValueError with a message a student can act on."""
+        if not isinstance(name, str) or not 0 < len(name) <= 16:
+            raise ValueError("a sound name is text of 1 to 16 letters, like \"bass\". It got %r." % (name,))
+        err = projectmod.preset_error(like, "like")
+        if err:
+            raise ValueError(err)
+        raw = {"like": like}
+        if note is not None:
+            raw["note"] = note
+        if moves:
+            raw["moves"] = moves
+        errors = []
+        made = projectmod.normalize_sound(raw, name, errors, self._kit_voices())
+        if errors:
+            raise ValueError(errors[0].split(name + ".", 1)[-1])
+        sound = self.project["sounds"].setdefault(name, {})
+        sound.clear()                                          # in place, so anything holding the recipe sees it
+        sound.update(made)
+        self._load_kit_tables()
+
+    def play_sound(self, name, pitch=None):
+        """Play a sound once. pitch (Hz) plays it at that pitch without changing the project. A hold sound played
+        this way (the beat, code, the app) lets go after its decay_ms: only a pad holds it (hold_pad)."""
         recipe = self.project["sounds"].get(name)
         if recipe is None:
             return
@@ -305,12 +373,14 @@ class Engine:
             return
         if self._notes_for is None:
             return                                             # the synth voices did not load (see _load_sound)
+        if pitch is not None:
+            recipe = dict(recipe)
+            recipe["pitch"] = projectmod.clamp(pitch, *projectmod.sound_range("pitch"))
+        if self._holds(recipe):
+            self._hold(("code", name, recipe["pitch"]), name, recipe, min(recipe["decay_ms"], HOLD_SAFETY_MS))
+            return
         self._release(self.playing_notes.get(name))             # a re-hit cuts the last hit of the same sound
-        group = recipe.get("choke")
-        if group:
-            for other, playing in self.playing_notes.items():
-                if other != name and self.project["sounds"].get(other, {}).get("choke") == group:
-                    self._release(playing)
+        self._choke(name, recipe)
         notes = self._notes_for(recipe, self.hw.synth)
         self.playing_notes[name] = (notes, None)               # tracked before anything else can go wrong
         self.hw.play_notes(notes)
@@ -321,8 +391,92 @@ class Engine:
         if cut is not None:                                    # a kit drum shortened by its decay: let go on time
             self._cuts.append((self._now + cut, self.playing_notes[name]))
 
+    def _choke(self, name, recipe):
+        """Cut the other sounds in this sound's choke group (held ones too)."""
+        group = recipe.get("choke")
+        if not group:
+            return
+        sounds = self.project["sounds"]
+        for other, playing in self.playing_notes.items():
+            if other != name and sounds.get(other, {}).get("choke") == group:
+                self._release(playing)
+        for e in [e for e in self._held if e[1] != name and sounds.get(e[1], {}).get("choke") == group]:
+            self._held.remove(e)
+            self._cut_now(e[2])                                # a held note's own release is slow: a choke is fast
+
+    @staticmethod
+    def _holds(recipe):
+        return recipe.get("hold") is True and recipe["wave"] not in ("kit", "clip")
+
+    def hold_pad(self, n, name):
+        """A pad plays a hold sound: it sounds until the pad comes up (_pad_event), or HOLD_SAFETY_MS at most."""
+        recipe = self.project["sounds"].get(name)
+        if recipe is None or self._notes_for is None:
+            return
+        self._hold(("pad", n), name, recipe, HOLD_SAFETY_MS)
+
+    def _hold(self, key, name, recipe, ms):
+        self.let_go(key)                                       # a re-hit of the same pad (or note) lets the last go
+        self._choke(name, recipe)
+        notes = self._notes_for(recipe, self.hw.synth)
+        self._make_hold_room(len(notes))
+        entry = [key, name, (notes, None), recipe.get("release_ms", 150), self._now + int(ms)]
+        self._held.append(entry)                               # tracked before anything else can go wrong
+        self.playing_notes[name] = entry[2]
+        self.hw.play_notes(notes)
+        echo_notes = self._play_send(recipe)
+        if echo_notes:
+            entry[2] = self.playing_notes[name] = (notes, echo_notes)
+
+    def _make_hold_room(self, count):
+        """Make room for count more held voices: the oldest fading notes end fast, then the oldest held ones."""
+        used = sum(len(t[1][0]) for t in self._tails) + sum(len(e[2][0]) for e in self._held)
+        while used + count > HOLD_VOICES and (self._tails or self._held):
+            if self._tails:
+                playing = self._tails.pop(0)[1]
+            else:
+                e = self._held.pop(0)
+                playing = e[2]
+            used -= len(playing[0])
+            self._cut_now(playing)
+
+    def _cut_now(self, playing):
+        """End notes in 20 ms (sound.cut), whether held, fading or not yet let go."""
+        notes, echo_notes = playing
+        self._cut(notes)
+        if echo_notes:
+            self._cut(echo_notes)
+        self._release(playing)
+
+    def let_go(self, key):
+        """Let go of the held notes started under key (("pad", n) when a pad comes up), with their release fade."""
+        for e in [e for e in self._held if e[0] == key]:
+            self._let_go_entry(e)
+
+    def stop_sound(self, name):
+        """box.sounds[name].stop(): every held note of this sound fades out, and a hit still ringing stops."""
+        for e in [e for e in self._held if e[1] == name]:
+            self._let_go_entry(e)
+        self._release(self.playing_notes.pop(name, None))
+
+    def _let_go_entry(self, e):
+        if e in self._held:
+            self._held.remove(e)
+        notes, echo_notes = e[2]
+        tail = self._fade(notes, e[3])
+        if echo_notes:
+            self._fade(echo_notes, e[3])
+        self._release(e[2])
+        self._tails.append((self._now + tail, e[2]))           # still on its channels until the fade ends
+
     def _release_cuts(self, now):
-        """Let go of the kit hits whose decay_ms has run out (play_sound). Part of each pass, so nothing waits."""
+        """Let go of the kit hits whose decay_ms has run out (play_sound), and of held notes whose time is up.
+        Part of each pass, so nothing waits."""
+        if self._held:
+            for e in [e for e in self._held if e[4] <= now]:
+                self._let_go_entry(e)
+        if self._tails and self._tails[0][0] <= now:
+            self._tails = [t for t in self._tails if t[0] > now]
         if not self._cuts:
             return
         keep = []
@@ -477,6 +631,8 @@ class Engine:
             self._stream()
         self._report_team_code_errors()
         self._release_cuts(now)
+        if self._work:
+            self._work()                       # a little of a saw, square or pulse table a sound now needs
         if self.display:
             self._screen(now, stepped)
         self._collect_in_gap()
@@ -633,6 +789,8 @@ class Engine:
         self.soft_shoulders.reset()
         for n in list(self._fired):
             self._pad_event(n, False, self._now)           # the release hook and the note off each press is owed
+        for e in [e for e in self._held if e[0][0] == "pad"]:
+            self._let_go_entry(e)                          # a held pad whose release was lost
 
     def _pad_event(self, n, down, now):
         self.link.event("pad", n=n, on=down)
@@ -646,6 +804,7 @@ class Engine:
                 self._pad_note_on(n)
         else:
             self.roll.release(n, self._input_at)
+            self.let_go(("pad", n))                            # a hold sound on this pad fades out
             if n in self._fired:                               # only presses that fired get a release
                 self._fired.discard(n)
                 hooks.fire_release(n)
@@ -730,7 +889,11 @@ class Engine:
         if not name:
             self._note("EMPTY")
             return
-        self.play_sound(name)
+        recipe = self.project["sounds"].get(name)
+        if recipe is not None and self._holds(recipe):
+            self.hold_pad(n, name)
+        else:
+            self.play_sound(name)
         self._note(view.note_text(name))                        # the sound's name, left of the grid, for 1 s
         if now >= self._flash_until:
             self._flash = set()

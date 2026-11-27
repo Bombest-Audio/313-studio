@@ -16,5 +16,6 @@ export function hitOf(heard: Heard, pageMs: number, clips: Record<string, Uint8A
     echo: { mix: mix ?? 0, seconds: (time_ms ?? 250) / 1000, feedback: feedback ?? 0 },
     dirt: { drive: drive ?? 0, crush: crush ?? 0 },
     clip: clip ? clips[clip] : undefined,
+    pad: typeof heard.pad === 'number' ? heard.pad : undefined,
   };
 }

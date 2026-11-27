@@ -30,4 +30,4 @@ class StageFrozenTests(unittest.TestCase):
 
             files = {p.relative_to(second).as_posix() for p in second.rglob("*") if p.is_file()}
             self.assertEqual(files, {"manifest.py", "lib/box/__init__.py", "lib/box/nested/new.py"})
-            self.assertEqual((second / "manifest.py").read_text(), 'freeze("lib")\n')
+            self.assertEqual((second / "manifest.py").read_text(), 'freeze("lib", opt=3)\n')
