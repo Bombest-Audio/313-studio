@@ -15,6 +15,7 @@ class FakeHardware:
         self.i2c = None                       # no screen: the engine skips the display
         self.addons = {}
         self.sensors = []                     # built-in sensors hello reports: none, as the app cannot tilt this box
+        self.serial = None          # the pretend box has no chip to burn a serial into
         self.synth = Synthesizer()
         self.usb_power = True
         self.volume = None

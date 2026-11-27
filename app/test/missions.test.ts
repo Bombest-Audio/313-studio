@@ -4,7 +4,7 @@ import { emptyBrief, type Brief } from '../src/project/brief';
 import { setPath, starter } from '../src/project/starter';
 import { SECTIONS } from '../src/ui/Controls';
 import { PANELS } from '../src/ui/PanelView';
-import { helloSensors } from '../src/serial/link';
+import { helloSensors, helloSerial } from '../src/serial/link';
 import { sensorNote } from '../src/ui/sensorNote';
 import { freshState } from './helpers';
 
@@ -218,6 +218,13 @@ describe('missions', () => {
   });
 });
 
+
+describe('the serial number from the hello', () => {
+  it('reads a real one, and anything else as none', () => {
+    expect(helloSerial({ serial: '313-007' })).toBe('313-007');
+    for (const serial of [undefined, null, 7, '', '313-7', '314-007', '313-007 ', '<b>313-007']) expect(helloSerial({ serial })).toBeNull();
+  });
+});
 
 describe('built-in sensors from the hello', () => {
   it('reads the list, and a missing field as not known', () => {

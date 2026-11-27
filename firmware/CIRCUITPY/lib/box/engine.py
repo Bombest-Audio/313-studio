@@ -203,9 +203,13 @@ class Engine:
         self._boot_done()
 
     def _boot_done(self):
-        """Messages held back during the boot go up now, then the team's on_start. Runs once, right after the boot."""
+        """Messages held back during the boot go up now, then the team's on_start. Runs once, right after the boot.
+        The box's serial number is the least important: it shows only if nothing else does."""
         self.knobs.follow_volume_at_boot()
-        self.toasts.release(self.clock())
+        now = self.clock()
+        self.toasts.release(now)
+        if self.hw.serial:
+            self.toasts.event(self.hw.serial, now)
         hooks.fire_start()
 
     def _import_error(self, e):
@@ -220,7 +224,8 @@ class Engine:
         self.link.send({"hello": {"engine": box.VERSION, "format": projectmod.FORMAT,
                                   "project": self.project["name"], "sounds": list(self.project["sounds"]),
                                   "hooks": hooks.summary(), "usb_power": self.hw.on_usb_power(),
-                                  "addons": list(self.hw.addons), "sensors": self.hw.built_in_sensors()}})
+                                  "addons": list(self.hw.addons), "sensors": self.hw.built_in_sensors(),
+                                  "serial": self.hw.serial}})
 
     # ---------- called by the box API (api.py) ----------
     def set_sound(self, name, key, value):

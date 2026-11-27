@@ -416,7 +416,7 @@ class NoEngineTests(unittest.TestCase):
             box.effects.set(drive="loud")
 
     def test_the_engine_version(self):
-        self.assertEqual(box.VERSION, "0.2.0")
+        self.assertEqual(box.VERSION, "0.2.1")
 
 
 if __name__ == "__main__":
