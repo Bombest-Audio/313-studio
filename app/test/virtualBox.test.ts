@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MAX_NOTES } from '../src/audio/effects';
+import { loudCurve, MAX_NOTES } from '../src/audio/effects';
 import {
   BAND_TOPS, bandOf, bandSeries, harmonicsIn, HOLD_SAFETY, letGo, MAX_HELD, noteToReplace, planKit, planVoices, RELEASE, ringEnd,
   ringLevel, POLY_NOTES, VirtualBox, type Ring,
@@ -221,8 +221,12 @@ describe('the virtual box', () => {
     expect(reaches(sources[0], 'shaper')).toBe(true);
     expect(reaches(sources[0], 'delay')).toBe(true);
     expect(reaches(sources[1], 'speaker')).toBe(true);
-    expect(reaches(sources[1], 'shaper')).toBe(false);
     expect(reaches(sources[1], 'delay')).toBe(false);
+    // The only curve on a recording's way out is the loud stage's soft clip, which every sound goes through last
+    const shapers: (typeof sources)[number][] = [];
+    for (let node = sources[1].to[0]; node.kind !== 'speaker'; node = node.to[0]) if (node.kind === 'shaper') shapers.push(node);
+    expect(shapers).toHaveLength(1);
+    expect(shapers[0].curve).toEqual(loudCurve());
   });
   it('cuts the last recording when another one plays', () => {
     const { box, sources, context } = fakeContext();

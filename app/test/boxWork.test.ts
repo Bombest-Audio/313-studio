@@ -145,9 +145,10 @@ describe('an imported project', () => {
 });
 
 describe('an engine that needs an update', () => {
-  it('warns below 0.5.0', () => {
-    for (const v of ['0.1.0', '0.1', '0.4.0', '0.4.9', '0.0.5']) expect(engineIsOld(v), v).toBe(true);
-    for (const v of ['0.5.0', '0.5', '0.5.1', '0.10.0', '1.0.0', '0.5.0-test']) expect(engineIsOld(v), v).toBe(false);
+  it('warns below 0.7.0', () => {
+    // 0.6.0 is the louder engine without the synth upgrade, so it is old too
+    for (const v of ['0.1.0', '0.1', '0.4.0', '0.5.0', '0.6.0', '0.6.9', '0.0.7']) expect(engineIsOld(v), v).toBe(true);
+    for (const v of ['0.7.0', '0.7', '0.7.1', '0.10.0', '1.0.0', '0.7.0-test']) expect(engineIsOld(v), v).toBe(false);
   });
 
   it('is not guessed at when the version can not be read', () => {

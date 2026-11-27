@@ -4,7 +4,8 @@
 import { KIT, kitRatio, pitchOfRecipe, RELEASE as HOLD_RELEASE, TONE_TOP, type Kit } from '../project/soundRecipe';
 import type { Layer, SoundRecipe } from '../project/types';
 import {
-  dirtCurve, dirtSettings, ECHO_RANGE, echoCurve, echoFeedback, echoGains, echoSamples, MAX_NOTES, NOTE_PEAK, SYNTH_RANGE,
+  dirtCurve, dirtSettings, ECHO_RANGE, echoCurve, echoFeedback, echoGains, echoSamples, LOUD_RANGE, loudCurve, loudGain, MAX_GAIN, MAX_NOTES, NOTE_PEAK,
+  SYNTH_RANGE,
   type Dirt, type EchoSetting,
 } from './effects';
 import {
@@ -197,7 +198,8 @@ function layerPlan(l: Layer, mainHz: number): VoicePlan {
 }
 
 /** How a sound is heard: when, how loud, and through which effects. The pretend box always says its volume. A hit with
- *  no volume is from the page itself (Play here): it plays on its own, at full volume, and leaves the box's settings be.
+ *  no volume is from the page itself (Play here): it plays on its own, as loud as the old full volume (PAGE_VOLUME), and
+ *  leaves the box's settings be.
  *  Effects that are left out stay as they were. */
 export interface Hit {
   name?: string;                       // a sound lets go of its own last hit, like on the box
@@ -332,6 +334,9 @@ interface LiveKit {
 // One full-volume note leaves the box at NOTE_PEAK of full scale, so drive and the mix-down get the level they get there.
 // The last gain brings the whole box to a comfortable level for a Chromebook speaker.
 const MASTER = 0.35 / NOTE_PEAK;
+// A sound played from the page itself (Play here) plays as loud as the whole knob did before the loud stage, so a
+// preview on the page stays clean and does not jump in level.
+const PAGE_VOLUME = 1 / MAX_GAIN;
 const Q_MIN = 0.1;                     // the least resonance project.py lets into a project
 const KIT_Q = 0.7;                     // the tone filter a kit drum gets (a plain ratio, like the box)
 // Time constants, in seconds. Settings change fast, but without a click.
@@ -353,7 +358,8 @@ interface Parts {
   gate: GainNode;
   back: GainNode;
   wet: GainNode;
-  volume: GainNode;                    // the box volume: the synth's effects and the clips both go through it
+  volume: GainNode;                    // the box volume's boost: the synth's effects and the clips both go through it
+  loud: WaveShaperNode;                // then the loud stage's soft clip
   kit: GainNode;                       // kit previews land here: full scale in, the synth's level out
   noise: AudioBuffer;
 }
@@ -364,7 +370,6 @@ export class VirtualBox {
   private kits: LiveKit[] = [];
   private dirt: { key: string; fade: GainNode; shaper: WaveShaperNode } | null = null;
   private echo: EchoSetting = { mix: 0, seconds: 0.25, feedback: 0 };
-  private volume = 1;
   private clips: LiveClip[] = [];      // the recording that plays, and a beat step's that waits its turn
   private page: VirtualBox | null = null;
   private buffers = new WeakMap<Uint8Array, AudioBuffer>();
@@ -378,9 +383,10 @@ export class VirtualBox {
     private kit: Kit = KIT,
     private previews = new Map<string, Promise<AudioBuffer | null>>(),
     private ready = new Map<string, AudioBuffer | null>(),
+    private volume = 1,
   ) {}
 
-  /** The box's path: synth -> drive -> lo-fi -> echo -> volume. Clips join at the volume. */
+  /** The box's path: synth -> drive -> lo-fi -> echo -> volume -> loud. Clips join at the volume. */
   private ensure(): Parts {
     if (this.parts) return this.parts;
     const ctx = this.makeContext();
@@ -400,7 +406,8 @@ export class VirtualBox {
     const gains = echoGains(this.echo.mix);
     const parts: Parts = {
       ctx, synth: gain(NOTE_PEAK / SYNTH_RANGE), dirty: gain(1), dry: gain(gains.dry), feed: gain(gains.feed), gate: gain(1),
-      delay: ctx.createDelay(1), back: gain(echoFeedback(this.echo.feedback)), wet: gain(gains.wet), volume: gain(this.volume),
+      delay: ctx.createDelay(1), back: gain(echoFeedback(this.echo.feedback)), wet: gain(gains.wet),
+      volume: gain(loudGain(this.volume) / LOUD_RANGE), loud: ctx.createWaveShaper(),
       kit: gain(1 / NOTE_PEAK), noise: ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate),
     };
     parts.kit.connect(parts.synth);
@@ -414,8 +421,9 @@ export class VirtualBox {
     kept.shaper.connect(parts.delay).connect(parts.gate);
     parts.gate.connect(parts.back).connect(kept.into);
     parts.gate.connect(parts.wet).connect(mixed.into);
-    mixed.shaper.connect(parts.volume);
-    parts.volume.connect(gainTo(ctx, MASTER));
+    parts.loud.curve = loudCurve();
+    mixed.shaper.connect(parts.volume).connect(parts.loud);
+    parts.loud.connect(gainTo(ctx, MASTER));
     const data = parts.noise.getChannelData(0);
     for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
     this.parts = parts;
@@ -459,8 +467,8 @@ export class VirtualBox {
   play(recipe: SoundRecipe, hit: Hit = {}) {
     const { ctx } = this.ensure();
     if (hit.volume === undefined) {
-      this.page ??= new VirtualBox(() => ctx, this.loadPreview, this.kit, this.previews, this.ready);
-      this.page.play(recipe, { ...hit, volume: 1 });
+      this.page ??= new VirtualBox(() => ctx, this.loadPreview, this.kit, this.previews, this.ready, PAGE_VOLUME);
+      this.page.play(recipe, { ...hit, volume: PAGE_VOLUME });
       return;
     }
     if (ctx.state === 'suspended') void ctx.resume();
@@ -602,7 +610,7 @@ export class VirtualBox {
   private setVolume(volume: number) {
     if (volume === this.volume) return;
     this.volume = volume;
-    glide(this.parts!.volume.gain, volume, this.parts!.ctx.currentTime);
+    glide(this.parts!.volume.gain, loudGain(volume) / LOUD_RANGE, this.parts!.ctx.currentTime);
   }
 
   /** New drive or lo-fi: a new curve fades in as the old one fades out, so a ringing note changes without a click. */
