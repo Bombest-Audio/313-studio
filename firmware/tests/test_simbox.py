@@ -158,7 +158,9 @@ class ControlsTests(SimTestCase):
         self.assertAlmostEqual(self.box.engine.project["sounds"]["kick"]["tone_hz"], 8140)
         self.assertTrue(any(m["k"] == "tone" for m in self.link.messages("ev") if m.get("ev") == "knob"))
 
-    def test_fx_knob_drives_the_echo(self):
+    def test_shift_fx_knob_drives_the_echo(self):
+        self.hw.press_key("SHIFT")                           # knob 3 alone is the box volume
+        self.box.run(0.05)
         self.hw.turn_knob(2, 0.0)
         self.box.run(0.1)
         self.hw.turn_knob(2, 1.0)

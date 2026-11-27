@@ -85,6 +85,14 @@ describe('missions', () => {
     expect(byId(4).done({ ...s, project: fixed, knobTargets: { tone: 'selected.pitch' } })).toBe(false);
   });
 
+  it('4: knob 3 alone is the volume, so only a SHIFT turn counts for its own mapping', () => {
+    const s = freshState({ sensors: [] });
+    const fx = setPath(s.project, 'knobs.fx', { target: 'fx.drive', min: 0, max: 1 });
+    expect(byId(4).hint({ ...s, project: fx })).toBe('Hold SHIFT and turn knob 3 on the box all the way down, then all the way up. Knob 3 alone is the volume.');
+    expect(byId(4).done({ ...s, project: fx, knobTargets: { fx: 'volume' } })).toBe(false);   // the box said: a volume turn
+    expect(byId(4).done({ ...s, project: fx, knobTargets: { fx: 'fx.drive' } })).toBe(true);
+  });
+
   it('4: with no sensors, the starter mapping, nothing, or a beat setting is not a new sound setting', () => {
     const s = freshState({ sensors: [], knobTargets: { tone: 'selected.pitch' } });
     const range = setPath(s.project, 'knobs.tone', { ...s.project.knobs.tone, max: 4000 });   // same setting, new range

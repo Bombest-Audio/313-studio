@@ -91,13 +91,21 @@ Pad priority: **LOCK > SHIFT held > LIVE held > mode > HOME.**
 
 | Layer (priority SHIFT > TEMPO > normal) | TONE | DECAY | FX |
 |---|---|---|---|
-| normal (HOME, SOUND, PATTERN, STEP, MUTE, LIVE) | `knobs.tone` | `knobs.decay` | `knobs.fx` |
-| TEMPO mode | BPM 60-180 | swing 0-0.6 | project FX |
-| SHIFT held | pitch bend +/-24 semitones, relative | selected sound level | box volume |
-| DEMO | nothing (`box.knobs.*` still reads in team code) | nothing | nothing |
+| normal (HOME, SOUND, PATTERN, STEP, MUTE, LIVE) | `knobs.tone` | `knobs.decay` | box volume |
+| TEMPO mode | BPM 60-180 | swing 0-0.6 | box volume |
+| SHIFT held | pitch bend +/-24 semitones, relative | selected sound level | `knobs.fx` |
+| DEMO | nothing (`box.knobs.*` still reads in team code) | nothing | box volume |
 
-Lessons, cards and the app call them knob 1, 2 and 3 from the left: TONE, DECAY and FX on the board. Team code has
-`box.knobs.one`, `.two` and `.three`, and the old names still work.
+Lessons, cards and the app call them knob 1, 2 and 3 from the left: TONE, DECAY and FX on the board. The board label
+does not decide the job: knob 3 is the box volume, and runs the project's `knobs.fx` mapping only while SHIFT is held.
+Team code has `box.knobs.one`, `.two` and `.three` (raw positions, whatever the job), and the old names still work.
+
+- **Volume at power-on:** the first knob reading sets the volume to where knob 3 sits, with no catch and nothing on
+  the screen, so the knob reads as the volume. After that knob 3 catches like the others, so letting go of SHIFT
+  after an FX turn never jumps the volume (`controls.VOLUME_KNOB`, `follow_at_start`).
+- **Demo lock** leaves knob 3 setting the volume: a demo still needs one.
+- The knob event to the app carries the job the knob did (`t`), so a volume turn is never counted as knob 3's own
+  mapping.
 
 - **Catch pickup** (replaces "move 3% then jump"):
   - Re-arms on: a layer change, a selected-pad change, project load, unlock, SHIFT+SOUND, undo, and `box.effects` in team code, for the knobs that drive an effect it changed (so a resting knob can't undo a preset, and a moving effect leaves the other knobs alone).
@@ -125,7 +133,7 @@ Lessons, cards and the app call them knob 1, 2 and 3 from the left: TONE, DECAY 
 - All 5 mode keys (tap and hold)
 - SHIFT itself, every SHIFT combo, the SHIFT knob layer, SHIFT+pad, the help sheet
 - LIVE recording (LIVE pads still play)
-- All built-in knob mappings
+- All built-in knob mappings except knob 3's box volume
 - Tilt, including "always"
 - Hand distance
 - Swipe and shake actions other than `toggle_play`
@@ -294,7 +302,8 @@ An inverted takeover is a white band across the screen from y4 to y43 with black
 
 Shown for:
 - a knob turn: label and value, until 1000 ms after the last move. An uncaught knob shows `<` or `>` beside the value until it catches.
-  SHIFT knobs are labelled `PITCH`, `LEVEL` and `VOL`.
+  SHIFT knobs are labelled `PITCH`, `LEVEL` and the label of knob 3's own mapping (`ECHO` on the starters). Knob 3
+  alone is labelled `VOL`.
 - every message below except the note-line replies above;
 - team text from `box.screen.text` and `box.screen.number`, with no label;
 - the save hold: label `SAVE` and a bar that fills over 500 ms.
@@ -425,9 +434,9 @@ any change to `display.py`, `view.py` or the screen bus.
 | SHIFT + TEMPO | Put the speed and swing back the way they were saved. |
 | SHIFT + LIVE | Undo the last big change, like a clear or a recording. Press it again to bring it back. |
 | SHIFT + pad | Pick that pad's sound without playing it. |
-| SHIFT + knobs | Knob 1 bends the pitch (PITCH), knob 2 sets how loud the sound is (LEVEL), and knob 3 sets the box volume (VOL). |
-| Knobs | After you pick a new sound, a knob waits until it reaches that sound's setting. The arrow shows which way to turn. With MIDI on, each knob also sends a controller message as you turn it. |
-| Demo lock | Only the pads and PLAY work. Your code keeps running. |
+| SHIFT + knobs | Knob 1 bends the pitch (PITCH), knob 2 sets how loud the sound is (LEVEL), and knob 3 does the job you picked for it in Controls, then Knobs. |
+| Knobs | Knob 3, on the right, is the box volume. After you pick a new sound, a knob waits until it reaches that sound's setting. The arrow shows which way to turn. With MIDI on, each knob also sends a controller message as you turn it. |
+| Demo lock | Only the pads, PLAY and the volume knob work. Your code keeps running. |
 | Your code | on_pad runs when a pad plays a sound. It does not run while a key like STEP is on. |
 
 ## E. Implementation outline

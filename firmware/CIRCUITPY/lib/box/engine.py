@@ -594,10 +594,11 @@ class Engine:
             if not self.send_midi(MIDI_CC, midi["knob_cc"][i], value):
                 self.knob_cc.forget(i)                         # it did not go out: try again on the next look
 
-    def _knob_turned(self, i, name, raw, shows_fx):
-        """A knob changed a setting (pickup.py)."""
+    def _knob_turned(self, i, name, raw, target):
+        """A knob changed a setting (pickup.py). target: the job it did, so the app knows knob 3 set the volume and not
+        its own mapping."""
         self.controls.note_used()                              # a held mode key becomes a hold
-        self.link.event("knob", k=name, v=round(raw, 3))
+        self.link.event("knob", k=name, v=round(raw, 3), t=target)
         self._knob_seen = (i, self._now)
 
     # ---------- actions: what controls.py asks for ----------

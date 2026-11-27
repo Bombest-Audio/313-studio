@@ -1,6 +1,7 @@
 # The three knobs: what each one drives right now, and catch pickup (docs/box-ux.md A4). Pure Python.
-# A knob does nothing until it reaches the setting it controls, so touching it never makes a setting jump. SHIFT + TONE
-# is different: it bends the selected sound's pitch from where it was, by how far the knob has moved since SHIFT.
+# A knob does nothing until it reaches the setting it controls, so touching it never makes a setting jump. Two
+# exceptions: SHIFT + knob 1 bends the selected sound's pitch from where it was, by how far the knob has moved since
+# SHIFT; and a knob whose job says follow_at_start (knob 3, the volume) takes its own position at power-on.
 from . import keymodel, mapping
 from . import project as projectmod
 from .controls import KNOB_NAMES
@@ -12,7 +13,8 @@ COUNT = len(KNOB_NAMES)
 
 class KnobPickup:
     def __init__(self, controls, settings, read, turned):
-        """read(i): knob i's position, 0 to 1. turned(i, name, raw, shows_fx): called when a knob changed a setting."""
+        """read(i): knob i's position, 0 to 1. turned(i, name, raw, target): called when a knob changed a setting;
+        target is the job it did ("volume", "selected.pitch", or the project's own mapping target)."""
         self._controls = controls
         self._settings = settings
         self._read = read
@@ -25,6 +27,7 @@ class KnobPickup:
         self._bend_base = {}               # sound name -> its pitch when the bend began
         self._layer = "normal"
         self._selected = 0
+        self._started = False              # the first update has run: follow_at_start is used up
 
     def rearm(self, paths=None):
         """Every knob must catch its setting again before it changes anything. Call whenever a knob's job or the
@@ -42,19 +45,26 @@ class KnobPickup:
         self._bend_base.pop(sound, None)
 
     def update(self):
-        """Read the knobs and apply what they drive. A locked box ignores them."""
+        """Read the knobs and apply what they drive. A locked box only takes the volume knob: a demo still needs its
+        volume set."""
         c = self._controls
-        if not keymodel.allowed("knob", c.locked):         # demo lock: only pads and PLAY change anything
-            return
+        locked = not keymodel.allowed("knob", c.locked)    # demo lock: only pads, PLAY and the volume change anything
         layer = c.knob_layer()
         if layer != self._layer or c.selected_pad != self._selected:
             self._layer, self._selected = layer, c.selected_pad
             self.rearm()
             self._start = [self._read(i) for i in range(COUNT)]
             self._bend_base = {}
+        starting = not self._started
+        self._started = True
         for i, name in enumerate(KNOB_NAMES):
             raw = self._read(i)
             spec = self._spec(i)
+            if locked and spec.get("target") != "volume":
+                continue
+            if starting and spec.get("follow_at_start"):
+                self._follow(i, raw, spec)
+                continue
             if "bend" in spec:
                 self._bend(i, name, raw, spec)
             else:
@@ -106,7 +116,20 @@ class KnobPickup:
         if mapping.changed_enough(self._applied[i], value, spec.get("min", 0), spec.get("max", 1)):
             self._applied[i] = value
             settings.apply(target, value)
-            self._turned(i, name, raw, i == COUNT - 1)           # the last knob is FX: its line shows for a moment
+            self._turned(i, name, raw, target)
+
+    def _follow(self, i, raw, spec):
+        """Power-on: the setting takes the knob's position quietly (no knob event, no takeover on the screen), and the
+        knob counts as caught."""
+        path = self._settings.path(spec["target"])
+        if not path:
+            return
+        value = mapping.knob_setting(raw, spec, path)
+        self._settings.apply(spec["target"], value)
+        self.caught[i] = True
+        self.arrow[i] = ""
+        self._prev[i] = raw
+        self._applied[i] = value
 
     def _bend(self, i, name, raw, spec):
         sound = self._settings.selected_sound()
@@ -123,4 +146,4 @@ class KnobPickup:
         base = self._bend_base.setdefault(sound, project["sounds"][sound]["pitch"])
         pitch = projectmod.clamp(base * (2 ** (semis / 12.0)), PITCH_MIN, PITCH_MAX)
         projectmod.set_path(project, "sounds.%s.pitch" % sound, round(pitch, 2))
-        self._turned(i, name, raw, False)
+        self._turned(i, name, raw, spec["target"])

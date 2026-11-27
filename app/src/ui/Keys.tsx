@@ -33,12 +33,12 @@ export const SHIFT_COMBOS: [string, string][] = [
   ['SHIFT + TEMPO', 'Put the speed and swing back the way they were saved.'],
   ['SHIFT + LIVE', 'Undo the last big change, like a clear or a recording. Press it again to bring it back.'],
   ['SHIFT + pad', 'Pick that pad\'s sound without playing it.'],
-  ['SHIFT + knobs', 'Knob 1 bends the pitch (PITCH), knob 2 sets how loud the sound is (LEVEL), and knob 3 sets the box volume (VOL).'],
+  ['SHIFT + knobs', 'Knob 1 bends the pitch (PITCH), knob 2 sets how loud the sound is (LEVEL), and knob 3 does the job you picked for it in Controls, then Knobs.'],
 ];
 
 export const MORE: [string, string][] = [
-  ['Knobs', 'After you pick a new sound, a knob waits until it reaches that sound\'s setting. The arrow shows which way to turn. With MIDI on, each knob also sends a controller message as you turn it.'],
-  ['Demo lock', 'Only the pads and PLAY work. Your code keeps running.'],
+  ['Knobs', 'Knob 3, on the right, is the box volume. After you pick a new sound, a knob waits until it reaches that sound\'s setting. The arrow shows which way to turn. With MIDI on, each knob also sends a controller message as you turn it.'],
+  ['Demo lock', 'Only the pads, PLAY and the volume knob work. Your code keeps running.'],
   ['Your code', 'on_pad runs when a pad plays a sound. It does not run while a key like STEP is on.'],
 ];
 

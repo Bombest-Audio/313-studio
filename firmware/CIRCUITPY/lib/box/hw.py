@@ -278,6 +278,7 @@ class Hardware:
         pins = list(P.FN_KEYS.values()) + list(P.SHOULDER.values())
         self.keys = keypad.Keys(pins, value_when_pressed=False, pull=True, interval=0.01)
         self.knob_pins = [analogio.AnalogIn(p) for p in P.KNOBS]
+        self._read_knobs()             # a real position before the first pass: knob 3 sets the volume from it
 
     def pad_pressed(self, n):
         return n in self._pressed

@@ -144,12 +144,14 @@ export function App() {
     setLive((live) => withPad(live, message.n, message.on, sound));
   }
 
-  function onKnob(knob: keyof Project['knobs']) {
+  function onKnob(knob: keyof Project['knobs'], target?: string) {
     const mapping = projectRef.current.knobs[knob];
     const path = `knobs.${knob}`;
     if (!mapping || appWins() || sentSets.current[path] > 0 || refusedPaths.current.includes(path)) return;
-    setSeen((seen) => seen.knobTargets[knob] === mapping.target ? seen : ({
-      ...seen, knobTargets: { ...seen.knobTargets, [knob]: mapping.target },
+    // The box says which job the knob did: knob 3 alone is the box volume, not its own mapping. An older box doesn't say.
+    const did = target ?? mapping.target;
+    setSeen((seen) => seen.knobTargets[knob] === did ? seen : ({
+      ...seen, knobTargets: { ...seen.knobTargets, [knob]: did },
     }));
   }
 
@@ -349,7 +351,7 @@ export function App() {
     }
     else if ('ev' in m && m.ev === 'pad') onPad(m);
     else if ('ev' in m && m.ev === 'key') onKey(m);
-    else if ('ev' in m && m.ev === 'knob') onKnob(m.k);
+    else if ('ev' in m && m.ev === 'knob') onKnob(m.k, m.t);
     else if ('ev' in m && (m.ev === 'swipe' || m.ev === 'shake' || m.ev === 'tap')) onGesture(m);
     else if ('recorded' in m) onRecorded(m);
     else if ('ack' in m) onAck(m);
