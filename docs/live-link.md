@@ -15,7 +15,7 @@ Code: `firmware/CIRCUITPY/lib/box/link.py` (box) and `app/src/serial/link.ts` (a
 | `{"hello": {"engine", "format", "project", "sounds", "hooks", "usb_power", "addons", "sensors"}}` | Engine start, and on `{"cmd":"hello"}`. See "Built-in sensors" below |
 | `{"ev":"pad","n":0-15,"on":bool}` | Pad down / up |
 | `{"ev":"key","name":"PLAY","on":bool}` | Face or shoulder key |
-| `{"ev":"knob","k":"tone"|"decay"|"fx","v":0-1,"t":target}` | A knob moved enough to matter. `t` is the job it did: knob 3 alone is `volume`, with SHIFT its `knobs.fx` target |
+| `{"ev":"knob","k":"tone"|"decay"|"fx","v":0-1,"t":target,"mapped":bool}` | A knob moved enough to matter. `t` is the target. `mapped` is true when the project assigned the job. Older boxes omit both fields |
 | `{"ev":"swipe","dir":"up"}`, `{"ev":"shake"}`, `{"ev":"tap"}` | Gestures |
 | `{"s":{"tilt":[x,y],"prox":0-1,"light":0-1,"knobs":[a,b,c]}}` | 20 times a second, only while watching |
 | `{"step":n,"pattern":p}` | Each beat step, only while watching |

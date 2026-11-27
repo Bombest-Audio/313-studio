@@ -1,10 +1,10 @@
 # The three knobs: what each one drives right now, and catch pickup (docs/box-ux.md A4). Pure Python.
 # A knob does nothing until it reaches the setting it controls, so touching it never makes a setting jump. Two
 # exceptions: SHIFT + knob 1 bends the selected sound's pitch from where it was, by how far the knob has moved since
-# SHIFT; and a knob whose job says follow_at_start (knob 3, the volume) takes its own position at power-on.
+# SHIFT; and the volume takes knob 3's position at boot.
 from . import keymodel, mapping
 from . import project as projectmod
-from .controls import KNOB_NAMES
+from .controls import KNOB_NAMES, VOLUME_KNOB
 
 BEND_START = 0.03           # SHIFT + TONE: the knob must move this far before the bend starts
 PITCH_MIN, PITCH_MAX = 20, 12000
@@ -13,8 +13,8 @@ COUNT = len(KNOB_NAMES)
 
 class KnobPickup:
     def __init__(self, controls, settings, read, turned):
-        """read(i): knob i's position, 0 to 1. turned(i, name, raw, target): called when a knob changed a setting;
-        target is the job it did ("volume", "selected.pitch", or the project's own mapping target)."""
+        """read(i): knob i's position, 0 to 1. turned(i, name, raw, target, mapped): called when a knob changed a setting;
+        mapped means the target came from the project rather than a fixed knob job."""
         self._controls = controls
         self._settings = settings
         self._read = read
@@ -27,7 +27,6 @@ class KnobPickup:
         self._bend_base = {}               # sound name -> its pitch when the bend began
         self._layer = "normal"
         self._selected = 0
-        self._started = False              # the first update has run: follow_at_start is used up
 
     def rearm(self, paths=None):
         """Every knob must catch its setting again before it changes anything. Call whenever a knob's job or the
@@ -55,15 +54,10 @@ class KnobPickup:
             self.rearm()
             self._start = [self._read(i) for i in range(COUNT)]
             self._bend_base = {}
-        starting = not self._started
-        self._started = True
         for i, name in enumerate(KNOB_NAMES):
             raw = self._read(i)
             spec = self._spec(i)
-            if locked and spec.get("target") != "volume":
-                continue
-            if starting and spec.get("follow_at_start"):
-                self._follow(i, raw, spec)
+            if locked and spec is not VOLUME_KNOB:
                 continue
             if "bend" in spec:
                 self._bend(i, name, raw, spec)
@@ -116,16 +110,15 @@ class KnobPickup:
         if mapping.changed_enough(self._applied[i], value, spec.get("min", 0), spec.get("max", 1)):
             self._applied[i] = value
             settings.apply(target, value)
-            self._turned(i, name, raw, target)
+            self._turned(i, name, raw, target, spec is settings.project["knobs"][name])
 
-    def _follow(self, i, raw, spec):
-        """Power-on: the setting takes the knob's position quietly (no knob event, no takeover on the screen), and the
-        knob counts as caught."""
-        path = self._settings.path(spec["target"])
-        if not path:
-            return
-        value = mapping.knob_setting(raw, spec, path)
-        self._settings.apply(spec["target"], value)
+    def follow_volume_at_boot(self):
+        """Catch knob 3 at boot without sending a knob event or showing a takeover."""
+        i = COUNT - 1
+        raw = self._read(i)
+        target = VOLUME_KNOB["target"]
+        value = mapping.knob_setting(raw, VOLUME_KNOB, target)
+        self._settings.apply(target, value)
         self.caught[i] = True
         self.arrow[i] = ""
         self._prev[i] = raw
@@ -146,4 +139,4 @@ class KnobPickup:
         base = self._bend_base.setdefault(sound, project["sounds"][sound]["pitch"])
         pitch = projectmod.clamp(base * (2 ** (semis / 12.0)), PITCH_MIN, PITCH_MAX)
         projectmod.set_path(project, "sounds.%s.pitch" % sound, round(pitch, 2))
-        self._turned(i, name, raw, spec["target"])
+        self._turned(i, name, raw, spec["target"], False)

@@ -106,7 +106,7 @@ Team code has `box.knobs.one`, `.two` and `.three` (raw positions, whatever the 
 
 - **Volume at power-on:** the first knob reading sets the volume to where knob 3 sits, with no catch and nothing on
   the screen, so the knob reads as the volume. After that knob 3 catches like the others, so letting go of SHIFT
-  after an FX turn never jumps the volume (`controls.VOLUME_KNOB`, `follow_at_start`).
+  after an FX turn never jumps the volume (`controls.VOLUME_KNOB`, `follow_volume_at_boot`).
 - **Demo lock** leaves knob 3 setting the volume: a demo still needs one.
 - The knob event to the app carries the job the knob did (`t`), so a volume turn is never counted as knob 3's own
   mapping.

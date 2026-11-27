@@ -23,7 +23,7 @@ class StartupTests(SimTestCase):
         hello = self.link.messages("hello")[0]["hello"]
         self.assertEqual(hello["format"], 1)
         self.assertIn("kick", hello["sounds"])
-        self.assertEqual(self.hw.volume, 0.6)
+        self.assertEqual(self.hw.volume, self.hw.knob(2))
 
     def test_reports_plugged_in_addons(self):
         self.hw.plug_in("touch")

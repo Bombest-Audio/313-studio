@@ -98,6 +98,13 @@ class LockedBoxTests(BoxCase):
         self.assertAlmostEqual(self.engine.project["volume"], 0.9, places=2)
         self.assertEqual(self.engine.project["fx"]["echo"], echo)
 
+    def test_project_mapping_to_volume_does_not_unlock_a_different_knob(self):
+        self.box.send(**{"set": "knobs.tone", "v": {"target": "volume", "min": 0, "max": 1}})
+        before = self.engine.project["volume"]
+        self.turn(0, before)
+        self.turn(0, 1.0)
+        self.assertEqual(self.engine.project["volume"], before)
+
     def test_tilt_and_hand_do_nothing_even_when_always(self):
         self.box.send(**{"set": "moves.when", "v": "always"})
         self.box.send(**{"set": "moves.tilt_x", "v": {"target": "volume", "min": 0, "max": 1}})

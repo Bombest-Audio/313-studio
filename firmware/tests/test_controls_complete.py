@@ -222,6 +222,15 @@ class VolumeKnobTests(BoxTestCase):
         self.assertEqual((take["label"], take["value"]), ("VOL", "100%"))
         self.assertEqual(self.hw.echo.get("mix"), 0)         # the echo knob job was not used
 
+    def test_knob_event_distinguishes_fixed_volume_from_a_project_mapping(self):
+        self.box.send(**{"set": "knobs.fx", "v": {"target": "volume", "min": 0, "max": 1}})
+        self.turn(2, 0.75)
+        self.hw.press_key("SHIFT")
+        self.box.run(0.05)
+        self.turn(2, 0.9)
+        events = [m for m in self.box.link.messages("ev") if m.get("ev") == "knob"]
+        self.assertEqual([(m["t"], m["mapped"]) for m in events], [("volume", False), ("volume", True)])
+
     def test_knob_3_is_the_volume_in_tempo_mode_too(self):
         self.key("TEMPO")
         self.turn(2, 0.2)
