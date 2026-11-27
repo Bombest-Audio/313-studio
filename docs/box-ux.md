@@ -108,6 +108,9 @@ Team code has `box.knobs.one`, `.two` and `.three` (raw positions, whatever the 
   the screen, so the knob reads as the volume. After that knob 3 catches like the others, so letting go of SHIFT
   after an FX turn never jumps the volume (`controls.VOLUME_KNOB`, `follow_volume_at_boot`).
 - **Demo lock** leaves knob 3 setting the volume: a demo still needs one.
+- **The volume is linear from quiet to loud.** Half the knob is half the level. The top of the turn is much louder
+  than before (about 4 times the old full volume), and a soft clip at the very end of the sound path rounds off a
+  loud beat instead of letting it crackle (`loudness.py`, `hw._make_loud`).
 - The knob event to the app carries the job the knob did (`t`), so a volume turn is never counted as knob 3's own
   mapping.
 

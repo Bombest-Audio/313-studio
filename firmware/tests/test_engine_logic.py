@@ -342,6 +342,8 @@ class ExampleTests(unittest.TestCase):
     def test_examples_only_import_box(self):
         fallback = [os.path.join("fallback", f) for f in os.listdir(os.path.join(EXAMPLES, "fallback"))]
         for f in [f for f in os.listdir(EXAMPLES) if f != "fallback"] + fallback:
+            if not os.path.isfile(os.path.join(EXAMPLES, f)):
+                continue
             with open(os.path.join(EXAMPLES, f)) as handle:
                 text = handle.read()
             for line in text.splitlines():

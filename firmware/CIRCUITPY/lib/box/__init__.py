@@ -6,7 +6,7 @@ from .sequencer import Beat
 from .api import Sounds, Pads, Knobs, Motion, Hand, Screen, Midi, Addons, Effects
 from .notes import hz as _hz
 
-VERSION = "0.4.0"
+VERSION = "0.6.0"
 
 beat = Beat()
 sounds = Sounds()

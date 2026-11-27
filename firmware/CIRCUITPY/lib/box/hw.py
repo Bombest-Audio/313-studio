@@ -12,6 +12,7 @@ import keypad
 import supervisor
 import synthio
 from . import audiobudget
+from . import loudness
 from . import pins as P
 from . import power
 from . import serialno
@@ -99,22 +100,34 @@ class Hardware:
             self.log("echo effect unavailable (%s); playing dry" % e)
             self.mixer.voice[0].play(source)
         self._make_send()
-        if self.out:
-            try:
-                self.out.play(self.mixer)
-            except (RuntimeError, MemoryError) as e:
-                # The sound card needs memory of its own for its buffers. If there is none, the box runs silent:
-                # the pads, keys, knobs and screen still work (seen once on the first box, docs/research-phase3a.md).
-                self.log("audio out could not start (%s); the box runs silent" % e)
-                self.out = None
+        self.loud = self._make_loud()
+        self._start_output()
         self.set_volume(0.6)
+
+    def _start_output(self):
+        if not self.out:
+            return
+        if self.loud:
+            try:
+                self.out.play(self.loud)
+                return
+            except (RuntimeError, MemoryError) as e:
+                self.log("loud output could not start (%s); trying the mixer directly" % e)
+                self.loud = None
+            gc.collect()
+        try:
+            self.out.play(self.mixer)
+        except (RuntimeError, MemoryError) as e:
+            # The sound card needs its own buffers. Keep the pads, keys, knobs and screen running without it.
+            self.log("audio out could not start (%s); the box runs silent" % e)
+            self.out = None
 
     def _setup_mixer(self, preferred):
         # Mixer voices: 0 = synth through effects, 1 = recorded clips, 2 = the optional effect send.
         # preferred: the normal buffer size for the selected firmware.
         self.mixer_bytes = preferred
         try:
-            return self._make_mixer(3, preferred)
+            return self._make_mixer(loudness.MIXER_VOICES, preferred)
         except MemoryError:
             pass
         # CircuitPython allocates mixer buffers without running garbage collection.
@@ -189,6 +202,22 @@ class Hardware:
             self._shape = self._crush = None
             return None
 
+    def _make_loud(self):
+        """The last stage before the sound card: a boost (the box volume) and a soft clip, so the box can play loud
+        and a busy beat rounds off instead of clipping hard. loudness.py has the sums. Returns the stage, or None:
+        then the mixer plays straight out and its voice levels carry the volume, as before this stage."""
+        try:
+            import audiofilters
+
+            loud = audiofilters.Distortion(mode=audiofilters.DistortionMode.WAVESHAPE, drive=0.0, soft_clip=True,
+                                           pre_gain=loudness.FLOOR_DB, post_gain=0.0, mix=1.0,
+                                           buffer_size=self.mixer_bytes, channel_count=1, sample_rate=RATE)
+            loud.play(self.mixer)
+            return loud
+        except (ImportError, AttributeError, TypeError, ValueError, RuntimeError, MemoryError) as e:
+            self.log("loud stage unavailable (%s); the volume tops out lower" % e)
+            return None
+
     def set_dirt(self, drive=0.0, crush=0.0):
         """fx.drive and fx.crush, 0..1 each. mapping.dirt_settings says what each one does to its stage."""
         if not self.dirt:
@@ -229,8 +258,16 @@ class Hardware:
         self._send_level(self._limit.ask(v))
 
     def _send_level(self, level):
+        """level 0..1, after the battery cap. With the loud stage it sets the boost; the mixer keeps its headroom."""
+        has_loud = bool(self.loud)
+        if has_loud:
+            try:
+                self.loud.pre_gain = loudness.pre_gain_db(level)
+            except (AttributeError, TypeError, ValueError) as e:
+                self.log("volume setting refused (%s)" % e)
+        voice_level = loudness.voice_level(has_loud, level)
         for voice in self.mixer.voice:
-            voice.level = level
+            voice.level = voice_level
 
     def _check_power(self):
         """The box may have been plugged in or unplugged: put the battery volume cap on or take it off."""
