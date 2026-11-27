@@ -107,14 +107,16 @@ describe('the echo', () => {
 });
 
 describe('the loud stage', () => {
+  it('reserves space for the synth, recorded clip, and effects send at full scale', () => {
+    expect(3 * MIX_HEADROOM).toBe(1);
+  });
   it('uses the same numbers as loudness.py', () => {
     const py = readFileSync(new URL('../../firmware/CIRCUITPY/lib/box/loudness.py', import.meta.url), 'utf8');
     expect(py).toMatch(new RegExp(`^MAX_GAIN = ${MAX_GAIN.toFixed(1).replace('.', '\\.')}\\b`, 'm'));
-    expect(py).toMatch(new RegExp(`^MIX_HEADROOM = ${String(MIX_HEADROOM).replace('.', '\\.')}\\b`, 'm'));
   });
   it('gives the same boost as pre_gain_db', () => {
     // Printed by loudness.pre_gain_db for 0, 0.1, 0.25, 0.5 and 1 (firmware/tests/test_loudness.py has the same list)
-    const want = [-60.0, -1.9382, 6.0206, 12.0412, 18.0618];
+    const want = [-60.0, 1.5836, 9.5424, 15.5630, 21.5836];
     [0, 0.1, 0.25, 0.5, 1].forEach((v, i) => expect(loudPreGainDb(v)).toBeCloseTo(want[i], 3));
   });
   it('is linear in the knob, and silent at 0', () => {

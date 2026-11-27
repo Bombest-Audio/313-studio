@@ -101,22 +101,33 @@ class Hardware:
             self.mixer.voice[0].play(source)
         self._make_send()
         self.loud = self._make_loud()
-        if self.out:
-            try:
-                self.out.play(self.loud or self.mixer)
-            except (RuntimeError, MemoryError) as e:
-                # The sound card needs memory of its own for its buffers. If there is none, the box runs silent:
-                # the pads, keys, knobs and screen still work (seen once on the first box, docs/research-phase3a.md).
-                self.log("audio out could not start (%s); the box runs silent" % e)
-                self.out = None
+        self._start_output()
         self.set_volume(0.6)
+
+    def _start_output(self):
+        if not self.out:
+            return
+        if self.loud:
+            try:
+                self.out.play(self.loud)
+                return
+            except (RuntimeError, MemoryError) as e:
+                self.log("loud output could not start (%s); trying the mixer directly" % e)
+                self.loud = None
+            gc.collect()
+        try:
+            self.out.play(self.mixer)
+        except (RuntimeError, MemoryError) as e:
+            # The sound card needs its own buffers. Keep the pads, keys, knobs and screen running without it.
+            self.log("audio out could not start (%s); the box runs silent" % e)
+            self.out = None
 
     def _setup_mixer(self, preferred):
         # Mixer voices: 0 = synth through effects, 1 = recorded clips, 2 = the optional effect send.
         # preferred: the normal buffer size for the selected firmware.
         self.mixer_bytes = preferred
         try:
-            return self._make_mixer(3, preferred)
+            return self._make_mixer(loudness.MIXER_VOICES, preferred)
         except MemoryError:
             pass
         # CircuitPython allocates mixer buffers without running garbage collection.
@@ -248,13 +259,15 @@ class Hardware:
 
     def _send_level(self, level):
         """level 0..1, after the battery cap. With the loud stage it sets the boost; the mixer keeps its headroom."""
-        if self.loud:
+        has_loud = bool(self.loud)
+        if has_loud:
             try:
                 self.loud.pre_gain = loudness.pre_gain_db(level)
             except (AttributeError, TypeError, ValueError) as e:
                 self.log("volume setting refused (%s)" % e)
+        voice_level = loudness.voice_level(has_loud, level)
         for voice in self.mixer.voice:
-            voice.level = loudness.voice_level(bool(self.loud), level)
+            voice.level = voice_level
 
     def _check_power(self):
         """The box may have been plugged in or unplugged: put the battery volume cap on or take it off."""

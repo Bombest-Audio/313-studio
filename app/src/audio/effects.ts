@@ -118,7 +118,7 @@ export class EchoLine {
 /** Full volume against the old full volume (loudness.MAX_GAIN). */
 export const MAX_GAIN = 4;
 /** The mixer's level for every voice (loudness.MIX_HEADROOM). */
-export const MIX_HEADROOM = 0.5;
+export const MIX_HEADROOM = 1 / 3;
 const LOUD_FLOOR_DB = -60;
 const LOUD_CEILING_DB = 60;
 

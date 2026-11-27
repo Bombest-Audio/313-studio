@@ -38,8 +38,9 @@ loudness halves them. Before the loud stage, the volume was the mixer's voice le
 (recipe volume 0.65) at the boot volume (0.6) then peaked about 15 dB under full scale, and on batteries the box takes
 another 6 dB off (`pins.BATTERY_VOLUME_CAP`).
 
-The box now ends `mixer -> loud -> I2S`. The mixer keeps every voice at 0.5 (`loudness.MIX_HEADROOM`), so the synth,
-the echo, the clips and the send can add up without the mixer's saturating add clipping them first. The loud stage is
+The box now ends `mixer -> loud -> I2S`. The mixer gives each of its three voices one third of full scale (`loudness.MIX_HEADROOM`). That lets the synth with echo,
+recorded clips, and the effects send add up without clipping in the mixer. At zero volume the mixer mutes all three voices.
+The loud stage is
 one `audiofilters.Distortion` in WAVESHAPE mode with drive 0 (it passes the sound as it is), `soft_clip=True` and the
 volume as its `pre_gain`. Knob 3 is linear: half the knob is half the level, and the whole knob is 4 times
 (`loudness.MAX_GAIN`, +12 dB) the old full volume. The soft clip is `1 - e^-x`, so a single note at full knob comes

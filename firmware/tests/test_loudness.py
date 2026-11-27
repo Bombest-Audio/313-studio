@@ -31,7 +31,7 @@ class PreGainTests(unittest.TestCase):
 
     def test_the_numbers_the_app_copies(self):
         # app/test/effects.test.ts holds the same list for loudPreGainDb
-        want = [-60.0, -1.9382, 6.0206, 12.0412, 18.0618]
+        want = [-60.0, 1.5836, 9.5424, 15.5630, 21.5836]
         for level, db in zip((0, 0.1, 0.25, 0.5, 1.0), want):
             self.assertAlmostEqual(pre_gain_db(level), db, places=3)
 
@@ -53,7 +53,9 @@ class PreGainTests(unittest.TestCase):
 
 class VoiceLevelTests(unittest.TestCase):
     def test_with_the_loud_stage_the_mixer_keeps_its_headroom(self):
-        for level in (0.0, 0.3, 1.0):
+        self.assertEqual(voice_level(True, 0.0), 0.0)
+        self.assertLessEqual(loudness.MIXER_VOICES * MIX_HEADROOM, 1.0)
+        for level in (0.3, 1.0):
             self.assertEqual(voice_level(True, level), MIX_HEADROOM)
 
     def test_without_it_the_mixer_carries_the_volume(self):

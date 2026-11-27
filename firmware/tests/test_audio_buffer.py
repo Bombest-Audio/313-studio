@@ -84,8 +84,20 @@ class MixerBufferTests(unittest.TestCase):
         with patch.dict(sys.modules, audiodelays=Mock(), audiofilters=Mock()):
             self.hardware._setup_audio()                  # must not raise
         self.assertIsNone(self.hardware.out)
-        self.hardware.log.assert_called_once()
         self.assertIn("runs silent", self.hardware.log.call_args[0][0])
+
+    def test_audio_startup_retries_the_mixer_if_the_loud_stage_cannot_start(self):
+        mixer = Mock(voice=[Mock(), Mock(), Mock()])
+        self.mixer.return_value = mixer
+        out = Mock()
+        out.play.side_effect = [MemoryError, None]
+        self.hardware._make_output = Mock(return_value=out)
+        filters = Mock()
+        with patch.dict(sys.modules, audiodelays=Mock(), audiofilters=filters):
+            self.hardware._setup_audio()
+        self.assertIs(self.hardware.out, out)
+        self.assertIsNone(self.hardware.loud)
+        self.assertEqual([c.args for c in out.play.call_args_list], [(filters.Distortion.return_value,), (mixer,)])
 
     def test_drops_the_optional_voice_before_reducing_the_buffer(self):
         mixer = self.mixer.return_value
@@ -106,10 +118,6 @@ class MixerBufferTests(unittest.TestCase):
         self.assertIs(self.hardware._setup_mixer(2048), mixer)
         self.assertEqual(self.mixer_settings(), [(3, 2048), (2, 2048), (2, 1024)])
         self.assertEqual(self.hardware.mixer_bytes, 1024)
-
-
-if __name__ == "__main__":
-    unittest.main()
 
 
 class LoudStageVolumeTests(unittest.TestCase):
@@ -136,7 +144,17 @@ class LoudStageVolumeTests(unittest.TestCase):
         self.assertAlmostEqual(self.hardware.loud.pre_gain, loudness.pre_gain_db(0.5))
         self.assertEqual([v.level for v in self.hardware.mixer.voice], [loudness.MIX_HEADROOM] * 3)
 
+    def test_the_loud_stage_mutes_all_voices_at_zero(self):
+        self.hardware.loud = Mock()
+        self.hardware._send_level(0.5)
+        self.hardware._send_level(0.0)
+        self.assertEqual([v.level for v in self.hardware.mixer.voice], [0.0] * 3)
+
     def test_without_it_the_mixer_takes_the_volume(self):
         self.hardware.loud = None
         self.hardware._send_level(0.5)
         self.assertEqual([v.level for v in self.hardware.mixer.voice], [0.5] * 3)
+
+
+if __name__ == "__main__":
+    unittest.main()
