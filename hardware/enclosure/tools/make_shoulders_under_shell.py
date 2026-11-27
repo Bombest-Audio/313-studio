@@ -131,20 +131,22 @@ def lip():
     return collar
 
 
-# Speaker holder: a low ring on the floor centres the speaker over the grille, and a bar across its back, screwed
-# to two bosses with M3 x 8 screws, holds it down. The bar's centre pad lands on the magnet first and its ends stop
-# SPK_PRELOAD short of the bosses, so tightening the screws bends the bar and clamps the speaker. A speaker up to
-# SPK_PRELOAD taller or about 1.5 mm shorter than SPEAKER_H still clamps.
+# Speaker holder: four corner guides on the floor centre the square speaker over the grille (its ears run out
+# between them, along x), and a bar across its back, screwed to two tall bosses beyond the ears with M3 x 8 screws,
+# holds it down. The bar's centre pad lands on the speaker first and its ends stop SPK_PRELOAD short of the bosses,
+# so tightening the screws bends the bar and clamps the speaker. A speaker up to SPK_PRELOAD taller or about
+# 1.5 mm shorter than SPEAKER_H still clamps.
 FLOOR = 1.5  # floor top in shell coordinates
-SPK_CLEAR = 0.3  # speaker to ring, each side
-SPK_RING = (1.2, 1.2)  # ring wall thickness, height
-SPK_BOSS_D, SPK_PILOT_D = 6.5, 2.5
-SPK_BOSS_R = 18.5  # boss centres from the speaker centre
-SPK_BAR_ANGLE = 135.0  # degrees: diagonal, so one boss clears the front notch's wall (1 mm) and the other the
-# motion-sensor locators
+SPK_CLEAR = 0.4  # speaker body to the corner guides, each side
+SPK_GUIDE = (1.2, 6.0, 5.0)  # guide wall thickness, leg length, height
+SPK_BOSS_D, SPK_PILOT_D = 7.0, 2.5
+SPK_BOSS_GAP = 2.0  # ear tip to boss edge
 SPK_PRELOAD = 0.8
-SPK_BAR = (8.0, 1.6)  # bar width, thickness
+SPK_BAR = (8.0, 2.4)  # bar width, thickness (a 55 mm span)
 SPK_PAD = (10.0, 1.0)  # centre pad diameter, height below the bar
+# The motion-sensor corner locators on the floor sit where the speaker's right ear goes; the event boxes have no
+# motion sensor, so these shells drop them (shell-frame boxes, from deepen_shell.py).
+LOCATORS = [(143.4, 148.5, 131.5, 136.6), (159.3, 164.4, 131.5, 136.6), (143.4, 148.5, 108.0, 113.1), (159.3, 164.4, 108.0, 113.1)]
 
 
 def speaker_xy():
@@ -152,32 +154,41 @@ def speaker_xy():
     return x + DX, y + DY
 
 
+def boss_x():
+    return B.SPEAKER_EARS / 2 + SPK_BOSS_GAP + SPK_BOSS_D / 2
+
+
 def speaker_mount():
-    """Ring and bosses on the floor (shell frame), and the pilot holes to cut."""
+    """Corner guides and bosses on the floor (shell frame), and what to cut: pilots and the old locators."""
     T, _ = outline()
     cx, cy = speaker_xy()
-    r_in = B.SPEAKER_D / 2 + SPK_CLEAR
-    wall, h = SPK_RING
-    ring = T.prism(T.circle(2 * (r_in + wall), cx, cy) - T.circle(2 * r_in, cx, cy), FLOOR - 0.01, FLOOR + h)
+    t, leg, h = SPK_GUIDE
+    a = B.SPEAKER_BODY / 2 + SPK_CLEAR  # inner corner of each guide
+    guides = []
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            x0, y0 = cx + sx * a, cy + sy * a
+            guides.append(box(*sorted((x0, x0 + sx * t)), *sorted((y0 + sy * t, y0 - sy * (leg - t))), FLOOR - 0.01, FLOOR + h))
+            guides.append(box(*sorted((x0 + sx * t, x0 - sx * (leg - t))), *sorted((y0, y0 + sy * t)), FLOOR - 0.01, FLOOR + h))
     boss_top = FLOOR + B.SPEAKER_H + SPK_PAD[1] - SPK_PRELOAD
-    bosses, pilots = [], []
-    import math
-    a = math.radians(SPK_BAR_ANGLE)
-    for sgn in (-1, 1):
-        x, y = cx + sgn * SPK_BOSS_R * math.cos(a), cy + sgn * SPK_BOSS_R * math.sin(a)
-        bosses.append(T.cyl(SPK_BOSS_D, FLOOR - 0.01, boss_top, x, y))
-        pilots.append(T.cyl(SPK_PILOT_D, FLOOR - 1.0, boss_top + 1, x, y))  # 1 mm into the 1.5 mm floor
-    return T.union([ring] + bosses), T.union(pilots)
+    bosses, cuts = [], []
+    for sx in (-1, 1):
+        x = cx + sx * boss_x()
+        bosses.append(T.cyl(SPK_BOSS_D, FLOOR - 0.01, boss_top, x, cy))
+        cuts.append(T.cyl(SPK_PILOT_D, FLOOR - 1.0, boss_top + 1, x, cy))  # 1 mm into the 1.5 mm floor
+    for x0, x1, y0, y1 in LOCATORS:
+        cuts.append(box(x0 - 0.3, x1 + 0.3, y0 - 0.3, y1 + 0.3, FLOOR + 0.001, FLOOR + 10))
+    return T.union(guides + bosses), T.union(cuts)
 
 
 def speaker_bar():
-    """The clamp bar, flat on the plate (pad up), at the origin."""
+    """The clamp bar, flat on the plate (pad up), at the origin, long axis along y (turn it to x to fit)."""
     T, _ = outline()
     w, t = SPK_BAR
-    length = 2 * SPK_BOSS_R + SPK_BOSS_D
+    length = 2 * boss_x() + SPK_BOSS_D
     bar = T.prism(T.rrect(w, length, w / 2 - 0.01), 0, t)
     pad = T.cyl(SPK_PAD[0], t - 0.01, t + SPK_PAD[1], 0, 0)
-    holes = T.union([T.cyl(3.4, -1, t + 2, 0, sy * SPK_BOSS_R) for sy in (-1, 1)])
+    holes = T.union([T.cyl(3.4, -1, t + 2, 0, sy * boss_x()) for sy in (-1, 1)])
     return (bar + pad) - holes
 
 
@@ -193,8 +204,8 @@ def build(shell, with_tabs):
     m = to_manifold(shell)
     if with_tabs:
         m = m - cuts()
-    mount, pilots = speaker_mount()
-    m = (m + lip() + mount) - pilots
+    mount, cuts_ = speaker_mount()
+    m = ((m - cuts_) + lip() + mount) - cuts_
     mesh = m.to_mesh()
     tris = np.asarray(mesh.tri_verts, dtype=np.int64)
     remap = np.arange(len(mesh.vert_properties))
