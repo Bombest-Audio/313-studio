@@ -60,6 +60,17 @@ class Pure(unittest.TestCase):
         self.assertIsNone(s["chord"])
         self.assertIn("min7", errors[0])
 
+    def test_invalid_voicing_fields_preserve_the_rest_of_an_imported_project(self):
+        raw = {"name": "My song", "sounds": {"bass": {"wave": "saw", "chord": ["maj"]}},
+               "music": {"key": "D", "scale": {"name": "major"}}}
+        project, errors = projectmod.load(json.dumps(raw))
+        self.assertEqual(project["name"], "My song")
+        self.assertEqual(project["sounds"]["bass"]["wave"], "saw")
+        self.assertIsNone(project["sounds"]["bass"]["chord"])
+        self.assertEqual(project["music"], {"key": "D", "scale": "minor_pent"})
+        self.assertTrue(any("bass.chord" in message for message in errors), errors)
+        self.assertTrue(any("music.scale" in message for message in errors), errors)
+
     def test_music_is_checked(self):
         errors = []
         self.assertEqual(projectmod.check_music({"key": "Q", "scale": "sad"}, errors),

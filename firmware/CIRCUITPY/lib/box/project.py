@@ -250,8 +250,9 @@ def _motion_parts(s, where, errors):
         _num(g, "rate_hz", 0.5, 10, errors, where + ".vibrato", 5.5)
         _num(g, "cents", 0, 1200, errors, where + ".vibrato", 15)
         _num(g, "delay_ms", 0, 2000, errors, where + ".vibrato", 0)
-    if s["chord"] is not None and s["chord"] not in voicing.CHORDS:
-        errors.append("%s.chord '%s' is not one of %s" % (where, s["chord"], ", ".join(voicing.CHORDS)))
+    chord = s["chord"]
+    if chord is not None and (not isinstance(chord, str) or chord not in voicing.CHORDS):
+        errors.append("%s.chord '%s' is not one of %s" % (where, chord, ", ".join(voicing.CHORDS)))
         s["chord"] = None
     s["voices"] = int(s["voices"] + 0.5)
     if s["chord"] and s["voices"] > 1:
@@ -430,8 +431,9 @@ def check_music(raw, errors):
         errors.append("music.key '%s' is not a note name like A or F#; using A" % (m["key"],))
         tonic = "A"
     m["key"] = tonic
-    if m["scale"] not in voicing.SCALES:
-        errors.append("music.scale '%s' is not one of %s" % (m["scale"], ", ".join(voicing.SCALES)))
+    scale = m["scale"]
+    if not isinstance(scale, str) or scale not in voicing.SCALES:
+        errors.append("music.scale '%s' is not one of %s" % (scale, ", ".join(voicing.SCALES)))
         m["scale"] = "minor_pent"
     return {"key": m["key"], "scale": m["scale"]}
 
