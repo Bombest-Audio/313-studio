@@ -414,7 +414,7 @@ any change to `display.py`, `view.py` or the screen bus.
 | STEP | The pads become the 16 steps of your sound. Pad 1 is step 1. Tap to turn a step on or off. |
 | MUTE | Tap a pad to silence its sound. Tap it again to bring it back. |
 | PLAY | Starts and stops the beat. It works in every mode. |
-| LIVE | Hold it while the beat plays and hit pads. Each hit lands on the nearest step. Tilt moves work while you hold it. Hold a pad down while you hold LIVE and it repeats on every step. |
+| LIVE | Hold it while the beat plays and hit pads. Each hit lands on the nearest step. On a box with a tilt sensor, tilt moves work while you hold it. Hold a pad down while you hold LIVE and it repeats on every step. |
 | SHIFT | Hold it for the second job of a key, a pad or a knob. The jobs are listed below. |
 | No SHIFT or LIVE key? | Some boxes don't have them yet. Press SOUND and PATTERN together to turn SHIFT on or off. Press STEP and MUTE together to turn LIVE on or off. |
 | SHIFT + PLAY | Hold PLAY for half a second while holding SHIFT to save your work to the box. |
