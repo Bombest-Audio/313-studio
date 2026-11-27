@@ -5,7 +5,7 @@ top stays put without screws. Screws still go in the same holes if you want them
 
 | File | What it is |
 |---|---|
-| `313box_p5_shell_deep35_logo_lip_A1_project.3mf` | **Print this.** Bambu PETG Basic, black in AMS slot 2 and gray (logo) in slot 3. About 2 h 4 min, 64 g black and 1.3 g gray, 5 swaps. |
+| `313box_p5_shell_deep35_logo_lip_A1_project.3mf` | **Print this.** Bambu PETG Basic, black in AMS slot 2 and gray (logo) in slot 3. About 2 h 8 min, 65 g black and 1.3 g gray, 5 swaps, with the speaker bar beside it. |
 | `313box_p5_shell_deep35_logo_lip.stl`, `..._inlay.stl` | The shell and the logo inlay as STLs. |
 
 The lip:
@@ -19,6 +19,18 @@ The lip:
 
 The box is 2.7 mm wider and longer (136.3 x 112.3 mm) and 2.5 mm taller at the rim than the plain shell. The lip is
 checked against the top shell model, not printed yet.
+
+## Speaker holder
+
+The 28 mm speaker sits face down on the floor over the grille. A 1.2 mm ring on the floor centres it, and a printed
+bar across its back holds it down with **2 x M3 x 8** screws (the same thread-forming kind as the lid) into two bosses
+on the floor, on a diagonal so they clear the front notch and the sensor locators. The bar's centre pad lands on the
+magnet first and its ends stop 0.8 mm short of the bosses, so tightening the screws bends the bar and clamps the
+speaker without crushing it. The bar prints on the same plate, in black, beside the shell.
+
+The speaker's size (28 mm across, 5.2 mm from face to the back of the magnet) is from the P5 assembly model, not
+measured. A speaker up to 0.8 mm taller or about 1.5 mm shorter still clamps; outside that, change `SPEAKER_H` (or
+`SPEAKER_D`) in `tools/p5_board.py` and rebuild.
 
 Rebuild from `hardware/enclosure` (this also rebuilds `shoulders-under/`):
 

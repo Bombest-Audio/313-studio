@@ -98,5 +98,13 @@ OLED_ACTIVE_FROM_TOP = 15.0  # module top edge to the centre of the active area
 PICO_PIN_X = (106.11, 123.89)
 J4_LOWEST_PIN_Y = -82.08
 
+# Speaker, face down on the bottom shell's floor over its grille (19 x 2.6 mm holes centred under it). From the
+# P5 assembly model (313box_p5_assembly.blend, back_22 / back_23): round, 28 mm across, 4.6 mm frame plus a 0.6 mm
+# magnet, so 5.2 mm from its face to the back of the magnet. Not measured on the real part.
+SPEAKER_C = (115.0, -117.0)
+SPEAKER_D = 28.0
+SPEAKER_H = 5.2
+SPEAKER_MAGNET_D = 16.0
+
 # Mic socket J6 (1x5 female header, 8.5 mm) on top; not fitted on the event boxes.
 MIC_SOCKET = (162.0, -90.0)
