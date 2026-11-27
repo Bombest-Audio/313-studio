@@ -343,7 +343,7 @@ Rules:
 
 | Time (ms) | What |
 |---|---|
-| 0-2000 | The approved animation, unchanged. "313" is F57 at scale 6 (102x42 at x13, y4). |
+| 0-2000 | The boot animation shows an upright "313" in a rectangle too short for it. The numerals break out above and below the box. The F57 mark is scale 6 (102x42 at x13, y5), with a 2 px box from x4 to x123 and y12 to y38. |
 | 2000-2200 | "313" dithers out; the y51 rule and y56 tagline stay. |
 | 2200-2400 | Team card dithers in. With a logo: logo at x48, y0 and text F57B scale 2 centred at y34. No logo: up to 7 characters at scale 3, centred at y15; otherwise scale 2 at y18. |
 | 2400-3600 | Hold |

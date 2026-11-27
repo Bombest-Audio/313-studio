@@ -145,7 +145,13 @@ export function BoxModel(props: { project: Project; live: Live; onPad: (n: numbe
       <rect x={SENSE_WINDOW.x} y={SENSE_WINDOW.y} width={SENSE_WINDOW.width} height={SENSE_WINDOW.height} rx="1" class="bm-edge" />
       <circle cx={POWER_LED.x} cy={POWER_LED.y} r="1.2" class="bm-edge" />
       <circle cx={MIC.x} cy={MIC.y} r="1.6" class="bm-edge" />
-      <text x="16" y="82" class="bm-word">313 BOX</text>
+      <g aria-label="313 mark">
+        <path
+          d="M58.46 43.64H57.33V47.86H58.46 M61.78 43.64H63.78 M66.21 43.64H68.21 M71.54 43.64H72.67V47.86H71.54 M61.78 47.86H63.78 M66.21 47.86H68.21"
+          fill="none" stroke="var(--dim)" stroke-width="0.35" stroke-linejoin="miter"
+        />
+        <text x="65" y="49" textLength="12.48" lengthAdjust="spacingAndGlyphs" class="bm-word">313</text>
+      </g>
 
       {SHOULDER_KEYS.map((k) => (
         <g key={k.name} class={onHand ? 'bm-touch' : ''} role={onHand ? 'button' : undefined} tabindex={onHand ? 0 : undefined}
