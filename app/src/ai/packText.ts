@@ -127,7 +127,7 @@ function summary(f: ProjectFacts): string {
     `Sounds: ${f.sounds.join(', ')}`,
     `Pads (0-15, 0 = bottom left): ${pads}`,
     `Tempo ${f.tempo} BPM, ${f.patterns} pattern(s)`,
-    `Knobs from the left: knob 1 -> ${f.knobs.tone}, knob 2 -> ${f.knobs.decay}, knob 3 -> ${f.knobs.fx}`,
+    `Knobs from the left: knob 1 -> ${f.knobs.tone}, knob 2 -> ${f.knobs.decay}, knob 3 -> box volume (with SHIFT held: ${f.knobs.fx})`,
     `Tilt left/right -> ${f.tilt}; shake -> ${f.shake}; swipes -> up ${f.swipes.up}, down ${f.swipes.down}, left ${f.swipes.left}, right ${f.swipes.right}`,
     `Sensors on their box: ${f.sensors}`,
     ...(f.details?.length ? [`Each sound: ${f.details.join('; ')}`] : []),

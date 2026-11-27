@@ -86,22 +86,34 @@ class LockedBoxTests(BoxCase):
         self.assertFalse(self.engine.beat.is_on("clap", self.engine.beat.step))
         self.assertTrue(self.hw.played)
 
-    def test_knobs_do_nothing(self):
+    def test_knobs_do_nothing_but_the_volume(self):
         before = dict(self.engine.project["sounds"]["kick"])
-        for i in range(3):
+        echo = dict(self.engine.project["fx"]["echo"])
+        for i in range(2):
             self.turn(i, 1.0)
             self.turn(i, 0.0)
         self.assertEqual(self.engine.project["sounds"]["kick"], before)
-        self.assertEqual(self.engine.project["volume"], 0.6)
+        self.turn(2, 0.5)                                    # knob 3 still sets the volume: a demo needs one
+        self.turn(2, 0.9)
+        self.assertAlmostEqual(self.engine.project["volume"], 0.9, places=2)
+        self.assertEqual(self.engine.project["fx"]["echo"], echo)
+
+    def test_project_mapping_to_volume_does_not_unlock_a_different_knob(self):
+        self.box.send(**{"set": "knobs.tone", "v": {"target": "volume", "min": 0, "max": 1}})
+        before = self.engine.project["volume"]
+        self.turn(0, before)
+        self.turn(0, 1.0)
+        self.assertEqual(self.engine.project["volume"], before)
 
     def test_tilt_and_hand_do_nothing_even_when_always(self):
         self.box.send(**{"set": "moves.when", "v": "always"})
         self.box.send(**{"set": "moves.tilt_x", "v": {"target": "volume", "min": 0, "max": 1}})
         self.box.send(**{"set": "hand.distance", "v": {"target": "fx.drive", "min": 0, "max": 1}})
+        volume = self.engine.project["volume"]
         self.hw.tilt_to(1.0, 0.0)
         self.hw.hand_at(1.0)
         self.box.run(0.3)
-        self.assertEqual(self.engine.project["volume"], 0.6)
+        self.assertEqual(self.engine.project["volume"], volume)
         self.assertEqual(self.engine.project["fx"]["drive"], 0)
 
     def test_built_in_gestures_are_off_except_toggle_play(self):

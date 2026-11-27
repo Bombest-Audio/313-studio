@@ -68,7 +68,8 @@ class Rules(unittest.TestCase):
         self.assertEqual(len(errors), 1)
 
     def test_bad_values_and_shapes_are_said(self):
-        for moves in ({"bright": "up"}, {"bright": True}, [1, 2], "bright"):
+        for moves in ({"bright": "up"}, {"bright": True}, {"bright": float("inf")},
+                      {"bright": float("-inf")}, [1, 2], "bright"):
             with self.subTest(moves=moves):
                 errors = []
                 self.assertEqual(notes.check_moves(moves, errors), {})

@@ -16,6 +16,7 @@ import type { AiLogEntry } from '../ai/promptPack';
 interface BoxParts {
   sensors?: Sensor[] | null;       // built-in sensors the box reported; null when not known
   pluggedAddons?: string[];
+  serial?: string | null;          // the serial number burned into the connected box; null when there is none
 }
 
 /** The add-on card stays away on a box with no sensors, unless one is plugged in or the team already picked it. */
@@ -129,6 +130,7 @@ export function Box(props: BoxParts & {
   return (
     <>
       <h1>Box</h1>
+      {props.serial && <p class="hint">This is box <b>{props.serial}</b>.</p>}
       <h2>Pick your box</h2>
       <p class="hint">Click your own box any time: it keeps your work. Another box replaces your sounds, pads and code. It asks first if you changed something.</p>
       <StartingPoints label="Pick your box" points={BOXES} columns={2} project={project} onBrief={props.onBrief} onStartFrom={props.onStartFrom} />
