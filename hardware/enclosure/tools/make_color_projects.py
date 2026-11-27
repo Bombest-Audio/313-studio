@@ -5,7 +5,7 @@ Reads the per-colour STLs that make_top_shell.py writes to top-shell/color/ and 
 AMS lite slot. Both projects use the same two spools, so nothing is reloaded between them:
 
   slot 2  Bambu PETG Basic Black    shell, pads and side keys; knob pointers
-  slot 3  Bambu PETG Basic Gray     key rings, knob numbers, shoulder bars, wordmark; knobs, gauge, rest
+  slot 3  Bambu PETG Basic Gray     key rings, knob numbers, shoulder bars, 313 mark; knobs, gauge, rest
 
 The same two slots as the PETG bottom shell with the back logo, so the AMS lite doesn't need reloading.
 Slots 1 and 4 are set to the same PETG presets but not used.

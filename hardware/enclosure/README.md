@@ -58,6 +58,13 @@ the back of the case.
 A 4-color replica of the finished box for show: `313box_replica_4c_project.3mf` (A1 project), `313box_replica_4c_v2.3mf`,
 `313box_p5_replica_v4.3mf`, and one STL per color in `stl/` (red, black, yellow, slate).
 
+## Fonts (macOS only)
+
+The tools read fonts from macOS system paths: `tools/make_top_shell.py` uses
+`/System/Library/Fonts/Supplemental/DIN Condensed Bold.ttf` (the 313 mark and knob numbers) and
+`tools/add_back_logo.py` uses `/System/Library/Fonts/Supplemental/Arial Bold.ttf`. On another system, point `FONT`
+in each script at a copy of the same font, or the mark will not match `mark-spec.md`.
+
 ## Source
 
 These were generated from the P5 board outline by scripts that no longer exist. Edit the STLs/3MFs directly, or
