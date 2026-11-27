@@ -91,6 +91,8 @@ class Notes(unittest.TestCase):
         self.assertEqual(len(notes), 3)
         self.assertAlmostEqual(notes[1].frequency / notes[0].frequency, 2 ** (4 / 12.0))
         self.assertAlmostEqual(notes[0].settings["amplitude"].settings["scale"], 2 * 0.2)
+        self.assertIs(notes[0].settings["envelope"], notes[1].settings["envelope"])
+        self.assertIs(notes[0].settings["amplitude"], notes[1].settings["amplitude"])
 
     def test_unison_copies_are_detuned(self):
         notes = self.notes(voices=2, detune_cents=12)

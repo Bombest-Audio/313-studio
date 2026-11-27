@@ -582,10 +582,12 @@ def _filter_for(synth, wave, pitch, tone_hz, resonance, mode="low", cutoff=None)
 
 # ---------- one note ----------
 def _voice(synth, wave, pitch, attack_ms, decay_ms, volume, drop=None, tone_hz=0, resonance=NOISE_Q, mode="low",
-           release_ms=None, bend=None, filt=None, ring_ratio=0):
+           release_ms=None, bend=None, filt=None, ring_ratio=0, shared=None):
     """One note. release_ms set: a hold note (full level until let go). bend (a pitch path) and filt (a filter made
     once for the hit) are shared by every note of a hit; without them the note makes its own from drop and tone."""
-    if release_ms is None:
+    if shared is not None:
+        kw = dict(shared)
+    elif release_ms is None:
         kw = dict(envelope=envelope(attack_ms, decay_ms), amplitude=amp_lfo(attack_ms, decay_ms, volume))
     else:
         kw = dict(envelope=hold_envelope(attack_ms, release_ms), amplitude=volume)
@@ -681,11 +683,16 @@ def notes_for(recipe, synth, step_ms=125.0, glide_from=None):
     filt = _filter_for(synth, wave, pitch, recipe.get("tone_hz", 0), recipe.get("resonance", 0.7),
                        recipe.get("filter", "low"), _moving_cutoff(recipe, step_ms))
     ring = recipe.get("ring_ratio") or 0
+    if held is None:
+        shared = {"envelope": envelope(recipe["attack_ms"], recipe["decay_ms"]),
+                  "amplitude": amp_lfo(recipe["attack_ms"], recipe["decay_ms"], volume)}
+    else:
+        shared = {"envelope": hold_envelope(recipe["attack_ms"], held), "amplitude": volume}
     out = []
     for semis, cents in parts:
         p = pitch * 2 ** (semis / 12.0 + cents / 1200.0) if (semis or cents) else pitch
         out.append(_voice(synth, wave, p, recipe["attack_ms"], recipe["decay_ms"], volume, None, 0, NOISE_Q, "low",
-                          held, bend, filt, ring))
+                          held, bend, filt, ring, shared))
     layer = recipe.get("layer")
     if layer:
         out.append(_voice(synth, layer["wave"], layer_pitch(recipe, layer), 1, layer["decay_ms"], layer["volume"],
