@@ -327,7 +327,7 @@ class RestingKnobTests(EffectsCase):
         self.box.run(0.05)
 
     def test_a_moving_effect_leaves_the_other_knobs_alone(self):
-        self.engine.project["knobs"]["fx"] = {"target": "fx.echo.mix", "min": 0, "max": 0.5}
+        self.engine.project["knobs"]["tone"] = {"target": "fx.echo.mix", "min": 0, "max": 0.5}   # knob 3 is the volume
         self.engine.project["knobs"]["decay"] = {"target": "all.decay_ms", "min": 80, "max": 1200}
         self.count = 0
 
@@ -339,16 +339,16 @@ class RestingKnobTests(EffectsCase):
             for seconds in (0.2, 0.5, 1.5):
                 with self.subTest(period=period, seconds=seconds):
                     del hooks._timers[:]
-                    for knob in (1, 2):                                 # a slow sweep, so each has its setting
+                    for knob in (0, 1):                                 # a slow sweep, so each has its setting
                         self.sweep(knob, 0.0, 1.0, 0.5)
                         self.sweep(knob, 1.0, 0.0, 0.5)
                     self.assertEqual(self.fx["echo"]["mix"], 0)
                     hooks.every(period)(wobble)
-                    self.sweep(2, 0.0, 1.0, seconds)
+                    self.sweep(0, 0.0, 1.0, seconds)
                     self.assertAlmostEqual(self.fx["echo"]["mix"], 0.5, places=2)
                     self.sweep(1, 0.0, 1.0, seconds)
                     self.assertAlmostEqual(self.engine.project["sounds"]["kick"]["decay_ms"], 1200, delta=6)
-                    self.assertEqual(self.engine.knobs.arrow, [self.engine.knobs.arrow[0], "", ""])
+                    self.assertEqual(self.engine.knobs.arrow, ["", "", self.engine.knobs.arrow[2]])
         self.assertGreater(self.count, 100)
 
     def test_only_the_knob_that_drives_what_changed_must_catch_again(self):

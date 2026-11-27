@@ -204,6 +204,7 @@ class Engine:
 
     def _boot_done(self):
         """Messages held back during the boot go up now, then the team's on_start. Runs once, right after the boot."""
+        self.knobs.follow_volume_at_boot()
         self.toasts.release(self.clock())
         hooks.fire_start()
 
@@ -614,10 +615,10 @@ class Engine:
             if not self.send_midi(MIDI_CC, midi["knob_cc"][i], value):
                 self.knob_cc.forget(i)                         # it did not go out: try again on the next look
 
-    def _knob_turned(self, i, name, raw, shows_fx):
-        """A knob changed a setting (pickup.py)."""
+    def _knob_turned(self, i, name, raw, target, mapped):
+        """Report which knob job changed and whether it came from the project."""
         self.controls.note_used()                              # a held mode key becomes a hold
-        self.link.event("knob", k=name, v=round(raw, 3))
+        self.link.event("knob", k=name, v=round(raw, 3), t=target, mapped=mapped)
         self._knob_seen = (i, self._now)
 
     # ---------- actions: what controls.py asks for ----------

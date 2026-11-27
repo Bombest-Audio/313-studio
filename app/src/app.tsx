@@ -144,10 +144,12 @@ export function App() {
     setLive((live) => withPad(live, message.n, message.on, sound));
   }
 
-  function onKnob(knob: keyof Project['knobs']) {
+  function onKnob(knob: keyof Project['knobs'], target?: string, mapped?: boolean) {
     const mapping = projectRef.current.knobs[knob];
     const path = `knobs.${knob}`;
     if (!mapping || appWins() || sentSets.current[path] > 0 || refusedPaths.current.includes(path)) return;
+    // Fixed jobs do not prove the project mapping ran. Older firmware omits both fields.
+    if (mapped === false || (target !== undefined && target !== mapping.target)) return;
     setSeen((seen) => seen.knobTargets[knob] === mapping.target ? seen : ({
       ...seen, knobTargets: { ...seen.knobTargets, [knob]: mapping.target },
     }));
@@ -349,7 +351,7 @@ export function App() {
     }
     else if ('ev' in m && m.ev === 'pad') onPad(m);
     else if ('ev' in m && m.ev === 'key') onKey(m);
-    else if ('ev' in m && m.ev === 'knob') onKnob(m.k);
+    else if ('ev' in m && m.ev === 'knob') onKnob(m.k, m.t, m.mapped);
     else if ('ev' in m && (m.ev === 'swipe' || m.ev === 'shake' || m.ev === 'tap')) onGesture(m);
     else if ('recorded' in m) onRecorded(m);
     else if ('ack' in m) onAck(m);
