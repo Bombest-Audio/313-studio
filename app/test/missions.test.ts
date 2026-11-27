@@ -4,7 +4,7 @@ import { emptyBrief, type Brief } from '../src/project/brief';
 import { setPath, starter } from '../src/project/starter';
 import { SECTIONS } from '../src/ui/Controls';
 import { PANELS } from '../src/ui/PanelView';
-import { helloSensors } from '../src/serial/link';
+import { helloSensors, helloSerial } from '../src/serial/link';
 import { sensorNote } from '../src/ui/sensorNote';
 import { freshState } from './helpers';
 
@@ -83,6 +83,14 @@ describe('missions', () => {
     expect(byId(4).done({ ...s, project: knob, knobTargets: { tone: 'selected.pitch' } })).toBe(true);
     const fixed = setPath(knob, 'knobs.tone.max', 55);
     expect(byId(4).done({ ...s, project: fixed, knobTargets: { tone: 'selected.pitch' } })).toBe(false);
+  });
+
+  it('4: knob 3 alone is the volume, so only a SHIFT turn counts for its own mapping', () => {
+    const s = freshState({ sensors: [] });
+    const fx = setPath(s.project, 'knobs.fx', { target: 'fx.drive', min: 0, max: 1 });
+    expect(byId(4).hint({ ...s, project: fx })).toBe('Hold SHIFT and turn knob 3 on the box all the way down, then all the way up. Knob 3 alone is the volume.');
+    expect(byId(4).done({ ...s, project: fx, knobTargets: { fx: 'volume' } })).toBe(false);   // the box said: a volume turn
+    expect(byId(4).done({ ...s, project: fx, knobTargets: { fx: 'fx.drive' } })).toBe(true);
   });
 
   it('4: with no sensors, the starter mapping, nothing, or a beat setting is not a new sound setting', () => {
@@ -210,6 +218,13 @@ describe('missions', () => {
   });
 });
 
+
+describe('the serial number from the hello', () => {
+  it('reads a real one, and anything else as none', () => {
+    expect(helloSerial({ serial: '313-007' })).toBe('313-007');
+    for (const serial of [undefined, null, 7, '', '313-7', '314-007', '313-007 ', '<b>313-007']) expect(helloSerial({ serial })).toBeNull();
+  });
+});
 
 describe('built-in sensors from the hello', () => {
   it('reads the list, and a missing field as not known', () => {

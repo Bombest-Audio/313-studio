@@ -49,6 +49,8 @@ class WebSimBox(SimBox):
 
     def _listen(self):
         engine = self.engine
+        # The virtual knob starts where the project last saved its volume.
+        self.hw.turn_knob(2, engine.project["volume"])
         play_sound, play_beat = engine.play_sound, engine._play_beat_sounds
         hold_pad, let_go, stop_sound = engine.hold_pad, engine.let_go, engine.stop_sound
         on_the_beat = [False]

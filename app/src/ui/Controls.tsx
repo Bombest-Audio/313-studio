@@ -1,7 +1,7 @@
 // The Controls page: what each part of the box does. One page with a switcher, so the left menu stays short.
 // Each section is the panel it always was; this file only picks which one shows.
 import type { Project } from '../project/types';
-import type { Sensor } from '../project/sensors';
+import { hasNoSensors, lacksSensor, type Sensor } from '../project/sensors';
 import { useStored } from '../state/useStored';
 import { Addons } from './Addons';
 import { Effects } from './Effects';
@@ -20,6 +20,15 @@ export const SECTIONS: [Section, string][] = [
   ['effects', 'Effects'], ['screen', 'Screen'], ['midi', 'MIDI'], ['addons', 'Add-ons'],
 ];
 
+/** The sections this box can use: Moves and Hand only with their sensor, Add-ons only on a box that may take one.
+ *  A box that has not said which sensors it has keeps them all. */
+export function sectionsFor(sensors: Sensor[] | null, plugged: string[]): [Section, string][] {
+  return SECTIONS.filter(([id]) =>
+    (id !== 'moves' || !lacksSensor(sensors, 'motion')) &&
+    (id !== 'hand' || !lacksSensor(sensors, 'hand')) &&
+    (id !== 'addons' || !hasNoSensors(sensors) || plugged.length > 0));
+}
+
 /** A stored section from an older app, or a bad value, falls back to the first one. */
 export function fixSection(stored: unknown): Section {
   return SECTIONS.some(([id]) => id === stored) ? (stored as Section) : 'pads';
@@ -35,11 +44,13 @@ interface Props {
 }
 
 export function Controls({ project, onChange, onPlay, pluggedAddons, connected, sensors }: Props) {
-  const [section, setSection] = useStored<Section>('controls_section', () => 'pads', fixSection);
+  const [stored, setSection] = useStored<Section>('controls_section', () => 'pads', fixSection);
+  const shown = sectionsFor(sensors ?? null, pluggedAddons);
+  const section = shown.some(([id]) => id === stored) ? stored : 'pads';   // a hidden section opens Pads instead
   return (
     <>
       <nav class="switcher" aria-label="Controls">
-        {SECTIONS.map(([id, label]) => (
+        {shown.map(([id, label]) => (
           <button key={id} aria-pressed={section === id} onClick={() => setSection(id)}>{label}</button>
         ))}
       </nav>

@@ -20,13 +20,17 @@ directly. The screen designs are mocked in Claude Design and signed off before t
 
 ### Temporary controls without shoulder switches
 
-On the first board, GP1 SHIFT and GP0 LIVE have no fitted switches. SOUND + PATTERN pressed together toggles
+These chords are for a box without SHIFT (GP1) and LIVE (GP0) switches. The first press of a real SHIFT or LIVE
+switch turns them off for good on that box: the box writes a small file, `/shoulders`, and checks for it at every
+start. From then on SOUND, PATTERN, STEP and MUTE never wait and the chords do nothing. Delete `/shoulders` to bring
+the chords back. If a chord had SHIFT or LIVE on at that first press, it is let go, so nothing stays stuck on.
+
+On a box without switches, SOUND + PATTERN pressed together toggles
 SHIFT; STEP + MUTE pressed together toggles LIVE. Repeat the same chord to leave that layer. While SHIFT is on,
 STEP + MUTE runs undo once instead of latching LIVE. Entering SHIFT ends a LIVE take. The four chord keys wait up
 to 100 ms before doing their normal job, so a chord does not also reset, copy, clear or mute. PLAY, TEMPO and the
 pads do not wait, except while SHIFT is on: then a pad or key that comes while a chord key waits waits with it, so
-SOUND, a pad and PATTERN still make the chord that turns SHIFT off. With a real SHIFT switch held, STEP + MUTE is
-undo, as SHIFT + LIVE is. The physical shoulder switches keep their original jobs when fitted. When a chord changes the
+SOUND, a pad and PATTERN still make the chord that turns SHIFT off. When a chord changes the
 layer, the screen shows it on the next refresh: the S mark for SHIFT, the LIVE label (REC while the beat plays) for LIVE.
 The "SHIFT ON/OFF" and "LIVE ON/OFF" messages still go to the toasts and the log, not to the screen. Locking the box lets a latched layer go, and a LIVE take that was
 open ends there, so it is still one undo after unlocking.
@@ -91,13 +95,21 @@ Pad priority: **LOCK > SHIFT held > LIVE held > mode > HOME.**
 
 | Layer (priority SHIFT > TEMPO > normal) | TONE | DECAY | FX |
 |---|---|---|---|
-| normal (HOME, SOUND, PATTERN, STEP, MUTE, LIVE) | `knobs.tone` | `knobs.decay` | `knobs.fx` |
-| TEMPO mode | BPM 60-180 | swing 0-0.6 | project FX |
-| SHIFT held | pitch bend +/-24 semitones, relative | selected sound level | box volume |
-| DEMO | nothing (`box.knobs.*` still reads in team code) | nothing | nothing |
+| normal (HOME, SOUND, PATTERN, STEP, MUTE, LIVE) | `knobs.tone` | `knobs.decay` | box volume |
+| TEMPO mode | BPM 60-180 | swing 0-0.6 | box volume |
+| SHIFT held | pitch bend +/-24 semitones, relative | selected sound level | `knobs.fx` |
+| DEMO | nothing (`box.knobs.*` still reads in team code) | nothing | box volume |
 
-Lessons, cards and the app call them knob 1, 2 and 3 from the left: TONE, DECAY and FX on the board. Team code has
-`box.knobs.one`, `.two` and `.three`, and the old names still work.
+Lessons, cards and the app call them knob 1, 2 and 3 from the left: TONE, DECAY and FX on the board. The board label
+does not decide the job: knob 3 is the box volume, and runs the project's `knobs.fx` mapping only while SHIFT is held.
+Team code has `box.knobs.one`, `.two` and `.three` (raw positions, whatever the job), and the old names still work.
+
+- **Volume at power-on:** the first knob reading sets the volume to where knob 3 sits, with no catch and nothing on
+  the screen, so the knob reads as the volume. After that knob 3 catches like the others, so letting go of SHIFT
+  after an FX turn never jumps the volume (`controls.VOLUME_KNOB`, `follow_volume_at_boot`).
+- **Demo lock** leaves knob 3 setting the volume: a demo still needs one.
+- The knob event to the app carries the job the knob did (`t`), so a volume turn is never counted as knob 3's own
+  mapping.
 
 - **Catch pickup** (replaces "move 3% then jump"):
   - Re-arms on: a layer change, a selected-pad change, project load, unlock, SHIFT+SOUND, undo, and `box.effects` in team code, for the knobs that drive an effect it changed (so a resting knob can't undo a preset, and a moving effect leaves the other knobs alone).
@@ -125,7 +137,7 @@ Lessons, cards and the app call them knob 1, 2 and 3 from the left: TONE, DECAY 
 - All 5 mode keys (tap and hold)
 - SHIFT itself, every SHIFT combo, the SHIFT knob layer, SHIFT+pad, the help sheet
 - LIVE recording (LIVE pads still play)
-- All built-in knob mappings
+- All built-in knob mappings except knob 3's box volume
 - Tilt, including "always"
 - Hand distance
 - Swipe and shake actions other than `toggle_play`
@@ -294,7 +306,8 @@ An inverted takeover is a white band across the screen from y4 to y43 with black
 
 Shown for:
 - a knob turn: label and value, until 1000 ms after the last move. An uncaught knob shows `<` or `>` beside the value until it catches.
-  SHIFT knobs are labelled `PITCH`, `LEVEL` and `VOL`.
+  SHIFT knobs are labelled `PITCH`, `LEVEL` and the label of knob 3's own mapping (`ECHO` on the starters). Knob 3
+  alone is labelled `VOL`.
 - every message below except the note-line replies above;
 - team text from `box.screen.text` and `box.screen.number`, with no label;
 - the save hold: label `SAVE` and a bar that fills over 500 ms.
@@ -338,6 +351,8 @@ Rules:
 - The card is shown only if `boot_text` is not "" or "313 READY", or a logo is set. With no card, the hand-off starts at 2000 and the screen is ready at about 2.7 s.
 - Any pad or key during boot jumps straight to the home screen (one full redraw), and the input is still handled.
 - Queued messages (on_start text, load errors) start their timers when the boot ends.
+- Then the box shows its serial number, like `313-007`, for 1 second, at event priority. Any other message at the end of
+  the boot takes its place. A box with no serial number shows nothing.
 
 ### B10. Screen states to mock
 
@@ -414,7 +429,7 @@ any change to `display.py`, `view.py` or the screen bus.
 | STEP | The pads become the 16 steps of your sound. Pad 1 is step 1. Tap to turn a step on or off. |
 | MUTE | Tap a pad to silence its sound. Tap it again to bring it back. |
 | PLAY | Starts and stops the beat. It works in every mode. |
-| LIVE | Hold it while the beat plays and hit pads. Each hit lands on the nearest step. Tilt moves work while you hold it. Hold a pad down while you hold LIVE and it repeats on every step. |
+| LIVE | Hold it while the beat plays and hit pads. Each hit lands on the nearest step. On a box with a tilt sensor, tilt moves work while you hold it. Hold a pad down while you hold LIVE and it repeats on every step. |
 | SHIFT | Hold it for the second job of a key, a pad or a knob. The jobs are listed below. |
 | No SHIFT or LIVE key? | Some boxes don't have them yet. Press SOUND and PATTERN together to turn SHIFT on or off. Press STEP and MUTE together to turn LIVE on or off. |
 | SHIFT + PLAY | Hold PLAY for half a second while holding SHIFT to save your work to the box. |
@@ -425,9 +440,9 @@ any change to `display.py`, `view.py` or the screen bus.
 | SHIFT + TEMPO | Put the speed and swing back the way they were saved. |
 | SHIFT + LIVE | Undo the last big change, like a clear or a recording. Press it again to bring it back. |
 | SHIFT + pad | Pick that pad's sound without playing it. |
-| SHIFT + knobs | Knob 1 bends the pitch (PITCH), knob 2 sets how loud the sound is (LEVEL), and knob 3 sets the box volume (VOL). |
-| Knobs | After you pick a new sound, a knob waits until it reaches that sound's setting. The arrow shows which way to turn. With MIDI on, each knob also sends a controller message as you turn it. |
-| Demo lock | Only the pads and PLAY work. Your code keeps running. |
+| SHIFT + knobs | Knob 1 bends the pitch (PITCH), knob 2 sets how loud the sound is (LEVEL), and knob 3 does the job you picked for it in Controls, then Knobs. |
+| Knobs | Knob 3, on the right, is the box volume. After you pick a new sound, a knob waits until it reaches that sound's setting. The arrow shows which way to turn. With MIDI on, each knob also sends a controller message as you turn it. |
+| Demo lock | Only the pads, PLAY and the volume knob work. Your code keeps running. |
 | Your code | on_pad runs when a pad plays a sound. It does not run while a key like STEP is on. |
 
 ## E. Implementation outline

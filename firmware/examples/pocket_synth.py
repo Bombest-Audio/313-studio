@@ -1,6 +1,6 @@
 # Pocket synth: the pads play a scale on one synth sound. There is no beat, just your notes.
 # Pads count from the bottom left. Each pad is one step up the scale, so the top pads are two octaves higher.
-# Tilt the box left or right while you play to bend each new note down or up.
+# On a box with a tilt sensor, tilt it left or right while you play to bend each new note down or up.
 # The knobs are set on the Knobs page: TONE is brightness, DECAY is note length, FX is echo.
 import box
 
