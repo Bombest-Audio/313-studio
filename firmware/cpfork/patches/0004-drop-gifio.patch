@@ -1,0 +1,6 @@
+--- a/ports/raspberrypi/boards/waveshare_rp2350_plus/mpconfigboard.mk
++++ b/ports/raspberrypi/boards/waveshare_rp2350_plus/mpconfigboard.mk
+@@ -12,2 +12,3 @@
+ CIRCUITPY_PICODVI = 0
++CIRCUITPY_GIFIO = 0
+ CIRCUITPY__EVE = 1
