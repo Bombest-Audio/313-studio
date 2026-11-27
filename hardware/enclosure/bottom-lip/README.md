@@ -5,7 +5,7 @@ top stays put without screws. Screws still go in the same holes if you want them
 
 | File | What it is |
 |---|---|
-| `313box_p5_shell_deep35_logo_lip_A1_project.3mf` | **Print this.** Bambu PETG Basic, black in AMS slot 2 and gray (logo) in slot 3. About 2 h 8 min, 65 g black and 1.3 g gray, 5 swaps, with the speaker bar beside it. |
+| `313box_p5_shell_deep35_logo_lip_A1_project.3mf` | **Print this.** Bambu PETG Basic, black in AMS slot 2 and gray (logo) in slot 3. About 2 h 11 min, 67 g black and 1.3 g gray, 5 swaps, with the speaker bar beside it. |
 | `313box_p5_shell_deep35_logo_lip.stl`, `..._inlay.stl` | The shell and the logo inlay as STLs. |
 
 The lip:
@@ -22,15 +22,16 @@ checked against the top shell model, not printed yet.
 
 ## Speaker holder
 
-The 28 mm speaker sits face down on the floor over the grille. A 1.2 mm ring on the floor centres it, and a printed
-bar across its back holds it down with **2 x M3 x 8** screws (the same thread-forming kind as the lid) into two bosses
-on the floor, on a diagonal so they clear the front notch and the sensor locators. The bar's centre pad lands on the
-magnet first and its ends stop 0.8 mm short of the bosses, so tightening the screws bends the bar and clamps the
-speaker without crushing it. The bar prints on the same plate, in black, beside the shell.
+For the DWEII 3 W 8 ohm cavity speaker (JST-PH2.0 lead): a 28 mm square body, 44 mm across its two ears, 15 mm deep,
+from its listing. It sits face down on the floor over the grille with its ears running left and right. Four corner
+guides on the floor centre it, leaving room for the ears between them. A printed bar across its back holds it down
+with **2 x M3 x 8** screws (the same thread-forming kind as the lid) into two posts just past the ear tips. The bar's
+centre pad lands on the speaker first and its ends stop 0.8 mm short of the posts, so tightening the screws bends
+the bar and clamps the speaker without crushing it. The bar prints on the same plate, in black, beside the shell.
 
-The speaker's size (28 mm across, 5.2 mm from face to the back of the magnet) is from the P5 assembly model, not
-measured. A speaker up to 0.8 mm taller or about 1.5 mm shorter still clamps; outside that, change `SPEAKER_H` (or
-`SPEAKER_D`) in `tools/p5_board.py` and rebuild.
+The four motion-sensor locators on the floor are gone: the right ear needs that spot and the event boxes have no
+motion sensor. The size is from the listing, not measured: a speaker up to 0.8 mm taller or about 1.5 mm shorter
+than 15 mm still clamps. Otherwise change `SPEAKER_BODY` / `SPEAKER_H` in `tools/p5_board.py` and rebuild.
 
 Rebuild from `hardware/enclosure` (this also rebuilds `shoulders-under/`):
 
