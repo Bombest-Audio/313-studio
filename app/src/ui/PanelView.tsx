@@ -85,6 +85,7 @@ export function PanelView(p: PanelViewProps) {
           boxNote={p.boxNote} busy={p.busy} onBoxProject={p.onBoxProject}
           onRecordOnBox={hasNoSensors(p.sensors ?? null) ? undefined : p.onRecordOnBox} onAddSound={p.onAddSound}
           onClip={p.onClip} onLog={p.onLog} onUsed={p.onUsed} draft={p.soundDraft} onDraft={p.onSoundDraft}
+          flash={p.live.flash}
         />
       );
     case 'beat':

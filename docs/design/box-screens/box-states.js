@@ -6,7 +6,7 @@
   var BOX = (window.BOX = window.BOX || {});
   function R() { return BOX.R; }
 
-  var NAMES = ['KICK', 'SNARE', 'HAT CLOSED', 'HAT OPEN', 'CLAP', 'TOM LOW', 'TOM HIGH', 'COWBELL', 'RIM', 'CLAVE', 'SHAKER', 'CRASH', 'CONGA LOW', 'CONGA HIGH', '', ''];
+  var NAMES = ['KICK', 'SNARE', 'HAT CLOSED', 'HAT OPEN', 'CLAP', 'TOM LOW', 'TOM MID', 'TOM HIGH', 'RIM', 'CLAVE', 'COWBELL', 'CYMBAL', 'CONGA LOW', 'CONGA MID', 'CONGA HIGH', 'MARACAS'];
   // The demo pattern at 120 BPM (one step is 125 ms): kick pad 1, snare pad 2, hat pad 3, clap pad 5.
   var PAT = { 0: [0, 7, 10], 1: [4, 12], 2: [0, 2, 4, 6, 8, 10, 12, 14], 4: [12] };
   var STEP_MS = 125;
@@ -145,7 +145,7 @@
       var step = Math.floor(t / STEP_MS) % 16;
       show(fb, V({ label: ['STEP', 'inv'], grid: stepGrid(PAT[0], step), row: rowFlags(step) }));
     }),
-    view('10a', 'MUTE, latched', 'Kick and tom high are muted.', function () { return V({ label: ['MUTE', 'inv'], grid: muteGrid([0, 6]) }); }),
+    view('10a', 'MUTE, latched', 'Kick and tom mid are muted.', function () { return V({ label: ['MUTE', 'inv'], grid: muteGrid([0, 6]) }); }),
     view('10b', 'MUTE, held', 'Plain label.', function () { return V({ label: ['MUTE', 'plain'], grid: muteGrid([0, 6]) }); }),
     view('10c', 'OFF', 'Kick was just muted. Note line.', function () { return V({ label: ['MUTE', 'inv'], note: 'OFF', grid: muteGrid([0, 6]) }); })
   ]);

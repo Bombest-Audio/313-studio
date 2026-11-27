@@ -262,7 +262,7 @@ describe('lessons', () => {
     expect(page).toContain('<link rel="stylesheet" href="host.css">');
     expect(page).not.toMatch(/[–—]/);
     expect(page).not.toMatch(/Bombest|Raspberry|Adafruit|Waveshare|Anthropic|Google|OpenAI|Gemini|Claude|ChatGPT|\bThomas\b/i);
-    expect(page.replace(/<b>11<\/b>shaker/, '')).not.toMatch(NOT_HERE);     // the shaker is a drum
+    expect(page).not.toMatch(NOT_HERE);
     for (const [, href] of page.matchAll(/href="([a-z-]+\.html)(?:#[a-z]+)?"/g)) expect(hostPages).toContain(href);
     for (const [, href] of page.matchAll(/href="\.\.\/decks\/([a-z0-9-]+\.html)"/g)) expect(decks).toContain(href);
     for (const [, file] of page.matchAll(/(?:src|href)="((?:key|files)\/[^"]+)"/g)) expect(() => readFileSync(new URL(`../public/lessons/host/${file}`, import.meta.url))).not.toThrow();
@@ -270,7 +270,7 @@ describe('lessons', () => {
 
   it('the box cards name the sounds each box really has on its pads', () => {
     const cards = read('host/cards.html').split('<section class="sheet">').slice(1);
-    expect(cards).toHaveLength(6);                                       // a front and a back for each box
+    expect(cards).toHaveLength(8);                                       // a front and a back for each box
     BOXES.forEach((box, i) => {
       const pads = [...cards[2 * i].matchAll(/<td[^>]*><b>(\d+)<\/b>([^<]+)<\/td>/g)].map(([, n, name]) => [Number(n), name] as const);
       expect(pads.map(([n]) => n)).toEqual([13, 14, 15, 16, 9, 10, 11, 12, 5, 6, 7, 8, 1, 2, 3, 4]);
@@ -298,7 +298,7 @@ describe('lessons', () => {
     for (const [deck, time] of Object.entries(times)) expect(day).toContain(`<td>${time}</td><td><a href="../decks/${deck}">`);
   });
 
-  it.each(['drum', 'synth', 'effects'].flatMap((box, i) => [1, 2, 3].map((n) => [box, n, BOXES[i].id] as const)))('catch-up file %s after workshop %i loads, and gives no team id, AI log or tick', (box, n, id) => {
+  it.each(['drum', 'synth', 'effects', 'game'].flatMap((box, i) => [1, 2, 3].map((n) => [box, n, BOXES[i].id] as const)))('catch-up file %s after workshop %i loads, and gives no team id, AI log or tick', (box, n, id) => {
     const result = importProject(read(`host/files/${box}-after-workshop-${n}.313.json`));
     expect(result.ok).toBe(true);
     if (!result.ok) return;
@@ -321,7 +321,7 @@ describe('lessons', () => {
 
   it('the kickoff clips are there', () => {
     const clips = [...read('decks/kickoff.html').matchAll(/data-clip="([a-z]+)"/g)].map((m) => m[1]);
-    expect(clips).toEqual(['drum', 'synth', 'effects']);
+    expect(clips).toEqual(['drum', 'synth', 'effects', 'game']);
     for (const clip of clips) expect(readFileSync(new URL(`../public/lessons/audio/${clip}.mp3`, import.meta.url)).length).toBeGreaterThan(50_000);
   });
 

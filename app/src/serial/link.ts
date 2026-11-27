@@ -9,7 +9,7 @@ export type BoxMessage =
   | { hello: { engine: string; format: number; project: string; sounds: string[]; hooks: string[]; usb_power: boolean; addons: string[]; sensors?: unknown; serial?: unknown } }
   | { ev: 'pad'; n: number; on: boolean }
   | { ev: 'key'; name: string; on: boolean }
-  | { ev: 'knob'; k: 'tone' | 'decay' | 'fx'; v: number }
+  | { ev: 'knob'; k: 'tone' | 'decay' | 'fx'; v: number; t?: string; mapped?: boolean }   // t: the job it did (knob 3 alone: volume)
   | { ev: 'swipe'; dir: 'up' | 'down' | 'left' | 'right' }
   | { ev: 'shake' }
   | { ev: 'tap' }

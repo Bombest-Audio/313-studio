@@ -90,11 +90,12 @@ export function projectFacts(p: Project, sensors?: readonly Sensor[] | null): Pr
   };
 }
 
-/** What each of the three boxes starts as, so an answer builds on it. Written here, never read from a project. */
+/** What each box starts as, so an answer builds on it. Written here, never read from a project. */
 const ABOUT: Record<string, string> = {
   beat_machine: 'Drum machine: each pad plays its own drum.',
   melodic_synth: 'Melodic synth: the pads play notes n1 to n16, low to high. WAVE, ROOT and SCALE at the top of my_box.py set them.',
   effects_box: 'Effects processor: pads 1 to 12 play dry sounds. Pads 13, 14 and 15 switch the effects to DRY, CRUNCH and SPACE in my_box.py.',
+  rhythm_game: 'Melody game: bars take turns. Pattern 1 plays the melody and my_box.py notes its steps from step 5 on (LISTEN). Then pattern 2 plays and the player plays it back (YOUR TURN). Screen text shows only on steps 1 to 4.',
 };
 
 function summary(f: ProjectFacts): string {
@@ -105,7 +106,7 @@ function summary(f: ProjectFacts): string {
     `Sounds: ${f.sounds.join(', ')}`,
     `Pads (0-15, 0 = bottom left): ${pads}`,
     `Tempo ${f.tempo} BPM, ${f.patterns} pattern(s)`,
-    `Knobs from the left: knob 1 -> ${f.knobs.tone}, knob 2 -> ${f.knobs.decay}, knob 3 -> ${f.knobs.fx}`,
+    `Knobs from the left: knob 1 -> ${f.knobs.tone}, knob 2 -> ${f.knobs.decay}, knob 3 -> box volume (with SHIFT held: ${f.knobs.fx})`,
     `Tilt left/right -> ${f.tilt}; shake -> ${f.shake}; swipes -> up ${f.swipes.up}, down ${f.swipes.down}, left ${f.swipes.left}, right ${f.swipes.right}`,
     `Sensors on their box: ${f.sensors}`,
   ].join('\n');

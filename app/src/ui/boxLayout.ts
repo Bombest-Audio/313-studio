@@ -65,6 +65,9 @@ export const KNOBS: KeySpot[] = [
 export const OLED_MODULE = { x: 45.4, y: 1.8, width: 39, height: 37.2 };
 export const OLED_SCREEN = { x: 50.4, y: 11, width: 29.2, height: 14.6 };
 
+/** Where a pressed pad's sound name shows: just right of the pad grid, under the PLAY key, in the board's empty space. */
+export const FLASH_SPOT: Spot = { x: 87, y: 76 };
+
 export const SENSE_WINDOW = { x: 109, y: 10, width: 12, height: 7 };
 export const POWER_LED: Spot = { x: 115, y: 26 };
 export const MIC: Spot = { x: 119, y: 39 };

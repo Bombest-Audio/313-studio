@@ -1,4 +1,4 @@
-// The three sound clips on the kickoff deck. A click plays one and stops the others. A second click stops it.
+// The four sound clips on the kickoff deck. A click plays one and stops the others. A second click stops it.
 (() => {
   let playing = null;
   const stop = () => {

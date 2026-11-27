@@ -41,6 +41,7 @@ _mem_alloc = getattr(gc, "mem_alloc", None)
 _gc_collect = gc.collect
 SCREEN_MIRROR_MS = 200   # the app's copy of the screen: at most 5 sends a second (docs/live-link.md)
 SPLASH_PATH = "/splash.bin"  # the boot animation, made by tools/make_splash.py
+SHOULDERS_PATH = "/shoulders"  # there if this box has real SHIFT/LIVE switches: the face-key chords stay off
 LOCKED_TOAST_MS = 2000      # a locked key says LOCKED at most this often
 MIDI_VELOCITY = 100
 TEMPO_NUDGE = 5             # BPM per tempo gesture
@@ -75,7 +76,7 @@ class Engine:
         self.beat.stop()                   # a restart always begins stopped (matters on a computer, where box.beat lives on)
         self.beat.on_change = self._beat_changed
         self.controls = Controls()
-        self.soft_shoulders = SoftShoulders()
+        self.soft_shoulders = SoftShoulders(self._has_shoulders(), self._shoulders_fitted)
         self.controls.locked = self.project["demo_lock"]
         self._send_failed = False          # the last effect send copy could not be made (logged once, not per hit)
         self.playing_notes = {}            # sound name -> (notes, its echo copy's notes), so a re-hit or choke releases cleanly
@@ -143,6 +144,25 @@ class Engine:
         self.send_hello()
 
     # ---------- setup ----------
+    def _has_shoulders(self):
+        try:
+            with open(self.root + SHOULDERS_PATH) as f:
+                f.read(1)
+            return True
+        except OSError:
+            return False
+
+    def _shoulders_fitted(self):
+        """The first real SHIFT or LIVE press: remember it, so the chords stay off after a restart. Called once.
+        A few bytes, so the main loop barely notices. A read-only drive (recovery mode) only means the box learns
+        again next time."""
+        try:
+            with open(self.root + SHOULDERS_PATH, "w") as f:
+                f.write("fitted\n")
+            self.log("shoulder switches found: the SHIFT and LIVE chords are off on this box")
+        except OSError as e:
+            self.log("shoulder switches found, but could not remember it: %s" % e)
+
     def _load_project(self):
         try:
             with open(self.root + PROJECT_PATH) as f:
@@ -185,6 +205,7 @@ class Engine:
     def _boot_done(self):
         """Messages held back during the boot go up now, then the team's on_start. Runs once, right after the boot.
         The box's serial number is the least important: it shows only if nothing else does."""
+        self.knobs.follow_volume_at_boot()
         now = self.clock()
         self.toasts.release(now)
         if self.hw.serial:
@@ -599,10 +620,10 @@ class Engine:
             if not self.send_midi(MIDI_CC, midi["knob_cc"][i], value):
                 self.knob_cc.forget(i)                         # it did not go out: try again on the next look
 
-    def _knob_turned(self, i, name, raw, shows_fx):
-        """A knob changed a setting (pickup.py)."""
+    def _knob_turned(self, i, name, raw, target, mapped):
+        """Report which knob job changed and whether it came from the project."""
         self.controls.note_used()                              # a held mode key becomes a hold
-        self.link.event("knob", k=name, v=round(raw, 3))
+        self.link.event("knob", k=name, v=round(raw, 3), t=target, mapped=mapped)
         self._knob_seen = (i, self._now)
 
     # ---------- actions: what controls.py asks for ----------
@@ -629,8 +650,10 @@ class Engine:
         n = action[1]
         name = self.project["pads"][n]
         if not name:
+            self._note("EMPTY")
             return
         self.play_sound(name)
+        self._note(view.note_text(name))                        # the sound's name, left of the grid, for 1 s
         if now >= self._flash_until:
             self._flash = set()
         self._flash.add(n)

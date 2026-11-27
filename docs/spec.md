@@ -49,7 +49,8 @@ designed in `docs/superpowers/specs/2026-11-22-day-plan-enhancements-design.md`.
   team an account). The one person field is never in the prompt.
 - **AI log**: an "Add an entry" form records what a team asked its own AI chat and what it kept.
 
-Starting points: beat machine (ships on the box), pocket synth, MIDI controller, rhythm game, add-on mods (not
+Teams pick one of four boxes: drum machine (ships on the box), melodic synth, effects processor and melody game (id `rhythm_game`).
+Other starting points: pocket synth, MIDI controller, add-on mods (not
 used at this event: no plug-in parts), and start from nothing (a toolkit that shows each part on the screen; opens after mission 5).
 Changing starting points asks first, then loads the paired project and code. The team's name and card stay.
 Picking the beat machine when it is already loaded keeps the team's edits. The beat machine uses the files shipped

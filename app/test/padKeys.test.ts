@@ -78,7 +78,7 @@ describe('the knobs in the picture', () => {
   it('says the number and the job now', () => {
     expect(knobLabel(0, map('fx.drive'))).toBe('1 Drive');
     expect(knobLabel(1, map('all.decay_ms'))).toBe('2 All length');
-    expect(knobLabel(2, map('fx.echo.mix'))).toBe('3 Echo');
+    expect(knobLabel(2, map('fx.echo.mix'))).toBe('3 Volume');
     expect(knobLabel(1, map('selected.decay_ms'))).toBe('2 Length');
     expect(knobLabel(0, map('none'))).toBe('1 No job');
     expect(knobLabel(0, undefined)).toBe('1 No job');

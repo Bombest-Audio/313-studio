@@ -1,4 +1,4 @@
-// The three boxes teams pick from, and the other starting points. Ids are project.personality; `sign` is the letter on
+// The four boxes teams pick from, and the other starting points. Ids are project.personality; `sign` is the letter on
 // the table sign and the box card.
 import type { Project } from './types';
 
@@ -13,13 +13,13 @@ export const BOXES: readonly StartingPoint[] = [
   { id: 'beat_machine', title: 'Drum machine', sign: 'D', text: 'A drum on every pad. Build a beat and play over it.' },
   { id: 'melodic_synth', title: 'Melodic synth', sign: 'S', text: 'Sixteen notes that sound good together. Play melodies and chords.' },
   { id: 'effects_box', title: 'Effects processor', sign: 'E', text: 'Play a sound, then crunch it or send it into space.' },
+  { id: 'rhythm_game', title: 'Melody game', sign: 'G', text: 'The box plays a tune. Play it back in time.' },
 ];
 
-/** Shown closed, under the three boxes. */
+/** Shown closed, under the four boxes. */
 export const MORE_POINTS: readonly StartingPoint[] = [
   { id: 'pocket_synth', title: 'Pocket synth', text: 'Play a scale with the pads and shape the notes with the knobs.' },
   { id: 'midi_controller', title: 'MIDI controller', text: 'Play other instruments from the box.' },
-  { id: 'rhythm_game', title: 'Rhythm game', text: 'Hit the pad the screen shows before the bar ends.' },
   { id: 'addon_mod', title: 'Add-on mods', text: 'The screen says which sensor is plugged in.' },
 ];
 

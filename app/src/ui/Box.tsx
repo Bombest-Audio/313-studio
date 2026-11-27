@@ -133,7 +133,7 @@ export function Box(props: BoxParts & {
       {props.serial && <p class="hint">This is box <b>{props.serial}</b>.</p>}
       <h2>Pick your box</h2>
       <p class="hint">Click your own box any time: it keeps your work. Another box replaces your sounds, pads and code. It asks first if you changed something.</p>
-      <StartingPoints label="Pick your box" points={BOXES} columns={3} project={project} onBrief={props.onBrief} onStartFrom={props.onStartFrom} />
+      <StartingPoints label="Pick your box" points={BOXES} columns={2} project={project} onBrief={props.onBrief} onStartFrom={props.onStartFrom} />
       <details>
         <summary style={{ minHeight: '44px', padding: '12px 0', cursor: 'pointer' }}>More starting points</summary>
         <div style={{ display: 'grid', gap: '12px' }}>
