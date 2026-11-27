@@ -92,9 +92,22 @@ if [ "${FREEZE:-}" = 1 ]; then
     OUT="build-$BOARD-frozen"
     stage=$(mktemp -d "$lock/frozen.XXXXXX")
     python "$HERE/stage_frozen.py" "$HERE/../CIRCUITPY/lib/box" "$stage"
-    # The manifest tool uses source timestamps and can otherwise keep deleted modules in frozen_content.c.
-    rm -f "ports/raspberrypi/$OUT/frozen_content.c"
     set -- "FROZEN_MANIFEST=../../.cpfork-build.lock/${stage##*/}/manifest.py"
+fi
+
+# A board configuration patch can change the builtin module list without invalidating the generated C files.
+# Start clean when reusing an output directory from a different patch set.
+build_dir="ports/raspberrypi/$OUT"
+fingerprint="$build_dir/.cpfork-patch-tree"
+if [ -d "$build_dir" ] && { [ ! -f "$fingerprint" ] || [ "$(cat "$fingerprint")" != "$expected" ]; }; then
+    make -C ports/raspberrypi BOARD="$BOARD" BUILD="$OUT" "$@" clean
+fi
+mkdir -p "$build_dir"
+printf '%s\n' "$expected" > "$fingerprint"
+
+if [ "${FREEZE:-}" = 1 ]; then
+    # The manifest tool uses source timestamps and can otherwise keep deleted modules in frozen_content.c.
+    rm -f "$build_dir/frozen_content.c"
 fi
 
 # Retry submodule setup even in an existing checkout if a previous fetch was interrupted.
