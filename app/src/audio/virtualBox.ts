@@ -16,7 +16,16 @@ export interface VoicePlan {
   decay: number;
   gain: number;
   lowpassHz: number | null;
+  bandpassHz: number | null;           // noise with the tone off: a band at its pitch, like the box (lib/box/sound.py)
   q: number;
+}
+
+/** The highest band centre the box can play: just under half its sample rate. Same as NOISE_TOP in lib/box/sound.py. */
+export const NOISE_TOP = 9900;
+const NOISE_Q = 0.7;                   // a noise layer's band width, as on the box
+
+function noiseBand(wave: string, pitch: number, toneHz?: number): number | null {
+  return wave === 'noise' && !toneHz ? Math.min(Math.max(pitch, 30), NOISE_TOP) : null;
 }
 
 /** Pure: recipe -> what to schedule. Tested in test/virtualBox.test.ts. */
@@ -30,7 +39,8 @@ export function planVoices(r: SoundRecipe): VoicePlan[] {
     attack: Math.max(r.attack_ms ?? 1, 0.5) / 1000,
     decay: Math.max(r.decay_ms, 5) / 1000,
     gain: r.volume,
-    lowpassHz: r.tone_hz ? r.tone_hz : r.wave === 'noise' ? Math.min(r.pitch * 1.5, 18000) : null,
+    lowpassHz: r.tone_hz ? r.tone_hz : null,
+    bandpassHz: noiseBand(r.wave, r.pitch, r.tone_hz),
     q: r.resonance ?? 0.7,
   };
   const out = [main];
@@ -43,7 +53,7 @@ function layerPlan(l: Layer): VoicePlan {
     type: l.wave === 'saw' ? 'sawtooth' : l.wave,
     startHz: l.pitch, endHz: l.pitch, dropSeconds: 0,
     attack: 0.001, decay: Math.max(l.decay_ms, 5) / 1000, gain: l.volume,
-    lowpassHz: l.wave === 'noise' ? Math.min(l.pitch * 1.5, 18000) : null, q: 0.7,
+    lowpassHz: null, bandpassHz: noiseBand(l.wave, l.pitch), q: NOISE_Q,
   };
 }
 
@@ -311,6 +321,14 @@ export class VirtualBox {
       f.type = 'lowpass';
       f.frequency.value = v.lowpassHz;
       f.Q.value = 20 * Math.log10(Math.max(v.q, Q_MIN));   // Web Audio wants dB here, the box's Q is a plain ratio
+      node.connect(f);
+      node = f;
+    }
+    if (v.bandpassHz) {
+      const f = ctx.createBiquadFilter();
+      f.type = 'bandpass';
+      f.frequency.value = v.bandpassHz;
+      f.Q.value = Math.max(v.q, Q_MIN);                  // a band-pass Q is a plain ratio in Web Audio too
       node.connect(f);
       node = f;
     }

@@ -7,7 +7,7 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from boxcase import ROOT, BoxCase  # noqa: E402
+from boxcase import ROOT, BoxCase, knob_test_project  # noqa: E402
 from sim.simbox import SimBox  # noqa: E402
 from box import view  # noqa: E402
 
@@ -15,6 +15,7 @@ QUIET = ("SHIFT ON", "SHIFT OFF", "LIVE ON", "LIVE OFF")
 
 
 class EngineScreenTests(BoxCase):
+    PROJECT = knob_test_project()             # a kick with fixed numbers (boxcase.py)
     def shown(self):
         self.box.run(0.11)                      # the screen is drawn 10 times a second
         return self.box.display.snapshot()["view"]

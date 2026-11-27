@@ -6,7 +6,7 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from boxcase import BoxCase  # noqa: E402
+from boxcase import BoxCase, knob_test_project  # noqa: E402
 from box import mapping  # noqa: E402
 
 DECAY = {"min": 20, "max": 1500}
@@ -40,6 +40,7 @@ class MappingTests(unittest.TestCase):
 
 
 class PickupTests(BoxCase):
+    PROJECT = knob_test_project()             # a kick with fixed numbers (boxcase.py)
     def decay(self):
         return self.engine.project["sounds"]["kick"]["decay_ms"]
 

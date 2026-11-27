@@ -262,7 +262,7 @@ describe('lessons', () => {
     expect(page).toContain('<link rel="stylesheet" href="host.css">');
     expect(page).not.toMatch(/[–—]/);
     expect(page).not.toMatch(/Bombest|Raspberry|Adafruit|Waveshare|Anthropic|Google|OpenAI|Gemini|Claude|ChatGPT|\bThomas\b/i);
-    expect(page.replace(/<b>11<\/b>shaker/, '')).not.toMatch(NOT_HERE);     // the shaker is a drum
+    expect(page).not.toMatch(NOT_HERE);
     for (const [, href] of page.matchAll(/href="([a-z-]+\.html)(?:#[a-z]+)?"/g)) expect(hostPages).toContain(href);
     for (const [, href] of page.matchAll(/href="\.\.\/decks\/([a-z0-9-]+\.html)"/g)) expect(decks).toContain(href);
     for (const [, file] of page.matchAll(/(?:src|href)="((?:key|files)\/[^"]+)"/g)) expect(() => readFileSync(new URL(`../public/lessons/host/${file}`, import.meta.url))).not.toThrow();

@@ -28,6 +28,7 @@ class Biquad(Thing):
 
 class FilterMode:
     LOW_PASS = "low_pass"
+    BAND_PASS = "band_pass"
 
 
 class Synthesizer(Thing):

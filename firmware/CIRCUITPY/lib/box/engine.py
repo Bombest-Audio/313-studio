@@ -645,8 +645,10 @@ class Engine:
         n = action[1]
         name = self.project["pads"][n]
         if not name:
+            self._note("EMPTY")
             return
         self.play_sound(name)
+        self._note(view.note_text(name))                        # the sound's name, left of the grid, for 1 s
         if now >= self._flash_until:
             self._flash = set()
         self._flash.add(n)

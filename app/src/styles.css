@@ -160,6 +160,11 @@ input[type='text'], input[type='number'], select { min-height: 44px; padding: 0 
 .bm-right { text-anchor: start; }
 .bm-word { font-family: var(--display); font-size: 5px; letter-spacing: 0.4px; fill: var(--dim); }
 .bm-hit { fill: transparent; }
+/* A pressed pad's sound name beside the grid: it is what is live, so amber, and it fades out by itself. */
+.bm-flash { font-family: var(--display); font-size: 4px; letter-spacing: 0.3px; fill: var(--amber); pointer-events: none;
+  animation: pad-flash 1s linear forwards; }
+.pad-flash { color: var(--amber); font-family: var(--display); letter-spacing: 0.5px; animation: pad-flash 1s linear forwards; }
+@keyframes pad-flash { 0%, 70% { opacity: 1; } 100% { opacity: 0; } }
 .bm-touch { cursor: pointer; touch-action: none; }
 .bm-turn { cursor: ns-resize; }
 /* The browser's own focus ring would stay on a pad after a click. Keyboard focus is drawn on the part itself. */

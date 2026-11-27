@@ -33,8 +33,8 @@ class AllTargetTests(BoxCase):
         self.p = self.engine.project
         self.p["knobs"]["tone"] = {"target": "all.tone_hz", "min": 400, "max": 9000}
         self.p["knobs"]["decay"] = {"target": "all.decay_ms", "min": 80, "max": 1200}
-        self.p["sounds"]["zap"].update(wave="clip", clip="zap.wav")          # a recording
-        self.p["sounds"]["crash"]["volume"] = 0                              # a silent label
+        self.p["sounds"]["conga_high"].update(wave="clip", clip="conga_high.wav")          # a recording
+        self.p["sounds"]["cymbal"]["volume"] = 0                              # a silent label
         for sound in self.p["sounds"].values():
             sound["tone_hz"], sound["decay_ms"] = 3000, 600
 
@@ -49,7 +49,7 @@ class AllTargetTests(BoxCase):
         self.sweep(0, 0.2, 0.4, 0.8)                                         # crosses 3000 Hz (0.30), then follows
         self.assertEqual(len(self.values("tone_hz")), 1)
         self.assertAlmostEqual(self.values("tone_hz").pop(), 400 + 8600 * 0.8, places=3)
-        self.assertEqual(self.p["sounds"]["zap"]["tone_hz"], 3000)
+        self.assertEqual(self.p["sounds"]["conga_high"]["tone_hz"], 3000)
 
     def test_catch_pickup(self):
         self.sweep(0, 0.9, 0.8)                                              # never reached 3000 Hz
@@ -74,12 +74,12 @@ class AllTargetTests(BoxCase):
 
     def test_get_reads_the_first_pads_note_when_a_recording_or_a_label_is_selected(self):
         self.p["sounds"]["kick"]["decay_ms"] = 222
-        for name in ("zap", "crash"):
+        for name in ("conga_high", "cymbal"):
             self.c.selected_pad = self.p["pads"].index(name)
             self.assertEqual(self.engine.settings.get("all.decay_ms"), 222, name)
 
     def test_get_skips_a_first_pad_that_is_empty_or_a_recording(self):
-        self.p["pads"][0], self.p["pads"][1] = None, "zap"
+        self.p["pads"][0], self.p["pads"][1] = None, "conga_high"
         self.p["sounds"][self.p["pads"][2]]["decay_ms"] = 333
         self.assertEqual(self.engine.settings.get("all.decay_ms"), 333)
 
@@ -92,7 +92,7 @@ class AllTargetTests(BoxCase):
 
     def test_a_silent_label_stays_silent(self):
         self.sweep(1, 0.2, 0.6, 0.9)
-        self.assertEqual(self.p["sounds"]["crash"]["volume"], 0)
+        self.assertEqual(self.p["sounds"]["cymbal"]["volume"], 0)
 
     def test_the_app_cannot_set_all_as_a_path(self):
         self.assertIn("no such setting", self.engine.settings.set("all.tone_hz", 500))

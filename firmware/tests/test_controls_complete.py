@@ -10,6 +10,8 @@ sys.path.insert(0, ROOT)
 sys.path.insert(0, os.path.join(ROOT, "CIRCUITPY", "lib"))
 
 from sim.simbox import SimBox  # noqa: E402
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from boxcase import knob_test_project  # noqa: E402
 from box import mapping  # noqa: E402
 from box.controls import Controls  # noqa: E402
 from box.sequencer import Beat  # noqa: E402
@@ -161,7 +163,7 @@ class BeatHelperTests(unittest.TestCase):
 
 class BoxTestCase(unittest.TestCase):
     def setUp(self):
-        self.box = SimBox()
+        self.box = SimBox(project_text=knob_test_project())
         self.addCleanup(self.box.close)
         self.hw = self.box.hw
         self.engine = self.box.engine
