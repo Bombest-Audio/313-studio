@@ -5,13 +5,12 @@
 
 RELEASE is the folder firmware/cpfork/release.sh wrote (or the .uf2 in it). LIB is the saved `lib` folder.
 
-For each box: it checks the release against its manifest, finds the RP2350 boot drive, burns the box's serial number
-into the chip for good if it has none (--no-serial skips that), copies the firmware, waits for CIRCUITPY, copies the drive files and libraries, removes lib/box from the drive, reads every file back, asks for a
-replug, runs box_check.py and box_check.py --hands, and asks about the screen and the headphones. It ends with PASS or
-FAIL and adds a row to a CSV file. Running it again on the same box is safe: it starts over and ends in the same place.
+For each box it checks the release, flashes the board image, saves unknown drive files beside the log, copies the
+release files and libraries, and reads them back. --bare checks the version over serial and logs FLASHED-UNCHECKED
+before any PCB test. --check-only runs the PCB checks later and updates that row to PASS or FAIL.
 
 What it will write to: the drive named RP2350 that holds INFO_UF2.TXT, and the drive named CIRCUITPY that holds a
-boot_out.txt from a Waveshare RP2350-Plus. Both must be FAT drives on USB. And five rows of the chip's one-time memory
+boot_out.txt from a supported RP2350 board. Both must be FAT drives on USB. And five rows of the chip's one-time memory
 (box_serial.BURN_ROWS), after the box number has been typed twice. Nothing else, and only with one box plugged in.
 
 The top half of this file is decisions: plain functions with no hardware, tested in firmware/tests/test_flash_box.py.
@@ -44,12 +43,15 @@ import box_serial  # noqa: E402
 REQUIREMENTS = os.path.join(os.path.dirname(HERE), "requirements.txt")
 BOOT, DRIVE = "RP2350", "CIRCUITPY"         # the two drive names this tool will write to
 BOARD = "waveshare_rp2350_plus"
+PICO2W = "raspberry_pi_pico2_w"
+BOARD_CHOICES = {"plus": BOARD, "pico2": BOARD, "pico2w": PICO2W}
 MARKERS = {BOOT: "INFO_UF2.TXT", DRIVE: "boot_out.txt"}
 BOARD_NAMES = (BOOT, DRIVE, "RPI-RP2")      # drives that look like a board, ours or not
 RASPBERRY_PI_VID = 0x2E8A                   # the USB maker number of the RP2350-Plus before boot.py names it
 EVENT_MIXER_BYTES = 2048                    # 23 ms blocks: what the event firmware uses
 SHOULDER_KEYS = ("key SHIFT", "key LIVE")
-LOG_COLUMNS = ["box", "commit", "time", "result", "step", "note", "board_id", "serial"]
+OLD_LOG_COLUMNS = ["box", "commit", "time", "result", "step", "note", "board_id", "serial"]
+LOG_COLUMNS = OLD_LOG_COLUMNS + ["board", "uf2_sha256"]
 T = TypeVar("T")
 
 
@@ -100,12 +102,16 @@ def parse_manifest(text: str) -> Manifest:
         else:
             name, _, value = line.partition(": ")
             fields[name] = value
-    system = re.match(r"(\S+) at \S+, board (\S+),", fields.get("circuitpython", ""))
+    system = re.match(r"(\S+) at [^,]+(?:, board ([^,]+),)?", fields.get("circuitpython", ""))
     commit = fields.get("repo commit", "").split(" ")[0]
     if not (fields.get("firmware") and re.fullmatch(r"[0-9a-f]{64}", fields.get("sha256", "")) and system
+            and (fields.get("board") or system.group(2))
             and re.fullmatch(r"[0-9a-f]{40}", commit) and folder and files):
         raise ValueError("the manifest is not complete")
-    return Manifest(fields["firmware"], fields["sha256"], commit, system.group(1), system.group(2), folder, files)
+    if fields.get("board") and system.group(2) and fields["board"] != system.group(2):
+        raise ValueError("the manifest names two different boards")
+    return Manifest(fields["firmware"], fields["sha256"], commit, system.group(1),
+                    fields.get("board") or system.group(2), folder, files)
 
 
 def release_problems(uf2_name: str, uf2: bytes, manifest: Manifest, drive_files: dict[str, bytes]) -> list[str]:
@@ -113,10 +119,11 @@ def release_problems(uf2_name: str, uf2: bytes, manifest: Manifest, drive_files:
     problems = []
     if manifest.firmware != uf2_name:
         problems.append("the manifest is for %s, not %s" % (manifest.firmware, uf2_name))
-    if not uf2_name.startswith("313box-%s-cp%s." % (manifest.commit[:12], manifest.circuitpython)):
+    stem = "313box-%s-cp%s" % (manifest.commit[:12], manifest.circuitpython)
+    if uf2_name not in (stem + ".uf2", stem + "-" + manifest.board + ".uf2"):
         problems.append("the firmware's name does not match the commit in the manifest")
-    if manifest.board != BOARD:
-        problems.append("the firmware is for the board %s, not %s" % (manifest.board, BOARD))
+    if manifest.board not in (BOARD, PICO2W):
+        problems.append("the firmware is for the board %s, not a supported board" % manifest.board)
     if sha256(uf2) != manifest.sha256:
         problems.append("%s does not match the checksum in the manifest" % uf2_name)
     version = uf2_version(uf2)
@@ -198,15 +205,32 @@ def read_tree(folder: str) -> dict[str, bytes]:
     return found
 
 
-def load_release(where: str, lib: str) -> Release:
+def release_board(text: str | None) -> str | None:
+    found = re.search(r"^Board ID:\s*(\S+)\s*$", text or "", re.M)
+    return found.group(1) if found else None
+
+
+def pick_uf2(where: str, board: str | None) -> str:
+    """Pick a board image, allowing the old single-image release."""
+    if not os.path.isdir(where):
+        return where
+    names = sorted(n for n in os.listdir(where) if re.fullmatch(r"313box-.*\.uf2", n))
+    if not names:
+        raise Stop("No firmware file in %s" % where, "Give a release folder or its .uf2 file.")
+    wanted = BOARD_CHOICES.get(board, board)
+    choices = [n for n in names if n.endswith("-" + wanted + ".uf2")] if wanted else []
+    if len(choices) == 1:
+        return os.path.join(where, choices[0])
+    if len(names) == 1:
+        return os.path.join(where, names[0])
+    raise Stop("Cannot choose a UF2 for %s" % (board or "this board"),
+               "Use --board plus, pico2, or pico2w, or give the .uf2 file itself.")
+
+
+def load_release(where: str, lib: str, board: str | None = None) -> Release:
     """Read a whole release into memory and check it. What is copied later is exactly what was checked here."""
     redo = "Download or build the release again, and do not flash any box with this one."
-    if os.path.isdir(where):
-        names = [n for n in os.listdir(where) if re.fullmatch(r"313box-.*\.uf2", n)]
-        if len(names) != 1:
-            raise Stop("%d firmware files in %s, and it must be exactly one" % (len(names), where),
-                       "Give the .uf2 file itself.")
-        where = os.path.join(where, names[0])
+    where = pick_uf2(where, board)
     if not where.endswith(".uf2") or not os.path.isfile(where):
         raise Stop("No firmware file at %s" % where, "Give the release folder or its .uf2 file.")
     if not os.path.isdir(lib):
@@ -222,6 +246,9 @@ def load_release(where: str, lib: str) -> Release:
     problems = release_problems(os.path.basename(where), uf2, manifest, drive)
     if problems:
         raise Stop("The release does not match its manifest:\n  " + "\n  ".join(problems), redo)
+    if board and manifest.board != BOARD_CHOICES.get(board, board):
+        raise Stop("The selected UF2 is for %s, not %s" % (manifest.board, board),
+                   "Choose the right --board or release.")
     lib_files = read_tree(lib)
     with open(REQUIREMENTS, encoding="utf-8") as f:
         problems = lib_problems(lib_files, required_libraries(f.read()))
@@ -278,8 +305,8 @@ def volume_problem(volume: Volume, kind: str) -> str | None:
         return "it has the marker files of both kinds of drive"
     if kind == BOOT and not re.search(r"^Board-ID:\s*RP2350\s*$", text, re.M):
         return "INFO_UF2.TXT is not from an RP2350"
-    if kind == DRIVE and not re.search(r"^Board ID:\s*%s\s*$" % BOARD, text, re.M):
-        return "boot_out.txt is not from a Waveshare RP2350-Plus"
+    if kind == DRIVE and release_board(text) not in (BOARD, PICO2W):
+        return "boot_out.txt is not from a supported RP2350 board"
     if not volume.usb:
         return "it is not a USB drive"
     if not volume.fat:
@@ -350,6 +377,9 @@ def boot_out_problem(text: str, release: Release) -> str | None:
     want, got = uf2_version(release.uf2), (text.splitlines() or [""])[0].strip()
     if want is None:
         return "the UF2 has no readable CircuitPython build identification"
+    board = release_board(text)
+    if board != release.manifest.board:
+        return "the board is %s, but the copied UF2 is for %s" % (board or "unknown", release.manifest.board)
     return None if got == want else "the box runs %r, not %r" % (got, want)
 
 
@@ -406,6 +436,7 @@ print("FACT", "mixer", _e.hw.mixer_bytes)
 print("FACT", "recoveries", hasattr(_e.hw.out, "dma_refill_recoveries"))
 print("FACT", "serial", getattr(_e.hw, "serial", None))
 '''
+VERSION_FACTS = 'import os\nprint("FACT version", os.uname().version)\n'
 
 
 def fact_problems(printed: str, circuitpython: str, serial: str | None = None) -> list[str]:
@@ -455,10 +486,12 @@ def box_number(text: str) -> int | None:
 
 
 def log_row(box: int, commit: str, when: datetime.datetime, failed: tuple[str, str] | None,
-            board_id: str | None, serial: str | None = None) -> list[str]:
+            board_id: str | None, serial: str | None = None, board: str = "", uf2_sha256: str = "",
+            result: str | None = None) -> list[str]:
     step, note = failed or ("", "")
-    return [str(box), commit[:12], when.isoformat(timespec="seconds"), "FAIL" if failed else "PASS", step,
-            " ".join(note.split()), board_id or "", serial or ""]
+    return [str(box), commit[:12], when.isoformat(timespec="seconds"),
+            result or ("FAIL" if failed else "PASS"), step, " ".join(note.split()),
+            board_id or "", serial or "", board, uf2_sha256]
 
 
 def already_passed(rows: list[dict[str, str]], box: int) -> bool:
@@ -500,15 +533,20 @@ def read_log(path: str) -> list[dict[str, str]]:
         return []
     with open(path, newline="", encoding="utf-8") as f:
         reader = csv.DictReader(f, restval="")
-        if reader.fieldnames != LOG_COLUMNS:
+        if reader.fieldnames not in (OLD_LOG_COLUMNS, LOG_COLUMNS):
             raise Stop("%s is not a box log from this version of the tool" % path, "Give another file with --log.")
-        return list(reader)
+        return [{name: row.get(name, "") for name in LOG_COLUMNS} for row in reader]
 
 
 def start_log(path: str) -> None:
     """Make sure the log can be written before any box is touched."""
-    read_log(path)
+    rows = read_log(path)
     try:
+        if os.path.exists(path) and os.path.getsize(path):
+            with open(path, newline="", encoding="utf-8") as f:
+                old = csv.reader(f).__next__()
+            if old == OLD_LOG_COLUMNS:
+                rewrite_log(path, rows)
         with open(path, "a", newline="", encoding="utf-8") as f:
             if f.tell() == 0:
                 csv.writer(f).writerow(LOG_COLUMNS)
@@ -521,6 +559,23 @@ def add_row(path: str, row: list[str]) -> None:
         csv.writer(f).writerow(row)
         f.flush()
         os.fsync(f.fileno())
+
+
+def rewrite_log(path: str, rows: list[dict[str, str]]) -> None:
+    """Replace the CSV only after a complete new copy has been synced."""
+    folder = os.path.dirname(os.path.abspath(path))
+    fd, temporary = tempfile.mkstemp(prefix=".box-log-", dir=folder, text=True)
+    try:
+        with os.fdopen(fd, "w", newline="", encoding="utf-8") as f:
+            writer = csv.DictWriter(f, fieldnames=LOG_COLUMNS)
+            writer.writeheader()
+            writer.writerows(rows)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(temporary, path)
+    finally:
+        if os.path.exists(temporary):
+            os.unlink(temporary)
 
 
 LETTERS = {"P": ("####.", "#...#", "####.", "#....", "#...."), "A": (".###.", "#...#", "#####", "#...#", "#...#"),
@@ -731,6 +786,15 @@ class Mac:
         except (OSError, serial.SerialException, SystemExit) as problem:
             return "no answer: %s" % problem
 
+    def version(self, port: str) -> str:
+        """Read only the firmware version, safe on a Pico without box hardware."""
+        import serial
+        try:
+            with box_check.open_port(port) as box:
+                return box_check.check(box, VERSION_FACTS, seconds=30, runner='\nprint("DONE 1")\n')
+        except (OSError, serial.SerialException, SystemExit) as problem:
+            return "no answer: %s" % problem
+
     def run_check(self, port: str, hands: bool) -> tuple[int, str]:
         """Run box_check.py, showing its lines as they come. Returns (exit code, everything it printed)."""
         command = [sys.executable, "-u", os.path.join(HERE, "box_check.py")] + (["--hands"] if hands else []) + [port]
@@ -890,7 +954,7 @@ def copy_firmware(mac: Mac, release: Release, volume: Volume) -> None:
                    "Unplug, hold BOOT while plugging in, and start this box over.")
 
 
-def open_circuitpy(mac: Mac) -> Volume:
+def open_circuitpy(mac: Mac, bare: bool = False) -> Volume:
     """Wait for CIRCUITPY. A box that had our boot.py already starts with it hidden, and says so by its serial port."""
     mac.say("Waiting for the box to restart...")
 
@@ -904,6 +968,9 @@ def open_circuitpy(mac: Mac) -> Volume:
         seen = wait_for(mac, look, 10)
     if seen and seen[0]:
         return seen[0]
+    if bare:
+        raise Stop("CIRCUITPY is hidden on this bare Pico", "Hold BOOTSEL while plugging it in to re-flash. "
+                   "The drive files must be copied before boot.py hides CIRCUITPY.")
     mac.say("CIRCUITPY is hidden. Unplug the box, hold MUTE, plug it in, and let go when you see CIRCUITPY.")
     mac.say("Waiting for the CIRCUITPY drive (5 minutes)...")
     volume = wait_for(mac, lambda: find_drive(mac.volumes(), mac.ports(), DRIVE), 300)
@@ -913,17 +980,21 @@ def open_circuitpy(mac: Mac) -> Volume:
 
 
 def copy_files(mac: Mac, volume: Volume, plan: dict[str, bytes], keep: str | None = None) -> None:
-    """keep: a folder on this Mac where stray code may be moved, after a yes. None: stray code stops the box."""
+    """Back up unknown drive files before replacing the release. Never discard recordings."""
     number = mac.is_drive(volume)
     top = guarded(mac, volume, DRIVE, number)
     try:
-        stray = find_stray_code(top, plan)
-        if stray and keep and mac.yes("CIRCUITPY has code that is not from this release: %s. Move it to %s on this "
+        stray = find_unknown_files(top, plan)
+        if stray and keep and mac.yes("CIRCUITPY has files that are not from this release: %s. Move it to %s on this "
                                       "Mac and go on?" % (", ".join(stray), keep)):
             move_off(mac, volume, number, stray, keep)
-        stop_on_stray_code(top, plan)
+        if stray:
+            remaining = find_unknown_files(top, plan)
+            if remaining:
+                raise Stop("CIRCUITPY has files that are not from this release: %s" % ", ".join(remaining),
+                           "Start over and say yes to backing them up, or move them off the drive by hand.")
         remove_lib_box(mac, volume, number)
-        for path, data in sorted(plan.items()):
+        for path, data in sorted(plan.items(), key=lambda item: (item[0] == "code.py", item[0])):
             target = guarded(mac, volume, DRIVE, number, safe_path(path))
             if on_drive(target) == (len(data), sha256(data)):
                 continue                    # already right: a rerun writes only what is not
@@ -940,6 +1011,28 @@ def find_stray_code(top: str, plan: dict[str, bytes]) -> list[str]:
     except OSError as problem:
         raise Stop("Could not read all of CIRCUITPY: %s" % problem,
                    "Unplug, hold MUTE while plugging in, and start this box over.") from problem
+
+
+def find_unknown_files(top: str, plan: dict[str, bytes]) -> list[str]:
+    try:
+        paths = list_drive(top)
+    except OSError as problem:
+        raise Stop("Could not read all of CIRCUITPY: %s" % problem,
+                   "Unplug, hold MUTE while plugging in, and start this box over.") from problem
+    planned = {path.lower() for path in plan}
+    folders = {part.lower() for path in plan for part in
+               ("/".join(path.split("/")[:n]) for n in range(1, len(path.split("/"))))}
+    unknown = []
+    for path in paths:
+        clean = path.rstrip("/")
+        low = clean.lower()
+        if low == "boot_out.txt" or low == "lib/box" or low.startswith("lib/box/"):
+            continue
+        if low in planned or (path.endswith("/") and low in folders):
+            continue
+        if not any(clean.startswith(parent + "/") for parent in unknown):
+            unknown.append(clean)
+    return unknown
 
 
 def move_off(mac: Mac, volume: Volume, number: int | None, stray: list[str], keep: str) -> None:
@@ -968,6 +1061,7 @@ def move_off(mac: Mac, volume: Volume, number: int | None, stray: list[str], kee
                 f.flush()
                 os.fsync(f.fileno())
         if is_dir:
+            os.makedirs(target, exist_ok=True)
             copied = read_tree(target)
         else:
             with open(target, "rb") as f:
@@ -1079,11 +1173,7 @@ def running_box(mac: Mac, port: Port) -> Port:
 def check_box(mac: Mac, release: Release, port: Port, mark: Callable[[str], None], shoulder_keys: bool,
               serial: str | None) -> None:
     mark("firmware check")
-    port = running_box(mac, port)
-    mac.say("Asking the box what it is running...")
-    problems = fact_problems(mac.facts(port.device), release.manifest.circuitpython, serial)
-    if problems:
-        raise Stop("; ".join(problems), "Start this box over. If it fails again, put it aside.")
+    check_version(mac, release, port, serial)
     mark("engine check")
     mac.sleep(8)
     port = running_box(mac, port)
@@ -1113,9 +1203,17 @@ def check_box(mac: Mac, release: Release, port: Port, mark: Callable[[str], None
         raise Stop("The sound is not right", "Check the sound board's wires and the plug, then start this box over.")
 
 
+def check_version(mac: Mac, release: Release, port: Port, serial: str | None) -> None:
+    port = running_box(mac, port)
+    mac.say("Asking the box what it is running...")
+    problems = fact_problems(mac.facts(port.device), release.manifest.circuitpython, serial)
+    if problems:
+        raise Stop("; ".join(problems), "Start this box over. If it fails again, put it aside.")
+
+
 def do_box(mac: Mac, release: Release, box: int, rows: list[dict[str, str]], shoulder_keys: bool,
            now: Callable[[], datetime.datetime], record: Callable[[list[str]], None] | None,
-           keep: str | None = None) -> list[str]:
+           keep: str | None = None, bare: bool = False) -> list[str]:
     """Take one box from start to finish. Returns its row for the log. record writes a row in the log at once, for the
     moment before a burn; None is --no-serial. keep: where stray code on the drive may be moved, after a yes."""
     at, board_id, failed, next_step = ["start"], None, None, ""
@@ -1127,7 +1225,7 @@ def do_box(mac: Mac, release: Release, box: int, rows: list[dict[str, str]], sho
     def claim() -> None:
         nonlocal burned
         row = log_row(box, release.manifest.commit, now(), ("serial number", "burning"), board_id,
-                      box_serial.serialno.name(box))
+                      box_serial.serialno.name(box), release.manifest.board, release.manifest.sha256)
         row[3] = "BURNING"
         record(row)
         burned = box_serial.serialno.name(box)
@@ -1153,7 +1251,7 @@ def do_box(mac: Mac, release: Release, box: int, rows: list[dict[str, str]], sho
         mark("firmware")
         copy_firmware(mac, release, boot)
         mark("CIRCUITPY drive")
-        volume = open_circuitpy(mac)
+        volume = open_circuitpy(mac, bare)
         uid = board_uid(volume.boot_out)
         if not uid:
             raise Stop("CIRCUITPY did not report a chip number", "Start this box over. If it happens again, put the box aside.")
@@ -1174,6 +1272,21 @@ def do_box(mac: Mac, release: Release, box: int, rows: list[dict[str, str]], sho
         mac.say("Reading them back...")
         volume = verify_files(mac, volume, release.files)
         mac.say("All %d files are right." % len(release.files))
+        if bare:
+            mark("firmware check")
+            ports = board_ports(mac.ports())
+            if len(ports) != 1 or same_board(board_id, ports[0].serial) is not True:
+                raise Stop("No matching serial port for this Pico", "Check the USB cable and start over.")
+            answer = mac.version(ports[0].device)
+            version = re.search(r"^FACT version (.*)$", answer, re.M)
+            if not version or not re.match(re.escape(release.manifest.circuitpython) + r"(?![0-9.])",
+                                            version.group(1)):
+                raise Stop("The Pico did not report CircuitPython %s over serial" % release.manifest.circuitpython,
+                           "Hold BOOTSEL while plugging it in, then re-flash.")
+            mac.say("FLASHED-UNCHECKED. Fit this Pico to its PCB, then run --check-only.")
+            mac.say("To re-flash a bare Pico, hold BOOTSEL while plugging it in.")
+            return log_row(box, release.manifest.commit, now(), None, board_id, burned,
+                           release.manifest.board, release.manifest.sha256, "FLASHED-UNCHECKED")
         mark("replug")
         port = replug(mac, volume)
         if same_board(board_id, port.serial) is not True:
@@ -1186,8 +1299,11 @@ def do_box(mac: Mac, release: Release, box: int, rows: list[dict[str, str]], sho
     except Exception as problem:            # anything unforeseen is a FAIL with a row, never a lost box
         failed = (at[0], "%s: %s" % (type(problem).__name__, problem))
         next_step = "Start this box over. If it happens again, put the box aside."
+    if bare and "BOOTSEL" not in next_step:
+        next_step += " Hold BOOTSEL while plugging it in to re-flash."
     report(mac, box, failed, next_step)
-    return log_row(box, release.manifest.commit, now(), failed, board_id, burned)
+    return log_row(box, release.manifest.commit, now(), failed, board_id, burned,
+                   release.manifest.board, release.manifest.sha256)
 
 
 def report(mac: Mac, box: int, failed: tuple[str, str] | None, next_step: str) -> None:
@@ -1205,6 +1321,36 @@ def report(mac: Mac, box: int, failed: tuple[str, str] | None, next_step: str) -
     mac.say("=" * 64)
 
 
+def check_only(mac: Mac, release: Release, box: int, rows: list[dict[str, str]],
+               shoulder_keys: bool, when: datetime.datetime) -> tuple[int, list[dict[str, str]]]:
+    """Check a fitted PCB and replace its matching FLASHED-UNCHECKED log row."""
+    drive, port = only_one_box(mac.volumes(), mac.ports())
+    if not port or not port.serial or port.product != box_check.BOX_NAME:
+        raise Stop("No running 313 Box serial port", "Plug in the fitted box and run --check-only again.")
+    if drive and release_board(drive.boot_out) != release.manifest.board:
+        raise Stop("The board does not match the selected UF2", "Choose the right --board.")
+    matches = [i for i, row in enumerate(rows) if row["box"] == str(box) and
+               row["board_id"].upper() == port.serial.upper() and row["result"] == "FLASHED-UNCHECKED"]
+    if not matches:
+        raise Stop("No FLASHED-UNCHECKED row for this box and chip", "Use the box number and log from the flash run.")
+    index = matches[-1]
+    row = rows[index]
+    if ((row["board"] and row["board"] != release.manifest.board) or
+            (row["uf2_sha256"] and row["uf2_sha256"] != release.manifest.sha256)):
+        raise Stop("The release does not match this box's flash log", "Use the release that was flashed onto it.")
+    at, failed, next_step = ["firmware check"], None, ""
+    try:
+        check_box(mac, release, port, lambda step: at.__setitem__(0, step), shoulder_keys, row["serial"] or None)
+    except Stop as stop:
+        failed, next_step = (at[0], stop.what), stop.next_step
+    except (KeyboardInterrupt, Exception) as problem:
+        failed, next_step = (at[0], str(problem)), "Fix this box, then run --check-only again."
+    report(mac, box, failed, next_step)
+    row.update(zip(LOG_COLUMNS, log_row(box, release.manifest.commit, when, failed, port.serial,
+                                        row["serial"], release.manifest.board, release.manifest.sha256)))
+    return (1 if failed else 0), rows
+
+
 # ---------------------------------------------------------------- the command
 
 def describe_release(release: Release) -> str:
@@ -1215,11 +1361,13 @@ def describe_release(release: Release) -> str:
                sum(map(len, release.files.values())) // 1024))
 
 
-def dry_run(mac: Mac, release: Release, log: str, rows: list[dict[str, str]], with_serial: bool) -> int:
+def dry_run(mac: Mac, release: Release, log: str, rows: list[dict[str, str]], with_serial: bool,
+            bare: bool = False, check_only_mode: bool = False) -> int:
     """Say what is plugged in and what each step would do. Reads drives' names and marker files, writes nothing,
     and opens no serial port."""
     mac.say("DRY RUN: nothing is written, and no box is restarted.")
     mac.say(describe_release(release))
+    mac.say("Board image: %s" % release.manifest.board)
     mac.say()
     try:
         ports = mac.ports()
@@ -1244,19 +1392,27 @@ def dry_run(mac: Mac, release: Release, log: str, rows: list[dict[str, str]], wi
         mac.say("  NEXT: %s" % stop.next_step)
     mac.say()
     mac.say("For each box it would:")
-    steps = ["ask for the box number, and add a row to %s (%d rows now)" % (log, len(rows)),
+    if check_only_mode:
+        steps = ["find the fitted box and its FLASHED-UNCHECKED row in %s" % log,
+                 "check the firmware version over serial and run box_check.py",
+                 "run box_check.py --hands, then ask about the screen and headphones",
+                 "update that serial's row to PASS or FAIL"]
+    else:
+        steps = ["ask for the box number, and add a row to %s (%d rows now)" % (log, len(rows)),
              "find the RP2350 drive: restart a running box into it, or ask for BOOT + plug in",
              "burn the serial number (313-001 for box 1) into the chip for good, if it has none" if with_serial
              else "leave the chip's serial number alone (--no-serial)",
              "copy %s (%d KB) to RP2350 and wait for the restart" % (release.manifest.firmware,
                                                                    len(release.uf2) // 1024),
-             "wait for CIRCUITPY, or ask for MUTE + plug in, and check boot_out.txt",
-             "remove lib/box from CIRCUITPY if it is there, and nothing else",
+             "wait for CIRCUITPY and check that its board matches the copied UF2",
+             "back up unknown drive files, including sounds, before removing them",
+             "remove lib/box from CIRCUITPY if it is there",
              "copy %d files to CIRCUITPY and read each back by size and sha256" % len(release.files),
-             "eject, ask for an unplug and a replug, and see both",
-             "ask the box what firmware it runs, then run box_check.py",
-             "run box_check.py --hands, then ask about the screen and the headphones",
-             "print PASS or FAIL with the next step"]
+             *( ["check the firmware version over serial and log FLASHED-UNCHECKED; stop before PCB tests"] if bare else
+                ["eject, ask for an unplug and a replug, and see both",
+                 "ask the box what firmware it runs, then run box_check.py",
+                 "run box_check.py --hands, then ask about the screen and the headphones",
+                 "print PASS or FAIL with the next step"])]
     for n, step in enumerate(steps, 1):
         mac.say("  %2d. %s" % (n, step))
     mac.say()
@@ -1283,18 +1439,33 @@ def main(argv: list[str] | None = None, mac: Mac | None = None) -> int:
     parser.add_argument("--log", help="the CSV file (default: box-log.csv beside the release)")
     parser.add_argument("--shoulder-keys", action="store_true", help="the boxes have SHIFT and LIVE keys: test them")
     parser.add_argument("--no-serial", action="store_true", help="do not burn or check serial numbers")
+    parser.add_argument("--board", choices=tuple(BOARD_CHOICES), help="board to flash: pico2 uses the plus UF2")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--bare", action="store_true", help="flash a Pico before it is fitted to a PCB")
+    mode.add_argument("--check-only", action="store_true", help="check a previously flashed Pico after PCB assembly")
     parser.add_argument("--dry-run", action="store_true", help="show the steps and write nothing")
     args = parser.parse_args(argv)
     mac = mac or Mac()
     log = args.log or default_log(args.release)
     try:
         try:
-            release = load_release(args.release, args.lib)
+            names = (os.listdir(args.release) if os.path.isdir(args.release) else [])
+            multiple = len([n for n in names if re.fullmatch(r"313box-.*\.uf2", n)]) > 1
+            detected = (next((release_board(v.boot_out) for v in mac.volumes()
+                              if release_board(v.boot_out)), None) if multiple and not args.board else None)
+            board = args.board or detected
+            release = load_release(args.release, args.lib, board)
+            if args.board and multiple:
+                seen = next((release_board(v.boot_out) for v in mac.volumes()
+                             if release_board(v.boot_out)), None)
+                if seen and seen != release.manifest.board:
+                    raise Stop("This board is %s, but --board %s selects %s" %
+                               (seen, args.board, release.manifest.board), "Choose the matching --board.")
         except OSError as problem:
             raise Stop("The release or the lib folder cannot be read: %s" % problem, "Check both folders.") from problem
         if args.dry_run:
-            return dry_run(mac, release, log, read_log(log), not args.no_serial)
-        if not args.no_serial and not mac.has_picotool():
+            return dry_run(mac, release, log, read_log(log), not args.no_serial, args.bare, args.check_only)
+        if not args.no_serial and not args.check_only and not mac.has_picotool():
             raise Stop("picotool is not installed", "brew install picotool, or use --no-serial.")
         start_log(log)
         mac.ports()
@@ -1328,15 +1499,29 @@ def main(argv: list[str] | None = None, mac: Mac | None = None) -> int:
         except Stop as stop:
             mac.say("STOP: %s\nNEXT: %s" % (stop.what, stop.next_step))
             return 1
+        if args.check_only:
+            try:
+                result, rows = check_only(mac, release, box, rows, args.shoulder_keys,
+                                          datetime.datetime.now().astimezone())
+                rewrite_log(log, rows)
+            except Stop as stop:
+                mac.say("STOP: %s\nNEXT: %s" % (stop.what, stop.next_step))
+                last = 1
+                continue
+            except OSError as problem:
+                mac.say("STOP: The log could not be updated: %s" % problem)
+                return 1
+            last = result
+            continue
         row = do_box(mac, release, box, rows, args.shoulder_keys, lambda: datetime.datetime.now().astimezone(),
                      None if args.no_serial else lambda burning: add_row(log, burning),
-                     moved_off_folder(log, box, datetime.datetime.now()))
+                     moved_off_folder(log, box, datetime.datetime.now()), args.bare)
         try:
             add_row(log, row)
         except OSError as problem:
             mac.say("The log could not be written (%s). Write this down: %s" % (problem, ",".join(row)))
             return 1
-        last = 0 if row[3] == "PASS" else 1
+        last = 0 if row[3] in ("PASS", "FLASHED-UNCHECKED") else 1
 
 
 if __name__ == "__main__":
