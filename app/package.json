@@ -6,24 +6,27 @@
   "description": "Web app (PWA) for programming the 313 Box from a Chromebook over Web Serial",
   "scripts": {
     "dev": "vite",
-    "build": "node scripts/cheatsheet.mjs && tsc --noEmit && tsc --noEmit -p api && vite build",
+    "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "test": "node scripts/cheatsheet.mjs && vitest run",
-    "typecheck": "node scripts/cheatsheet.mjs && tsc --noEmit && tsc --noEmit -p api"
+    "test": "vitest run",
+    "e2e": "node e2e/missions.mjs && node e2e/handover.mjs",
+    "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "^1.10.0",
     "@codemirror/autocomplete": "^6.20.4",
     "@codemirror/lang-python": "^6.2.1",
+    "@codemirror/language": "^6.13.1",
     "@codemirror/state": "^6.5.2",
     "@codemirror/view": "^6.43.15",
-    "@upstash/redis": "^1.41.0",
+    "@lezer/highlight": "^1.2.5",
     "codemirror": "^6.0.2",
-    "preact": "10.29.8"
+    "preact": "10.29.8",
+    "pyodide": "0.29.5"
   },
   "devDependencies": {
     "@preact/preset-vite": "2.10.6",
     "@types/node": "^26.6.6",
+    "playwright-core": "1.56.1",
     "typescript": "5.9.3",
     "vite": "7.3.7",
     "vitest": "3.2.7"

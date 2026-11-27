@@ -13,11 +13,11 @@
   <header>
     <div class="eyebrow">Lesson 8 · your turn</div>
     <h1>Make it yours with AI</h1>
-    <p class="lede">Your team's box starts out the same as every other box. It should not end that way. The AI panel on the Code page of 313 Studio can write code for your box, and you decide what it should do. Here is how to work with it, and a menu of things to build.</p>
+    <p class="lede">Your team's box starts out the same as every other box. It should not end that way. Your team's AI chat can write code for your box, and you decide what it should do. The Code page of 313 Studio makes the prompt for it. Here is how to work with it, and a menu of things to build.</p>
   </header>
 
-  <section class="stage" aria-label="The loop for working with an AI helper">
-    <canvas id="cv" role="img" aria-label="A loop of five steps: ask, read the changes, run it on the box, try to break it, keep it or go back."></canvas>
+  <section class="stage" aria-label="The loop for working with your team's AI chat">
+    <canvas id="cv" role="img" aria-label="A loop of six steps: ask, copy the prompt, paste the code back, read the changes, run it on the box, keep it or go back."></canvas>
     <p id="tip" class="note" style="padding:10px 4px 2px;min-height:3.2em"></p>
   </section>
 
@@ -26,11 +26,12 @@
       <h2>Rules of the road</h2>
       <ol>
         <li><b>Ask for one thing.</b> Say when it should happen and what should happen.</li>
-        <li><b>Read the changes before you accept.</b> Green lines are new. Red lines are going away. If you cannot say what a line does, select it and press "Explain the selected lines".</li>
+        <li><b>Paste back only the code.</b> Use the copy button on the whole code block. Leave the chat text out.</li>
+        <li><b>Read the changes before you accept.</b> Green lines are new. Red lines are going away. If you cannot say what a line does, select it, pick "Explain the selected lines" and copy that prompt.</li>
         <li><b>The box is the judge.</b> An AI can be wrong and still sound sure. Run it. Try to break it.</li>
         <li><b>You can always go back.</b> "Back to last working" undoes a bad change.</li>
         <li><b>Keep private things private.</b> No names, addresses or passwords in anything you ask an AI.</li>
-        <li><b>Own it.</b> The AI log shows what you asked. Be ready to explain every line your box runs.</li>
+        <li><b>Own it.</b> The AI log shows every prompt you copied and every answer you accepted. Be ready to explain every line your box runs.</li>
       </ol>
     </div>
     <div>
@@ -41,13 +42,13 @@
         <tr><td>Fix it.</td><td>My code should show the tempo, but the screen stays blank. Find out why.</td></tr>
         <tr><td>Add effects and a light show and a game.</td><td>One of those. Then the next, after the first one works.</td></tr>
       </table></div>
-      <p class="note" style="margin-top:10px">The AI is told the box's commands, but it can still make things up. If your box says a command does not exist, believe the box.</p>
+      <p class="note" style="margin-top:10px">The prompt tells the AI chat the box's commands, but it can still make things up. If your box says a command does not exist, believe the box.</p>
     </div>
   </section>
 
   <section>
     <h2>Build an ask</h2>
-    <p class="lede">Every good ask has a "when" and a "then". Pick one of each, copy the sentence, and paste it into the AI panel on the Code page. Then change the words to make it yours.</p>
+    <p class="lede">Every good ask has a "when" and a "then". Pick one of each, copy the sentence, and paste it into "What do you want?" on the Code page. Change the words to make it yours. Then press "Copy prompt for your team's AI chat".</p>
   </section>
   <section class="controls" aria-label="Ask builder">
     <div class="group">
@@ -68,8 +69,8 @@
   <section>
     <h2>The menu</h2>
     <p class="lede">Twenty things teams can build. Start with a level 1, get it working, then reach. Mix two ideas and you have something nobody else has.</p>
-    <p class="lede">Want a whole product, not one feature? The Box page in 313 Studio has twelve idea sparks, each with a first ask.</p>
-    <p class="note" style="margin-top:8px">Good to know first: on a new box, a shake makes a new beat, and swipes change the tempo and pattern. To use one for your own idea, set it to "none" on the Moves page (shake) or the Hand page (swipes). A new box has one pattern, so "next pattern" does nothing until you make a second one.</p>
+    <p class="lede">Want a whole product, not one feature? The Box page in 313 Studio has idea sparks, each with a first ask.</p>
+    <p class="note" style="margin-top:8px">Good to know first: on a new box every knob already has a job. To use one for your own idea, set it to "Nothing" in Controls, then Knobs. A new box has one pattern, so "next pattern" does nothing until you make a second one.</p>
   </section>
   <section class="controls" aria-label="Filter the menu">
     <div class="group" style="grid-column: 1 / -1">
@@ -81,11 +82,10 @@
 
   <div class="try">
     <h3>Three ways to test the AI itself</h3>
-    <p class="note">Your team may only get a set number of asks a day, so spend these on purpose.</p>
     <ol>
       <li><b>Ask twice.</b> Ask for the same thing in different words. Compare the two answers. Which one is easier to read?</li>
       <li><b>Ask for the impossible.</b> Ask it to play a song from the internet. The box cannot do that. What does the AI do? Does its code work?</li>
-      <li><b>Break it, then ask.</b> Spell a command wrong on purpose and run it. Read the error. Then use the fix button on the error card. Did it find your mistake?</li>
+      <li><b>Break it, then ask.</b> Spell a command wrong on purpose and run it. Read the error. Then press "Fix my error" and copy that prompt. Did it find your mistake?</li>
     </ol>
   </div>
   <nav class="pager" id="pager" aria-label="Previous and next lesson"></nav>
@@ -93,15 +93,16 @@
 <script src="lesson.js"></script>
 <script>
 var LOOP = [
-  ['ASK', 'Say one thing you want: when it happens, and what happens.'],
-  ['READ THE CHANGES', 'Green lines are added, red lines are removed. Do not accept what you have not read.'],
-  ['RUN IT ON THE BOX', 'Press Run. The box is the only judge that counts.'],
-  ['TRY TO BREAK IT', 'Press it twice. Press it fast. Try it while the beat plays. Bugs hide in the things you did not plan for.'],
-  ['KEEP IT OR GO BACK', 'It works: keep it and ask for the next thing. It does not: press "Back to last working" and ask in a different way.']
+  ['ASK', 'Type one thing in "What do you want?": when it happens, and what happens.'],
+  ['COPY PROMPT', 'Press "Copy prompt for your team\'s AI chat". Paste it into the chat. No real names.'],
+  ['PASTE CODE', 'Copy only the code block from the answer. Put it in "Paste the answer here".'],
+  ['READ THE CHANGES', 'Press "Show the changes". Green lines are added, red lines are removed. Do not accept what you have not read.'],
+  ['RUN ON BOX', 'Press "Accept changes", then Run on box. Press it twice, press it fast. The box is the only judge that counts.'],
+  ['KEEP OR GO BACK', 'It works: keep it and ask for the next thing. It does not: press "Back to last working" and ask in a different way.']
 ];
 var WHENS = [
   'When I hit pad 16 (the top right pad)', 'When I hit pad 13', 'When I let go of a pad', 'When the box starts',
-  'When I shake the box', 'When I swipe my hand up over the window'
+  'When I hold pad 1 and hit pad 2', 'Each time the beat comes back to step 0'
 ];
 var THENS = [
   'play the clap sound', 'show DROP! on the screen', 'start the beat if it is stopped, or stop it if it is playing',
@@ -111,22 +112,22 @@ var THENS = [
 // area, level (1 easy, 3 hard), title, what it is, an ask to start from. Every ask only needs what docs/box-api.md offers.
 var IDEAS = [
   ['Sound', 1, 'Your own kick', 'Change the kick until it sounds like yours. Lesson 1 shows what the numbers do.', 'When the box starts, set the kick to pitch 48, decay 0.5 seconds and volume 0.9.'],
-  ['Sound', 2, 'A kick you bend with your hand', 'Move your hand over the window while the beat plays. The kick slides up and down.', '20 times a second, set the kick pitch from how close my hand is to the window: 45 Hz when far, 90 Hz when close.'],
-  ['Sound', 2, 'Tilt to brighten', 'Lean the box to open up the hi-hats.', '20 times a second, set the tone of the hat_closed and hat_open sounds from the left and right tilt: dull when tilted left, bright when tilted right.'],
+  ['Sound', 2, 'A kick you bend with a knob', 'Turn the FX knob while the beat plays. The kick slides up and down.', '20 times a second, set the kick pitch from the FX knob: 45 Hz all the way down, 90 Hz all the way up.'],
+  ['Sound', 2, 'Hold to brighten', 'Hold one pad to open up the hi-hats. Let go and they turn dull again.', 'While I hold pad 14, make the tone of the hat_closed and hat_open sounds bright. When I let go, make it dull again.'],
   ['Sound', 3, 'Never the same twice', 'Each kick comes out a little different, so the beat sounds less like a machine.', 'Each time pad 1 is hit, give the kick a slightly different pitch, between 50 and 60 Hz, ready for its next hit.'],
   ['Beat', 1, 'A stop button of your own', 'One pad starts and stops the whole beat.', 'When I hit pad 13, start the beat if it is stopped, or stop it if it is playing.'],
   ['Beat', 2, 'Random fill', 'One hit adds surprise snares. The next hit takes them away.', 'When I hit pad 14, turn on the snare at 3 random steps between 12 and 15. The next time I hit it, turn those same steps off again.'],
-  ['Beat', 2, 'Swing with a lean', 'Tip the box back for a lazy feel, forward for a tight one.', '20 times a second, set the beat swing from the forward and back tilt, between 0 and 0.5.'],
+  ['Beat', 2, 'Swing on a knob', 'Turn a knob down for a tight feel, up for a lazy one.', '20 times a second, set the beat swing from the DECAY knob, between 0 and 0.5.'],
   ['Beat', 3, 'Build-up', 'The beat speeds up bar by bar until you reset it.', 'Check 20 times a second. Each time the beat comes back to step 0, make the tempo 3 BPM faster, up to 170. When I hit pad 15, set the tempo back to 120.'],
   ['Beat', 3, 'A song, not a loop', 'Make a second pattern first. Then the box switches between the two by itself.', 'Check 20 times a second and count how many times the beat has come back to step 0. Play pattern 0 for 4 bars, then pattern 1 for 2 bars, then repeat.'],
   ['Screen', 1, 'Name every hit', 'The screen shows which sound you just played.', 'When a pad is hit, show the name of the sound on that pad on the screen.'],
   ['Screen', 2, 'Tempo meter', 'See the tempo whenever it changes.', 'Check 20 times a second. Whenever the tempo is different from last time, show the new tempo on the screen.'],
   ['Screen', 2, 'Team shout-out', 'A message that only appears on the big moment.', 'When I hit pad 16, show our team name on the screen.'],
-  ['Moves', 1, 'Your own shake', 'A shake already makes a new beat. Set Shake to "none" on the Moves page first, then give it your own job.', 'When I shake the box, show SHAKE on the screen and play the crash sound.'],
-  ['Moves', 2, 'Swipe for a sound', 'Swipes already change the tempo and pattern. Set one to "none" on the Hand page first, then use it your way.', 'When I swipe my hand up over the window, play the cowbell sound and show UP on the screen.'],
-  ['Moves', 3, 'The room is an instrument', 'Cover the window and the whole kit goes dark and quiet.', '20 times a second, read the room light. When it is dark, make every sound quieter and duller. When it is bright, put them back.'],
+  ['Pads', 1, 'Swap a pad', 'Give one pad a new sound as soon as the box turns on.', 'When the box starts, put the cowbell sound on pad 1.'],
+  ['Pads', 2, 'A two-pad combo', 'Hold one pad and hit another for a surprise.', 'When I hit pad 2 while pad 1 is held, play the cymbal sound and show COMBO on the screen.'],
+  ['Pads', 3, 'A secret code', 'Hit the right pads in the right order to unlock a sound.', 'When I hit pads 1, 5, 9 and 13 in that order, show UNLOCKED on the screen and play the cymbal sound. A wrong pad starts the code again.'],
   ['MIDI', 2, 'Play a laptop synth', 'Your pads play notes on a music program over the USB cable. Ask a mentor to turn MIDI on.', 'When a pad is hit, send a MIDI note on. When it is let go, send the note off. Use notes 60, 62, 64, 65, 67, 69, 71, 72 for the bottom two rows.'],
-  ['MIDI', 3, 'Tilt is a knob', 'Lean the box to turn a knob on the laptop.', '20 times a second, send MIDI controller 74 with a value from 0 to 127 that follows the left and right tilt. Only send it when the value changes.'],
+  ['MIDI', 3, 'One pad, one chord', 'Hit one pad and the laptop plays three notes. Ask a mentor to turn MIDI on.', 'When I hit pad 5, send MIDI notes 60, 64 and 67 on. When I let go of pad 5, send all three off.'],
   ['Under the hood', 2, 'How fast is my code?', 'Find out how many times a second your code really runs.', 'Count how many times my 20-times-a-second function runs. Once a second, show that count on the screen and start counting again.'],
   ['Under the hood', 3, 'Make less trash', 'Lesson 3 says trash means pauses. Find the trash in your own code.', 'Look at the functions that run many times a second. Find lines that make a new list or new text every time. Rewrite them to reuse things made once at the start, and tell me what you changed.'],
   ['Under the hood', 3, 'Keep your lists short', 'Lesson 3: one list of more than 128 things makes the box pause twice as long.', 'Find any list in my code that could hold more than 100 things. Split it into shorter lists, and tell me what you changed.']
@@ -134,11 +135,11 @@ var IDEAS = [
 
 if (typeof document !== 'undefined') (function () {
   var el = Lab.el, around = 0, area = 'All';
-  // the loop diagram: five stops in a ring and a marker that travels round
+  // the loop diagram: six stops in a ring and a marker that travels round
   var st = Lab.stage(el('cv'), {
-    height: function (W) { return W < 900 ? 300 : 230; },
+    height: function (W) { return W < 900 ? 370 : 230; },
     draw: function (ctx, W, H, C, dt) {
-      around = (around + dt * 0.22) % 5;
+      around = (around + dt * 0.22) % LOOP.length;
       var F = Lab.F, narrow = W < 900, n = LOOP.length, at = Math.floor(around), pts = [];
       for (var i = 0; i < n; i++) {
         if (narrow) pts.push({ x: W / 2, y: 30 + i * 58 });

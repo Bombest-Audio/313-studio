@@ -26,8 +26,7 @@ PROJECT_PATH = "/project.json"
 SENSOR_STREAM_MS = 50       # 20 Hz while the app watches
 MAP_MS = 20                 # 50 Hz knob/tilt mappings
 SCREEN_MS = 100
-SCREEN_LATE_MS = 200     # while the beat plays, the screen waits for a step to be sent (see display.py), but never longer
-SCREEN_GAP_MS = 3        # between steps, send only if the send (at most the screen's budget) ends this long before the next
+SCREEN_GAP_MS = 3        # leave this much time before the next step after a screen send
 # Garbage collection: CircuitPython collects when its heap runs out, wherever the loop is: about 15 ms on the box
 # (measured with tools/bench_screen.py). While the beat plays, collect a little early, in a gap between steps.
 # gcplan.py decides when: it learns from gc.mem_alloc() where CircuitPython collects by itself, because gc.mem_free()
@@ -42,6 +41,7 @@ _mem_alloc = getattr(gc, "mem_alloc", None)
 _gc_collect = gc.collect
 SCREEN_MIRROR_MS = 200   # the app's copy of the screen: at most 5 sends a second (docs/live-link.md)
 SPLASH_PATH = "/splash.bin"  # the boot animation, made by tools/make_splash.py
+SHOULDERS_PATH = "/shoulders"  # there if this box has real SHIFT/LIVE switches: the face-key chords stay off
 LOCKED_TOAST_MS = 2000      # a locked key says LOCKED at most this often
 MIDI_VELOCITY = 100
 TEMPO_NUDGE = 5             # BPM per tempo gesture
@@ -76,7 +76,7 @@ class Engine:
         self.beat.stop()                   # a restart always begins stopped (matters on a computer, where box.beat lives on)
         self.beat.on_change = self._beat_changed
         self.controls = Controls()
-        self.soft_shoulders = SoftShoulders()
+        self.soft_shoulders = SoftShoulders(self._has_shoulders(), self._shoulders_fitted)
         self.controls.locked = self.project["demo_lock"]
         self._send_failed = False          # the last effect send copy could not be made (logged once, not per hit)
         self.playing_notes = {}            # sound name -> (notes, its echo copy's notes), so a re-hit or choke releases cleanly
@@ -104,7 +104,6 @@ class Engine:
         self._next_map = 0
         self._next_stream = 0
         self._next_screen = 0
-        self._screen_due = 0               # when a waiting screen change must be sent, or 0 if none waits
         self._gc_ms = GC_MS                # how long a collection takes here: measured as the box runs
         self._gc_warned = False
         self._gc_plan = GcPlan(GC_FREE_BELOW, GC_CHECK_MS)
@@ -145,6 +144,25 @@ class Engine:
         self.send_hello()
 
     # ---------- setup ----------
+    def _has_shoulders(self):
+        try:
+            with open(self.root + SHOULDERS_PATH) as f:
+                f.read(1)
+            return True
+        except OSError:
+            return False
+
+    def _shoulders_fitted(self):
+        """The first real SHIFT or LIVE press: remember it, so the chords stay off after a restart. Called once.
+        A few bytes, so the main loop barely notices. A read-only drive (recovery mode) only means the box learns
+        again next time."""
+        try:
+            with open(self.root + SHOULDERS_PATH, "w") as f:
+                f.write("fitted\n")
+            self.log("shoulder switches found: the SHIFT and LIVE chords are off on this box")
+        except OSError as e:
+            self.log("shoulder switches found, but could not remember it: %s" % e)
+
     def _load_project(self):
         try:
             with open(self.root + PROJECT_PATH) as f:
@@ -186,6 +204,7 @@ class Engine:
 
     def _boot_done(self):
         """Messages held back during the boot go up now, then the team's on_start. Runs once, right after the boot."""
+        self.knobs.follow_volume_at_boot()
         self.toasts.release(self.clock())
         hooks.fire_start()
 
@@ -426,27 +445,25 @@ class Engine:
         return sorted(events, key=lambda ev: ev[3] if len(ev) > 3 else now)
 
     def _screen(self, now, stepped):
-        """Draw at most every SCREEN_MS (and on every step, so the playhead is never behind), then send it.
-        Sending stops the loop for a few ms, so while the beat plays it happens right after a step fires (the sounds
-        have just started and the next step is as far away as it gets), or between steps when the send fits before
-        the next one. Each send is cut to the screen's budget (view.REFRESH_BUDGET_MS)."""
+        """Draw periodically and on each step. While playing, send only in a gap that fits the estimated cost."""
         if stepped or now >= self._next_screen:
             self._next_screen = now + SCREEN_MS
             self._draw(now, stepped)
         if not self.display.dirty:
             return
-        if not self._screen_due:
-            self._screen_due = now + SCREEN_LATE_MS
-        if (stepped or not self.beat.playing or now >= self._screen_due or getattr(self.display, "fades_only", False)
-                or self._room_before_step(now)):
-            self.display.refresh(now)
-            self._screen_due = 0
+        if self.beat.playing:
+            if not self._room_before_step(self.clock(), 0):
+                return
+            send_ms = self.display.send_ms()
+            now = self.clock()      # Drawing and planning can run background work before the send.
+            if not self._room_before_step(now, send_ms):
+                return
+        self.display.refresh(now)
 
-    def _room_before_step(self, now):
-        """True if a screen send started now ends before the next step is due. Then a change that did not fit the
-        step's send (a takeover wipe, a mode's 16 tiles) goes out in the gap instead of waiting for later steps."""
+    def _room_before_step(self, now, send_ms):
+        """True if a send of send_ms started now ends SCREEN_GAP_MS before the next step is due."""
         due = self.beat.next_at
-        return due is not None and due - now >= view.REFRESH_BUDGET_MS + SCREEN_GAP_MS
+        return due is not None and due - now >= send_ms + SCREEN_GAP_MS
 
     def _play_beat_sounds(self, now):
         """Play the sounds of the steps that are due at `now`. Returns how many fired. A pass of the loop may call
@@ -598,10 +615,10 @@ class Engine:
             if not self.send_midi(MIDI_CC, midi["knob_cc"][i], value):
                 self.knob_cc.forget(i)                         # it did not go out: try again on the next look
 
-    def _knob_turned(self, i, name, raw, shows_fx):
-        """A knob changed a setting (pickup.py)."""
+    def _knob_turned(self, i, name, raw, target, mapped):
+        """Report which knob job changed and whether it came from the project."""
         self.controls.note_used()                              # a held mode key becomes a hold
-        self.link.event("knob", k=name, v=round(raw, 3))
+        self.link.event("knob", k=name, v=round(raw, 3), t=target, mapped=mapped)
         self._knob_seen = (i, self._now)
 
     # ---------- actions: what controls.py asks for ----------
@@ -628,8 +645,10 @@ class Engine:
         n = action[1]
         name = self.project["pads"][n]
         if not name:
+            self._note("EMPTY")
             return
         self.play_sound(name)
+        self._note(view.note_text(name))                        # the sound's name, left of the grid, for 1 s
         if now >= self._flash_until:
             self._flash = set()
         self._flash.add(n)

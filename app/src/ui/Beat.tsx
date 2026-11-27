@@ -1,24 +1,44 @@
-import { useMemo } from 'preact/hooks';
+import { useMemo, useRef, useState } from 'preact/hooks';
 import { STEPS, type Project } from '../project/types';
-import { toggleStep } from '../project/pattern';
-import { starter } from '../project/starter';
+import { clicked, grip, HOLD_MS, shownPattern, type Click, type Hold } from '../project/pattern';
+import { starterFor } from '../project/starter';
 import { STEPS_GOAL, teamSteps } from '../missions/missions';
 
 export { countSteps, toggleStep } from '../project/pattern';
 
-const SHIPPED = starter();
-
 export function Beat(props: {
   project: Project;
   step: number;
+  boxPattern: number | null;        // the pattern the box says it is on; null until it says
   onChange: (path: string, value: unknown) => void;
+  onClickStep: (click: Click) => void;
   onTransport: (action: 'play' | 'stop') => void;
 }) {
   const { beat } = props.project;
-  const pattern = beat.patterns[beat.current] ?? {};
+  // The page follows the box, but the pattern never changes under a hand (Hold in project/pattern.ts).
+  const held = useRef<Hold | null>(null);
+  const [, redraw] = useState(0);                            // a hold that ends may change the pattern on show
+  const shown = shownPattern(beat, props.boxPattern, held.current, performance.now());
+  const pattern = beat.patterns[shown] ?? {};
   const rows = props.project.pads.filter((s, i, all): s is string => !!s && all.indexOf(s) === i).slice(0, 8);
-  const count = useMemo(() => teamSteps(props.project, SHIPPED), [beat.patterns]);
+  const { personality } = props.project;
+  const shipped = useMemo(() => starterFor({ personality }), [personality]);
+  const onBox = props.boxPattern === null || props.boxPattern === shown;      // the playhead is in this pattern
+  const count = useMemo(() => teamSteps(props.project, shipped), [beat.patterns, shipped]);
   const done = count >= STEPS_GOAL;
+
+  const many = beat.patterns.length > 1;
+
+  function hand(part: 'over' | 'keys', on: boolean) {
+    held.current = grip(held.current, shown, part, on, performance.now());
+    if (!on) redraw((n) => n + 1);
+  }
+
+  function toggle(sound: string, step: number) {
+    held.current = clicked(held.current, shown, performance.now());
+    setTimeout(() => redraw((n) => n + 1), HOLD_MS + 50);
+    props.onClickStep({ pattern: shown, sound, step });
+  }
 
   return (
     <>
@@ -44,16 +64,24 @@ export function Beat(props: {
             onInput={(e) => props.onChange('beat.swing', Number((e.target as HTMLInputElement).value))} />
           <b>{Math.round(beat.swing * 100)}%</b>
         </label>
+        <b role="status">{many ? `Pattern ${shown + 1} of ${beat.patterns.length}` : ''}</b>
+        {!onBox && <span class="hint">The box is on pattern {props.boxPattern! + 1}.</span>}
       </div>
-      <div class="steps" role="grid" aria-label={`Pattern ${beat.current + 1}`}>
+      <div
+        class="steps" role="grid" aria-label={`Pattern ${shown + 1}`}
+        onPointerEnter={() => hand('over', true)}
+        onPointerLeave={() => hand('over', false)}
+        onFocusIn={(e) => { if ((e.target as Element).matches(':focus-visible')) hand('keys', true); }}
+        onFocusOut={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) hand('keys', false); }}
+      >
         {rows.map((sound) => [
           <b key={sound}>{sound.replace(/_/g, ' ')}</b>,
           ...Array.from({ length: STEPS }, (_, i) => {
             const on = pattern[sound]?.[i] === 'x';
-            const cls = ['step', Math.floor(i / 4) % 2 ? '' : 'alt', on ? 'on' : '', i === props.step ? 'head' : ''].join(' ');
+            const cls = ['step', Math.floor(i / 4) % 2 ? '' : 'alt', on ? 'on' : '', i === props.step && onBox ? 'head' : ''].join(' ');
             return (
-              <button key={sound + i} class={cls} aria-pressed={on} aria-label={`${sound}, step ${i + 1}`}
-                onClick={() => props.onChange(`beat.patterns.${beat.current}.${sound}`, toggleStep(pattern[sound], i))} />
+              <button key={sound + i} class={cls} aria-pressed={on} aria-label={`${many ? `Pattern ${shown + 1}, ` : ''}${sound}, step ${i + 1}`}
+                onClick={() => toggle(sound, i)} />
             );
           }),
         ])}

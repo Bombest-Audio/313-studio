@@ -9,22 +9,29 @@
   <script src="deck-stage.js"></script>
 </head>
 <body>
-<deck-stage width="1920" height="1080">
+<deck-stage width="1920" height="1080" data-slot="10">
 
-  <section data-label="Title" class="title">
+  <section data-label="Title" data-min="1" class="title">
     <div class="words">
       <p class="kicker">2:00 · Mission 6</p>
       <h1>Sprint:<br>your<br><span class="amber">product</span></h1>
       <p class="sub">Turn your box into something one person would love to use.</p>
     </div>
     <div class="pic" style="background-image:url('../img/bench.webp')"></div>
-    <aside class="notes">The workshops taught the parts. Now each team picks what to build. This block is mission 6.</aside>
+    <aside class="notes">
+      TIME: 1 min
+      SAY: This morning you learned the parts. Now you build one product for one person. At 3:30 someone new will try it. At 5:30 we stop building.
+      DO: Press T to start the timer. Ask each team to put its paper card on the table.
+      EXPECT: Every card is on the table.
+      IF NOT: Lost card? Give out a new one. The team says its three lines again.
+      CUT: Say only the second sentence.
+    </aside>
   </section>
 
-  <section data-label="Read your card" class="split">
+  <section data-label="Read your card" data-min="3" class="split">
     <div class="words">
-      <p class="kicker">First, two minutes</p>
-      <h2>Read your card again</h2>
+      <p class="kicker">On the Box page</p>
+      <h2>Read your card. Type it in.</h2>
       <div class="list"><ul>
         <li>Who it's for</li>
         <li>One person in it</li>
@@ -32,12 +39,72 @@
       </ul></div>
     </div>
     <div class="pic" style="background-image:url('../img/community.webp')"></div>
-    <aside class="notes">The card is on the Box page under "Who it's for", or on paper. Ask each team to say their one person out loud to each other, described, never named.</aside>
+    <aside class="notes">
+      TIME: 3 min
+      SAY: Community lead, read your card out loud to your team. Then open Box and type in the three lines: Who it's for, One person in it, What they need. Describe the person. Do not type a name.
+      DO: Press "Box". Point at "Who it's for", "One person in it" and "What they need".
+      EXPECT: All three lines are filled in on the Box page.
+      IF NOT: A blank line? Ask the team: what would make that person smile? Type the answer.
+      CUT: Type it in now. Skip reading it out loud.
+    </aside>
+  </section>
+
+  <section data-label="Keep your box" data-min="2" class="statement amber-bg">
+    <p class="kicker">Your box card</p>
+    <h2>Keep your box.</h2>
+    <p class="sub">Do not click another card. Pick one sprint ask from your box card.</p>
+    <aside class="notes">
+      TIME: 2 min
+      SAY: You picked your box this morning. Keep it. Clicking another card loads new sounds and new code over yours. Look at your box card. It has three sprint asks. Pick one that helps your person, or write your own.
+      DO: Press "Box" and point at "Pick your box". Do not press a card.
+      EXPECT: Your card says Picked. Each team has circled one ask.
+      IF NOT: No card says Picked? Press your own card. The app asks to replace your project? Press Cancel. A team that wants to switch asks a helper, and exports first.
+      CUT: Say keep your box. Pick an ask later.
+    </aside>
+  </section>
+
+  <section data-label="Plan" data-min="3" class="steps" style="--n:3">
+    <p class="kicker">Plan before you code</p>
+    <h2>One job, one owner, one tester</h2>
+    <ol>
+      <li><b>One job</b>Say the one thing it does for your person.</li>
+      <li><b>Owner</b>Who builds the smallest version that plays?</li>
+      <li><b>Tester</b>Who tries it at 3:30? Not the owner.</li>
+    </ol>
+    <aside class="notes">
+      TIME: 3 min
+      SAY: One job that works beats five that almost work. Say the one thing your box does for your person. Pick an owner who builds it. Pick a tester who did not build it. Write all three on your card.
+      DO: Walk the room. Ask each team for its one job in one sentence.
+      EXPECT: Every team can say its job, its owner and its tester.
+      IF NOT: The job has the word and in it? Keep the first half.
+      CUT: Ask for the one job only.
+    </aside>
+  </section>
+
+  <section data-label="Mission 6" data-min="1" class="mission">
+    <p class="kicker">Mission 6</p>
+    <div class="badge"><span class="num">6</span><h2>Your product</h2></div>
+    <p class="done">Done when your three card lines are filled in and your box is picked. Now build.</p>
+    <aside class="notes">
+      TIME: 1 min
+      SAY: Check for a tick next to mission 6. Then build. Small steps, and press Save to box when something works. We check at 3:30. Go.
+      DO: Count the ticks. Send a helper to any team without one.
+      EXPECT: Every team has six ticks, or knows which one is missing.
+      IF NOT: Read the hint under "Missions". It names the card or the box.
+      CUT: Say go.
+    </aside>
+  </section>
+
+  <section data-label="Extra" data-extra class="statement">
+    <p class="kicker">The lesson ends here</p>
+    <h2>Extra slides</h2>
+    <p class="sub">Use these only if there is time, or to answer a question.</p>
+    <aside class="notes">Stop here. The slides after this one are extra. They have no place in the timing.</aside>
   </section>
 
   <section data-label="Idea sparks" class="list">
     <p class="kicker">On the Box page</p>
-    <h2>Twelve idea sparks</h2>
+    <h2>Eleven idea sparks</h2>
     <div class="list two"><ul>
       <li>Drum box for a crew</li>
       <li>Bass or melody synth</li>
@@ -45,14 +112,13 @@
       <li>Controller for a laptop music app</li>
       <li>Looper or sampler</li>
       <li>DJ effects box</li>
-      <li>Air instrument</li>
+      <li>Hype box</li>
       <li>Practice tool</li>
       <li>Music toy for little kids</li>
-      <li>Hype box</li>
       <li>Neighborhood soundscape</li>
       <li>Beat battle</li>
     </ul></div>
-    <aside class="notes">Each spark says who might use it and which box parts it needs. They are music products, not drum machines only, so every demo can be different.</aside>
+    <aside class="notes">The app shows eleven on our boxes. If it shows Air instrument too, skip that one.</aside>
   </section>
 
   <section data-label="A spark up close" class="split pic-left">
@@ -66,36 +132,38 @@
       </ul></div>
     </div>
     <div class="pic" style="background-image:url('../img/loop.webp')"></div>
-    <aside class="notes">Press "Copy this ask" on a spark and paste it into the helper on the Code page, or into your team's AI chat. Some sparks say what to change first, like setting Shake to "none".</aside>
+    <aside class="notes">Press Copy this ask on a spark. Paste it into What do you want? on the Code page. Then press Copy prompt for your team's AI chat.</aside>
   </section>
 
   <section data-label="Ideas, not settings" class="statement">
     <p class="kicker">Sparks are ideas</p>
     <h2>Nothing changes until you build it.</h2>
     <p class="sub">Mix two sparks. Change one for your person. Or ignore them all.</p>
-    <aside class="notes">Picking a spark does not touch the project. The starting point is the thing that loads code.</aside>
+    <aside class="notes">Picking a spark does not touch the project. Clicking another box card does: it loads new sounds and code.</aside>
   </section>
 
   <section data-label="Starting points" class="list">
-    <p class="kicker">Starting point, on the Box page</p>
-    <h2>Six ways to start</h2>
-    <div class="list two"><ul>
-      <li><b>Beat machine:</b> ships on the box</li>
-      <li><b>Pocket synth:</b> notes, bent by tilt</li>
+    <p class="kicker">More starting points, on the Box page</p>
+    <h2>Other ways to start</h2>
+    <ul>
+      <li><b>Pocket synth:</b> play a scale with the pads</li>
       <li><b>MIDI controller:</b> plays other instruments</li>
-      <li><b>Rhythm game:</b> hit pads on time</li>
-      <li><b>Add-on mods:</b> plug in sensors</li>
       <li><b>Start from nothing:</b> after mission 5</li>
-    </ul></div>
-    <p class="small">"Load the my_box.py for this starting point" puts its code on the Code page.</p>
-    <aside class="notes">Loading code replaces what is on the Code page. The last working version stays in "Back to last working", so nothing is lost for good.</aside>
+    </ul>
+    <p class="small">Press "Export project file" first if you want to keep a copy of your work.</p>
+    <aside class="notes">These are for a team that finished everything and wants a new challenge. Each one replaces the project and code after the app asks. The team name and card stay. Skip the one for plug-in parts today.</aside>
   </section>
 
-  <section data-label="Click one" class="statement amber-bg">
-    <p class="kicker">Half of mission 6</p>
-    <h2>Click a starting point.</h2>
-    <p class="sub">Staying on the beat machine is fine. Click it anyway, so the app knows you chose.</p>
-    <aside class="notes">The mission checks that a starting point was clicked, not that it changed. A drum box team finishes by clicking Beat machine.</aside>
+  <section data-label="Melody game" class="list">
+    <p class="kicker">Box G up close</p>
+    <h2>Melody game</h2>
+    <ol>
+      <li><b>Listen:</b> the box plays a melody and the screen lights the pads.</li>
+      <li><b>Your turn:</b> play the same pads, in time.</li>
+      <li><b>Score:</b> the screen shows how many you got, like 4 OF 6.</li>
+    </ol>
+    <p class="small">On the Beat page, stop and choose Pattern 1 to write your melody. Everything else is yours to make up.</p>
+    <aside class="notes">Use this when a team wants to see how box G works. Ask what would make their person play again.</aside>
   </section>
 
   <section data-label="Start from nothing" class="code">
@@ -105,46 +173,19 @@
 <span class="k">def</span> pad(n):
     box.screen.text(<span class="k">"PAD %d"</span> % (n + 1))   <span class="c"># PAD 5</span></pre>
     <p class="small">Every pad plays one plain note. It replaces your project and code, so the app asks first.</p>
-    <aside class="notes">This card opens only after missions 1 to 5. The toolkit code also shows keys, knobs, tilt and hand, like TONE 42 or TILT -0.3. Export the project first if you want a copy.</aside>
+    <aside class="notes">This card opens only after missions 1 to 5. The code also shows keys and knobs. Export the project first if you want a copy.</aside>
   </section>
 
-  <section data-label="Plan in three steps" class="steps" style="--n:3">
-    <p class="kicker">Plan before you code</p>
-    <h2>Three steps</h2>
-    <ol>
-      <li><b>One job</b>Say the one thing it does for your person.</li>
-      <li><b>Make it play</b>Build the smallest version that works on the box.</li>
-      <li><b>Hand it over</b>Let a teammate try it. Watch, then change it.</li>
-    </ol>
-    <aside class="notes">Teams that try to build everything at once end up with nothing that plays. One job that works beats five that almost work.</aside>
-  </section>
-
-  <section data-label="The afternoon" class="timeline" style="--n:3">
+  <section data-label="The afternoon" class="timeline" style="--n:4">
     <p class="kicker">The afternoon</p>
-    <h2>Three times to know</h2>
+    <h2>Four times to know</h2>
     <ol>
       <li class="now"><span class="t">2:00</span><span class="what">Sprint</span><span class="small">Mission 6: your product</span></li>
-      <li><span class="t">3:30</span><span class="what">Add-ons</span><span class="small">The sensor library opens</span></li>
+      <li><span class="t">3:30</span><span class="what">Check</span><span class="small">Someone new tries it</span></li>
+      <li><span class="t">5:15</span><span class="what">Pitch</span><span class="small">Name, logo, rehearse</span></li>
       <li><span class="t">5:30</span><span class="what">Freeze</span><span class="small">Mission 7 done by now</span></li>
     </ol>
-    <aside class="notes">If your idea needs a sensor, build the rest first and add it at 3:30. The Add-ons page finds a plugged-in sensor by itself.</aside>
-  </section>
-
-  <section data-label="Mission 6" class="mission">
-    <p class="kicker">Mission 6</p>
-    <div class="badge"><span class="num">6</span><h2>Your product</h2></div>
-    <p class="done">Done when all three lines of "Who it's for" are filled in, and you clicked a starting point.</p>
-    <aside class="notes">The app ticks it by itself. If it does not, the hint says what is missing: the card or the starting point.</aside>
-  </section>
-
-  <section data-label="Go" class="title">
-    <div class="words">
-      <p class="kicker">Next step</p>
-      <h1>Read.<br>Pick.<br><span class="amber">Build.</span></h1>
-      <p class="sub">Read your card, pick a starting point, and get one job playing on the box.</p>
-    </div>
-    <div class="pic" style="background-image:url('../img/bench.webp')"></div>
-    <aside class="notes">Walk the room in the first ten minutes. Every team should be able to say its one job in one sentence.</aside>
+    <aside class="notes">At 3:30 the tester tries the box once while the owner watches. The team fixes one thing or keeps the working version.</aside>
   </section>
 
 </deck-stage>

@@ -11,7 +11,7 @@ export const ADDONS: [string, string, string, string][] = [
   ['heart', 'Pulse sensor', 'Light through your finger rises and falls with each beat.', 'ir()'],
 ];
 
-/** The add-on library opens at 3:30. The box finds plugged-in sensors by itself; this page shows which. */
+/** The box finds plugged-in sensors by itself; this page shows which. */
 export function Addons(props: { plugged: string[]; connected: boolean }) {
   return (
     <>

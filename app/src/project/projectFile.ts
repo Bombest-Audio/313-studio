@@ -1,7 +1,9 @@
 // Export and import of a whole team project as one file, so work can move between Chromebooks.
 import type { AiLogEntry } from '../ai/promptPack';
+import { clipForBox } from '../audio/wav';
 import { readAiLog } from '../ai/aiLog';
 import type { Project } from './types';
+import { shownName } from './boxes';
 import { upgradeProject } from './upgrade';
 
 export const FILE_KIND = '313-studio-project';
@@ -22,7 +24,6 @@ export type ImportResult =
   | { ok: true; file: ProjectFile; clips: Clips }
   | { ok: false; message: string };
 
-const MAX_CLIP_BYTES = 200_000;          // the app records at most 2 s of 16 kHz mono 16-bit, about 64 KB
 export const CLIP_NAME = /^[A-Za-z0-9_-]{1,40}$/;
 
 export function toBase64(bytes: Uint8Array): string {
@@ -66,6 +67,7 @@ const isMapping = (v: unknown) => isObject(v) && typeof v.target === 'string' &&
 function looksLikeProject(p: unknown): p is Project {
   if (!isObject(p)) return false;
   if (p.format !== 1 || typeof p.name !== 'string' || !isNum(p.volume)) return false;
+  if (p.personality !== undefined && typeof p.personality !== 'string') return false;
   if (!isObject(p.sounds) || !Object.values(p.sounds).every(isObject)) return false;
   if (!Array.isArray(p.pads) || p.pads.length !== 16) return false;
   if (!p.pads.every((n) => n === null || typeof n === 'string')) return false;
@@ -80,18 +82,18 @@ function looksLikeProject(p: unknown): p is Project {
   return isObject(p.fx) && isObject(p.fx.echo) && isObject(p.screen) && isObject(p.midi);
 }
 
-/** Decode the clips in a file. Anything that is not a small WAV with a safe name is left out. */
+/** Decode the clips in a file. Anything that is not a small WAV with a safe name is left out. A clip from before
+ *  22,050 Hz is converted, so the box can play it. */
 function readClips(packed: unknown): Clips {
   const out: Clips = Object.create(null);
   if (!isObject(packed)) return out;
   for (const [name, text] of Object.entries(packed)) {
     if (!CLIP_NAME.test(name) || typeof text !== 'string') continue;
     try {
-      const wav = fromBase64(text);
-      const riff = String.fromCharCode(...wav.subarray(0, 4));
-      if (wav.length > 44 && wav.length <= MAX_CLIP_BYTES && riff === 'RIFF') out[name] = wav;
+      const wav = clipForBox(fromBase64(text));
+      if (wav) out[name] = wav;
     } catch {
-      /* not base64: leave this clip out */
+      /* not base64, or a WAV that can't be read: leave this clip out */
     }
   }
   return out;
@@ -122,6 +124,6 @@ export function importProject(text: string): ImportResult {
 
 /** File name for a download: "Team Rhythm" -> "team-rhythm.313.json". */
 export function fileNameFor(project: Project): string {
-  const slug = project.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'my-box';
+  const slug = shownName(project).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'my-box';
   return `${slug}.313.json`;
 }

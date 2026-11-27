@@ -1,0 +1,34 @@
+/* Pages for instructors and for paper: dark ink on white, one sheet per .sheet when printed. */
+:root { --ink: #14171C; --paper: #FFFFFF; --soft: #F2F0EA; --line: #B9B2A3; --amber: #8A5200; --muted: #4A505A; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--soft); color: var(--ink); font: 16px/1.45 "Public Sans", system-ui, sans-serif; }
+main { max-width: 960px; margin: 0 auto; padding: 20px 16px 60px; }
+.sheet { background: var(--paper); border: 1px solid var(--line); border-radius: 6px; padding: 24px 28px; margin: 0 0 24px; }
+h1, h2, h3 { font-family: "Oswald", "Arial Narrow", sans-serif; text-transform: uppercase; line-height: 1.1; margin: 0 0 8px; }
+h1 { font-size: 34px; } h2 { font-size: 22px; margin-top: 18px; } h3 { font-size: 17px; margin-top: 14px; }
+h1 .sign { display: inline-block; background: var(--ink); color: var(--paper); min-width: 1.5em; text-align: center; padding: 0 .25em; margin-right: .35em; }
+p, ul, ol { margin: 0 0 8px; } ul, ol { padding-left: 22px; } li { margin: 0 0 5px; }
+a { color: var(--amber); min-height: 44px; }
+nav a { display: inline-flex; align-items: center; margin-right: 18px; }
+table { border-collapse: collapse; width: 100%; margin: 0 0 10px; }
+th, td { border: 1px solid var(--line); padding: 7px 9px; text-align: left; vertical-align: top; }
+th { background: var(--soft); }
+.pads { table-layout: fixed; } .pads td { text-align: center; height: 62px; } .pads b { display: block; font-size: 13px; color: var(--muted); }
+.pads .ours { background: var(--soft); font-weight: 700; }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 0 28px; }
+code, .say { font-family: "JetBrains Mono", ui-monospace, Menlo, monospace; font-size: .93em; }
+blockquote { margin: 0 0 8px; padding: 6px 12px; border-left: 4px solid var(--amber); background: var(--soft); }
+button { font: 600 16px "Public Sans", system-ui, sans-serif; min-height: 44px; padding: 0 16px; border: 2px solid var(--ink); border-radius: 5px; background: var(--paper); color: var(--ink); cursor: pointer; }
+a:focus-visible, button:focus-visible, summary:focus-visible { outline: 3px solid var(--amber); outline-offset: 2px; }
+img { max-width: 100%; border: 1px solid var(--line); }
+@media (max-width: 640px) { .two { grid-template-columns: 1fr; } .sheet { padding: 16px; overflow-x: auto; } }
+@media print {
+  @page { size: letter; margin: 12mm; }
+  body { background: none; font-size: 11.5px; } .big { font-size: 15px; } main { max-width: none; padding: 0; } nav, .screen { display: none; }
+  .sheet { border: 0; padding: 0; margin: 0; break-after: page; break-inside: avoid; } .sheet:last-child { break-after: auto; }
+  h1 { font-size: 26px; } h2 { font-size: 17px; margin-top: 12px; } .two { grid-template-columns: 1fr 1fr; }
+}
+figure { margin: 0 0 12px; } figcaption { color: var(--muted); font-size: .9em; } img { height: auto; }
+@media print { figure { max-width: 150mm; } }
+@media print { h1 .sign { background: none; color: var(--ink); border: 3px solid var(--ink); } }
+.write td { height: 88px; } .write .pick { height: auto; padding: 14px 9px; } .write .pick b { font-size: 26px; margin: 0 6px 0 18px; }

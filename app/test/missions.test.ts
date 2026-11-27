@@ -24,16 +24,16 @@ describe('missions', () => {
   });
 
   it('2: needs a new sound on a pad AND a save', () => {
-    let s = freshState({ savedToBox: true });
+    let s = freshState({ soundSaved: true });
     expect(byId(2).done(s)).toBe(false);
     const project = setPath(setPath(s.project, 'sounds.mine', { wave: 'sine', pitch: 200, decay_ms: 100, volume: 1 }), 'pads.0', 'mine');
     s = { ...s, project };
     expect(byId(2).done(s)).toBe(true);
-    expect(byId(2).done({ ...s, savedToBox: false })).toBe(false);
+    expect(byId(2).done({ ...s, soundSaved: false })).toBe(false);
   });
 
   it('2: a new sound that is on no pad does not count', () => {
-    const s = freshState({ savedToBox: true });
+    const s = freshState({ soundSaved: true });
     const project = setPath(s.project, 'sounds.mine', { wave: 'sine', pitch: 200, decay_ms: 100, volume: 1 });
     expect(byId(2).done({ ...s, project })).toBe(false);
   });
@@ -63,7 +63,7 @@ describe('missions', () => {
     const mapped = setPath(s.project, 'moves.tilt_x', { target: 'selected.pitch', min: -12, max: 12 });
     expect(byId(4).done({ ...s, project: mapped })).toBe(true);
     expect(byId(4).done({ ...s, project: mapped, sensorMoved: false })).toBe(false);
-    expect(byId(4).hint({ ...s, project: mapped, knobTargets: {} })).toBe('Turn a knob.');
+    expect(byId(4).hint({ ...s, project: mapped, knobTargets: {} })).toBe('Turn a knob all the way down, then all the way up.');
     expect(byId(4).hint({ ...s, project: mapped, sensorMoved: false })).toBe('Move the box or your hand.');
     expect(byId(4).done({ ...s, sensors: ['hand'], project: mapped })).toBe(false);
     // one sensor is enough for the sensor rule, and a remapped knob alone does not pass it
@@ -77,12 +77,20 @@ describe('missions', () => {
     expect(byId(4).hint(s)).toBe('This box has no motion or hand sensor. Make a knob change a new sound setting in Controls, then Knobs.');
     const knob = setPath(s.project, 'knobs.tone', { target: 'selected.pitch', min: 55, max: 880 });
     expect(byId(4).done({ ...s, project: knob })).toBe(false);
-    expect(byId(4).hint({ ...s, project: knob })).toBe('Turn that knob on the box.');
+    expect(byId(4).hint({ ...s, project: knob })).toBe('Turn that knob on the box all the way down, then all the way up.');
     expect(byId(4).done({ ...s, project: knob, knobTargets: { decay: 'selected.pitch' } })).toBe(false);
     expect(byId(4).done({ ...s, project: knob, knobTargets: { tone: 'selected.tone_hz' } })).toBe(false);
     expect(byId(4).done({ ...s, project: knob, knobTargets: { tone: 'selected.pitch' } })).toBe(true);
     const fixed = setPath(knob, 'knobs.tone.max', 55);
     expect(byId(4).done({ ...s, project: fixed, knobTargets: { tone: 'selected.pitch' } })).toBe(false);
+  });
+
+  it('4: knob 3 alone is the volume, so only a SHIFT turn counts for its own mapping', () => {
+    const s = freshState({ sensors: [] });
+    const fx = setPath(s.project, 'knobs.fx', { target: 'fx.drive', min: 0, max: 1 });
+    expect(byId(4).hint({ ...s, project: fx })).toBe('Hold SHIFT and turn knob 3 on the box all the way down, then all the way up. Knob 3 alone is the volume.');
+    expect(byId(4).done({ ...s, project: fx, knobTargets: { fx: 'volume' } })).toBe(false);   // the box said: a volume turn
+    expect(byId(4).done({ ...s, project: fx, knobTargets: { fx: 'fx.drive' } })).toBe(true);
   });
 
   it('4: with no sensors, the starter mapping, nothing, or a beat setting is not a new sound setting', () => {
@@ -119,14 +127,14 @@ describe('missions', () => {
     const s = freshState();
     const card = { ...emptyBrief(), community: 'my block', person: 'my cousin, 7', need: 'a loud toy' };
     expect(byId(6).done(s)).toBe(false);
-    expect(byId(6).hint(s)).toBe("Fill in who it's for on the Box page.");
+    expect(byId(6).hint(s)).toBe('On the Box page, fill in the three lines of your community card.');
     const pickedOnly = setPath(s.project, 'brief', { ...emptyBrief(), picked: true });
     expect(byId(6).done({ ...s, project: pickedOnly })).toBe(false);
-    expect(byId(6).hint({ ...s, project: pickedOnly })).toBe("Fill in who it's for on the Box page.");
+    expect(byId(6).hint({ ...s, project: pickedOnly })).toBe('On the Box page, fill in the three lines of your community card.');
     const cardOnly = setPath(s.project, 'brief', card);
     expect(byId(6).done({ ...s, project: cardOnly })).toBe(false);
-    expect(byId(6).hint({ ...s, project: cardOnly })).toBe('Pick a starting point on the Box page.');
-    // staying on the beat machine counts once the team clicks it
+    expect(byId(6).hint({ ...s, project: cardOnly })).toBe('On the Box page, click your box under Pick your box.');
+    // staying on the drum machine counts once the team clicks it
     const both = setPath(s.project, 'brief', { ...card, picked: true });
     expect(both.personality).toBe('beat_machine');
     expect(byId(6).done({ ...s, project: both })).toBe(true);
@@ -150,7 +158,9 @@ describe('missions', () => {
     let project = setPath(s.project, 'screen.boot_text', 'MIC CHECK');
     expect(byId(7).hint({ ...s, project })).toContain('logo');
     project = setPath(project, 'screen.logo', [...Array(31).fill(0), 1]);
-    expect(byId(7).hint({ ...s, project })).toContain('demo lock');
+    expect(byId(7).hint({ ...s, project })).toContain('pitch lines');           // the slides write the pitch, then lock
+    const pitched = setPath(project, 'brief', { ...emptyBrief(), pitch: { who: 'kids', problem: 'no music', sound: 'big' } });
+    expect(byId(7).hint({ ...s, project: pitched })).toContain('demo lock');
     project = setPath(project, 'demo_lock', true);
     s = { ...s, project };
     expect(byId(7).hint(s)).toBe('Write your three pitch lines on the Box page.');

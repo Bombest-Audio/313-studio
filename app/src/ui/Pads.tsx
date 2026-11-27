@@ -23,7 +23,7 @@ export function Pads(props: {
               key={n} class={'pad' + (n === sel ? ' lit' : '')} aria-pressed={n === sel}
               aria-label={`Pad ${n + 1}: ${s ?? 'empty'}`} onClick={() => setSel(n)}
             >
-              {(s ?? '').replace(/_/g, ' ').toUpperCase()}
+              <small>{n + 1}</small> {(s ?? '').replace(/_/g, ' ').toUpperCase()}
             </button>
           ))}
         </div>

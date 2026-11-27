@@ -21,6 +21,8 @@ cd app && npm install
 npm run dev          # http://localhost:5173 (Chrome only: Web Serial)
 npm test             # vitest
 npm run build        # typecheck + production build to app/dist
+npm run e2e          # real Chrome, no box, Wi-Fi off: all seven missions (after a build)
+node e2e/handover.mjs  # stuck code, and work carried from the virtual box to a real one
 ```
 
 Run both test suites before calling any change done. `.claude/commands/check.md` does all of it.
@@ -38,6 +40,8 @@ Run both test suites before calling any change done. `.claude/commands/check.md`
 - The box API students use is `lib/box/api.py` + `lib/box/hooks.py`, documented in `docs/box-api.md`. That page
   is also pasted into every AI prompt pack (`app/src/ai/promptPack.ts` imports it), so it must stay short
   and exact. `app/src/errors/friendly.ts` keeps a list of known API names for "Did you mean ...?" hints.
+- The virtual box runs the real engine in the page: `firmware/sim/web.py` in Pyodide, in a worker (`app/src/sim/`), behind the
+  same `Wire` as a serial port. The build reads its files from `firmware/`. Pyodide is served from our own address.
 - Single sources of truth: the app imports the starter `project.json` and `my_box.py` straight from
   `firmware/CIRCUITPY/`, and the cheat sheet from `docs/box-api.md`. Never copy them into `app/`.
 - Pins: `firmware/CIRCUITPY/lib/box/pins.py` is a copy of `pins_pocket.py` in the `313-box-breadboard` repo, which is
@@ -54,7 +58,7 @@ Run both test suites before calling any change done. `.claude/commands/check.md`
   Key, gesture and app-command handling go through the engine's tables (`_action_table`, `_gesture_table`,
   `_command_table`), one small method each.
 - Never name a module in `lib/box` after a `box.*` API object (`knobs`, `pads`, `sounds`, `beat`, `motion`, `hand`,
-  `screen`, `midi`, `addons`). Importing it would replace the object teams use. `tests/test_engine_parts.py` checks.
+  `screen`, `midi`, `addons`, `effects`). Importing it would replace the object teams use. `tests/test_engine_parts.py` checks.
 - No `typing`, `dataclasses`, `copy`, `asyncio`, `__setattr__` tricks or CPython-only stdlib. f-strings are fine.
 - Nothing blocking in the main loop (no `time.sleep`, no long sensor reads). Rate-limit sensors and streaming.
 - Team code never crashes the engine: everything from `my_box.py` goes through `hooks.safe_call`.
@@ -65,21 +69,14 @@ Run both test suites before calling any change done. `.claude/commands/check.md`
 ## App rules
 
 - Chrome on ChromeOS is the only target. Web Serial needs a user click for the first `requestPort()`.
-- No student accounts, no analytics. The only network call besides loading the app is the AI helper:
-  `POST /api/ask` (`app/api/ask.ts`, a Vercel function; logic in `app/api/_ask.ts`). It sends plain fields (the
-  request, `my_box.py`, a few project facts, the error or selection; `app/src/ai/packText.ts`), never prompt text: the
-  server builds the prompt and drops replies that are not code or a sound recipe. That makes off-topic use harder; it
-  does not prove the helper only helps with the box. The Claude key lives only in the
-  Vercel env var `ANTHROPIC_API_KEY`: never in `app/src`, the bundle, the repo or a project file. Teams use a card
-  code (`TEAM_CODES`, 8+ random characters from `app/scripts/team-codes.mjs`; the helper stays off with shorter
-  ones), limited per event day in Detroit time (`ASK_LIMIT` 60, `ASK_GLOBAL_LIMIT` 400, 0 turns the helper off; the Redis keys
-  `313studio:<production|preview>:config:team_limit` and `global_limit` override them live with no redeploy). A wrong code
-  costs no counter and never blocks a right one; a flood is for a Vercel WAF rate rule. An ask is given back only when the model
-  certainly never ran; a timeout, a cut-off reply or a failure after streaming began keeps it. Counter keys hold a short hash of the team code (so editing `TEAM_CODES` moves no counts) and the deployment name, never a team code or an address. The prompt rules
-  are in the system prompt; the user turn is student data in fences the data cannot close, and every project fact is a
-  token from a closed list or a strict pattern (`app/src/ai/packText.ts`).
-  The server reads `docs/box-api.md` from `app/api/_cheatsheet.gen.ts`, which build, test and typecheck regenerate.
-  The browser side is `app/src/ai/askAi.ts`; "Copy prompt" stays as the no-Wi-Fi fallback for any AI chat.
+- No student accounts, no analytics, no network call besides loading the app (and its fonts). No server function, no
+  API key. AI goes through each team's own AI chat account, set up by the organizers on the day, by copy and paste:
+  the Code page ("Get help from your team's AI chat") and the Sounds page build a prompt, the team pastes it into its
+  AI chat and pastes the answer back, and the app shows the code block as a diff to accept (or adds the sound
+  recipe). `app/src/ai/packText.ts` builds the prompt: the rules, then the student data in fences the data cannot
+  close (every project fact is a token from a closed list or a strict pattern), then `docs/box-api.md`.
+  `app/src/ai/chatDraft.ts` reads the pasted answer. Copying a prompt adds an AI log entry; accepting marks it used.
+  When the clipboard is blocked, the prompt shows in a read-only box to copy by hand.
 - Store project settings in localStorage and keep recordings and run history in IndexedDB. Guard every storage call.
 - Accessibility: real `<button>`/`<input>`/`<label>`, visible focus, 4.5:1 text contrast, 44 px touch targets.
 - `app.tsx` holds the shell and the box messages. Stored state is `state/useStored.ts`, recorded clips are `state/useClips.ts` (logic in `state/clipStore.ts`), the boot animation is
@@ -102,7 +99,6 @@ Run both test suites before calling any change done. `.claude/commands/check.md`
 ## Status and plan
 
 `docs/build-plan.md` has the weekly gates (Nov 15: works on a fleet Chromebook; Nov 22: missions 1-5 end to end;
-freeze Dec 3; event Dec 5). Open question: app web address (for Chromebook admin policy). Settled: the organizers give each
-team its own AI chat account on the day. The Box page's pitch prompt is copied by the team into it; nothing new goes to
-`/api/ask`. Settled on the first board: the OLED is an SH1106 (`colstart=2`), and the RP2350-Plus
+freeze Dec 3; event Dec 5). Web address: `bom.best/313-studio` (`cloudflare/README.md`), which passes to the Vercel deploy; keep every address in `app/` relative. Chromebook admin policy must allow it. Settled: the organizers give each
+team its own AI chat account on the day. Every AI prompt (code, sound, pitch) is copied by the team into it. Settled on the first board: the OLED is an SH1106 (`colstart=2`), and the RP2350-Plus
 build has `audiodelays`, `audiofilters`, `synthio` and `ulab`.

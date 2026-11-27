@@ -162,13 +162,13 @@ class WeatherTests(unittest.TestCase):
 
     def test_parts_that_are_switched_off(self):
         self.assertEqual(A.bme280_values(self.CAL, bme280_data(0x80000, 30000)), (None, None))
-        temp, hum = A.bme280_values(self.CAL, bme280_data(519888, 0x8000))      # a BMP280: no humidity
+        temp, hum = A.bme280_values(self.CAL, bme280_data(519888, 0x8000))      # humidity disabled
         self.assertEqual((temp, hum), (25.08, None))
 
     def test_driver_reads_calibration_then_a_measurement(self):
         a, b = bme280_bytes(*self.CAL)
         weather = A.Weather(0x77, Quiet())
-        bus = FakeBus({0x88: a, 0xE1: b, 0xF7: bme280_data(519888, 30000)})
+        bus = FakeBus({0xD0: b"\x60", 0x88: a, 0xE1: b, 0xF7: bme280_data(519888, 30000)})
         self.assertIsNone(weather.temp_c())
         now = run_setup(weather, bus)
         self.assertEqual(bus.writes[0], b"\xF2\x01")          # humidity setting before ctrl_meas
@@ -177,6 +177,29 @@ class WeatherTests(unittest.TestCase):
         weather.tick(now + 20, bus)                            # the next tick, not a second later
         self.assertEqual(weather.temp_c(), 25.08)
         self.assertIsNotNone(weather.humidity())
+
+
+    def test_bmp280_never_uses_humidity_registers(self):
+        a, _ = bme280_bytes(*self.CAL)
+        weather = A.Weather(0x77, Quiet())
+        bus = FakeBus({0xD0: b"\x58", 0x88: a, 0xF7: bme280_data(519888, 30000)[:6]})
+        weather.temp_c()
+        now = run_setup(weather, bus)
+        weather.tick(now, bus)
+        weather.tick(now + 20, bus)
+        self.assertEqual(weather.temp_c(), 25.08)
+        self.assertIsNone(weather.humidity())
+        self.assertEqual([write[0] for write in bus.writes], [0xF5, 0xF4])
+
+    def test_an_unrecognized_chip_is_not_configured(self):
+        log = Quiet()
+        weather = A.Weather(0x77, log)
+        bus = FakeBus({0xD0: b"\x00"})
+        weather.temp_c()
+        run_setup(weather, bus)
+        self.assertEqual(bus.writes, [])
+        self.assertIsNone(weather.temp_c())
+        self.assertEqual(len(log.lines), 1)
 
 
 class GamepadTests(unittest.TestCase):

@@ -47,7 +47,7 @@
       <span>Make something happen</span>
       <div class="row">
         <button id="pad" class="primary" type="button">Press pad 5</button>
-        <button id="shake" type="button">Shake</button>
+        <button id="pad6" type="button">Press pad 6</button>
         <button id="timer" type="button" aria-pressed="false">Add every 0.5 s</button>
       </div>
     </div>
@@ -70,9 +70,9 @@
       <h2>What you are seeing</h2>
       <ol>
         <li>Your press waits at INPUTS until the loop comes round. Then the pad plays its sound.</li>
-        <li>At YOUR HOOKS, the box runs the hook that matches: <code>@box.on_pad</code> for a pad, <code>@box.on_shake</code> for a shake.</li>
+        <li>At YOUR HOOKS, the box runs every <code>@box.on_pad</code> hook for each pad you press. The <code>if</code> line picks which pad does something.</li>
         <li>At TIMERS, an <code>@box.every</code> hook runs if its time has come. Here that is every fourth trip.</li>
-        <li>Pads count from 0 in code. Pad 5 is <code>n == 4</code>.</li>
+        <li>Pads count from 0 in code. Pad 5 is <code>n == 4</code> and pad 6 is <code>n == 5</code>.</li>
         <li>This is slow motion. Each trip here stands for 125 ms of box time, so the beat moves one step a trip. The real loop goes round many times faster.</li>
       </ol>
     </div>
@@ -91,9 +91,9 @@
     <h3>Try this</h3>
     <ol>
       <li>Press pad 5 three times fast. How many trips round the loop does it take for all three?</li>
-      <li>Tick "Break my code" and press pad 5. Now shake. Does the shake hook still run? Does the beat stop?</li>
-      <li>Mission 5: change <code>my_box.py</code>, run it on the box, and use an answer from the helper. Ask it for a hook that does one small thing.</li>
-      <li>On a new box a shake also makes a random beat. You can change that in the Moves section of the Controls page.</li>
+      <li>Tick "Break my code" and press pad 5. Now press pad 6. Does its hook still run? Does the beat stop?</li>
+      <li>Mission 5: change <code>my_box.py</code>, run it on the box, and accept an answer from your team's AI chat. Ask it for a hook that does one small thing.</li>
+      <li>On a new box, pad 16 already has a hook. Find it on the Code page and change the word it shows.</li>
     </ol>
   </div>
   <nav class="pager" id="pager" aria-label="Previous and next lesson"></nav>
@@ -102,9 +102,10 @@
 <script>
 // ---------- the model: one pass of the main loop (engine.py tick) and hooks.safe_call ----------
 var PASS_MS = 125;                       // box time for one trip round the loop, in this slow-motion model
-var STOPS = [['INPUTS', 'pads, keys, motion'], ['YOUR HOOKS', 'on_pad, on_shake'], ['BEAT', 'due steps'],
-  ['TIMERS', 'every hooks'], ['KNOBS', 'knobs, tilt'], ['SCREEN', 'draw it']];
-var HOOK_LINES = { hit: [3, 7], shaken: [9, 12], blink: [14, 16] };
+var STOPS = [['INPUTS', 'pads, keys'], ['YOUR HOOKS', 'on_pad, on_key'], ['BEAT', 'due steps'],
+  ['TIMERS', 'every hooks'], ['KNOBS', 'knob jobs'], ['SCREEN', 'draw it']];
+var HOOK_LINES = { hit: [3, 7], faster: [9, 13], blink: [15, 17] };
+var PAD_HOOKS = { hit: 4, faster: 5 };     // each @box.on_pad hook, in file order, and the pad its if line picks
 var BAD_LINE = 6;
 var TOAST = { error: [3, 2500], team: [2, 1500] };           // priority and how long it shows (toast.py)
 function myBox(broken, timer) {                              // the team's my_box.py
@@ -112,7 +113,8 @@ function myBox(broken, timer) {                              // the team's my_bo
     '@box.on_pad', 'def hit(n):', '    if n == 4:',
     broken ? '        box.sounds["kick"].pitch = "high"' : '        box.sounds["kick"].pitch = 80',
     '        box.screen.text("PAD 5!")', '',
-    '@box.on_shake', 'def shaken():', '    box.beat.tempo += 5', '    box.screen.number(box.beat.tempo, "BPM")'];
+    '@box.on_pad', 'def faster(n):', '    if n == 5:', '        box.beat.tempo += 5',
+    '        box.screen.number(box.beat.tempo, "BPM")'];
   if (timer) lines.push('', '@box.every(0.5)', 'def blink():', '    box.screen.number(box.beat.step + 1, "STEP")');
   return lines;
 }
@@ -137,7 +139,8 @@ function runHook(box, name, arg, broken) {                   // what the Python 
     if (arg !== 4) return;
     if (broken) throw crash(BAD_LINE, "TypeError: pitch needs a number, like 220. It got 'high'.");
     box.kick = 80; post(box, 'PAD 5!', 'team');
-  } else if (name === 'shaken') {
+  } else if (name === 'faster') {
+    if (arg !== 5) return;
     box.tempo = Math.min(180, box.tempo + 5); post(box, 'BPM ' + box.tempo, 'team');
   } else if (name === 'blink') {
     post(box, 'STEP ' + (box.step + 1), 'team');
@@ -152,9 +155,9 @@ function runAgain(box) { box.disabled = {}; box.errors = []; box.timerNext = nul
 // The six stops, in the order the engine does them. Each returns what happened there.
 function atInputs(box) { box.now += PASS_MS; expire(box); box.taken = box.inbox; box.inbox = []; return box.taken; }
 function atHooks(box, broken) {
-  var out = box.taken.map(function (ev) {
-    var name = ev.kind === 'pad' ? 'hit' : 'shaken';
-    return { hook: name, result: safeCall(box, name, ev.n, broken) };
+  var out = [];
+  box.taken.forEach(function (ev) {                           // hooks.fire_pad: each pad press runs every on_pad hook
+    for (var name in PAD_HOOKS) out.push({ hook: name, n: ev.n, result: safeCall(box, name, ev.n, broken) });
   });
   box.taken = [];
   return out;
@@ -206,10 +209,11 @@ if (typeof document !== 'undefined') (function () {
   function arrive(i) {
     if (i === 0) {
       var got = atInputs(box);
-      if (got.length) say(got.map(function (e) { return e.kind === 'pad' ? 'Pad 5 plays its sound.' : 'The box feels a shake.'; }).join(' ') + ' Your hook runs next.');
+      if (got.length) say(got.map(function (e) { return 'Pad ' + (e.n + 1) + ' plays its sound.'; }).join(' ') + ' Your hooks run next.');
     } else if (i === 1) {
       atHooks(box, broken).forEach(function (r) {
-        var nice = r.hook === 'hit' ? '@box.on_pad (hit)' : '@box.on_shake (shaken)';
+        if (PAD_HOOKS[r.hook] !== r.n) return;        // this hook's if line passed over that pad
+        var nice = '@box.on_pad (' + r.hook + ')';
         if (r.result === 'ran') { lit = {}; lit[r.hook] = true; glow = 1.4; say(nice + ' ran.'); }
         else if (r.result === 'crashed') { crashed = { hook: r.hook, line: BAD_LINE }; say(nice + ' crashed on line ' + BAD_LINE + '. It is paused now. The beat keeps going.'); }
         else say(nice + ' is paused, so it did not run. The beat and the other hooks keep going.');
@@ -256,7 +260,7 @@ if (typeof document !== 'undefined') (function () {
       box.inbox.forEach(function (e, k) {
         var tx = ix + bw / 2 + 8 + k * 58; if (tx > W - 56) return;
         Lab.rr(ctx, tx, iy - 11, 52, 22, 4); ctx.fillStyle = C.amber; ctx.fill();
-        Lab.text(ctx, e.kind === 'pad' ? 'pad 5' : 'shake', tx + 26, iy, C['on-amber'], F.tiny, 'center');
+        Lab.text(ctx, 'pad ' + (e.n + 1), tx + 26, iy, C['on-amber'], F.tiny, 'center');
       });
       // the dot going round
       var a = -Math.PI / 2 + p * Math.PI / 3;
@@ -272,19 +276,19 @@ if (typeof document !== 'undefined') (function () {
       }
       if (Object.keys(box.disabled).length) Lab.text(ctx, '!', sx + sw - 10, sy + 10, err ? '#000000' : '#F2F0EA', F.tiny, 'center');
       Lab.text(ctx, (box.step < 0 ? 'beat starting' : 'beat step ' + (box.step + 1)) + ' · ' + box.tempo + ' BPM', cx, sy + sh + 14, C.muted, F.small, 'center');
-      var names = [['hit', 'on_pad'], ['shaken', 'on_shake'], ['blink', 'every']];
-      names.forEach(function (h, k) {
-        var hx = cx - 1.5 * 56 + k * 56 + 28 - 26, hy = sy + sh + 28, off = box.disabled[h[0]], absent = h[0] === 'blink' && !timer, on = lit[h[0]] && glow > 0;
+      ['hit', 'faster', 'blink'].forEach(function (h, k) {
+        var hx = cx - 1.5 * 56 + k * 56 + 28 - 26, hy = sy + sh + 28, off = box.disabled[h], absent = h === 'blink' && !timer, on = lit[h] && glow > 0;
         Lab.rr(ctx, hx, hy, 52, 22, 4); ctx.fillStyle = on ? C.amber : C.bg; ctx.fill();
         ctx.strokeStyle = off ? C.red : on ? C.amber : C.line; ctx.lineWidth = off ? 2 : 1; ctx.stroke();
-        Lab.text(ctx, off ? 'paused' : h[1], hx + 26, hy + 11, off ? C.red : on ? C['on-amber'] : absent ? C.dim : C.muted, F.tiny, 'center');
+        Lab.text(ctx, off ? 'paused' : h, hx + 26, hy + 11, off ? C.red : on ? C['on-amber'] : absent ? C.dim : C.muted, F.tiny, 'center');
       });
     }
   });
   Lab.playButton(el('play'), st, 'Play');
   el('once').addEventListener('click', function () { advance(Math.floor(p) + 1 - p); });
-  el('pad').addEventListener('click', function () { box.inbox.push({ kind: 'pad', n: 4 }); say('Pad 5 was pressed. It waits at INPUTS until the loop comes round.'); });
-  el('shake').addEventListener('click', function () { box.inbox.push({ kind: 'shake' }); say('The box was shaken. That waits at INPUTS until the loop comes round.'); });
+  function press(n) { box.inbox.push({ n: n }); say('Pad ' + (n + 1) + ' was pressed. It waits at INPUTS until the loop comes round.'); }
+  el('pad').addEventListener('click', function () { press(4); });
+  el('pad6').addEventListener('click', function () { press(5); });
   el('timer').addEventListener('click', function () {
     timer = !timer; box.timerNext = null;
     this.setAttribute('aria-pressed', timer ? 'true' : 'false'); this.textContent = timer ? 'Remove every 0.5 s' : 'Add every 0.5 s';

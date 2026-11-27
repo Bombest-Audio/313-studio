@@ -18,8 +18,12 @@ dhack-313-archive.zip
 .env
 .env.*
 
-# generated from docs/box-api.md by app/scripts/cheatsheet.mjs
-app/api/_cheatsheet.gen.ts
+
+# a picture of where an e2e run broke
+app/*-failed.png
 
 # event firmware releases (firmware/cpfork/release.sh)
 firmware/cpfork/releases/
+
+# Cloudflare Worker local state
+cloudflare/.wrangler/

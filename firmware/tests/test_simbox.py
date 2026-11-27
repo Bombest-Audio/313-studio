@@ -23,7 +23,7 @@ class StartupTests(SimTestCase):
         hello = self.link.messages("hello")[0]["hello"]
         self.assertEqual(hello["format"], 1)
         self.assertIn("kick", hello["sounds"])
-        self.assertEqual(self.hw.volume, 0.6)
+        self.assertEqual(self.hw.volume, self.hw.knob(2))
 
     def test_reports_plugged_in_addons(self):
         self.hw.plug_in("touch")
@@ -158,7 +158,9 @@ class ControlsTests(SimTestCase):
         self.assertAlmostEqual(self.box.engine.project["sounds"]["kick"]["tone_hz"], 8140)
         self.assertTrue(any(m["k"] == "tone" for m in self.link.messages("ev") if m.get("ev") == "knob"))
 
-    def test_fx_knob_drives_the_echo(self):
+    def test_shift_fx_knob_drives_the_echo(self):
+        self.hw.press_key("SHIFT")                           # knob 3 alone is the box volume
+        self.box.run(0.05)
         self.hw.turn_knob(2, 0.0)
         self.box.run(0.1)
         self.hw.turn_knob(2, 1.0)

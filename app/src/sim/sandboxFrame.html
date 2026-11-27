@@ -1,0 +1,20 @@
+<!doctype html>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' blob:; worker-src blob:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<script>
+  addEventListener('message', function start(event) {
+    if (event.source !== parent || !event.ports.length) return;
+    removeEventListener('message', start);
+    const port = event.ports[0];
+    const { source, runtime } = event.data;
+    const asm = runtime.pyodide['pyodide.asm.js'];
+    const loader = runtime.pyodide['pyodide.js'];
+    delete runtime.pyodide['pyodide.asm.js'];
+    delete runtime.pyodide['pyodide.js'];
+    const url = URL.createObjectURL(new Blob([asm, '\n', loader, '\n', source], { type: 'text/javascript' }));
+    const worker = new Worker(url);
+    worker.postMessage({ runtime });
+    worker.onmessage = ({ data }) => port.postMessage(data);
+    worker.onerror = (error) => port.postMessage({ failed: error.message || 'the virtual box stopped unexpectedly' });
+    port.onmessage = ({ data }) => worker.postMessage(data);
+  });
+</script>

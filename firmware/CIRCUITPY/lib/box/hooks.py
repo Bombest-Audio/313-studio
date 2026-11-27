@@ -12,6 +12,7 @@ _start = []
 _timers = []       # [period_ms, next_at_ms, fn]
 _disabled = set()  # ids of hooks that crashed
 errors = []        # (hook name, line or None, message), newest last; the engine reports and clears it
+typo_check = None  # set by box/__init__.py: returns a message if team code set a name that is not there, else None
 
 
 def on_pad(fn):
@@ -114,14 +115,25 @@ def format_exc(e):
     return "%s: %s" % (type(e).__name__, e)
 
 
+def _typo():
+    try:
+        return typo_check() if typo_check else None
+    except Exception as e:  # what it looks at is in the team's hands
+        return format_exc(e)
+
+
 def safe_call(fn, *args):
     if id(fn) in _disabled:
         return
+    text = None
     try:
         fn(*args)
     except Exception as e:  # team code: never let it stop the engine
-        _disabled.add(id(fn))
         text = format_exc(e)
+    typo = _typo()      # asked after a crash too, so the next hook is not blamed for it
+    text = text or typo
+    if text:
+        _disabled.add(id(fn))
         errors.append((_name(fn), error_line(text), text))
 
 
@@ -165,6 +177,9 @@ def fire_tap():
 
 
 def fire_start():
+    typo = _typo()      # from a line outside every hook, so no hook is paused for it
+    if typo:
+        errors.append(("my_box.py", None, typo))
     for fn in _start:
         safe_call(fn)
 

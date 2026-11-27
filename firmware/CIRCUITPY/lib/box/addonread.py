@@ -45,7 +45,7 @@ class Addon:
             return
         try:
             if self._setup < len(self.SETUP):
-                bus.write(self.addr, self.SETUP[self._setup])
+                self._configure(bus)
                 self._setup += 1
                 if self._setup == 1:
                     self._next = now + self.RESET_MS
@@ -60,6 +60,9 @@ class Addon:
             if not self._told:
                 self._told = True
                 self._log("%s add-on stopped answering (%s); trying again every second" % (self.NAME, e))
+
+    def _configure(self, bus):
+        bus.write(self.addr, self.SETUP[self._setup])
 
     def read(self, bus, now):
         pass
@@ -147,12 +150,14 @@ class Weather(Addon):
     A BMP280 (no humidity part) at the same address gives a temperature and humidity() None."""
     NAME = "weather"
     INTERVAL = 1000
-    SETUP = (bytes((0xF2, 0x01)),     # ctrl_hum: humidity x1 (must be written before ctrl_meas)
+    SETUP = (None,                   # identify the part before any writes
+             bytes((0xF2, 0x01)),     # ctrl_hum: humidity x1 (must be written before ctrl_meas)
              bytes((0xF5, 0xA0)),     # config: 1 s between measurements, no filter
              bytes((0xF4, 0x27)))     # ctrl_meas: temperature x1, pressure x1, normal mode
 
     def __init__(self, addr, log):
         Addon.__init__(self, addr, log)
+        self._has_humidity = False
         self._cal = None
         self._temp = self._hum = None
 
@@ -166,12 +171,23 @@ class Weather(Addon):
         self.wanted = True
         return self._hum
 
+    def _configure(self, bus):
+        if self._setup == 0:
+            chip = bus.write_read(self.addr, b"\xD0", 1)[0]
+            if chip not in (0x56, 0x57, 0x58, 0x60):
+                raise OSError("expected a BME280 or BMP280")
+            self._has_humidity = chip == 0x60
+        elif self._setup != 1 or self._has_humidity:
+            Addon._configure(self, bus)
+
     def read(self, bus, now):
         if self._cal is None:
-            self._cal = bme280_calibration(bus.write_read(self.addr, b"\x88", 26), bus.write_read(self.addr, b"\xE1", 7))
+            a = bus.write_read(self.addr, b"\x88", 26)
+            b = bus.write_read(self.addr, b"\xE1", 7) if self._has_humidity else None
+            self._cal = bme280_calibration(a, b)
             self._next = 0                     # the first measurement at the next tick, not a second from now
             return
-        self._temp, self._hum = bme280_values(self._cal, bus.write_read(self.addr, b"\xF7", 8))
+        self._temp, self._hum = bme280_values(self._cal, bus.write_read(self.addr, b"\xF7", 8 if self._has_humidity else 6))
 
     def forget(self):
         self._cal = None                       # read it again after setup: it may be a different board now
@@ -182,6 +198,8 @@ def bme280_calibration(a, b):
     """The trimming values: 0x88-0xA1 (a, 26 bytes) and 0xE1-0xE7 (b, 7 bytes). Datasheet section 4.2.2."""
     t1 = a[0] | (a[1] << 8)
     t2, t3 = _s16(a[2], a[3]), _s16(a[4], a[5])
+    if b is None:
+        return t1, t2, t3
     h1 = a[25]
     h2, h3 = _s16(b[0], b[1]), b[2]
     h4 = (_s8(b[3]) << 4) | (b[4] & 0x0F)
@@ -193,15 +211,18 @@ def bme280_calibration(a, b):
 def bme280_values(cal, d):
     """8 bytes from 0xF7 (pressure, temperature, humidity) -> (degrees C, percent). The datasheet's 32-bit integer
     formulas (section 4.2.3). A part that is switched off reads 0x80000 / 0x8000: that gives None."""
-    t1, t2, t3, h1, h2, h3, h4, h5, h6 = cal
+    t1, t2, t3 = cal[:3]
     adc_t = (d[3] << 12) | (d[4] << 4) | (d[5] >> 4)
-    adc_h = (d[6] << 8) | d[7]
     if adc_t == 0x80000:
         return None, None
     var1 = (((adc_t >> 3) - (t1 << 1)) * t2) >> 11
     var2 = (((((adc_t >> 4) - t1) * ((adc_t >> 4) - t1)) >> 12) * t3) >> 14
     t_fine = var1 + var2
     temp = ((t_fine * 5 + 128) >> 8) / 100
+    if len(cal) == 3:
+        return temp, None
+    h1, h2, h3, h4, h5, h6 = cal[3:]
+    adc_h = (d[6] << 8) | d[7]
     if adc_h == 0x8000:
         return temp, None
     v = t_fine - 76800

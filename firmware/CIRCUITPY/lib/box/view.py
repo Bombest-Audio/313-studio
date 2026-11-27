@@ -201,6 +201,7 @@ LABEL_MS = cost(36, 2)
 NOTE_MS = cost(36, 2)
 MARKS_MS = cost(6, 3)
 TAKE_MS = cost(128, 7)
+TAKE_TEXT_MS = cost(128, 5)        # a takeover's text changing while it shows: 37 ms measured
 BAND_MS = [cost(128, p) for p in BAND_PAGES]
 BANDS = len(BAND_PAGES)
 
@@ -239,14 +240,15 @@ def bands(v):
 
 
 def _take_change_ms(a, b):
-    """A takeover changing while it shows: only what moved. A value change costs its new width, 3 pages."""
+    """A takeover changing while it shows. Any text change costs TAKE_TEXT_MS: on the box (2026-11-22) a new value or
+    label took 37 ms however few characters changed, where counting only the changed width said 22 to 30 ms. The text
+    is centred, so a new length moves it across the whole width."""
     if a.get("style") != b.get("style") or (a.get("bar") is None) != (b.get("bar") is None):
         return TAKE_MS
     ms = 0.0
-    if a["label"] != b["label"]:
-        ms += cost(6 * max(len(a["label"]), len(b["label"])), 1)
-    if a["value"] != b["value"] or a["arrow"] != b["arrow"] or a["glitch"] != b["glitch"]:
-        ms += cost(18 * max(len(a["value"]), len(b["value"]), 1), 3)
+    if (a["label"] != b["label"] or a["value"] != b["value"] or a["arrow"] != b["arrow"]
+            or a["glitch"] != b["glitch"]):
+        ms += TAKE_TEXT_MS
     if a["bar"] != b["bar"]:
         ms += cost(100, 2)
     return ms or AREA_MS

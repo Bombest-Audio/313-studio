@@ -9,30 +9,140 @@
   <script src="deck-stage.js"></script>
 </head>
 <body>
-<deck-stage width="1920" height="1080">
+<deck-stage width="1920" height="1080" data-slot="25">
 
-  <section data-label="Title" class="title">
+  <section data-label="Title" data-min="1" class="title">
     <div class="words">
       <p class="kicker">Hardware workshop · Missions 1 and 2</p>
       <h1>Plug in.<br><span class="amber">Make a sound.</span></h1>
       <p class="sub">By the end, your box plays a sound your team made.</p>
     </div>
     <div class="pic" style="background-image:url('../img/wave.webp')"></div>
-    <aside class="notes">This workshop has two wins: every pad works, and one pad plays a sound you made. Keep one box per team on the table where everyone can reach it.</aside>
+    <aside class="notes">
+      TIME: 1 min
+      SAY: Two wins in this part. First, every pad works. Then one pad plays a sound your team made. Community lead, get the card for your box: D, S, E or G. Tech lead, open 313 Studio now.
+      DO: Press T to start the timer. Check that every table has its box card, and hand out any that are missing. Hand out boxes and cables. Check that each table has 313 Studio open.
+      EXPECT: Each team sees the 313 Studio start page.
+      IF NOT: No page? Type the address from the sign in the room. Share a Chromebook with the next table if that fails.
+      CUT: Skip the talk. Go to the next slide.
+    </aside>
   </section>
 
-  <section data-label="Plug in" class="steps" style="--n:3">
+  <section data-label="Plug in" data-min="5" class="steps" style="--n:3">
     <p class="kicker">Plug in</p>
     <h2>Three steps to connect</h2>
     <ol>
-      <li><b>Cable</b>Plug the USB-C cable into the box and your Chromebook.</li>
-      <li><b>Power</b>Slide the power switch on. The screen says 313 READY.</li>
+      <li><b>Cable</b>Use the USB-C data cable to plug the box into your Chromebook.</li>
+      <li><b>Wait</b>The cable turns the box on. Wait for the pad grid after the 313 animation.</li>
       <li><b>Connect</b>Press Connect my box. Pick 313&nbsp;Box in the list, then Connect.</li>
     </ol>
-    <aside class="notes">Do it live on the projector. The list only asks once per Chromebook. No box yet? The app has a virtual box, but mission 1 needs the real pads.</aside>
+    <p>No box? Press <b class="amber">No box right now? Use the virtual box</b>. Then press all 16 pads.</p>
+    <aside class="notes">
+      TIME: 5 min
+      SAY: Have a box? Plug it into the Chromebook with the data cable. The cable turns it on. Wait for the pad grid. Press Connect my box, pick 313 Box, then press Connect. No box? Press No box right now, Use the virtual box. It can take a minute. Then press all 16 pads. Everyone takes four. That is mission 1.
+      DO: Show it once on the projector. Press "Connect my box". Pick "313 Box". Press "Connect". Then reload and press "No box right now? Use the virtual box" so the room sees both ways.
+      EXPECT: The app opens on the Play page with a picture of the box. Pressing all 16 pads ticks Plug in and play.
+      IF NOT: 313 Box not in the list? Swap the cable. Close other 313 Studio tabs. After two minutes, press "No box right now? Use the virtual box" and keep going. A note says another team's work? Go on. The next save fixes it.
+      CUT: Show only the way most tables use.
+    </aside>
   </section>
 
-  <section data-label="Pad numbers" class="split pic-left">
+  <section data-label="Pick your box" data-min="4" class="steps" style="--n:4">
+    <p class="kicker">On the Box page</p>
+    <h2>Pick your box</h2>
+    <ol>
+      <li><b>Open</b>Open Box. Find Pick your box.</li>
+      <li><b>Click</b>Click your card: Drum machine, Melodic synth or Effects processor.</li>
+      <li><b>Save</b>Press Save to box. Wait for Saved.</li>
+      <li><b>Play</b>Open Play. Press pads 1 to 4, from the bottom left.</li>
+    </ol>
+    <aside class="notes">
+      TIME: 4 min
+      SAY: Now pick your box. Open Box. Under Pick your box, click your card. Then press Save to box and wait for Saved. Open Play. Press pads 1 to 4, from the bottom left. Drums hear a low drum first. Synths hear a low note. Effects hear a short pluck.
+      DO: Press "Box". Under "Pick your box", press "Drum machine". Press "Save to box". Press "Play" and hit pads 1 to 4.
+      EXPECT: The card says Picked. The top of the app names the box. Pad 1 plays the right sound.
+      IF NOT: The app asks to replace your project? Press OK now, at the start only. Still drums on a synth or effects table? Press "Save to box" again. Mission 1 not ticked? Open "Play" and press all 16 pads.
+      CUT: Everyone clicks and saves. Skip the four pads.
+    </aside>
+  </section>
+
+  <section data-label="Make a sound" data-min="7" class="steps" style="--n:4">
+    <p class="kicker">On the Sounds page</p>
+    <h2>Make your own sound</h2>
+    <ol>
+      <li><b>Pick</b>Open Sounds. Pick a sound to start from.</li>
+      <li><b>Copy</b>Press New sound from this one.</li>
+      <li><b>Change</b>Move Pitch and Decay. Then try square or saw.</li>
+      <li><b>Hear it</b>Press Play here. Change it until you like it.</li>
+    </ol>
+    <aside class="notes">
+      TIME: 7 min
+      SAY: A sound is a recipe. Pitch is how high it is. Decay is how long it rings. Open Sounds. The first sound is picked. At the top, press New sound from this one, once. The name at the top is now my sound. Now move a slider and press Play here. Sound lead drives. Everyone else says what they hear.
+      DO: Show it once. Press "Sounds". Press "New sound from this one". Move "Pitch" to about 160. Move "Decay" up. Press "Play here".
+      EXPECT: Each team has a sound called my sound, and it does not sound like the one it started from.
+      IF NOT: No sound? Turn up the Chromebook and check the headphones. A starter sound changed? Press the new name in the list first. Too many copies? Leave them.
+      CUT: Change only "Pitch". Teams can keep playing with it later.
+    </aside>
+  </section>
+
+  <section data-label="Put it on a pad" data-min="4" class="steps" style="--n:3">
+    <p class="kicker">On the Controls page</p>
+    <h2>Put it on a pad</h2>
+    <ol>
+      <li><b>Pads</b>Open Controls, then Pads.</li>
+      <li><b>Pick</b>Pick pad 12. Then pick your new sound.</li>
+      <li><b>Save</b>Press Save to box. Wait for Saved. Open Play and hit it.</li>
+    </ol>
+    <aside class="notes">
+      TIME: 4 min
+      SAY: Your sound needs a home. Open Controls, then Pads. Pick pad 12. It is the last pad of the third row up. Then pick your new sound. Now press Save to box at the top. Wait for Saved. The box starts again. Open Play and hit pad 12.
+      DO: Press "Controls", then "Pads". Press pad 12. Press my sound in the list. Press "Save to box".
+      EXPECT: Save to box turns back on after a few seconds. Mission 2 gets a tick.
+      IF NOT: No tick? Read the hint under "Missions". Used pad 1 to 8? Put its old sound back and use pad 12. The Beat page shows only the sounds on those eight pads, so a new sound there replaces a beat row. Still grey after 30 seconds? Reload and connect again.
+      CUT: Skip the talk. Teams copy your clicks.
+    </aside>
+  </section>
+
+  <section data-label="Test a pad" data-min="2" class="statement">
+    <p class="kicker">Hand it over</p>
+    <h2>Can your teammate play it?</h2>
+    <p class="sub">Tell them which pad you changed. Let them find it and play it.</p>
+    <aside class="notes">
+      TIME: 2 min
+      SAY: Now test it. Give the box or the Chromebook to a teammate who did not make the sound. Tell them the pad number. Can they find it and play it? Say what you hear.
+      DO: Walk the room. Listen to two or three sounds.
+      EXPECT: The right pad plays the new sound after the save.
+      IF NOT: Plays on the Chromebook, not the box? That is normal until the save. Still the old sound? Open "Controls", then "Pads", and check that pad. Then press "Save to box" once more.
+      CUT: Skip this slide if you are more than two minutes late.
+    </aside>
+  </section>
+
+  <section data-label="Check" data-min="2" class="list">
+    <p class="kicker">Check</p>
+    <h2>Two ticks now</h2>
+    <ul>
+      <li>1 · Plug in and play: all 16 pads pressed.</li>
+      <li>2 · Your sound: your sound is on a pad and saved.</li>
+    </ul>
+    <p class="small">No tick yet? Read the hint under Missions in the app, or raise a hand.</p>
+    <aside class="notes">
+      TIME: 2 min
+      SAY: Hold up fingers for how many ticks your team has. Two fingers is great. One or none? Keep your hand up. A helper is coming to you.
+      DO: Count the hands. Send a helper to each team with fewer than two. Open the beat and knob deck.
+      EXPECT: Most teams hold up two fingers.
+      IF NOT: Teams with one tick finish in the help time at 12:35. A team that gets a box later presses "Virtual box · connect a real one", then "Save to box". Its work moves over.
+      CUT: Ask only who has fewer than two.
+    </aside>
+  </section>
+
+  <section data-label="Extra" data-extra class="statement">
+    <p class="kicker">The lesson ends here</p>
+    <h2>Extra slides</h2>
+    <p class="sub">Use these only if there is time, or to answer a question.</p>
+    <aside class="notes">Stop here. The slides after this one are extra. They have no place in the timing.</aside>
+  </section>
+
+  <section data-label="Count the pads" class="split pic-left">
     <div class="words">
       <p class="kicker">Count the pads</p>
       <h2>Pad 1 is bottom left</h2>
@@ -43,21 +153,14 @@
       </ul></div>
     </div>
     <div class="pic" style="background-image:url('../img/box.webp')"></div>
-    <aside class="notes">Hold a box up and count out loud with the room. Pads 1 to 4 are the bottom row, and 5 starts the next row up. The kick, snare and hats sit on the bottom row.</aside>
-  </section>
-
-  <section data-label="Mission 1" class="mission">
-    <p class="kicker">Mission 1</p>
-    <div class="badge"><span class="num">1</span><h2>Plug in<br>and play</h2></div>
-    <p class="done">Done when you press all 16 pads on the box.</p>
-    <aside class="notes">Give them two minutes. The missions list in the app counts pads as you go, for example "9 of 16 pads seen". Pads on the virtual box do not count.</aside>
+    <aside class="notes">Count out loud with the room. Pads 1 to 4 are the bottom row, and 5 starts the next row up. On every box, pads 1 to 4 are the bottom row.</aside>
   </section>
 
   <section data-label="A sound is a recipe" class="statement amber-bg">
     <p class="kicker">What is a sound?</p>
     <h2>A sound is a recipe.</h2>
     <p class="sub">The box cooks it fresh every time you hit a pad. Change a number, change the sound.</p>
-    <aside class="notes">Ask: what makes a kick sound different from a hi-hat? Take two or three answers, then show the four parts on the next slide.</aside>
+    <aside class="notes">Ask what makes a kick sound different from a hi-hat. Take two or three answers, then show the four parts on the next slide.</aside>
   </section>
 
   <section data-label="The recipe" class="list">
@@ -76,46 +179,16 @@
     <p class="kicker">Try it with a partner</p>
     <h2>Change one setting</h2>
     <p class="sub">Play your sound. Change its pitch or decay. Ask a teammate what they heard.</p>
-    <aside class="notes">One teammate changes the setting. The other checks the sound. Keep the full audio path and kick comparison for the optional lab.</aside>
-  </section>
-
-  <section data-label="Make a sound" class="steps" style="--n:4">
-    <p class="kicker">On the Sounds page</p>
-    <h2>Make your own sound</h2>
-    <ol>
-      <li><b>Pick</b>Open Sounds. Pick a sound to start from.</li>
-      <li><b>Copy</b>Press New sound from this one.</li>
-      <li><b>Change</b>Move the sliders. Press Play here.</li>
-      <li><b>Hear it</b>Press Play on box.</li>
-    </ol>
-    <aside class="notes">Demo: copy the kick, raise Pitch to about 110 Hz and cut Pitch drop to half an octave. It turns into a tom. Remind them a copy is needed: the starter sounds do not count for mission 2.</aside>
+    <aside class="notes">One teammate changes the setting. The other listens. The full audio path is in the optional lab.</aside>
   </section>
 
   <section data-label="Same sound in code" class="code">
     <p class="kicker">The same sound, in code</p>
     <h2>Sliders are numbers</h2>
-    <pre><span class="c"># this is what the Decay slider changes</span>
+<pre><span class="c"># this is what the Decay slider changes</span>
 box.sounds[<span class="k">"kick"</span>].decay = 0.35   <span class="c"># seconds</span>
 box.sounds[<span class="k">"kick"</span>].pitch = 55     <span class="c"># Hz</span></pre>
-    <aside class="notes">Tick Show the code on the Sounds page and move a slider: the numbers change as you drag. You will write lines like these in the code lesson.</aside>
-  </section>
-
-  <section data-label="Put it on a pad" class="steps" style="--n:3">
-    <p class="kicker">On the Controls page</p>
-    <h2>Put it on a pad</h2>
-    <ol>
-      <li><b>Pads</b>Open Controls, then Pads.</li>
-      <li><b>Pick</b>Pick a pad. Then pick your new sound.</li>
-      <li><b>Save</b>Press Save to box. Now hit that pad.</li>
-    </ol>
-    <aside class="notes">Save to box is the button at the top of the app. Until you press it, your change lives only on the Chromebook. Hit the pad to prove it.</aside>
-  </section>
-
-  <section data-label="Mission 2" class="mission">
-    <p class="kicker">Mission 2</p>
-    <div class="badge"><span class="num">2</span><h2>Your sound</h2></div>
-    <p class="done">Done when a sound you made is on a pad and saved to the box.</p>
-    <aside class="notes">If the tick does not come, read the hint under Missions. It says either "Make a new sound and give it a pad" or "Press Save to box".</aside>
+    <aside class="notes">Tick Show the code on the Sounds page and move a slider: the numbers change as you drag. Teams write lines like these in the code lesson.</aside>
   </section>
 
   <section data-label="Record a sound" class="list">
@@ -123,28 +196,22 @@ box.sounds[<span class="k">"kick"</span>].pitch = 55     <span class="c"># Hz</s
     <h2>Record a sound</h2>
     <ul>
       <li>On Sounds, press Record 2 seconds.</li>
-      <li>Clap, speak or tap the desk, close to the mic.</li>
-      <li>Your recording becomes a new sound. Put it on a pad.</li>
+      <li>Clap, speak or tap the desk, close to the Chromebook.</li>
+      <li>Your recording becomes a new sound. Put it on a pad and save.</li>
     </ul>
-    <aside class="notes">It records from the Chromebook mic. The first time, allow the mic in the address bar. A recording counts for mission 2 too, once it is on a pad and saved.</aside>
+    <aside class="notes">It records from the Chromebook. The first time, allow the mic in the address bar. Use only the button that says Record 2 seconds. A recording counts for mission 2 too.</aside>
   </section>
 
-  <section data-label="Test a pad" class="statement">
-    <p class="kicker">Hand it over</p>
-    <h2>Can your teammate play it?</h2>
-    <p class="sub">Tell them which pad you changed. Give them the box and let them check.</p>
-    <aside class="notes">A teammate who did not build the sound should check the pad after the restart. Keep the sound and move on when the test passes.</aside>
-  </section>
-
-  <section data-label="Check" class="list">
-    <p class="kicker">Check</p>
-    <h2>Two ticks now</h2>
-    <ul>
-      <li>1 · Plug in and play: all 16 pads pressed.</li>
-      <li>2 · Your sound: your sound on a pad, saved to the box.</li>
-    </ul>
-    <p class="small">No tick yet? Read the hint under Missions in the app, or raise a hand.</p>
-    <aside class="notes">Ask each team to hold up fingers for how many ticks they have. Send mentors to any team with fewer than two before the beat lesson.</aside>
+  <section data-label="Describe a sound" class="steps" style="--n:4">
+    <p class="kicker">On the Sounds page</p>
+    <h2>Describe a sound</h2>
+    <ol>
+      <li><b>Describe</b>Under Describe a sound, say how it should sound.</li>
+      <li><b>Copy</b>Press "Copy sound prompt for your team's AI chat". Paste it into the chat.</li>
+      <li><b>Paste back</b>Copy its answer into "Paste the sound recipe here".</li>
+      <li><b>Add</b>Press "Add this sound". Play it. Change the sliders.</li>
+    </ol>
+    <aside class="notes">Try a deep bass drum that sounds like a heartbeat. The chat answers with a recipe: the same numbers as the sliders. The new sound still needs a pad and Save to box.</aside>
   </section>
 
 </deck-stage>

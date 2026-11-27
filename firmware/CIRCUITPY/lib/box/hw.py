@@ -11,7 +11,6 @@ import gc
 import keypad
 import supervisor
 import synthio
-from . import addonread
 from . import audiobudget
 from . import pins as P
 from . import power
@@ -270,7 +269,7 @@ class Hardware:
             import audiocore
             self._clip_file = open(path, "rb")
             self.mixer.voice[1].play(audiocore.WaveFile(self._clip_file))
-        except OSError as e:
+        except (OSError, ValueError, RuntimeError, MemoryError) as e:    # ValueError: not a WAV, or not the mixer's rate
             self.log("clip %s: %s" % (path, e))
 
     # ---------- pads, keys, knobs ----------
@@ -279,6 +278,7 @@ class Hardware:
         pins = list(P.FN_KEYS.values()) + list(P.SHOULDER.values())
         self.keys = keypad.Keys(pins, value_when_pressed=False, pull=True, interval=0.01)
         self.knob_pins = [analogio.AnalogIn(p) for p in P.KNOBS]
+        self._read_knobs()             # a real position before the first pass: knob 3 sets the volume from it
 
     def pad_pressed(self, n):
         return n in self._pressed
@@ -327,6 +327,7 @@ class Hardware:
             name = ADDON_NAMES.get(chip, chip.lower())
             if name == "distance" and not self._start_distance(addr):
                 continue
+            from . import addonread
             self.addons[name] = addonread.make(name, addr, self.log)
         if self.addons:
             self._bus = _Bus(self.i2c)

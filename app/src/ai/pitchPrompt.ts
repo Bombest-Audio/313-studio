@@ -1,7 +1,8 @@
 // The name and pitch prompt a team copies into its own AI chat (Box page, "Get help with our name and pitch").
-// Nothing here goes to /api/ask. The "one person" field is never put in: it describes a real person.
+// The team writes what it kept in the AI log by hand. The "one person" field is never put in: it describes a real person.
 import cheatSheet from '../../../docs/box-api.md?raw';
 import { apiSection, fence } from './packText';
+import { boxTitle } from '../project/boxes';
 import { pitchWho, type Brief } from '../project/brief';
 
 /** Longest request text the prompt keeps. */
@@ -22,7 +23,7 @@ export function buildPitchPrompt(input: { request: string; brief: Brief; persona
   const card = [
     `Community: ${b.community}`,
     `What they need: ${b.need}`,
-    `Starting point: ${input.personality}`,
+    `Kind of box: ${boxTitle(input.personality) ?? 'Our own'}`,
     `Name on the box screen: ${input.bootName}`,
   ].join('\n');
   const pitch = [`Who it's for: ${pitchWho(b)}`, `The problem: ${b.pitch.problem}`, `What it sounds like: ${b.pitch.sound}`].join('\n');

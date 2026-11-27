@@ -1,10 +1,10 @@
 // The seven missions and how the app checks them. Every check is a plain function of what the app already knows,
 // so teams never have to press a "done" button. Spec: docs/spec.md.
-import { countSteps } from '../project/pattern';
+import { countSteps, patternKey } from '../project/pattern';
 import type { Project } from '../project/types';
 import { isBlank } from '../project/logo';
 import { findTarget, isMapped } from '../project/options';
-import { lacksSensor, type Sensor } from '../project/sensors';
+import { hasNoSensors, lacksSensor, type Sensor } from '../project/sensors';
 import { briefOf, pitchWho } from '../project/brief';
 
 const PAD_COUNT = 16;
@@ -13,14 +13,14 @@ const TILT_MOVED = 0.5;     // how far tilt or hand distance must move to count 
 
 export interface MissionState {
   project: Project;
-  starter: Project;
+  starter: Project;            // the team's own box as it starts (starterFor), not always the drum machine
   code: string;
   starterCode: string;
   padsSeen: number[];          // pads pressed on the real box this session
   knobTargets: Partial<Record<keyof Project['knobs'], string>>;  // what each knob controlled when it was turned
   sensorMoved: boolean;        // a tilt, shake, tap, swipe or hand event arrived
   sensors?: Sensor[] | null;   // built-in sensors the box reported; null or missing when not known (then both count)
-  savedToBox: boolean;
+  soundSaved: boolean;         // a save reached the box with a team sound on a pad; picking a box is a save too, without one
   demoSaved: boolean;          // the current demo fields reached the box in a successful save
   hookRan: boolean;            // my_box.py ran on the box without an error
   aiAnswersUsed: number;
@@ -40,19 +40,12 @@ export interface Mission {
   hint: (s: MissionState) => string;
 }
 
-const hasTeamSoundOnPad = (s: MissionState) =>
-  s.project.pads.some((name) => name && !(name in s.starter.sounds));
+/** True when a pad holds a sound that the team's box did not start with. */
+export const teamSoundOnPad = (project: Project, starter: Project) =>
+  project.pads.some((name) => !!name && !Object.hasOwn(starter.sounds, name));
 
-// The box ships with a beat, so only a pattern the team changed counts.
+// Every box starts with a beat, so only a pattern the team changed counts.
 const bestPattern = (s: MissionState) => teamSteps(s.project, s.starter);
-
-/** Compare audible steps, so reordered rows and empty rows do not make a starter pattern count. */
-function patternKey(pattern: Record<string, string>): string {
-  return JSON.stringify(Object.keys(pattern).sort().flatMap((name) => {
-    const hits = [...pattern[name]].flatMap((step, index) => step === 'x' ? [index] : []);
-    return hits.length ? [[name, hits]] : [];
-  }));
-}
 
 /** Steps in the busiest pattern the team changed. */
 export function teamSteps(project: Project, starter: Project): number {
@@ -82,7 +75,7 @@ const sensorMapped = ({ project: p, sensors = null }: MissionState) =>
   (!lacksSensor(sensors, 'hand') && isMapped(p.hand.distance));
 
 // A box that said it has neither built-in sensor. Not known (an older box) keeps the sensor rule.
-const noSensors = (s: MissionState) => lacksSensor(s.sensors ?? null, 'motion') && lacksSensor(s.sensors ?? null, 'hand');
+const noSensors = (s: MissionState) => hasNoSensors(s.sensors ?? null);
 
 // Without sensors a team makes it move by changing what a knob does: a knob set to a sound setting (not the beat)
 // that is not the one it had in the starter.
@@ -109,8 +102,8 @@ export const MISSIONS: Mission[] = [
     id: 2,
     title: 'Your sound',
     goal: 'Put a sound you made on a pad and save it to the box.',
-    done: (s) => hasTeamSoundOnPad(s) && s.savedToBox,
-    hint: (s) => (hasTeamSoundOnPad(s) ? 'Press Save to box.' : 'Make a new sound and give it a pad.'),
+    done: (s) => teamSoundOnPad(s.project, s.starter) && s.soundSaved,
+    hint: (s) => (teamSoundOnPad(s.project, s.starter) ? 'Press Save to box.' : 'Make a new sound and give it a pad.'),
   },
   {
     id: 3,
@@ -128,9 +121,11 @@ export const MISSIONS: Mission[] = [
       if (noSensors(s)) {
         return !remappedKnobs(s).length
           ? 'This box has no motion or hand sensor. Make a knob change a new sound setting in Controls, then Knobs.'
-          : 'Turn that knob on the box.';
+          : remappedKnobs(s).every((knob) => knob === 'fx')
+            ? 'Hold SHIFT and turn knob 3 on the box all the way down, then all the way up. Knob 3 alone is the volume.'
+            : 'Turn that knob on the box all the way down, then all the way up.';
       }
-      return !sensorMapped(s) ? 'Pick what a tilt or your hand changes.' : !turnedKnob(s) ? 'Turn a knob.' : 'Move the box or your hand.';
+      return !sensorMapped(s) ? 'Pick what a tilt or your hand changes.' : !turnedKnob(s) ? 'Turn a knob all the way down, then all the way up.' : 'Move the box or your hand.';
     },
   },
   {
@@ -139,15 +134,15 @@ export const MISSIONS: Mission[] = [
     goal: 'Run your own hook, and use an AI answer.',
     done: (s) => s.hookRan && s.code !== s.starterCode && s.aiAnswersUsed >= 1,
     hint: (s) =>
-      s.aiAnswersUsed < 1 ? 'Ask the helper and accept an answer.' : s.code === s.starterCode ? 'Change my_box.py.' : 'Press Run on box.',
+      s.aiAnswersUsed < 1 ? "On the Code page, paste an answer from your team's AI chat and accept the changes." : s.code === s.starterCode ? 'Change my_box.py.' : 'Press Run on box, then wait ten seconds.',
   },
   {
     id: 6,
     title: 'Your product',
-    goal: "Fill in who it's for and pick a starting point.",
-    // picked, not "personality changed": a team that stays on the beat machine finishes by clicking it
+    goal: "Fill in who it's for and pick your box.",
+    // picked, not "personality changed": a team that stays on the drum machine finishes by clicking it
     done: (s) => cardFilled(s.project) && briefOf(s.project).picked,
-    hint: (s) => (!cardFilled(s.project) ? "Fill in who it's for on the Box page." : 'Pick a starting point on the Box page.'),
+    hint: (s) => (!cardFilled(s.project) ? 'On the Box page, fill in the three lines of your community card.' : 'On the Box page, click your box under Pick your box.'),
   },
   {
     id: 7,
@@ -162,8 +157,8 @@ export const MISSIONS: Mission[] = [
     hint: (s) => {
       if (!hasBrandName(s)) return 'Write your brand name in Controls, then Screen.';
       if (isBlank(s.project.screen.logo)) return 'Draw a pixel logo in Controls, then Screen.';
-      if (s.project.demo_lock !== true) return 'Turn on the demo lock on the Box page.';
       if (!pitchFilled(s.project)) return 'Write your three pitch lines on the Box page.';
+      if (s.project.demo_lock !== true) return 'Turn on the demo lock on the Box page.';
       return 'Press Save to box.';
     },
   },

@@ -18,10 +18,11 @@ export function buildId(files: Record<string, string | Uint8Array>): string {
   return hash.digest('hex').slice(0, 12);
 }
 
-/** The URLs to precache: the app's address and every built file except the worker itself and source maps. */
+/** The URLs to precache, relative to the worker: the app's address and every built file except the worker itself, source maps and Pyodide, which
+ *  is big and has its own cache (src/sim/pyodideFiles.ts). */
 export function precacheList(names: string[]): string[] {
-  const urls = names.filter((n) => n !== 'sw.js' && !n.endsWith('.map')).map((n) => `/${n}`);
-  return ['/', ...[...new Set(urls)].sort()];
+  const urls = names.filter((n) => n !== 'sw.js' && !n.endsWith('.map') && !n.startsWith('pyodide/')).map((n) => `./${n}`);
+  return ['./', ...[...new Set(urls)].sort()];
 }
 
 /** Put the id and the file list into the service worker source. Throws if either token is missing or repeated. */

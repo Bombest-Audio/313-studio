@@ -37,6 +37,7 @@ export function readAiLog(raw: unknown): AiLogEntry[] {
       accepted: r.accepted === true, added: num(r.added), removed: num(r.removed),
     };
     if (r.kept !== undefined && r.kept !== null) entry.kept = logText(r.kept).slice(0, ENTRY_MAX);
+    if (typeof r.id === 'string' && r.id) entry.id = r.id.slice(0, 64);
     if (entry.kind === 'outside') entry.accepted = !!entry.kept?.trim();
     out.push(entry);
   }
@@ -45,6 +46,28 @@ export function readAiLog(raw: unknown): AiLogEntry[] {
 
 export function addEntry(log: AiLogEntry[], entry: AiLogEntry): AiLogEntry[] {
   return [...log, entry];
+}
+
+/** An entry for a prompt the team just copied: asked, not used yet. `id` lets accepting its answer find it again. */
+export function askedEntry(kind: Exclude<AiLogEntry['kind'], 'outside'>, request: string, id: string, at: Date = new Date()): AiLogEntry {
+  return { at: at.toISOString(), kind, request: request.trim().slice(0, ENTRY_MAX), accepted: false, added: 0, removed: 0, id };
+}
+
+/**
+ * The team accepted an answer. Mark the entry made when its prompt was copied as used. With no such entry (the log was
+ * imported since, or the answer came from a prompt copied elsewhere), add a used entry so the answer still counts.
+ */
+export type UsedAnswer = { kind: Exclude<AiLogEntry['kind'], 'outside'>; request: string; added: number; removed: number };
+export type MarkUsed = (id: string | null, used: UsedAnswer) => void;
+
+export function markUsed(log: AiLogEntry[], id: string | null, used: UsedAnswer, at: Date = new Date()): AiLogEntry[] {
+  const i = id ? log.findIndex((e) => e.id === id) : -1;
+  if (i >= 0) {
+    const next = log.slice();
+    next[i] = { ...next[i], accepted: true, added: used.added, removed: used.removed };
+    return next;
+  }
+  return [...log, { at: at.toISOString(), kind: used.kind, request: used.request.trim().slice(0, ENTRY_MAX), accepted: true, added: used.added, removed: used.removed }];
 }
 
 /** An answer counts as "used" only when the team accepted it. */
@@ -59,6 +82,7 @@ function describeOutcome(e: AiLogEntry): string {
   }
   if (e.kind === 'explain') return 'Read the explanation.';
   if (!e.accepted) return 'Did not use the answer.';
+  if (e.kind === 'sound') return 'Used the answer: added the sound.';
   return `Used the answer: ${e.added} lines added, ${e.removed} removed.`;
 }
 

@@ -9,71 +9,193 @@
   <script src="deck-stage.js"></script>
 </head>
 <body>
-<deck-stage width="1920" height="1080">
+<deck-stage width="1920" height="1080" data-slot="20">
 
-  <section data-label="Title" class="title">
+  <section data-label="Title" data-min="1" class="title">
     <div class="words">
       <p class="kicker">Hardware workshop · Mission 5</p>
       <h1>Build<br><span class="amber">with AI.</span></h1>
-      <p class="sub">Teach your box a new trick. The helper writes, you decide.</p>
+      <p class="sub">Your code is my_box.py. Your team's AI chat writes, you decide.</p>
     </div>
     <div class="pic" style="background-image:url('../img/loop.webp')"></div>
-    <aside class="notes">This is the first time you change the box's code. Nobody needs to know Python already. The helper drafts the code, and your team reads it, runs it and decides.</aside>
+    <aside class="notes">
+      TIME: 1 min
+      SAY: Now you change the code. You do not need to know Python. Your team's AI chat drafts the code. You read it, run it and decide. Tech lead, pick a partner who has not driven yet.
+      DO: Press T to start the timer. Check that each team is signed in to its AI chat.
+      EXPECT: Each team has 313 Studio and its AI chat open in two tabs.
+      IF NOT: No AI chat? Two teams share one. Tell the AI desk now.
+      CUT: Say only the third and fourth sentences.
+    </aside>
   </section>
 
-  <section data-label="my_box.py" class="statement">
+  <section data-label="Starter code" data-min="3" class="code">
     <p class="kicker">On the Code page</p>
-    <h2>Your code is my_box.py.</h2>
-    <p class="sub">The box already plays the pads, the beat and the knobs. Your code adds the rest.</p>
-    <aside class="notes">Open the Code page on the projector. Point at the file name at the top, the Run on box button, and the Build with AI panel on the right.</aside>
-  </section>
-
-  <section data-label="Starter code" class="code">
-    <p class="kicker">What is in it now</p>
-    <h2>The starter code</h2>
-    <pre><span class="k">import</span> box
+    <h2>Read the starter code</h2>
+<pre><span class="k">import</span> box
 
 @box.on_pad
 <span class="k">def</span> pad_hit(n):          <span class="c"># n is 0-15, from the bottom-left pad</span>
     <span class="k">if</span> n == 15:
         box.screen.text(<span class="k">"DROP!"</span>)
         box.beat.next_pattern()</pre>
-    <aside class="notes">Read it out loud: when a pad is hit, if it is pad 16, show DROP on the screen and go to the next pattern. Code counts from 0, so pad 1 is n = 0 and pad 16 is n = 15. Hit pad 16 to show it.</aside>
+    <aside class="notes">
+      TIME: 3 min
+      SAY: Open Code. Every box starts with these lines. Read them with me. When a pad is hit, run this code. If it is pad 16, show DROP on the screen. Then go to the next pattern. You have one pattern, so you will see only DROP. Code counts from 0, so pad 16 is number 15. What will happen when I hit pad 16? Say it before I do it.
+      DO: Press "Code" and point at each line. Press "Play" and hit pad 16. Watch the box screen.
+      EXPECT: The screen says DROP!.
+      IF NOT: No DROP!? Look for a word like STEP on the box screen. Tap that key to leave it. Then hit pad 16 again.
+      CUT: Read only the if line and hit pad 16.
+    </aside>
+  </section>
+
+  <section data-label="Good asks" data-min="2" class="statement" style="--type-hero:120px">
+    <p class="kicker">Asking well</p>
+    <h2>Small and exact wins.</h2>
+    <p class="sub">"When I press pad 16, show READY instead of DROP!. Keep the rest."</p>
+    <aside class="notes">
+      TIME: 2 min
+      SAY: Make it cool is a weak ask. This one is strong. It says when, what you will see, and what to keep. Use these words, or change READY to your own word. Ten letters at most. No real names.
+      DO: Point at the three parts: when I press pad 16, show READY instead of DROP!, keep the rest.
+      EXPECT: Each team has picked its word.
+      IF NOT: A team with a big idea writes it down for the sprint. Today they use the slide.
+      CUT: Everyone uses the words on the slide.
+    </aside>
+  </section>
+
+  <section data-label="Copy the prompt" data-min="3" class="steps" style="--n:4">
+    <p class="kicker">Get help from your team's AI chat</p>
+    <h2>Copy the prompt</h2>
+    <ol>
+      <li><b>Pick</b>Press Write code.</li>
+      <li><b>Ask</b>Type your ask in "What do you want?".</li>
+      <li><b>Copy</b>Press "Copy prompt for your team's AI chat".</li>
+      <li><b>Paste</b>Paste it into the chat with Ctrl+V. Send it.</li>
+    </ol>
+    <aside class="notes">
+      TIME: 3 min
+      SAY: Find Get help from your team's AI chat on the Code page. Pick Write code. Type your ask. Press Copy prompt for your team's AI chat. Go to the chat, press Ctrl and V, and send. The app never talks to the AI. You carry it over.
+      DO: Press "Code". Pick "Write code". Type the ask in "What do you want?". Press "Copy prompt for your team's AI chat". Paste it into the chat and send it.
+      EXPECT: The app says Copied. The chat starts to answer.
+      IF NOT: Button is grey? Type the ask first. No copy? A box with the prompt opens. Select the text, press Ctrl and C, then paste it into the chat.
+      CUT: Show it once. Teams copy you.
+    </aside>
+  </section>
+
+  <section data-label="Paste it back" data-min="3" class="steps" style="--n:4">
+    <p class="kicker">Only the code block</p>
+    <h2>Paste it back and read</h2>
+    <ol>
+      <li><b>Copy</b>Use the copy button on the whole code block.</li>
+      <li><b>Paste</b>Put it in "Paste the answer here".</li>
+      <li><b>Show</b>Press "Show the changes".</li>
+      <li><b>Read</b>Plus lines are new. Minus lines go away.</li>
+    </ol>
+    <aside class="notes">
+      TIME: 3 min
+      SAY: Copy the whole code block from the chat. Leave out the words around it. Synth and effects teams have more code below. It must still be there. Paste it in Paste the answer here. Press Show the changes. Scroll to the plus lines. Read them out loud. Plus is new. Minus goes away. Did you ask for every change?
+      DO: Copy the code block in the chat. Paste it in "Paste the answer here". Press "Show the changes". Read two lines out loud.
+      EXPECT: Teams see plus and minus lines, and can say what each one does.
+      IF NOT: The app says the code was cut off or missing? Ask the chat: send the whole my_box.py in one code block. Paste again.
+      CUT: Read only the plus lines.
+    </aside>
+  </section>
+
+  <section data-label="Accept and run" data-min="3" class="steps" style="--n:3">
+    <p class="kicker">Then you decide</p>
+    <h2>Accept, run, test</h2>
+    <ol>
+      <li><b>Accept</b>Press "Accept changes" only if you can explain the lines.</li>
+      <li><b>Run</b>Press Run on box. Open Play and wait for the pad grid.</li>
+      <li><b>Test</b>Hit pad 16. Did your word show? Wait ten seconds for the tick.</li>
+    </ol>
+    <aside class="notes">
+      TIME: 3 min
+      SAY: Can you explain the lines? Then press Accept changes. Press Run on box. The box starts again, so wait for the pad grid on Play. Now hit pad 16. Did your word show? The tick takes ten seconds.
+      DO: Press "Accept changes". Press "Run on box". Wait for the pad grid. Hit pad 16.
+      EXPECT: The team's word shows on the box screen.
+      IF NOT: Run on box is grey? Wait. Still grey after 30 seconds? Reload and connect again. No word? Wait three seconds, then hit pad 16 again. Red box on the page? Go to the next slide.
+      CUT: The workshop lead runs it once for the room. Teams run theirs in the help time.
+    </aside>
+  </section>
+
+  <section data-label="Errors" data-min="2" class="list">
+    <p class="kicker">When it breaks</p>
+    <h2>Errors help you</h2>
+    <ul>
+      <li>The error names the line and the likely fix.</li>
+      <li>Press "Fix my error", then copy that prompt to your team's AI chat.</li>
+      <li>Press "Back to last working" to undo it. Then press Run on box.</li>
+      <li>Once the box restarts, you can play your beat again.</li>
+    </ul>
+    <aside class="notes">
+      TIME: 2 min
+      SAY: Broken code is normal. The app names the line and the likely fix. Press Fix my error and copy that prompt to your team's AI chat. Or press Back to last working, then Run on box. Once the box restarts, you can play your beat again.
+      DO: Wait for the Mission 5 tick before showing the error. Delete the colon at the end of a line that starts with def. Press "Run on box". Read the error out loud. Press "Back to last working", then "Run on box".
+      EXPECT: The error names the line and says to look for a missing colon. Then the code is back, and runs.
+      IF NOT: No error after five seconds? Press "Run on box" again. "Back to last working" is grey? Type the colon back in.
+      CUT: Point at the three lines. Do not break anything.
+    </aside>
+  </section>
+
+  <section data-label="Mission 5" data-min="3" class="mission">
+    <p class="kicker">Mission 5</p>
+    <div class="badge"><span class="num">5</span><h2>Build with AI</h2></div>
+    <p class="done">Done when you used an AI answer, your code is different, and it ran with no error. Then press Save to box.</p>
+    <aside class="notes">
+      TIME: 3 min
+      SAY: Let a teammate hit pad 16 and tell you what they see. Then press Save to box. Hold up fingers for your ticks. Five is all of them. Write down what you kept from the AI answer, and why.
+      DO: Press "Save to box". Count the hands. Remind teams that lunch is at 1:00.
+      EXPECT: Most teams have five ticks.
+      IF NOT: Read the hint under "Missions". It asks for an accepted answer, a change in my_box.py, or "Run on box". Wait up to ten seconds after the box restarts. Finish at 12:35.
+      CUT: Save and count hands.
+    </aside>
+  </section>
+
+  <section data-label="Extra" data-extra class="statement">
+    <p class="kicker">The lesson ends here</p>
+    <h2>Extra slides</h2>
+    <p class="sub">Use these only if there is time, or to answer a question.</p>
+    <aside class="notes">Stop here. The slides after this one are extra. They have no place in the timing.</aside>
+  </section>
+
+  <section data-label="my_box.py" class="statement">
+    <p class="kicker">On the Code page</p>
+    <h2>Your code is my_box.py.</h2>
+    <p class="sub">The box already plays the pads, the beat and the knobs. Your code adds the rest.</p>
+    <aside class="notes">Point at the file name at the top, the Run on box button, and the section called Get help from your team's AI chat.</aside>
   </section>
 
   <section data-label="Hooks" class="open">
     <p class="kicker">Open the animation</p>
     <h2>When this happens, run my code.</h2>
-    <p class="sub">That is a hook. Watch events drop in and the matching hook light up.</p>
+    <p class="sub">That is a hook. Watch pad presses drop in and the matching hook light up.</p>
     <a class="go" href="../hooks.html" target="_blank" rel="noopener">Open: hooks</a>
     <p class="path">lessons/hooks.html</p>
-    <aside class="notes">Send a pad press and show which hook runs. Then make one hook crash: only that hook pauses, and the beat keeps going.</aside>
+    <aside class="notes">Use only the pad button. Show which hook runs. Then make the hook crash: only that hook pauses, and the beat keeps going.</aside>
   </section>
 
   <section data-label="The hooks" class="list">
     <p class="kicker">Pick a when</p>
     <h2>The hooks</h2>
-    <div class="list two"><ul>
+    <ul>
       <li><code>@box.on_pad</code> a pad is hit</li>
       <li><code>@box.on_key</code> a key is pressed</li>
-      <li><code>@box.on_shake</code> the box is shaken</li>
-      <li><code>@box.on_swipe("up")</code> a hand swipes</li>
       <li><code>@box.every(0.05)</code> again and again</li>
       <li><code>@box.on_start</code> once, at the start</li>
-    </ul></div>
+    </ul>
     <aside class="notes">The line that starts with @ goes right above a def. box.every(0.05) runs 20 times a second, and 0.02 is the fastest it goes.</aside>
   </section>
 
   <section data-label="The box API" class="code">
     <p class="kicker">Pick a what</p>
     <h2>Things you can change</h2>
-    <pre>box.sounds[<span class="k">"kick"</span>].pitch = 80     <span class="c"># Hz</span>
+<pre>box.sounds[<span class="k">"kick"</span>].pitch = 80     <span class="c"># Hz</span>
 box.beat.tempo += 5               <span class="c"># 60 to 180</span>
 box.beat.next_pattern()
 box.screen.text(<span class="k">"HI"</span>)             <span class="c"># about 10 letters</span>
-box.knobs.tone                    <span class="c"># 0.0 to 1.0</span>
-box.motion.tilt_x()               <span class="c"># -1.0 to 1.0</span></pre>
-    <aside class="notes">The full list is the box API panel in the app. The helper reads the same list, so it only uses things the box really has.</aside>
+box.knobs.one                     <span class="c"># 0.0 to 1.0</span>
+box.effects.echo = <span class="k">0.3</span>            <span class="c"># up to 0.5</span></pre>
+    <aside class="notes">The prompt the app makes holds the full list. The AI chat can still make up a name, so check.</aside>
   </section>
 
   <section data-label="Rules" class="list">
@@ -84,65 +206,40 @@ box.motion.tilt_x()               <span class="c"># -1.0 to 1.0</span></pre>
       <li>Only <code>import box</code>, plus <code>math</code> or <code>random</code>.</li>
       <li>If your code crashes, the beat keeps playing.</li>
     </ul>
-    <aside class="notes">A while True loop stops the box from responding. The helper knows these rules, but check its code for them anyway.</aside>
+    <aside class="notes">A while True loop stops the box from responding. The prompt tells the AI chat these rules, but check its code for them anyway.</aside>
   </section>
 
-  <section data-label="Good asks" class="statement">
-    <p class="kicker">Asking well</p>
-    <h2>Small and exact wins.</h2>
-    <p class="sub">"When I shake the box, stop the beat and show STOP on the screen."</p>
-    <aside class="notes">Compare a weak ask, "make it cool", with this one. A good ask names the when, the what, and what you should see or hear.</aside>
-  </section>
-
-  <section data-label="The helper" class="steps" style="--n:4">
-    <p class="kicker">Build with AI, on the Code page</p>
-    <h2>Ask, read, run, keep</h2>
-    <ol>
-      <li><b>Ask</b>Type what you want. Press Ask the helper.</li>
-      <li><b>Read</b>Read the lines it adds and takes out.</li>
-      <li><b>Run</b>Press Accept changes. Then Run on box.</li>
-      <li><b>Keep or go back</b>Not right? Press Back to last working.</li>
-    </ol>
-    <p class="small">First, type your team code on the Box page.</p>
-    <aside class="notes">Do one live ask with the shake example. Read the changes out loud before you accept them. The team code is on the card a mentor gave each team.</aside>
-  </section>
-
-  <section data-label="Errors" class="list">
-    <p class="kicker">When it breaks</p>
-    <h2>Errors help you</h2>
-    <ul>
-      <li>The error names the line.</li>
-      <li>It says the likely fix: "Did you mean tempo?"</li>
-      <li>Press the fix button, or Ask the helper to fix.</li>
-      <li>Your beat keeps playing the whole time.</li>
-    </ul>
-    <aside class="notes">Break it on purpose: type box.beat.tempoo += 5 and press Run on box. The app says the beat has no setting called tempoo, and offers "Fix: use tempo".</aside>
+  <section data-label="Paste back and check" class="list">
+    <p class="kicker">What to paste back, and how to check it</p>
+    <h2>Only the code block</h2>
+    <div class="list two"><ul>
+      <li>Use the copy button on the whole code block.</li>
+      <li>Leave out the chat's words around it.</li>
+      <li>Lost lines you did not ask to lose? Do not accept.</li>
+      <li>A name you do not know? Ask the chat to explain it.</li>
+      <li>No <code>while True</code> and no <code>time.sleep()</code>.</li>
+      <li>Never put real names in the chat.</li>
+    </ul></div>
+    <aside class="notes">Most chats show code in a dark box with a copy button. If the answer is only one piece of code, ask the chat for the whole my_box.py.</aside>
   </section>
 
   <section data-label="AI log" class="statement amber-bg">
     <p class="kicker">Judges give 15% to this</p>
     <h2>Your AI log tells the story.</h2>
-    <p class="sub">The helper logs every ask by itself. Write down what you kept and why.</p>
-    <aside class="notes">Show the AI log count at the top of the Build with AI panel. Asks to your team's AI chat go in by hand, with Add an entry on the Box page.</aside>
-  </section>
-
-  <section data-label="Mission 5" class="mission">
-    <p class="kicker">Mission 5</p>
-    <div class="badge"><span class="num">5</span><h2>Build with AI</h2></div>
-    <p class="done">Done when your own hook runs on the box and you used an AI answer.</p>
-    <aside class="notes">Three things count: accept a helper answer, change my_box.py, and press Run on box with no error. The hint under Missions says which one is missing.</aside>
+    <p class="sub">Every prompt you copy and every answer you accept goes in by itself. Write down what you kept and why.</p>
+    <aside class="notes">Export AI log on the Box page shows the count. Anything you typed straight into the chat goes in by hand, with Add an entry on the Box page.</aside>
   </section>
 
   <section data-label="Ideas" class="open">
     <p class="kicker">Open the menu</p>
     <h2>Need an idea?</h2>
-    <p class="sub">20 things to build with the helper, each with an ask you can copy.</p>
+    <p class="sub">Pick one that uses pads, knobs, the beat or the screen.</p>
     <a class="go" href="../make-it-yours.html" target="_blank" rel="noopener">Open: make it yours</a>
     <p class="path">lessons/make-it-yours.html</p>
-    <aside class="notes">Scroll to the menu and pick one idea with the room. Use the ask builder to turn it into a small, exact ask, then paste it into the helper.</aside>
+    <aside class="notes">Scroll to the menu and pick one idea with the room. Skip the Moves ideas today. Use the ask builder to make a small, exact ask. Then paste it into What do you want? on the Code page.</aside>
   </section>
 
-  <section data-label="Check" class="list">
+  <section data-label="Five ticks" class="list">
     <p class="kicker">Check</p>
     <h2>Five ticks now</h2>
     <ul>
@@ -150,10 +247,10 @@ box.motion.tilt_x()               <span class="c"># -1.0 to 1.0</span></pre>
       <li>2 · Your sound</li>
       <li>3 · Your beat</li>
       <li>4 · Make it move</li>
-      <li>5 · Build with AI: your hook runs, and you used an AI answer.</li>
+      <li>5 · Build with AI: your code runs, and you used an AI answer.</li>
     </ul>
     <p class="small">Five ticks opens Start from nothing on the Box page.</p>
-    <aside class="notes">Press Save to box before the break. Next is the 2:00 sprint, where your community card turns into a product.</aside>
+    <aside class="notes">Next is the 2:00 sprint, where the community card turns into a product.</aside>
   </section>
 
 </deck-stage>

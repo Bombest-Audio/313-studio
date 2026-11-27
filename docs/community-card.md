@@ -1,7 +1,9 @@
 # Community card
 
-Print one per team for kickoff (about 10 minutes, no code). Teams can also fill it in on the Box page in 313 Studio,
-under "Who it's for" and "Your pitch". The 2:00 sprint starts with each team reading its card again.
+Print one per team for kickoff. The card takes 5 minutes of the 10 minute kickoff: 2 to pick a community and 3 to write
+(no code). Then 2 minutes to hear the four boxes, circle a letter, and write on the back the first thing the box will do. Teams can also fill it in on the Box page in 313 Studio,
+under "Who it's for" and "Your pitch". At the 2:00 sprint each team reads its card again and types it in. The community
+lead keeps the card.
 
 ---
 
@@ -21,7 +23,11 @@ under "Who it's for" and "Your pitch". The 2:00 sprint starts with each team rea
 
 ---
 
-## Your pitch (fill this in later, before 5:30)
+**Our box (circle one):**  D drum machine   S melodic synth   E effects processor   G melody game
+
+---
+
+## Your pitch (fill this in at 5:15)
 
 Three lines make a 60 second pitch. Write them in your own words.
 

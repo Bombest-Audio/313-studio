@@ -1,9 +1,11 @@
 # The objects a team's my_box.py talks to: box.sounds, box.pads, box.knobs, box.motion, box.hand, box.screen,
-# box.midi, box.addons. Each one forwards to the running engine (set in bind()). Without an engine (tests, the
+# box.midi, box.addons, box.effects. Each one forwards to the running engine (set in bind()). Without an engine (tests, the
 # app's code checker) they keep their values and do nothing, so importing my_box.py never needs hardware.
 # Documented for students in docs/box-api.md; keep the two in step (that page is also Gemini's cheat sheet).
 
-from .project import PAD_COUNT, need_number
+from .mapping import ECHO_QUIET
+from .project import PAD_COUNT, WAVES, clamp, need_number
+from .settings import FX_RANGES
 from .validate import is_index
 
 _engine = None
@@ -40,6 +42,25 @@ def _sound_property(attr):
     return property(get, put)
 
 
+def _no_setting(whose, attr, names):
+    raise AttributeError("%s has no setting called %s. Try one of: %s" % (whose, attr, ", ".join(names)))
+
+
+def _refused(owner, attr):
+    """A property for a likely wrong name. Python lets code set any name on an object, and nothing would happen: this
+    one says so, when it is read and when it is set."""
+    def use(self, *value):
+        owner(attr)
+    return property(use, use)
+
+
+def _no_sound_setting(attr):
+    _no_setting("a sound", attr, list(_SOUND_ATTRS) + ["wave"])
+
+
+SYNTH_WAVES = tuple(w for w in WAVES if w != "clip")      # a recording is not a wave the synth can make
+
+
 class Sound:
     def __init__(self, name):
         self.name = name
@@ -51,8 +72,28 @@ class Sound:
     volume = _sound_property("volume")
     fx = _sound_property("fx")
 
+    @property
+    def wave(self):
+        return _engine.project["sounds"][self.name]["wave"] if _engine else "sine"
+
+    @wave.setter
+    def wave(self, value):
+        if value not in SYNTH_WAVES:
+            raise ValueError("wave needs one of: %s. It got %r." % (", ".join(SYNTH_WAVES), value))
+        if self.wave == "clip":
+            raise ValueError("%s is a recording, so it has no wave to change" % self.name)
+        if _engine:
+            _engine.project["sounds"][self.name]["wave"] = value
+
+    waveform = _refused(_no_sound_setting, "waveform")
+    frequency = _refused(_no_sound_setting, "frequency")
+    level = _refused(_no_sound_setting, "level")
+    tone_hz = _refused(_no_sound_setting, "tone_hz")          # the next three are what project.json calls them
+    decay_ms = _refused(_no_sound_setting, "decay_ms")
+    attack_ms = _refused(_no_sound_setting, "attack_ms")
+
     def __getattr__(self, attr):      # only called for names that don't exist: a friendly typo message
-        raise AttributeError("a sound has no setting called %s. Try one of: %s" % (attr, ", ".join(_SOUND_ATTRS)))
+        _no_sound_setting(attr)
 
     def play(self):
         if _engine:
@@ -88,7 +129,7 @@ class Pads:
 
 
 class Knobs:
-    """TONE, DECAY and FX as 0.0-1.0."""
+    """Knob 1, 2 and 3 from the left (TONE, DECAY and FX on the board) as 0.0-1.0."""
 
     @property
     def tone(self):
@@ -101,6 +142,8 @@ class Knobs:
     @property
     def fx(self):
         return _engine.hw.knob(2) if _engine else 0.0
+
+    one, two, three = tone, decay, fx
 
 
 class Motion:
@@ -180,3 +223,126 @@ class Addons:
 
     def names(self):
         return list(_engine.hw.addons) if _engine else []
+
+
+# box.effects name -> (project path, multiplier from friendly units to project units, an example value)
+_EFFECTS = {
+    "drive": ("fx.drive", 1, "0.5"),
+    "lofi": ("fx.crush", 1, "0.4"),
+    "echo": ("fx.echo.mix", 1, "0.3"),
+    "repeats": ("fx.echo.feedback", 1, "0.4"),
+    "time": ("fx.echo.time_ms", 1000, "0.25"),      # seconds in Python, ms in project.json
+}
+
+
+def _no_effect(attr):
+    _no_setting("effects", attr, ["set"] + list(_EFFECTS))
+
+
+def _effect_property(name):
+    path, mult, _ = _EFFECTS[name]
+
+    def get(self):
+        value = _engine.settings.get(path) if _engine else 0
+        return 0 if name == "echo" and value <= ECHO_QUIET else value / mult
+
+    def put(self, value):
+        self._change({name: value})
+    return property(get, put)
+
+
+class Effects:
+    """Drive, lo-fi and echo on every sound the synth makes. A recording plays dry."""
+
+    def __init__(self):
+        self._repeats = 0.4           # what repeats goes back to when the echo comes back on
+
+    drive = _effect_property("drive")
+    lofi = _effect_property("lofi")
+    echo = _effect_property("echo")
+    time = _effect_property("time")
+
+    @property
+    def repeats(self):
+        if not _engine:
+            return 0
+        return self._repeats if self._echo_off() else _engine.settings.get("fx.echo.feedback")
+
+    @repeats.setter
+    def repeats(self, value):
+        self._change({"repeats": value})
+
+    crush = _refused(_no_effect, "crush")                     # the first three are what project.json calls them
+    feedback = _refused(_no_effect, "feedback")
+    mix = _refused(_no_effect, "mix")
+    delay = _refused(_no_effect, "delay")
+    reverb = _refused(_no_effect, "reverb")
+    distortion = _refused(_no_effect, "distortion")
+
+    def __getattr__(self, attr):
+        _no_effect(attr)
+
+    def typo(self):
+        """hooks.typo_check: code set a name that is not an effect, like box.effects.ehco = 0.5. Takes it off again and
+        returns what to tell the team, or None."""
+        names = self.__dict__
+        if len(names) == 1:           # _repeats and nothing else
+            return None
+        wrong = [name for name in names if name != "_repeats"]
+        if not wrong:                 # code deleted _repeats itself
+            self._repeats = 0.4
+            return None
+        for name in wrong:
+            delattr(self, name)
+        try:
+            _no_effect(wrong[0])
+        except AttributeError as e:
+            return "AttributeError: %s" % e
+
+    @property
+    def set(self):                    # a property, so that box.effects.set = 0.5 can't take its place
+        return self._set
+
+    @set.setter
+    def set(self, value):
+        raise AttributeError("box.effects.set needs brackets, like box.effects.set(echo=0.3)")
+
+    def _set(self, drive=0, lofi=0, echo=0, repeats=0.4, time=None, **wrong):
+        """Set them all at once. time None keeps the echo time as it is."""
+        for name in wrong:
+            _no_effect(name)
+        values = {"drive": drive, "lofi": lofi, "echo": echo, "repeats": repeats}
+        if time is not None:
+            values["time"] = time
+        self._change(values)
+
+    def _echo_off(self):
+        """True if team code turned the echo off: then the stored feedback of 0 is ours, and repeats wait here."""
+        get = _engine.settings.get
+        return get("fx.echo.mix") <= ECHO_QUIET and not get("fx.echo.feedback")
+
+    def _change(self, values):
+        for name in values:
+            need_number(name, values[name], _EFFECTS[name][2])       # every one is checked before anything changes
+        if not _engine:
+            return
+        fx = {}
+        for name in values:
+            path, mult, _ = _EFFECTS[name]
+            fx[path] = round(values[name] * mult, 3)     # the box's short floats can make 0.45 s 449.9999 ms
+        settings = _engine.settings
+        off = self._echo_off()
+        if not off:
+            self._repeats = settings.get("fx.echo.feedback")
+        if "repeats" in values:
+            self._repeats = clamp(fx["fx.echo.feedback"], *FX_RANGES["fx.echo.feedback"])
+        if values.get("echo", 0 if off else 1) <= ECHO_QUIET:           # it goes off, or stays off
+            fx["fx.echo.feedback"] = 0
+            if "echo" in values:
+                fx["fx.echo.mix"] = ECHO_QUIET                          # why not a mix of 0: see mapping.ECHO_QUIET
+        elif "echo" in values:
+            fx["fx.echo.feedback"] = self._repeats
+        changed = settings.set_fx(fx)
+        settings.parked = self._repeats if self._echo_off() else None
+        if changed:
+            _engine.knobs.rearm(changed)      # a knob that is resting on one of these must not undo it

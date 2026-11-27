@@ -1,6 +1,7 @@
 // Live-link framing, app side. Mirror of firmware/CIRCUITPY/lib/box/link.py; spec in docs/live-link.md.
 // The box prints "@313 {json}" lines among ordinary console output. We split the two.
 import type { Sensor } from '../project/sensors';
+import type { SoundRecipe } from '../project/types';
 
 export const TAG = '@313 ';
 
@@ -8,7 +9,7 @@ export type BoxMessage =
   | { hello: { engine: string; format: number; project: string; sounds: string[]; hooks: string[]; usb_power: boolean; addons: string[]; sensors?: unknown } }
   | { ev: 'pad'; n: number; on: boolean }
   | { ev: 'key'; name: string; on: boolean }
-  | { ev: 'knob'; k: 'tone' | 'decay' | 'fx'; v: number }
+  | { ev: 'knob'; k: 'tone' | 'decay' | 'fx'; v: number; t?: string; mapped?: boolean }   // t: the job it did (knob 3 alone: volume)
   | { ev: 'swipe'; dir: 'up' | 'down' | 'left' | 'right' }
   | { ev: 'shake' }
   | { ev: 'tap' }
@@ -21,7 +22,21 @@ export type BoxMessage =
   | { ack: string; ok: boolean; error: string | null }
   | { project: unknown }
   | { saved: boolean }
-  | { recorded: string | null; ok: boolean; error: string | null };
+  | { recorded: string | null; ok: boolean; error: string | null }
+  | { heard: Heard };
+
+/** Only from the pretend box in the page (firmware/sim/web.py): a sound it just played, for the page to play. `at` is the
+ *  page's clock in ms. */
+export interface Heard {
+  sound: string;
+  recipe: SoundRecipe;
+  beat: boolean;
+  at: number;
+  volume: number | null;
+  echo: { mix?: number | null; time_ms?: number | null; feedback?: number | null };
+  /** Drive and lo-fi, 0..1. Missing from an engine before 0.2.0: both off. */
+  dirt?: { drive?: number | null; crush?: number | null };
+}
 
 /** The built-in sensors a hello names, or null when it does not say (a box from before the field): null is "not known".
  *  Spec: docs/live-link.md, "Built-in sensors". */
