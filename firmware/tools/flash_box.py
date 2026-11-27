@@ -5,19 +5,19 @@
 
 RELEASE is the folder firmware/cpfork/release.sh wrote (or the .uf2 in it). LIB is the saved `lib` folder.
 
-For each box: it checks the release against its manifest, finds the RP2350 boot drive, copies the firmware, waits for
-CIRCUITPY, copies the drive files and libraries, removes lib/box from the drive, reads every file back, asks for a
+For each box: it checks the release against its manifest, finds the RP2350 boot drive, burns the box's serial number
+into the chip for good if it has none (--no-serial skips that), copies the firmware, waits for CIRCUITPY, copies the drive files and libraries, removes lib/box from the drive, reads every file back, asks for a
 replug, runs box_check.py and box_check.py --hands, and asks about the screen and the headphones. It ends with PASS or
 FAIL and adds a row to a CSV file. Running it again on the same box is safe: it starts over and ends in the same place.
 
 What it will write to: the drive named RP2350 that holds INFO_UF2.TXT, and the drive named CIRCUITPY that holds a
-boot_out.txt from a Waveshare RP2350-Plus. Both must be FAT drives on USB. Nothing else, and only with one box
-plugged in.
+boot_out.txt from a Waveshare RP2350-Plus. Both must be FAT drives on USB. And five rows of the chip's one-time memory
+(box_serial.BURN_ROWS), after the box number has been typed twice. Nothing else, and only with one box plugged in.
 
 The top half of this file is decisions: plain functions with no hardware, tested in firmware/tests/test_flash_box.py.
 `Mac` is the part that touches drives and serial ports. Not run on a real box yet.
 
-Needs pyserial (pip install pyserial), except for --dry-run.
+Needs pyserial (pip install pyserial) and picotool (brew install picotool), except for --dry-run.
 """
 import argparse
 import csv
@@ -30,6 +30,7 @@ import shutil
 import stat
 import subprocess
 import sys
+import tempfile
 import time
 from typing import Callable, NamedTuple, TypeVar
 
@@ -38,6 +39,7 @@ if HERE not in sys.path:
     sys.path.insert(0, HERE)
 import box_check  # noqa: E402
 import box_hands_steps  # noqa: E402
+import box_serial  # noqa: E402
 
 REQUIREMENTS = os.path.join(os.path.dirname(HERE), "requirements.txt")
 BOOT, DRIVE = "RP2350", "CIRCUITPY"         # the two drive names this tool will write to
@@ -47,7 +49,7 @@ BOARD_NAMES = (BOOT, DRIVE, "RPI-RP2")      # drives that look like a board, our
 RASPBERRY_PI_VID = 0x2E8A                   # the USB maker number of the RP2350-Plus before boot.py names it
 EVENT_MIXER_BYTES = 2048                    # 23 ms blocks: what the event firmware uses
 SHOULDER_KEYS = ("key SHIFT", "key LIVE")
-LOG_COLUMNS = ["box", "commit", "time", "result", "step", "note", "board_id"]
+LOG_COLUMNS = ["box", "commit", "time", "result", "step", "note", "board_id", "serial"]
 T = TypeVar("T")
 
 
@@ -402,11 +404,12 @@ from box.engine import Engine
 _e = Engine()
 print("FACT", "mixer", _e.hw.mixer_bytes)
 print("FACT", "recoveries", hasattr(_e.hw.out, "dma_refill_recoveries"))
+print("FACT", "serial", getattr(_e.hw, "serial", None))
 '''
 
 
-def fact_problems(printed: str, circuitpython: str) -> list[str]:
-    """What the box's answers to FACTS say is wrong."""
+def fact_problems(printed: str, circuitpython: str, serial: str | None = None) -> list[str]:
+    """What the box's answers to FACTS say is wrong. serial: what the box must say its serial number is, if known."""
     facts = dict(re.findall(r"^FACT (\S+) (.*?)\s*$", printed, re.M))
     if not re.match(re.escape(circuitpython) + r"(?![0-9.])", facts.get("version", "")):
         return ["the box runs CircuitPython %r, not %s" % (facts.get("version"), circuitpython)]
@@ -417,6 +420,8 @@ def fact_problems(printed: str, circuitpython: str) -> list[str]:
         problems.append("the sound block is %s bytes, not %d" % (facts.get("mixer"), EVENT_MIXER_BYTES))
     if facts.get("recoveries") != "True":
         problems.append("the sound output did not start, or the firmware is not the event firmware")
+    if serial and facts.get("serial") != serial:
+        problems.append("the box says its serial number is %s, not %s" % (facts.get("serial"), serial))
     return problems
 
 
@@ -442,15 +447,18 @@ def hands_problems(printed: str, expected: list[str], shoulder_keys: bool) -> li
 # ---------------------------------------------------------------- the log
 
 def box_number(text: str) -> int | None:
+    """The number on the label, typed as 7 or as its serial 313-007."""
     text = text.strip()
+    if re.fullmatch(r"313-[0-9]{3}", text):
+        text = text[4:].lstrip("0")
     return int(text) if text.isascii() and text.isdecimal() and 1 <= int(text) <= 99 else None
 
 
 def log_row(box: int, commit: str, when: datetime.datetime, failed: tuple[str, str] | None,
-            board_id: str | None) -> list[str]:
+            board_id: str | None, serial: str | None = None) -> list[str]:
     step, note = failed or ("", "")
     return [str(box), commit[:12], when.isoformat(timespec="seconds"), "FAIL" if failed else "PASS", step,
-            " ".join(note.split()), board_id or ""]
+            " ".join(note.split()), board_id or "", serial or ""]
 
 
 def already_passed(rows: list[dict[str, str]], box: int) -> bool:
@@ -470,13 +478,30 @@ def other_number(rows: list[dict[str, str]], box: int, board_id: str | None) -> 
     return None
 
 
+def serial_taken(rows: list[dict[str, str]], serial: str, board_id: str) -> str | None:
+    """The other board that has, or may have, this serial burned in. Any row counts, a FAIL too: a burn is for good."""
+    for row in rows:
+        if row["serial"] == serial and row["board_id"] and row["board_id"] != board_id:
+            return row["board_id"]
+    return None
+
+
+def other_serial(rows: list[dict[str, str]], serial: str, board_id: str) -> str | None:
+    """Another serial this very board has, or may have part of. Two serials share rows, so a burn that was cut off must
+    be finished with its own number: 313-007 could be burned over the first half of 313-008 without a clash."""
+    for row in rows:
+        if row["board_id"] == board_id and row["serial"] and row["serial"] != serial:
+            return row["serial"]
+    return None
+
+
 def read_log(path: str) -> list[dict[str, str]]:
     if not os.path.exists(path) or os.path.getsize(path) == 0:
         return []
     with open(path, newline="", encoding="utf-8") as f:
         reader = csv.DictReader(f, restval="")
         if reader.fieldnames != LOG_COLUMNS:
-            raise Stop("%s is not a box log from this tool" % path, "Give another file with --log.")
+            raise Stop("%s is not a box log from this version of the tool" % path, "Give another file with --log.")
         return list(reader)
 
 
@@ -669,6 +694,35 @@ class Mac:
             pass                                # the port goes away as the box restarts. The boot drive is the proof
         return True
 
+    def has_picotool(self) -> bool:
+        return shutil.which("picotool") is not None
+
+    def picotool(self, *args: str) -> None:
+        """Run picotool on the one board in boot mode. Never with -f or -F: those restart a running board."""
+        done = subprocess.run(["picotool", *args], capture_output=True, text=True, check=False, timeout=60)
+        if done.returncode != 0:
+            said = " ".join((done.stderr + " " + done.stdout).split())
+            raise OSError("picotool said: %s" % (said or "nothing"))
+
+    def read_otp(self) -> bytes:
+        """All of the one-time memory, raw. Changes nothing. A page that may not be read comes back as zeros."""
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, "otp.bin")
+            self.picotool("otp", "dump", "-r", "--output", path)
+            with open(path, "rb") as f:
+                return f.read()
+
+    def burn_row(self, chip: str, row: int, value: int) -> None:
+        """Write one row of the one-time memory of this chip, for good. picotool exits with 0 even if its own check of
+        the row fails, so the caller reads everything back."""
+        if row not in box_serial.BURN_ROWS or not 0 < value <= 0xFFFF:
+            raise ValueError("row 0x%03x is not a row this tool may burn" % row)
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, "row.bin")
+            with open(path, "wb") as f:
+                f.write(value.to_bytes(2, "little"))
+            self.picotool("otp", "load", "-e", "-s", "0x%03x" % row, path, "-t", "bin", "--ser", chip)
+
     def facts(self, port: str) -> str:
         import serial                           # pyserial
         try:
@@ -758,6 +812,71 @@ def open_boot_drive(mac: Mac, box: int) -> tuple[Volume, str | None]:
     return volume, serial
 
 
+def read_board(mac: Mac) -> tuple[bytes, str]:
+    """(the one-time memory, the chip's own number) of the one board in boot mode."""
+    try:
+        dump = mac.read_otp()
+        return dump, box_serial.chip_id(dump)
+    except (OSError, subprocess.TimeoutExpired, box_serial.Wrong) as problem:
+        raise Stop("The chip's one-time memory could not be read: %s" % problem,
+                   "Hold BOOT while plugging in, and start this box over. Nothing was burned.") from problem
+
+
+def check_board(rows: list[dict[str, str]], box: int, serial: str, dump: bytes, chip: str,
+                port_serial: str | None) -> list[tuple[int, int]]:
+    """The rows to burn so this board has this serial. Stop if it is not the board, or the serial, it should be."""
+    if same_board(chip, port_serial) is False:
+        raise Stop("A different box is in boot mode", "Start over with the box you were working on. Nothing was burned.")
+    before = other_number(rows, box, chip)
+    if before:
+        raise Stop("This board is already box %s in the log" % before,
+                   "Use number %s for it, or fix the log by hand if that is wrong." % before)
+    taken = serial_taken(rows, serial, chip)
+    if taken:
+        raise Stop("%s is already burned into another board (%s)" % (serial, taken), "Use another number for this box.")
+    held = box_serial.held(dump) or other_serial(rows, serial, chip)
+    if held and held != serial:
+        raise Stop("This board is %s for good" % held, "Use number %d for it." % int(held[4:]))
+    try:
+        return box_serial.missing(dump, serial)
+    except box_serial.Wrong as problem:
+        raise Stop(str(problem), "Put this box aside. Nothing was burned.") from problem
+
+
+def burn_serial(mac: Mac, box: int, serial: str, chip: str, claim: Callable[[], None]) -> None:
+    """Burn the missing rows, after the person has typed the number again, and prove it. claim() is called before the
+    first burn and puts a row in the log: from then on the number may be in this chip, even if this program is killed."""
+    mac.say()
+    mac.say("BURNING %s INTO THIS CHIP. THIS CANNOT BE UNDONE. Check the number on the label." % serial)
+    if mac.ask("Type the box number again to burn it, or just Enter to stop:") != str(box):
+        raise Stop("The serial number was not confirmed", "Start this box over. Nothing was burned.")
+    dump, now_in = read_board(mac)
+    if now_in != chip:
+        raise Stop("The box changed while waiting for you", "Start over with the box you were working on. Nothing was burned.")
+    try:
+        to_burn = box_serial.missing(dump, serial)
+    except box_serial.Wrong as problem:
+        raise Stop(str(problem), "Put this box aside. Nothing was burned.") from problem
+    try:
+        claim()
+    except OSError as problem:
+        raise Stop("The log could not be written: %s" % problem, "Fix that first. Nothing was burned.") from problem
+    mac.say("Burning. Do not touch the cable.")
+    trouble = ""
+    try:
+        for row, value in to_burn:
+            mac.burn_row(chip, row, value)
+    except (OSError, subprocess.TimeoutExpired) as problem:
+        trouble = str(problem)
+    dump, now_in = read_board(mac)
+    try:
+        done = now_in == chip and not box_serial.missing(dump, serial) and box_serial.held(dump) == serial
+    except box_serial.Wrong as problem:
+        raise Stop("The serial number did not burn right: %s" % problem, "Put this box aside.") from problem
+    if not done:
+        raise Stop("The serial number is not all burned. %s" % trouble, "Start this box over: it burns what is missing.")
+
+
 def copy_firmware(mac: Mac, release: Release, volume: Volume) -> None:
     number = mac.is_drive(volume)
     mac.say("Copying the firmware. Do not touch the cable.")
@@ -793,10 +912,15 @@ def open_circuitpy(mac: Mac) -> Volume:
     return volume
 
 
-def copy_files(mac: Mac, volume: Volume, plan: dict[str, bytes]) -> None:
+def copy_files(mac: Mac, volume: Volume, plan: dict[str, bytes], keep: str | None = None) -> None:
+    """keep: a folder on this Mac where stray code may be moved, after a yes. None: stray code stops the box."""
     number = mac.is_drive(volume)
     top = guarded(mac, volume, DRIVE, number)
     try:
+        stray = find_stray_code(top, plan)
+        if stray and keep and mac.yes("CIRCUITPY has code that is not from this release: %s. Move it to %s on this "
+                                      "Mac and go on?" % (", ".join(stray), keep)):
+            move_off(mac, volume, number, stray, keep)
         stop_on_stray_code(top, plan)
         remove_lib_box(mac, volume, number)
         for path, data in sorted(plan.items()):
@@ -810,15 +934,66 @@ def copy_files(mac: Mac, volume: Volume, plan: dict[str, bytes]) -> None:
                    "Unplug, hold MUTE while plugging in, and start this box over.") from problem
 
 
-def stop_on_stray_code(top: str, plan: dict[str, bytes]) -> None:
+def find_stray_code(top: str, plan: dict[str, bytes]) -> list[str]:
     try:
-        stray = stray_code(list_drive(top), plan)
+        return stray_code(list_drive(top), plan)
     except OSError as problem:
         raise Stop("Could not read all of CIRCUITPY: %s" % problem,
                    "Unplug, hold MUTE while plugging in, and start this box over.") from problem
+
+
+def move_off(mac: Mac, volume: Volume, number: int | None, stray: list[str], keep: str) -> None:
+    """Copy each stray file or folder to keep, check every copy byte for byte, and only then remove it from the drive.
+    A name that is already in keep stops the box: nothing is overwritten on this Mac. A file inside a stray folder goes
+    with the folder."""
+    stray = [path for path in stray if not any(path.startswith(other + "/") for other in stray)]
+    for path in stray:
+        if path.startswith("/") or not path or {"", ".", ".."} & set(path.split("/")):
+            raise Stop("A strange name on CIRCUITPY: %r" % path, "Put this box aside.")
+        source = guarded(mac, volume, DRIVE, number, path)
+        target = os.path.join(keep, *path.split("/"))
+        if os.path.lexists(target):
+            raise Stop("%s is already in %s" % (path, keep), "Move it away there, and start this box over.")
+        is_dir = os.path.isdir(source)
+        if is_dir:
+            files = read_tree(source)
+        else:
+            with open(source, "rb", opener=no_links) as f:
+                files = {"": f.read()}
+        for inside, data in files.items():
+            copy = os.path.join(target, inside) if inside else target
+            os.makedirs(os.path.dirname(copy), exist_ok=True)
+            with open(copy, "xb") as f:
+                f.write(data)
+                f.flush()
+                os.fsync(f.fileno())
+        if is_dir:
+            copied = read_tree(target)
+        else:
+            with open(target, "rb") as f:
+                copied = {"": f.read()}
+        if copied != files:
+            raise Stop("The copy of %s on this Mac does not match the drive" % path, "Start this box over.")
+        source = guarded(mac, volume, DRIVE, number, path)
+        if is_dir:
+            current = read_tree(source)
+        else:
+            with open(source, "rb", opener=no_links) as f:
+                current = {"": f.read()}
+        if current != files:
+            raise Stop("%s changed on CIRCUITPY during the copy" % path, "Start this box over.")
+        if is_dir:
+            shutil.rmtree(source)
+        else:
+            os.unlink(source)
+        mac.say("Moved %s to %s" % (path, target))
+
+
+def stop_on_stray_code(top: str, plan: dict[str, bytes]) -> None:
+    stray = find_stray_code(top, plan)
     if stray:
         raise Stop("CIRCUITPY has code that is not from this release: %s" % ", ".join(stray),
-                   "Look at it, move it off the drive by hand, and start this box over.")
+                   "Start this box over and say yes to moving it, or move it off the drive by hand.")
 
 
 def remove_lib_box(mac: Mac, volume: Volume, number: int | None) -> None:
@@ -901,11 +1076,12 @@ def running_box(mac: Mac, port: Port) -> Port:
     return found
 
 
-def check_box(mac: Mac, release: Release, port: Port, mark: Callable[[str], None], shoulder_keys: bool) -> None:
+def check_box(mac: Mac, release: Release, port: Port, mark: Callable[[str], None], shoulder_keys: bool,
+              serial: str | None) -> None:
     mark("firmware check")
     port = running_box(mac, port)
     mac.say("Asking the box what it is running...")
-    problems = fact_problems(mac.facts(port.device), release.manifest.circuitpython)
+    problems = fact_problems(mac.facts(port.device), release.manifest.circuitpython, serial)
     if problems:
         raise Stop("; ".join(problems), "Start this box over. If it fails again, put it aside.")
     mark("engine check")
@@ -938,12 +1114,23 @@ def check_box(mac: Mac, release: Release, port: Port, mark: Callable[[str], None
 
 
 def do_box(mac: Mac, release: Release, box: int, rows: list[dict[str, str]], shoulder_keys: bool,
-           now: Callable[[], datetime.datetime]) -> list[str]:
-    """Take one box from start to finish. Returns its row for the log."""
+           now: Callable[[], datetime.datetime], record: Callable[[list[str]], None] | None,
+           keep: str | None = None) -> list[str]:
+    """Take one box from start to finish. Returns its row for the log. record writes a row in the log at once, for the
+    moment before a burn; None is --no-serial. keep: where stray code on the drive may be moved, after a yes."""
     at, board_id, failed, next_step = ["start"], None, None, ""
+    burned = None                               # the serial the chip holds, or may hold after a burn that went wrong
 
     def mark(step: str) -> None:
         at[0] = step
+
+    def claim() -> None:
+        nonlocal burned
+        row = log_row(box, release.manifest.commit, now(), ("serial number", "burning"), board_id,
+                      box_serial.serialno.name(box))
+        row[3] = "BURNING"
+        record(row)
+        burned = box_serial.serialno.name(box)
     try:
         mark("boot drive")
         boot, serial = open_boot_drive(mac, box)
@@ -951,15 +1138,28 @@ def do_box(mac: Mac, release: Release, box: int, rows: list[dict[str, str]], sho
         if before:
             raise Stop("This board is already box %s in the log" % before,
                        "Use number %s for it, or fix the log by hand if that is wrong." % before)
+        if record:
+            mark("serial number")
+            wanted = box_serial.serialno.name(box)
+            dump, chip = read_board(mac)
+            board_id, burned = chip, box_serial.held(dump)
+            if check_board(rows, box, wanted, dump, chip, serial):
+                burn_serial(mac, box, wanted, chip, claim)
+            burned, serial = wanted, chip       # from here on, only this chip will do
+            mac.say("This chip is %s." % burned)
+            boot = wait_for(mac, lambda: find_drive(mac.volumes(), mac.ports(), BOOT), 20)
+            if not boot:
+                raise Stop("The RP2350 drive went away", "Hold BOOT while plugging in, and start this box over.")
         mark("firmware")
         copy_firmware(mac, release, boot)
         mark("CIRCUITPY drive")
         volume = open_circuitpy(mac)
-        board_id = board_uid(volume.boot_out)
-        if not board_id:
+        uid = board_uid(volume.boot_out)
+        if not uid:
             raise Stop("CIRCUITPY did not report a chip number", "Start this box over. If it happens again, put the box aside.")
-        if serial and not same_board(board_id, serial):
+        if serial and not same_board(uid, serial):
             raise Stop("A different box came back after flashing", "Start over with the box you were working on.")
+        board_id = uid
         problem = boot_out_problem(volume.boot_out or "", release)
         if problem:
             raise Stop(problem, "Start this box over. The firmware did not take.")
@@ -969,7 +1169,7 @@ def do_box(mac: Mac, release: Release, box: int, rows: list[dict[str, str]], sho
                        "Use number %s for it, or fix the log by hand if that is wrong." % before)
         mark("copy files")
         mac.say("Copying %d files..." % len(release.files))
-        copy_files(mac, volume, release.files)
+        copy_files(mac, volume, release.files, keep)
         mark("check files")
         mac.say("Reading them back...")
         volume = verify_files(mac, volume, release.files)
@@ -978,7 +1178,7 @@ def do_box(mac: Mac, release: Release, box: int, rows: list[dict[str, str]], sho
         port = replug(mac, volume)
         if same_board(board_id, port.serial) is not True:
             raise Stop("A different box was plugged in", "Start over with the box you were working on.")
-        check_box(mac, release, port, mark, shoulder_keys)
+        check_box(mac, release, port, mark, shoulder_keys, burned)
     except Stop as stop:
         failed, next_step = (at[0], stop.what), stop.next_step
     except KeyboardInterrupt:
@@ -987,7 +1187,7 @@ def do_box(mac: Mac, release: Release, box: int, rows: list[dict[str, str]], sho
         failed = (at[0], "%s: %s" % (type(problem).__name__, problem))
         next_step = "Start this box over. If it happens again, put the box aside."
     report(mac, box, failed, next_step)
-    return log_row(box, release.manifest.commit, now(), failed, board_id)
+    return log_row(box, release.manifest.commit, now(), failed, board_id, burned)
 
 
 def report(mac: Mac, box: int, failed: tuple[str, str] | None, next_step: str) -> None:
@@ -1015,7 +1215,7 @@ def describe_release(release: Release) -> str:
                sum(map(len, release.files.values())) // 1024))
 
 
-def dry_run(mac: Mac, release: Release, log: str, rows: list[dict[str, str]]) -> int:
+def dry_run(mac: Mac, release: Release, log: str, rows: list[dict[str, str]], with_serial: bool) -> int:
     """Say what is plugged in and what each step would do. Reads drives' names and marker files, writes nothing,
     and opens no serial port."""
     mac.say("DRY RUN: nothing is written, and no box is restarted.")
@@ -1046,6 +1246,8 @@ def dry_run(mac: Mac, release: Release, log: str, rows: list[dict[str, str]]) ->
     mac.say("For each box it would:")
     steps = ["ask for the box number, and add a row to %s (%d rows now)" % (log, len(rows)),
              "find the RP2350 drive: restart a running box into it, or ask for BOOT + plug in",
+             "burn the serial number (313-001 for box 1) into the chip for good, if it has none" if with_serial
+             else "leave the chip's serial number alone (--no-serial)",
              "copy %s (%d KB) to RP2350 and wait for the restart" % (release.manifest.firmware,
                                                                    len(release.uf2) // 1024),
              "wait for CIRCUITPY, or ask for MUTE + plug in, and check boot_out.txt",
@@ -1064,6 +1266,11 @@ def dry_run(mac: Mac, release: Release, log: str, rows: list[dict[str, str]]) ->
     return 0 if ready else 1
 
 
+def moved_off_folder(log: str, box: int, when: datetime.datetime) -> str:
+    """Where stray code from one box goes: beside the log, one folder per box and run."""
+    return os.path.join(os.path.dirname(os.path.abspath(log)), "moved-off", "box-%d-%s" % (box, when.strftime("%Y%m%d-%H%M%S")))
+
+
 def default_log(release_path: str) -> str:
     folder = release_path if os.path.isdir(release_path) else os.path.dirname(os.path.abspath(release_path))
     return os.path.join(folder, "box-log.csv")
@@ -1075,6 +1282,7 @@ def main(argv: list[str] | None = None, mac: Mac | None = None) -> int:
     parser.add_argument("lib", help="the saved lib folder")
     parser.add_argument("--log", help="the CSV file (default: box-log.csv beside the release)")
     parser.add_argument("--shoulder-keys", action="store_true", help="the boxes have SHIFT and LIVE keys: test them")
+    parser.add_argument("--no-serial", action="store_true", help="do not burn or check serial numbers")
     parser.add_argument("--dry-run", action="store_true", help="show the steps and write nothing")
     args = parser.parse_args(argv)
     mac = mac or Mac()
@@ -1085,7 +1293,9 @@ def main(argv: list[str] | None = None, mac: Mac | None = None) -> int:
         except OSError as problem:
             raise Stop("The release or the lib folder cannot be read: %s" % problem, "Check both folders.") from problem
         if args.dry_run:
-            return dry_run(mac, release, log, read_log(log))
+            return dry_run(mac, release, log, read_log(log), not args.no_serial)
+        if not args.no_serial and not mac.has_picotool():
+            raise Stop("picotool is not installed", "brew install picotool, or use --no-serial.")
         start_log(log)
         mac.ports()
     except Stop as stop:
@@ -1118,7 +1328,9 @@ def main(argv: list[str] | None = None, mac: Mac | None = None) -> int:
         except Stop as stop:
             mac.say("STOP: %s\nNEXT: %s" % (stop.what, stop.next_step))
             return 1
-        row = do_box(mac, release, box, rows, args.shoulder_keys, lambda: datetime.datetime.now().astimezone())
+        row = do_box(mac, release, box, rows, args.shoulder_keys, lambda: datetime.datetime.now().astimezone(),
+                     None if args.no_serial else lambda burning: add_row(log, burning),
+                     moved_off_folder(log, box, datetime.datetime.now()))
         try:
             add_row(log, row)
         except OSError as problem:

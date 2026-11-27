@@ -14,6 +14,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 
 import box_hands_steps  # noqa: E402
+import box_serial  # noqa: E402
 import flash_box  # noqa: E402
 from flash_box import BOOT, DRIVE, Port, Stop, Volume  # noqa: E402
 
@@ -29,7 +30,7 @@ LIB_FILES = {name + ".mpy": name.encode() for name in (
     "adafruit_displayio_sh1106", "adafruit_displayio_ssd1306")}
 LIB_FILES["adafruit_display_text/label.mpy"] = b"label"
 FACTS = ("FACT version 10.3.2-dirty on 2026-11-27\r\nFACT frozen True\r\nFACT box box/__init__.py\r\n"
-         "FACT mixer 2048\r\nFACT recoveries True\r\nDONE 1\r\n")
+         "FACT mixer 2048\r\nFACT recoveries True\r\nFACT serial 313-007\r\nDONE 1\r\n")
 
 
 def make_uf2(version=VERSION):
@@ -41,6 +42,24 @@ def make_uf2(version=VERSION):
         head = b"UF2\nWQ]\x9e" + b"\0" * 8 + (256).to_bytes(4, "little") + b"\0" * 12
         blocks += head + image[at:at + 256] + b"\0" * 220 + b"\x30\x6f\xb1\x0a"
     return blocks
+
+
+def make_otp(chip=UID, rows=()):
+    """A board's one-time memory as picotool dumps it: the chip's own number, and any rows given as (row, raw value)."""
+    dump = bytearray(box_serial.DUMP_BYTES)
+    own = [(row, box_serial.ecc(int(chip[4 * n:4 * n + 4], 16))) for n, row in enumerate(box_serial.CHIP_ID_ROWS)]
+    for row, value in [*own, *rows]:
+        dump[4 * row:4 * row + 4] = value.to_bytes(4, "little")
+    return dump
+
+
+ECC_FROM_PICOTOOL = {0x0000: 0x000000, 0x0001: 0x230001, 0x8000: 0x158000, 0xFFFF: 0x1EFFFF,
+                     0x3301: 0x013301, 0x3731: 0x2D3731, 0xCB5F: 0x16CB5F, 0x1234: 0x191234}
+
+
+def burned(serial, count=box_serial.serialno.ROWS):
+    """The rows of a serial, or the first few of them."""
+    return list(zip(box_serial.BURN_ROWS, map(box_serial.ecc, box_serial.serialno.encode(serial))))[:count]
 
 
 UF2 = make_uf2()
@@ -375,6 +394,7 @@ class PretendMac(flash_box.Mac):
         put(self.drive, {"boot_out.txt": self.boot_out.encode()})
         self.writes = []
         self.takes_firmware = True
+        self.otp, self.typed, self.picotools = make_otp(), "7", True
         self.corrupts = None                # a path whose contents go bad between the write and the read back
 
     # what is plugged in
@@ -419,6 +439,20 @@ class PretendMac(flash_box.Mac):
     def facts(self, port):
         return self.facts_text
 
+    def has_picotool(self):
+        return self.picotools
+
+    def read_otp(self):
+        if self.state != "boot":
+            raise OSError("No accessible RP-series devices in BOOTSEL mode were found")
+        return bytes(self.otp)
+
+    def burn_row(self, chip, row, value):
+        self.calls.append("burn 0x%03x" % row)
+        assert chip == box_serial.chip_id(self.otp) and row in box_serial.BURN_ROWS
+        old = int.from_bytes(self.otp[4 * row:4 * row + 4], "little")
+        self.otp[4 * row:4 * row + 4] = (old | box_serial.ecc(value)).to_bytes(4, "little")      # bits only ever go on
+
     def run_check(self, port, hands):
         self.calls.append("hands" if hands else "engine")
         return (1, self.hands_text) if hands else (self.engine_code, "")
@@ -438,6 +472,8 @@ class PretendMac(flash_box.Mac):
         self.questions.append(question)
         if "Box number" in question:
             return ""
+        if "Type the box number again" in question:
+            return self.typed
         return "n" if any(words in question for words in self.no_to) else "y"
 
     def now(self):
@@ -450,14 +486,22 @@ class PretendMac(flash_box.Mac):
             self.old_boot_py = True
 
 
-class OneBox(TempCase):
+BURNS = ["burn 0x%03x" % row for row in (0xC00, 0xC01, 0xC02, 0xC03, 0xC04)]
+
+
+class OneBoxCase(TempCase):
     def setUp(self):
         super().setUp()
         self.mac = PretendMac(os.path.join(self.temp, "volumes"))
         self.release = self.load()
 
-    def go(self, rows=(), shoulder_keys=False, box=7):
-        return flash_box.do_box(self.mac, self.release, box, list(rows), shoulder_keys, lambda: TheLog.WHEN)
+    def go(self, rows=(), shoulder_keys=False, box=7, with_serial=True, keep=None):
+        self.recorded = []
+        return flash_box.do_box(self.mac, self.release, box, list(rows), shoulder_keys, lambda: TheLog.WHEN,
+                                self.record if with_serial else None, keep)
+
+    def record(self, row):
+        self.recorded.append((row, list(self.mac.calls)))
 
     def fails_at(self, step, words, **how):
         row = self.go(**how)
@@ -473,13 +517,16 @@ class OneBox(TempCase):
         files.pop("boot_out.txt")
         return files
 
+
+class OneBox(OneBoxCase):
     def test_a_new_board_from_plug_in_to_pass(self):
         row = self.go()
-        self.assertEqual(row, ["7", COMMIT[:12], "2026-11-28T09:30:00+00:00", "PASS", "", "", UID])
+        self.assertEqual(row, ["7", COMMIT[:12], "2026-11-28T09:30:00+00:00", "PASS", "", "", UID, "313-007"])
         self.assertEqual(self.drive_files(), self.release.files)
         with open(os.path.join(self.mac.boot, NAME + ".uf2"), "rb") as f:
             self.assertEqual(f.read(), UF2)
-        self.assertEqual(self.mac.calls, ["remount", "eject", "engine", "hands"])
+        self.assertEqual(self.mac.calls, BURNS + ["remount", "eject", "engine", "hands"])
+        self.assertEqual(box_serial.held(self.mac.otp), "313-007")
         self.assertIn("BOX 7 IS GOOD", "\n".join(self.mac.said))
 
     def test_the_files_circuitpython_puts_on_a_new_board_are_fine(self):
@@ -535,6 +582,57 @@ class OneBox(TempCase):
         put(self.mac.drive, {"code.txt": b"theirs"})
         self.fails_at("copy files", "code.txt")
         self.assertEqual(self.drive_files(), {"code.txt": b"theirs"})
+
+    def test_stray_code_is_moved_to_the_mac_on_a_yes_and_the_box_passes(self):
+        keep = os.path.join(self.temp, "moved-off", "box-7")
+        put(self.mac.drive, {"bench_clocks.py": b"bench", "box/__init__.py": b"theirs", "lib/extra.mpy": b"x",
+                             "notes.txt": b"keep"})
+        self.assertEqual(self.go(keep=keep)[3], "PASS")
+        self.assertEqual(flash_box.read_tree(keep),
+                         {"bench_clocks.py": b"bench", "box/__init__.py": b"theirs", "lib/extra.mpy": b"x"})
+        self.assertEqual(self.drive_files(), {**self.release.files, "notes.txt": b"keep"})
+        self.assertTrue(any("Move it to" in q for q in self.mac.questions))
+
+    def test_stray_code_stays_and_the_box_stops_on_a_no(self):
+        put(self.mac.drive, {"bench_clocks.py": b"bench"})
+        self.mac.no_to = ("Move it to",)
+        keep = os.path.join(self.temp, "keep")
+        self.fails_at("copy files", "bench_clocks.py", keep=keep)
+        self.assertEqual(self.drive_files(), {"bench_clocks.py": b"bench"})
+        self.assertFalse(os.path.exists(keep))
+
+    def test_nothing_on_the_mac_is_overwritten_by_a_move(self):
+        keep = os.path.join(self.temp, "keep")
+        put(keep, {"bench_clocks.py": b"older"})
+        put(self.mac.drive, {"bench_clocks.py": b"bench"})
+        self.fails_at("copy files", "already in", keep=keep)
+        self.assertEqual(self.drive_files(), {"bench_clocks.py": b"bench"})
+        self.assertEqual(flash_box.read_tree(keep), {"bench_clocks.py": b"older"})
+
+    def test_a_copy_that_does_not_match_leaves_the_drive_alone(self):
+        keep = os.path.join(self.temp, "keep")
+        put(self.mac.drive, {"box/__init__.py": b"theirs"})
+        real = flash_box.read_tree
+        wrong = lambda folder: {"__init__.py": b"bad"} if folder.startswith(keep) else real(folder)  # noqa: E731
+        with mock.patch.object(flash_box, "read_tree", wrong):
+            self.fails_at("copy files", "does not match", keep=keep)
+        self.assertEqual(self.drive_files(), {"box/__init__.py": b"theirs"})
+
+    def test_a_stray_changed_during_backup_is_not_deleted(self):
+        keep = os.path.join(self.temp, "keep")
+        put(self.mac.drive, {"box/__init__.py": b"before"})
+        real = flash_box.read_tree
+
+        def change_after_copy(folder):
+            result = real(folder)
+            if folder.startswith(keep):
+                put(self.mac.drive, {"box/__init__.py": b"after"})
+            return result
+
+        with mock.patch.object(flash_box, "read_tree", change_after_copy):
+            self.fails_at("copy files", "changed on CIRCUITPY", keep=keep)
+        self.assertEqual(self.drive_files(), {"box/__init__.py": b"after"})
+        self.assertEqual(flash_box.read_tree(keep), {"box/__init__.py": b"before"})
 
     def test_a_stray_that_turns_up_during_the_copy_is_seen_at_the_read_back(self):
         self.mac.corrupts = "main.py"
@@ -612,10 +710,11 @@ class OneBox(TempCase):
         self.assertEqual(self.drive_files(), {})
 
     def test_a_board_that_already_has_another_number(self):
-        rows = [dict(zip(flash_box.LOG_COLUMNS, ["2", COMMIT[:12], "t", "PASS", "", "", UID]))]
-        failed = self.fails_at("CIRCUITPY drive", "already box 2", rows=rows)
+        rows = [dict(zip(flash_box.LOG_COLUMNS, ["2", COMMIT[:12], "t", "PASS", "", "", UID, ""]))]
+        failed = self.fails_at("serial number", "already box 2", rows=rows)
+        self.assertEqual((self.mac.calls, failed[7]), ([], ""), "a mistyped number burns nothing and claims nothing")
         rows.append(dict(zip(flash_box.LOG_COLUMNS, failed)))
-        self.mac.state = "gone"
+        self.mac.state, self.mac.typed, self.mac.facts_text = "gone", "2", FACTS.replace("313-007", "313-002")
         self.assertEqual(self.go(rows=rows, box=2)[3], "PASS", "the right number works after the wrong one")
 
     def test_a_file_that_reads_back_wrong(self):
@@ -695,6 +794,196 @@ class OneBox(TempCase):
             self.fails_at("engine check", words)
 
 
+class BoxNumbers(unittest.TestCase):
+    def test_the_label_number_or_its_serial(self):
+        for typed, number in (("7", 7), (" 19 ", 19), ("313-007", 7), ("313-019", 19), ("313-099", 99)):
+            self.assertEqual(flash_box.box_number(typed), number, typed)
+        for typed in ("0", "100", "313-000", "313-100", "313-7", "x", "", "٣", "313-0071"):
+            self.assertIsNone(flash_box.box_number(typed), typed)
+
+
+class SerialRows(unittest.TestCase):
+    """box_serial.py: what a board's one-time memory says, and what is left to burn."""
+
+    def test_the_error_correction_matches_picotool(self):
+        # worked out with the C function in picotool 2.3.0 (main.cpp, otp_calculate_ecc)
+        for value, stored in ECC_FROM_PICOTOOL.items():
+            self.assertEqual(box_serial.ecc(value), stored, hex(value))
+
+    def test_the_rows_of_a_real_chip(self):
+        # read from box 1 on Nov 25 2026: its chip number, with the factory's error correction
+        dump = bytearray(box_serial.DUMP_BYTES)
+        dump[:16] = bytes.fromhex("39851000 34012800 70bb0e00 5fcb1600")
+        self.assertEqual(box_serial.chip_id(dump), "CB5FBB7001348539")
+
+    def test_the_rows_burned_are_the_five_in_user_page_48_and_no_others(self):
+        self.assertEqual(list(box_serial.BURN_ROWS), [0xC00, 0xC01, 0xC02, 0xC03, 0xC04])
+
+    def test_a_blank_board_needs_all_of_it_and_a_done_board_none(self):
+        self.assertEqual([row for row, _ in box_serial.missing(make_otp(), "313-007")], list(box_serial.BURN_ROWS))
+        self.assertEqual(box_serial.missing(make_otp(rows=burned("313-007")), "313-007"), [])
+        self.assertIsNone(box_serial.held(make_otp()))
+        self.assertEqual(box_serial.held(make_otp(rows=burned("313-007"))), "313-007")
+
+    def test_a_burn_that_was_cut_off_needs_only_the_rest(self):
+        left = box_serial.missing(make_otp(rows=burned("313-007", 2)), "313-007")
+        self.assertEqual([row for row, _ in left], [0xC02, 0xC03, 0xC04])
+        self.assertIsNone(box_serial.held(make_otp(rows=burned("313-007", 4))))
+
+    def test_anything_else_in_a_row_is_wrong(self):
+        good = burned("313-007")
+        for at, change in ((0, 1 << 22), (3, 1), (4, 1 << 18)):
+            rows = [(row, value ^ change if n == at else value) for n, (row, value) in enumerate(good)]
+            with self.assertRaises(box_serial.Wrong):
+                box_serial.missing(make_otp(rows=rows), "313-007")
+        with self.assertRaises(box_serial.Wrong):
+            box_serial.missing(make_otp(rows=burned("313-008")), "313-007")
+
+    def test_the_chips_own_number_must_read_cleanly(self):
+        self.assertEqual(box_serial.chip_id(make_otp()), UID)
+        for bad in (bytes(box_serial.DUMP_BYTES), make_otp(rows=[(2, 0x123456)]), bytes(100)):
+            with self.assertRaises(box_serial.Wrong):
+                box_serial.chip_id(bad)
+
+
+class BurningOneBox(OneBoxCase):
+    def test_a_board_with_the_right_serial_is_not_asked_and_not_burned(self):
+        self.mac.otp = make_otp(rows=burned("313-007"))
+        self.assertEqual(self.go()[3:], ["PASS", "", "", UID, "313-007"])
+        self.assertFalse(any("burn it" in q for q in self.mac.questions))
+        self.assertFalse(any(call.startswith("burn") for call in self.mac.calls))
+
+    def test_the_number_must_be_typed_again(self):
+        for typed in ("", "y", "8", "07"):
+            with self.subTest(typed):
+                self.mac = PretendMac(os.path.join(self.temp, "typed" + typed))
+                self.mac.typed = typed
+                row = self.fails_at("serial number", "not confirmed")
+                self.assertEqual((self.mac.calls, self.mac.writes, row[7]), ([], [], ""))
+                self.assertEqual(self.mac.otp, make_otp())
+
+    def test_a_board_that_is_another_number_for_good(self):
+        self.mac.otp = make_otp(rows=burned("313-003"))
+        row = self.fails_at("serial number", "This board is 313-003 for good")
+        self.assertEqual((self.mac.calls, self.mac.writes), ([], []))
+        self.assertEqual(row[6:], [UID, "313-003"])
+        self.assertIn("Use number 3", "\n".join(self.mac.said))
+
+    def test_a_number_burned_into_another_board_is_refused_even_if_that_box_failed(self):
+        row = flash_box.log_row(7, COMMIT, TheLog.WHEN, ("headphones", "no sound"), "FFFF", "313-007")
+        self.fails_at("serial number", "already burned into another board (FFFF)",
+                      rows=[dict(zip(flash_box.LOG_COLUMNS, row))])
+        self.assertEqual(self.mac.calls, [])
+
+    def test_rows_that_hold_something_else_put_the_box_aside(self):
+        self.mac.otp = make_otp(rows=[(0xC02, 0x000001)])
+        self.fails_at("serial number", "0xc02")
+        self.assertEqual((self.mac.calls, self.mac.writes), ([], []))
+
+    def test_a_burn_that_stops_half_way_claims_its_number_and_is_finished_next_time(self):
+        real, count = self.mac.burn_row, []
+
+        def stops(*args):
+            if len(count) == 2:
+                raise OSError("picotool said: cable")
+            count.append(args)
+            real(*args)
+        self.mac.burn_row = stops
+        row = self.fails_at("serial number", "not all burned. picotool said: cable")
+        self.assertEqual(row[6:], [UID, "313-007"])
+        self.assertEqual(self.mac.writes, [])
+        self.mac.burn_row, self.mac.calls = real, []
+        self.assertEqual(self.go(rows=[dict(zip(flash_box.LOG_COLUMNS, row))])[3], "PASS")
+        self.assertEqual(self.mac.calls[:4], BURNS[2:] + ["remount"])
+
+    def test_a_row_is_in_the_log_before_the_first_burn(self):
+        self.go()
+        row = ["7", COMMIT[:12], "2026-11-28T09:30:00+00:00", "BURNING", "serial number", "burning", UID, "313-007"]
+        self.assertEqual(self.recorded, [(row, [])], "written before anything was burned")
+        rows = [dict(zip(flash_box.LOG_COLUMNS, row))]
+        self.assertEqual(flash_box.serial_taken(rows, "313-007", "FFFF"), UID)
+        self.assertFalse(flash_box.already_passed(rows, 7))
+
+    def test_nothing_is_burned_if_the_log_cannot_be_written(self):
+        self.record = mock.Mock(side_effect=OSError("disk full"))
+        row = self.fails_at("serial number", "disk full")
+        self.assertEqual((self.mac.calls, self.mac.otp, row[7]), ([], make_otp(), ""))
+
+    def test_a_cut_off_burn_is_never_finished_with_another_number(self):
+        # 313-007 and 313-008 share their first rows: nothing in the chip says which one was begun, only the log
+        self.mac.otp = make_otp(rows=burned("313-008", 3))
+        row = flash_box.log_row(8, COMMIT, TheLog.WHEN, ("serial number", "burning"), UID, "313-008")
+        self.fails_at("serial number", "This board is 313-008 for good", rows=[dict(zip(flash_box.LOG_COLUMNS, row))])
+        self.assertEqual(self.mac.calls, [])
+
+    def test_the_rows_burned_are_those_missing_after_the_number_is_typed(self):
+        real = self.mac.ask
+
+        def more(question):
+            if "Type the box number again" in question:
+                self.mac.otp = make_otp(rows=burned("313-007", 2))
+            return real(question)
+        self.mac.ask = more
+        self.assertEqual(self.go()[3], "PASS")
+        self.assertEqual(self.mac.calls[:4], BURNS[2:] + ["remount"])
+
+    def test_a_row_that_burns_wrong_is_seen_at_the_read_back(self):
+        def wrong(chip, row, value):
+            self.mac.otp[4 * row] = 0xFF
+        self.mac.burn_row = wrong
+        row = self.fails_at("serial number", "did not burn right")
+        self.assertEqual(row[7], "313-007")
+
+    def test_a_burn_that_does_nothing_is_seen_at_the_read_back(self):
+        self.mac.burn_row = lambda *args: None
+        self.fails_at("serial number", "not all burned")
+
+    def test_a_cable_pulled_after_the_burn_still_claims_the_number(self):
+        reads, real = [], self.mac.read_otp
+
+        def read():
+            reads.append(1)
+            if len(reads) == 3:
+                raise OSError("gone")
+            return real()
+        self.mac.read_otp = read
+        self.assertEqual(self.fails_at("serial number", "could not be read")[6:], [UID, "313-007"])
+
+    def test_a_box_swapped_while_waiting_for_the_number_is_not_burned(self):
+        real = self.mac.ask
+
+        def swap(question):
+            if "Type the box number again" in question:
+                self.mac.otp = make_otp("FFFF000011112222")
+            return real(question)
+        self.mac.ask = swap
+        row = self.fails_at("serial number", "changed while waiting")
+        self.assertEqual((self.mac.calls, row[7]), ([], ""))
+
+    def test_a_different_board_in_boot_mode_than_the_one_that_was_running(self):
+        self.mac.state, self.mac.otp = "hidden", make_otp("FFFF000011112222")
+        self.fails_at("serial number", "different box is in boot mode")
+        self.assertEqual(self.mac.calls, ["reboot"])
+
+    def test_the_drive_that_comes_back_must_be_the_burned_chip(self):
+        self.mac.otp = make_otp("FFFF000011112222")
+        row = self.fails_at("CIRCUITPY drive", "different box")
+        self.assertEqual(row[6:], ["FFFF000011112222", "313-007"], "the row names the chip that was burned")
+        self.assertEqual(self.drive_files(), {})
+
+    def test_the_running_box_must_say_its_serial(self):
+        for says in ("None", "313-008"):
+            self.mac = PretendMac(os.path.join(self.temp, "says" + says))
+            self.mac.facts_text = FACTS.replace("313-007", says)
+            self.fails_at("firmware check", "serial number is %s, not 313-007" % says)
+
+    def test_no_serial_burns_and_reads_nothing(self):
+        self.mac.read_otp = mock.Mock(side_effect=AssertionError("read"))
+        self.mac.facts_text = FACTS.replace("313-007", "None")
+        row = self.go(with_serial=False)
+        self.assertEqual(row[3:], ["PASS", "", "", UID, ""])
+
+
 class Waiting(unittest.TestCase):
     def test_a_moment_of_two_drives_is_ridden_out_and_a_long_one_is_not(self):
         mac = PretendMac.__new__(PretendMac)
@@ -749,6 +1038,24 @@ class TheCommand(TempCase):
         self.assertEqual(self.main("--dry-run"), 0)
         self.assertEqual(self.main(), 1)
 
+    def test_no_picotool_stops_before_any_box_unless_serials_are_off(self):
+        self.mac.picotools = False
+        self.assertEqual(self.main(), 1)
+        self.assertIn("picotool is not installed", "\n".join(self.mac.said))
+        self.assertFalse(os.path.exists(self.log))
+        self.assertEqual(self.main("--no-serial"), 0)
+
+    def test_the_dry_run_says_whether_serials_are_burned(self):
+        self.main("--dry-run")
+        self.assertIn("into the chip for good", "\n".join(self.mac.said))
+        self.main("--dry-run", "--no-serial")
+        self.assertIn("leave the chip's serial number alone", "\n".join(self.mac.said))
+
+    def test_a_log_from_before_serials_is_refused(self):
+        put(self.temp, {"log.csv": b"box,commit,time,result,step,note,board_id\n"})
+        self.assertEqual(self.main(), 1)
+        self.assertIn("not a box log from this version", "\n".join(self.mac.said))
+
     def test_a_bad_release_stops_before_anything_else(self):
         put(self.releases, {NAME + ".uf2": b"bad"})
         self.mac.volumes = mock.Mock(side_effect=AssertionError("looked at drives"))
@@ -770,11 +1077,14 @@ class TheCommand(TempCase):
         def each(mac, release, box, *rest):
             uid = "%016X" % box
             mac.serial, mac.boot_out = uid, BOOT_OUT.replace(UID, uid)
+            mac.otp, mac.typed = make_otp(uid), str(box)
+            mac.facts_text = FACTS.replace("313-007", "313-%03d" % box)
             return passed(mac, release, box, *rest)
         with mock.patch.object(flash_box, "do_box", each):
             self.assertEqual(self.main(), 0)
-        self.assertEqual([(r["box"], r["result"]) for r in flash_box.read_log(self.log)],
-                         [("1", "PASS"), ("2", "PASS")])
+        self.assertEqual([(r["box"], r["result"], r["serial"]) for r in flash_box.read_log(self.log)],
+                         [("1", "BURNING", "313-001"), ("1", "PASS", "313-001"),
+                          ("2", "BURNING", "313-002"), ("2", "PASS", "313-002")])
 
     def test_a_log_append_failure_stops_the_batch(self):
         self.mac.ask = mock.Mock(side_effect=["1", EOFError()])
@@ -824,6 +1134,39 @@ class TheRealMac(TempCase):
             flash_box.Mac().write_firmware("x", data)
         with mock.patch("builtins.open", lambda *a, **k: Leaves(2)), self.assertRaises(OSError):
             flash_box.Mac().write_firmware("x", data)
+
+    def test_picotool_reads_everything_and_burns_one_row_of_one_chip(self):
+        ran = []
+
+        def run(command, **_):
+            ran.append(command)
+            if "dump" in command:
+                with open(command[-1], "wb") as f:
+                    f.write(b"dump")
+            else:
+                with open(command[6], "rb") as f:
+                    self.assertEqual(f.read(), b"\x34\x12")
+            return mock.Mock(returncode=0, stdout="", stderr="")
+        with mock.patch.object(flash_box.subprocess, "run", run):
+            self.assertEqual(flash_box.Mac().read_otp(), b"dump")
+            flash_box.Mac().burn_row(UID, 0xC01, 0x1234)
+        self.assertEqual(ran[0][:5], ["picotool", "otp", "dump", "-r", "--output"])
+        self.assertEqual(ran[1][:6], ["picotool", "otp", "load", "-e", "-s", "0xc01"])
+        self.assertEqual(ran[1][7:], ["-t", "bin", "--ser", UID])
+        for command in ran:
+            self.assertFalse({"-f", "-F", "--force", "--force-no-reboot"} & set(command))
+
+    def test_no_other_row_can_be_burned(self):
+        with mock.patch.object(flash_box.subprocess, "run", side_effect=AssertionError("ran")):
+            for row, value in ((0xBFF, 1), (0xC05, 1), (0x40, 1), (0xF80, 1), (0xC00, 0), (0xC00, 0x10000)):
+                with self.assertRaises(ValueError):
+                    flash_box.Mac().burn_row(UID, row, value)
+
+    def test_picotool_failing_is_an_error_with_its_words(self):
+        done = mock.Mock(returncode=249, stdout="", stderr="No accessible RP-series\ndevices")
+        with mock.patch.object(flash_box.subprocess, "run", return_value=done), \
+                self.assertRaisesRegex(OSError, "picotool said: No accessible RP-series devices"):
+            flash_box.Mac().read_otp()
 
     def test_files_are_not_read_or_written_through_a_link(self):
         put(self.temp, {"keep.txt": b"keep"})
