@@ -1,8 +1,8 @@
 // project.json, as the app sees it. Mirror of firmware/CIRCUITPY/lib/box/project.py and docs/project-format.md.
-export type Wave = 'sine' | 'triangle' | 'square' | 'saw' | 'noise' | 'clip';
+export type Wave = 'sine' | 'triangle' | 'square' | 'saw' | 'noise' | 'clip' | 'kit';
 
 export interface Layer {
-  wave: Exclude<Wave, 'clip'>;
+  wave: Exclude<Wave, 'clip' | 'kit'>;
   pitch: number;
   decay_ms: number;
   volume: number;
@@ -10,10 +10,10 @@ export interface Layer {
 
 export interface SoundRecipe {
   wave: Wave;
-  pitch: number;                                   // Hz
+  pitch: number;                                   // Hz. For wave "kit": the drum's root_hz plays it as made
   drop?: { octaves: number; ms: number } | null;  // start this many octaves up, fall to pitch over ms
   attack_ms?: number;
-  decay_ms: number;
+  decay_ms: number;                                // for wave "kit": LENGTH, which can only make the drum shorter
   tone_hz?: number;                                // low-pass cutoff, 0 = off
   resonance?: number;
   volume: number;                                  // 0..1
@@ -21,6 +21,7 @@ export interface SoundRecipe {
   layer?: Layer | null;
   choke?: string | null;                           // sounds in one choke group cut each other off
   clip?: string | null;                            // file in /sounds on the box, for wave "clip"
+  kit?: string;                                    // for wave "kit": a voice in firmware/CIRCUITPY/sounds/kit/kit.json
 }
 
 export interface Mapping {

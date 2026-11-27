@@ -15,7 +15,9 @@ NULLABLE = ("screen.logo",)          # may hold a list now and be set back to No
 KIND_WORDS = {
     "bool": "true or false", "number": "a number", "text": "text", "list": "a list", "dict": "a group of settings",
 }
-TAILS = ("; using ", "; logo ignored")   # what the file loader does next; a refused set does nothing
+TAILS = ("; using ", "; logo ignored", "; layer ignored")   # what the file loader does next; a refused set does nothing
+# Sets that arrive in two parts (wave, then the clip or the drum): the first part alone is not refused.
+HALF_DONE = ("names no clip file", "names no drum", "should name a drum")
 
 
 is_number = projectmod.is_number
@@ -146,7 +148,7 @@ def _section_value(project, section, path, parts, value):
     return None, _lookup(candidate, parts[1:])[1]
 
 
-def _sound_value(project, path, parts, value):
+def _sound_value(project, path, parts, value, kit=None):
     sounds = project["sounds"]
     if len(parts) < 2:
         return "set one setting inside sounds, not all of them", None
@@ -168,12 +170,12 @@ def _sound_value(project, path, parts, value):
         err = projectmod.set_path({"sounds": {name: raw}}, path, value)
         if err:
             return err, None
-        if parts[2] in ("choke", "clip") and value is not None and not isinstance(value, str):
+        if parts[2] in ("choke", "clip", "kit") and value is not None and not isinstance(value, str):
             return "%s should be text, or null for none" % path, None
     errors, before = [], []
-    projectmod.normalize_sound(projectmod.clone(sounds[name]), name, before)
-    normal = projectmod.normalize_sound(projectmod.clone(raw), name, errors)
-    fresh = [e for e in _fresh(before, errors) if "names no clip file" not in e]   # wave then clip arrive as two sets
+    projectmod.normalize_sound(projectmod.clone(sounds[name]), name, before, kit)
+    normal = projectmod.normalize_sound(projectmod.clone(raw), name, errors, kit)
+    fresh = [e for e in _fresh(before, errors) if not any(h in e for h in HALF_DONE)]
     if fresh:
         return _refuse(fresh), None
     return None, normal if len(parts) == 2 else _lookup(normal, parts[2:])[1]
@@ -230,9 +232,10 @@ def beat_value(path, value, beat, sound_names):
     return "no such setting: " + path, None
 
 
-def checked_value(project, path, value):
+def checked_value(project, path, value, kit=None):
     """Check a set from the app. Returns (error, value to store): error is a message when the set is refused.
-    The beat is checked by beat_value(). Everything else lives in the project dict."""
+    The beat is checked by beat_value(). Everything else lives in the project dict.
+    kit: the loaded drum kit's voices, so a kit drum's name is checked against the closed list (None: unchecked)."""
     if not isinstance(path, str) or _parts(path) is None:
         return "the path should be text like 'volume' or 'sounds.kick.pitch'", None
     if _has_bad_number(value):
@@ -248,7 +251,7 @@ def checked_value(project, path, value):
             return (None, value) if isinstance(value, str) else ("%s should be text" % path, None)
     try:
         if top == "sounds":
-            return _sound_value(project, path, parts, value)
+            return _sound_value(project, path, parts, value, kit)
         if top == "pads":
             return _pad_value(project, path, parts, value)
         if top in CHECKERS or top in MAPPING_PATHS:

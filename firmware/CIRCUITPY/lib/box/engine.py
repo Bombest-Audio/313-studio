@@ -8,6 +8,7 @@ import sys
 
 import box
 from . import api, audiobudget, bootanim, fxsend, hooks, keymodel, mic, toast, validate, view
+from . import kit as kitmod
 from . import project as projectmod
 from .controls import Controls, KNOB_NAMES
 from .gcplan import GcPlan
@@ -70,7 +71,11 @@ class Engine:
         self.root = root
         self.clock = clock or box_clock()
         self.link = link or Link()
+        self.kit, kit_error = self._load_kit_index()   # before the project: kit drum names are checked against it
+        self.kit_tables = {}               # kit table name -> array('h'), only the ones the project's sounds play
+        self._cuts = []                    # [ms, notes]: kit hits shortened by decay_ms, let go when the time comes
         self.project, errors = self._load_project()
+        self._load_kit_pool()                  # now, while the heap still has big free stretches (kit.load_pool)
         self.beat = box.beat
         self.beat.load(self.project["beat"])
         self.beat.stop()                   # a restart always begins stopped (matters on a computer, where box.beat lives on)
@@ -120,8 +125,14 @@ class Engine:
         if display is None and self.hw.i2c:
             from .display import Display
             self.display = Display(self.hw.i2c, self.log)
-        self._notes_for = self._load_sound()   # after the screen, so the screen never goes short of memory for it
+        # after the screen, so the screen never goes short of memory for it
+        self._notes_for, self._cut_ms, self._use_kit = self._load_sound()
         self.settings = Settings(self.project, self.beat, self.hw, self.selected_sound)
+        self.settings.kit = self._kit_voices()
+        self._kit_said = False             # the box said once that the kit could not be used
+        if kit_error and (kit_error[1] or kitmod.drums_in(self.project["sounds"])):
+            self._kit_trouble(kit_error[0])
+        self._load_kit_tables()
         self.knobs = KnobPickup(self.controls, self.settings, self.hw.knob, self._knob_turned)
         self.moves = Moves(self.controls, self.settings, self.hw)
         self.knob_cc = KnobCC()
@@ -166,20 +177,71 @@ class Engine:
     def _load_project(self):
         try:
             with open(self.root + PROJECT_PATH) as f:
-                return projectmod.load(f.read())
+                return projectmod.load(f.read(), self._kit_voices())
         except OSError:
             return projectmod.default_project(), ["no project.json on the box; using the fallback"]
 
     def _load_sound(self):
         """Load the synth voices now. sound.py builds its wave tables when it loads, about half a second on the box,
         and a first hit must not wait for that. If it can't load (no memory left for the tables), the box still
-        starts: synth sounds stay silent and recorded clips play."""
+        starts: synth sounds stay silent and recorded clips play. Returns sound.py's (notes_for, cut_ms, use_kit), or
+        three Nones."""
         try:
-            from .sound import notes_for
-            return notes_for
+            from .sound import notes_for, cut_ms, use_kit
+            return notes_for, cut_ms, use_kit
         except (ImportError, MemoryError) as e:
             self.log("synth sounds are off: the sound module did not load (%s). Recorded clips still play." % e)
+            return None, None, None
+
+    # ---------- the drum kit (sounds/kit, kit.py) ----------
+    def _load_kit_index(self):
+        """Read kit.json. Returns (index or None, None or (why, broken)): broken is True when the file is there but
+        cannot be used, so the box says so even if no sound plays a kit drum yet."""
+        try:
+            with open(self.root + kitmod.INDEX) as f:
+                text = f.read()
+            return kitmod.parse(text), None
+        except OSError:
+            return None, ("there is no readable kit.json in /sounds/kit", False)
+        except Exception as e:             # KitError, MemoryError, or a shape parse() did not expect: never stop the box
+            return None, (str(e), True)
+
+    def _kit_voices(self):
+        return self.kit["voices"] if self.kit else None
+
+    def _kit_trouble(self, why):
+        """Say once that kit drums play a short blip instead. The box keeps playing."""
+        if not self._kit_said:
+            self._kit_said = True
+            self.log("kit drums play a short blip instead: %s. Tell a mentor." % why)
+
+    def _load_kit_pool(self):
+        """Read every table the project's kit drums play into one block, before the hardware and screen are set up.
+        A failure here is not said yet: _load_kit_tables tries again table by table and says why if that fails too."""
+        if not self.kit:
             return None
+        try:
+            kitmod.load_pool(self.kit, self.root + kitmod.DIR,
+                             kitmod.tables_for(self.kit, kitmod.drums_in(self.project["sounds"])), self.kit_tables)
+        except (kitmod.KitError, OSError, MemoryError) as e:
+            self.kit_tables = {}
+            return str(e)
+        return None
+
+    def _load_kit_tables(self):
+        """Read the tables the project's kit drums play and are not loaded yet, then hand the kit to sound.py.
+        Runs at project load and after the app changes a sound, never when a pad is hit. A table that will not load
+        leaves its drums on the blip; the rest of the box carries on."""
+        if self._use_kit is None:
+            return
+        if self.kit:
+            want = kitmod.tables_for(self.kit, kitmod.drums_in(self.project["sounds"]))
+            if not want <= set(self.kit_tables):
+                try:
+                    kitmod.load_tables(self.kit, self.root + kitmod.DIR, want, self.kit_tables)
+                except (kitmod.KitError, OSError, MemoryError) as e:
+                    self._kit_trouble("a kit table did not load (%s)" % e)
+        self._use_kit(self.kit, self.kit_tables)
 
     def _load_hooks(self):
         hooks.reset()
@@ -255,6 +317,21 @@ class Engine:
         echo_notes = self._play_send(recipe)
         if echo_notes:
             self.playing_notes[name] = (notes, echo_notes)
+        cut = self._cut_ms(recipe)
+        if cut is not None:                                    # a kit drum shortened by its decay: let go on time
+            self._cuts.append((self._now + cut, self.playing_notes[name]))
+
+    def _release_cuts(self, now):
+        """Let go of the kit hits whose decay_ms has run out (play_sound). Part of each pass, so nothing waits."""
+        if not self._cuts:
+            return
+        keep = []
+        for cut in self._cuts:
+            if cut[0] <= now:
+                self._release(cut[1])
+            else:
+                keep.append(cut)
+        self._cuts = keep
 
     def _play_send(self, recipe):
         """The effect send: play a quieter copy of the sound into the echo path, if the box has one (hw.send_synth)
@@ -399,6 +476,7 @@ class Engine:
             self._next_stream = now + SENSOR_STREAM_MS
             self._stream()
         self._report_team_code_errors()
+        self._release_cuts(now)
         if self.display:
             self._screen(now, stepped)
         self._collect_in_gap()
@@ -774,6 +852,7 @@ class Engine:
             return
         self.project["sounds"][sel].clear()                    # in place, so anything holding the recipe sees it
         self.project["sounds"][sel].update(projectmod.clone(saved))
+        self._load_kit_tables()
         self.knobs.forget_bend(sel)
         self.moves.forget(sel)
         self.knobs.rearm()
@@ -941,6 +1020,8 @@ class Engine:
             self.log(err)
         if not err and path == "demo_lock":
             self._set_lock(value is True)
+        if not err and isinstance(path, str) and path.startswith("sounds."):
+            self._load_kit_tables()                    # a sound may now play a drum whose table is not loaded yet
         self.link.send({"ack": path, "ok": err is None, "error": err})
 
     def _set_lock(self, locked):

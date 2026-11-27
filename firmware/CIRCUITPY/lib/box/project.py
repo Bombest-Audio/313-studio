@@ -1,8 +1,10 @@
 # project.json: load, fill defaults, validate. Pure Python: runs on CircuitPython and on CPython for tests.
 # The app writes this file; simple mode only ever changes data here. Keep in sync with docs/project-format.md and app/src/project/types.ts.
 
+from . import kit as kitmod
+
 FORMAT = 1
-WAVES = ("sine", "triangle", "square", "saw", "noise", "clip")
+WAVES = ("sine", "triangle", "square", "saw", "noise", "clip", "kit")
 PAD_COUNT = 16
 STEPS = 16
 MAX_PATTERNS = 16
@@ -11,6 +13,7 @@ TEMPO_MIN, TEMPO_MAX = 60, 180
 SOUND_DEFAULTS = {
     "wave": "sine", "pitch": 220, "drop": None, "attack_ms": 1, "decay_ms": 200,
     "tone_hz": 0, "resonance": 0.7, "volume": 0.8, "fx": 0, "layer": None, "choke": None, "clip": None,
+    "kit": None,
 }
 LAYER_DEFAULTS = {"wave": "sine", "pitch": 220, "decay_ms": 200, "volume": 0.5}
 # The number settings of a sound and the range each one allows, in the order they are checked.
@@ -82,10 +85,34 @@ def _dict(value, errors, where):
     return value
 
 
-def normalize_sound(raw, name, errors):
+def _kit_sound(s, given, where, errors, kit):
+    """A drum from the kit (sounds/kit/kit.json). kit is its voices ({name: voice}), or None when the box has no kit
+    loaded: then the name is kept as it is and the box plays a blip for it. With a kit, a name that is not one of its
+    drums becomes the closest one. Pitch and decay default to the drum as baked."""
+    err = kitmod.name_error(s["kit"], kit, where + ".kit")
+    if err:
+        errors.append(err)
+        s["kit"] = kitmod.closest(s["kit"] if isinstance(s["kit"], str) else "kick", kit)
+    elif not isinstance(s["kit"], str) or not s["kit"]:
+        errors.append(where + " uses wave 'kit' but names no drum")
+        s["kit"] = None
+    voice = kit.get(s["kit"]) if kit else None
+    if voice:
+        if "pitch" not in given:
+            s["pitch"] = voice["root_hz"]
+        if "decay_ms" not in given:
+            s["decay_ms"] = voice["length_ms"]
+    if s["layer"] is not None:
+        errors.append(where + ".layer: a kit drum has no layer; layer ignored")
+        s["layer"] = None
+
+
+def normalize_sound(raw, name, errors, kit=None):
+    """kit: the voices of the loaded drum kit, {name: voice} (kit.parse()["voices"]), or None."""
     s = clone(SOUND_DEFAULTS)
     where = "sounds." + name
-    s.update(_dict(raw, errors, where))
+    given = _dict(raw, errors, where)
+    s.update(given)
     if s["wave"] not in WAVES:
         errors.append("%s.wave '%s' is not one of %s" % (where, s["wave"], ", ".join(WAVES)))
         s["wave"] = "sine"
@@ -113,6 +140,8 @@ def normalize_sound(raw, name, errors):
         _num(layer, "decay_ms", 5, 5000, errors, where + ".layer", LAYER_DEFAULTS["decay_ms"])
         _num(layer, "volume", 0, 1, errors, where + ".layer", LAYER_DEFAULTS["volume"])
         s["layer"] = layer
+    if s["wave"] == "kit":
+        _kit_sound(s, given, where, errors, kit)
     return s
 
 
@@ -130,9 +159,10 @@ def normalize_pattern(raw, sound_names, errors, where):
     return out
 
 
-def load(text):
+def load(text, kit=None):
     """Parse project.json text. Returns (project, errors). Never raises on bad content:
-    the engine must boot with something playable even if a team's file is broken."""
+    the engine must boot with something playable even if a team's file is broken.
+    kit: the loaded drum kit's voices (see normalize_sound), or None."""
     import json
     errors = []
     try:
@@ -142,15 +172,15 @@ def load(text):
     if not isinstance(raw, dict):
         return default_project(), ["project.json should hold one object"]
     try:
-        return normalize(raw, errors), errors
+        return normalize(raw, errors, kit), errors
     except Exception as e:          # a shape normalize() did not expect: boot on the fallback rather than not at all
         return default_project(), errors + ["project.json has a value the engine cannot read (%s); using a fallback" % e]
 
 
-def _normalize_sounds(p, errors):
+def _normalize_sounds(p, errors, kit=None):
     sounds = {}
     for name, sound in _dict(p.get("sounds"), errors, "sounds").items():
-        sounds[name] = normalize_sound(sound, name, errors)
+        sounds[name] = normalize_sound(sound, name, errors, kit)
     if not sounds:
         errors.append("project has no sounds; using one sine beep")
         sounds["beep"] = normalize_sound({}, "beep", errors)
@@ -203,7 +233,7 @@ def _normalize_beat(p, sound_names, errors):
     return beat
 
 
-def normalize(raw, errors):
+def normalize(raw, errors, kit=None):
     p = clone(raw)
     if p.get("format", FORMAT) != FORMAT:
         errors.append("project format %s; this engine reads format %d" % (p.get("format"), FORMAT))
@@ -214,7 +244,7 @@ def normalize(raw, errors):
     p["demo_lock"] = p.get("demo_lock") is True
     _num(p, "volume", 0, 1, errors, "project", 0.6)
 
-    p["sounds"] = _normalize_sounds(p, errors)
+    p["sounds"] = _normalize_sounds(p, errors, kit)
     p["pads"] = _normalize_pads(p, p["sounds"], errors)
     p["beat"] = _normalize_beat(p, list(p["sounds"].keys()), errors)
 

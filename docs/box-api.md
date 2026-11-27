@@ -34,6 +34,7 @@ def bend():
 | Name | What it does |
 | --- | --- |
 | `box.sounds["kick"]` | A sound by name. Settings: `.pitch` (Hz), `.decay` (seconds), `.attack` (seconds), `.tone` (Hz, 0 = off), `.volume` (0-1), `.fx` (0-1), `.wave` ("sine", "triangle", "square", "saw" or "noise"; a recording reads "clip" and can't be changed). `.play()` plays it. |
+| Kit drums | The starter drums read `.wave` "kit". On a kit drum, `.pitch` moves at most an octave up or down, `.decay` can only make it shorter, and `.attack` does nothing. |
 | `box.sounds.names()` | List of your sound names |
 | `box.pads.sound(n)` / `box.pads.assign(n, "snare")` / `box.pads.pressed(n)` | Which sound pad `n` plays, change it, is it held |
 | `box.beat.tempo` | Beats per minute, 60-180 (read or set, e.g. `box.beat.tempo += 5`) |
