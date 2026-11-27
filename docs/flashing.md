@@ -14,7 +14,7 @@ sockets on the back. You can flash those boards now, bare, before the PCBs arriv
 - **A USB-A to micro-USB cable that carries data**, for the Pico 2 and Pico 2 W. Many micro-USB cables only charge.
   Those never show a drive. Test your cable on the first board and keep the one that works.
 - **A USB-C cable**, only for box 1 (the RP2350-Plus).
-- **Male pin headers, a soldering iron and solder**, for the 8 Pico 2 W boards that came without headers. Solder two
+- **Male pin headers, a soldering iron and solder**, only for a board that came without headers. Solder two
   1x20 rows, short pins on the board side, long pins pointing down (the side with no chips). The board goes into
   sockets on the PCB, so the headers must be straight. Push them into a spare socket or a breadboard while you solder.
   You can flash a board before or after you solder it.
@@ -24,6 +24,9 @@ sockets on the back. You can flash those boards now, bare, before the PCBs arriv
 - **The fleet tracker link** (section 7).
 
 ## 2. Which board takes which file
+
+The boards bought so far are 7 Pico 2 and 7 Pico 2 W, all with headers. The store sells unheadered Pico 2 W
+at 1 per household, so expect at most a few of those.
 
 Look at the big chip in the middle of the board. It must say **RP2350**.
 
@@ -123,17 +126,28 @@ Put a small sticker on the back of each board (the side with no chips), clear of
 - the box serial it will become: `313-002` up to `313-020`. Box 1 is already `313-001`.
 
 Example: `P2W 313-007`. Give each board the next free number, and never use a number twice. The number on the
-sticker must match the line in the tracker. It is also the number Thomas burns into the chip later, and that
+sticker must match the row in the tracker. It is also the number Thomas burns into the chip later, and that
 burn cannot be undone.
+
+Once burned, the serial lives in the Pico's chip, not in the PCB. So the Pico burned as `313-007` goes into the PCB
+that carries the `313-007` sticker. Before you plug a Pico into a PCB, check the two numbers match.
 
 ## 7. Log each board
 
-Add one line per board to the fleet tracker:
+Fill in one row per board in the fleet tracker.
 
-**Fleet tracker:** TODO: Thomas adds the link here.
+**Fleet tracker:** the "313 Box Fleet" sheet, https://claude.ai/artifact/E2rGXgF1HeKT61qniccbC4
 
-For each board write: the serial from the sticker, the board type, the release code (`<sha12>`), the date, by tool or
-by hand, and PASS or FAIL. Add a note for anything odd.
+It has one row per box, `313-001` to `313-020`. Find the row that matches the sticker and fill in:
+
+- **MCU:** `Pico 2` or `Pico 2 W`.
+- **Flashed:** the date, and `tool` or `by hand`. Add `FAIL` and what went wrong if it failed.
+- **Release:** the release code (`<sha12>`).
+- **Box check:** `Flashed, unchecked` for a bare board. The full box check happens later, in the PCB.
+- **Where:** where the board is now.
+- **Notes:** anything odd.
+
+Leave the other columns (Stage, PCB soldered, Serial burned, Packed) to Thomas.
 
 ## 8. Troubleshooting
 
