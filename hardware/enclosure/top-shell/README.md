@@ -15,6 +15,7 @@ but no fit has been tried on a real box. Print the fit coupon first.
 |---|---|
 | `313box_p5_top_fit_coupon_A1_project.3mf` | Optional. One color. The middle of the lid (screen window and cradle, knob 2's hole, the top two left keys, the first row of pads) and the SHIFT corner with its flexure tab. About 1 h. |
 | `313box_p5_top_shell_color_A1_project.3mf` | **The full top in one print:** shell with all 22 caps in place, black with gray outlines and lettering, plus the screen rest in black beside it (needs the AMS lite). About 2 h 11 min, 50.8 g black and 1.3 g gray, 5 filament swaps. |
+| `313box_p5_knobs3_color_A1_project.3mf` | Just the 3 knobs: gray with black pointers, same 2 spools. About 42 min, 9 g. |
 | `313box_p5_small_parts_color_A1_project.3mf` | 4 gray knob caps (3 and a spare) with black pointers, a shaft gauge and the screen rest. Same 2 spools. About 55 min. |
 | `313box_p5_raised_caps_A1_project.3mf` | Raised key caps: 18 pad and 7 round (spares included) that stand 1.2 mm up from the face, black PETG, printed top down. They replace the print-in-place caps. About 1 h 18 min, 10.7 g. |
 | `313box_p5_top_shell_A1_project.3mf` | The top shell in one color, for a printer without an AMS. The highlight is engraved 0.4 mm instead. About 3 h 55 min. |

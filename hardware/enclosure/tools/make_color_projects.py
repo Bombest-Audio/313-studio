@@ -52,6 +52,9 @@ PROJECTS = {
         ("313box_p5_top_shell_keys.stl", 2), ("313box_p5_top_shell_highlight.stl", 3),
         ("313box_p5_top_shell_screen_rest.stl", 2),
     ],
+    "313box_p5_knobs3_color_A1_project.3mf": [
+        ("313box_p5_knobs3_knobs.stl", 3), ("313box_p5_knobs3_pointers.stl", 2),
+    ],
     "313box_p5_small_parts_color_A1_project.3mf": [
         ("313box_p5_small_parts_knobs.stl", 3), ("313box_p5_small_parts_pointers.stl", 2),
         ("313box_p5_small_parts_gauge_rest.stl", 3),

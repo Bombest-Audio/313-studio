@@ -646,6 +646,11 @@ def main():
         "pointers": union([kp.translate(p) for p in spots]),
         "gauge_rest": union([shaft_gauge().translate((0, -12, 0)), rest.translate((0, -27 - (lo[1] + lo[4]) / 2, -lo[2]))]),
     }
+    # just the three knobs, for a quick print
+    three = [(-20 + i * 20, 0, 0) for i in range(3)]
+    knobs3 = [to_trimesh(union([kb.translate(p) for p in three])), to_trimesh(union([kp.translate(p) for p in three]))]
+    for n, t in zip(("knobs", "pointers"), for_print_set(knobs3, flip=False)):
+        save(t, color_dir / f"313box_p5_knobs3_{n}.stl")
     small = [to_trimesh(m) for m in plate.values()]
     for n, t in zip(plate, for_print_set(small, flip=False)):
         save(t, color_dir / f"313box_p5_small_parts_{n}.stl")
