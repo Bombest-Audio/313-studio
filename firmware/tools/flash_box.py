@@ -954,17 +954,35 @@ def move_off(mac: Mac, volume: Volume, number: int | None, stray: list[str], kee
         target = os.path.join(keep, *path.split("/"))
         if os.path.lexists(target):
             raise Stop("%s is already in %s" % (path, keep), "Move it away there, and start this box over.")
-        files = read_tree(source) if os.path.isdir(source) else {"": open(source, "rb", opener=no_links).read()}
+        is_dir = os.path.isdir(source)
+        if is_dir:
+            files = read_tree(source)
+        else:
+            with open(source, "rb", opener=no_links) as f:
+                files = {"": f.read()}
         for inside, data in files.items():
             copy = os.path.join(target, inside) if inside else target
             os.makedirs(os.path.dirname(copy), exist_ok=True)
             with open(copy, "xb") as f:
                 f.write(data)
-        copied = read_tree(target) if os.path.isdir(source) else {"": open(target, "rb").read()}
+                f.flush()
+                os.fsync(f.fileno())
+        if is_dir:
+            copied = read_tree(target)
+        else:
+            with open(target, "rb") as f:
+                copied = {"": f.read()}
         if copied != files:
             raise Stop("The copy of %s on this Mac does not match the drive" % path, "Start this box over.")
         source = guarded(mac, volume, DRIVE, number, path)
-        if os.path.isdir(source):
+        if is_dir:
+            current = read_tree(source)
+        else:
+            with open(source, "rb", opener=no_links) as f:
+                current = {"": f.read()}
+        if current != files:
+            raise Stop("%s changed on CIRCUITPY during the copy" % path, "Start this box over.")
+        if is_dir:
             shutil.rmtree(source)
         else:
             os.unlink(source)

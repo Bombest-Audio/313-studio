@@ -618,6 +618,22 @@ class OneBox(OneBoxCase):
             self.fails_at("copy files", "does not match", keep=keep)
         self.assertEqual(self.drive_files(), {"box/__init__.py": b"theirs"})
 
+    def test_a_stray_changed_during_backup_is_not_deleted(self):
+        keep = os.path.join(self.temp, "keep")
+        put(self.mac.drive, {"box/__init__.py": b"before"})
+        real = flash_box.read_tree
+
+        def change_after_copy(folder):
+            result = real(folder)
+            if folder.startswith(keep):
+                put(self.mac.drive, {"box/__init__.py": b"after"})
+            return result
+
+        with mock.patch.object(flash_box, "read_tree", change_after_copy):
+            self.fails_at("copy files", "changed on CIRCUITPY", keep=keep)
+        self.assertEqual(self.drive_files(), {"box/__init__.py": b"after"})
+        self.assertEqual(flash_box.read_tree(keep), {"box/__init__.py": b"before"})
+
     def test_a_stray_that_turns_up_during_the_copy_is_seen_at_the_read_back(self):
         self.mac.corrupts = "main.py"
         self.fails_at("check files", "main.py")
