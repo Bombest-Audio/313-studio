@@ -44,9 +44,6 @@ mixed in, set it aside and tell Thomas.
 
 The Pico 2 takes the RP2350-Plus file on purpose. The two boards have the same chip and the same pins for the box.
 
-TODO (lane A1): confirm the final file names, and the name of the drive files folder (today
-`313box-<sha12>-CIRCUITPY/`), once per-board release builds are merged.
-
 ## 3. Before you start (once)
 
 1. Copy the release folder and the saved `lib` folder onto your computer. Put them somewhere easy, like your Desktop.
@@ -87,14 +84,6 @@ python3 firmware/tools/flash_box.py <release-dir> <saved-lib> --board pico2 --ch
 ```
 
 `--check-only` copies nothing. It runs the button, knob, screen and sound checks on a box that is already flashed.
-
-TODO (lane A2): confirm against the A2 PR:
-
-- the exact flag names and the board names `pico2`, `pico2w`, `plus`;
-- whether `--bare` really skips the serial burn and the hands-on checks, and what it still checks;
-- whether `--check-only` needs `<release-dir>` and `<saved-lib>`, and whether it burns the serial number;
-- whether the tool still asks for a box number in `--bare` mode;
-- the prompts the tool shows, so step 2 and step 3 match its words.
 
 ## 5. Any computer: by hand
 
