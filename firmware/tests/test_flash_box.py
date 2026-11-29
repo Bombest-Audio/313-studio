@@ -1107,7 +1107,7 @@ class TheCommand(TempCase):
         self.assertEqual(self.main("--dry-run", "--bare", "--board", "pico2"), 0)
         self.assertIn("FLASHED-UNCHECKED", "\n".join(self.mac.said))
         self.assertEqual(self.main("--dry-run", "--check-only"), 0)
-        self.assertIn("update that serial's row", "\n".join(self.mac.said))
+        self.assertIn("record the check in that serial's row", "\n".join(self.mac.said))
         self.assertFalse(os.path.exists(self.log))
 
     def test_check_only_updates_the_flashing_row(self):
@@ -1125,7 +1125,7 @@ class TheCommand(TempCase):
         self.assertEqual(rows[0]["board"], flash_box.BOARD)
         self.assertEqual(self.mac.calls, ["engine", "hands"])
 
-    def test_check_only_failure_updates_same_row(self):
+    def test_check_only_failure_can_be_retried_without_reflashing(self):
         flash_box.start_log(self.log)
         flash_box.add_row(self.log, flash_box.log_row(7, COMMIT, TheLog.WHEN, None, UID, "313-007",
                                                       flash_box.BOARD, flash_box.sha256(UF2), "FLASHED-UNCHECKED"))
@@ -1135,7 +1135,20 @@ class TheCommand(TempCase):
         self.mac.ask = lambda question: next(answers) if "Box number" in question else "y"
         self.assertEqual(self.main("--check-only"), 1)
         rows = flash_box.read_log(self.log)
-        self.assertEqual((len(rows), rows[0]["result"], rows[0]["step"]), (1, "FAIL", "engine check"))
+        self.assertEqual((len(rows), rows[0]["result"], rows[0]["step"]), (1, "FLASHED-UNCHECKED", "engine check"))
+        self.mac.engine_code = 0
+        answers = iter(["7", ""])
+        self.assertEqual(self.main("--check-only"), 0)
+        self.assertEqual([row["result"] for row in flash_box.read_log(self.log)], ["PASS"])
+
+    def test_known_wrong_board_is_refused_before_reset_or_writes(self):
+        self.mac.state = "drive"
+        self.mac.boot_out = BOOT_OUT.replace(flash_box.BOARD, flash_box.PICO2W)
+        answers = iter(["7", ""])
+        self.mac.ask = lambda question: next(answers) if "Box number" in question else "y"
+        self.assertEqual(self.main("--bare", "--board", "pico2"), 1)
+        self.assertEqual((self.mac.calls, self.mac.writes), ([], []))
+        self.assertIn("Choose the matching --board", "\n".join(self.mac.said))
 
     def setUp(self):
         super().setUp()

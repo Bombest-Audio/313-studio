@@ -1231,6 +1231,11 @@ def do_box(mac: Mac, release: Release, box: int, rows: list[dict[str, str]], sho
         burned = box_serial.serialno.name(box)
     try:
         mark("boot drive")
+        drive, _port = only_one_box(mac.volumes(), mac.ports())
+        seen = release_board(drive.boot_out) if drive else None
+        if seen and seen != release.manifest.board:
+            raise Stop("This board is %s, but the UF2 is for %s" % (seen, release.manifest.board),
+                       "Choose the matching --board and release before flashing.")
         boot, serial = open_boot_drive(mac, box)
         before = other_number(rows, box, serial.upper() if serial else None)
         if before:
@@ -1346,8 +1351,9 @@ def check_only(mac: Mac, release: Release, box: int, rows: list[dict[str, str]],
     except (KeyboardInterrupt, Exception) as problem:
         failed, next_step = (at[0], str(problem)), "Fix this box, then run --check-only again."
     report(mac, box, failed, next_step)
+    status = "FLASHED-UNCHECKED" if failed else "PASS"
     row.update(zip(LOG_COLUMNS, log_row(box, release.manifest.commit, when, failed, port.serial,
-                                        row["serial"], release.manifest.board, release.manifest.sha256)))
+                                        row["serial"], release.manifest.board, release.manifest.sha256, status)))
     return (1 if failed else 0), rows
 
 
@@ -1396,7 +1402,7 @@ def dry_run(mac: Mac, release: Release, log: str, rows: list[dict[str, str]], wi
         steps = ["find the fitted box and its FLASHED-UNCHECKED row in %s" % log,
                  "check the firmware version over serial and run box_check.py",
                  "run box_check.py --hands, then ask about the screen and headphones",
-                 "update that serial's row to PASS or FAIL"]
+                 "record the check in that serial's row, keeping it unchecked if a check fails"]
     else:
         steps = ["ask for the box number, and add a row to %s (%d rows now)" % (log, len(rows)),
              "find the RP2350 drive: restart a running box into it, or ask for BOOT + plug in",
@@ -1477,7 +1483,8 @@ def main(argv: list[str] | None = None, mac: Mac | None = None) -> int:
         return 1
     mac.say(describe_release(release))
     mac.say("Log: %s" % log)
-    mac.say("Every file of the release replaces the one on the box, my_box.py and project.json too.")
+    if not args.check_only:
+        mac.say("Every file of the release replaces the one on the box, my_box.py and project.json too.")
     last = 0
     while True:
         try:
