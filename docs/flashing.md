@@ -1,196 +1,183 @@
-# Flashing the event boxes
+# Flashing the event boards
 
-The event firmware is CircuitPython 10.3.2 with two research patches and the box code (`lib/box`) built into it.
-It plays sound in 23 ms blocks instead of 46 ms, so the beat is tighter. Do this for all 19 boxes.
+This is the runbook for putting the event firmware on the boards for the 313 Boxes. Read it once, top to bottom,
+before you flash the first board.
 
-One release is three things, all named after the repo commit it came from:
+The event has **20 boxes**: box 1 (serial `313-001`, a Waveshare RP2350-Plus) and **19 new boxes** on the green PCB.
+The new PCBs come without a board. Each one takes a Raspberry Pi Pico 2 or Pico 2 W, which plugs into the two long
+sockets on the back. Those sockets are not in the JLC assembly files and must be fitted separately. You can flash the
+Pico boards now, bare, before the PCBs arrive.
 
-| File | What it is |
-| --- | --- |
-| `313box-<commit>-cp10.3.2.uf2` | The firmware. Copy it onto the board's boot drive. |
-| `313box-<commit>-cp10.3.2.txt` | The manifest: the UF2's checksum, the commit, the patches, the drive files |
-| `313box-<commit>-CIRCUITPY/` | The files that go on the CIRCUITPY drive |
+## 1. What you need
 
-Use the same release for every box. The flash tool writes the commit in its log.
+- **A computer.** Mac or Windows both work for the by-hand steps (section 5). The one-command tool (section 4) is
+  for a Mac only.
+- **A USB-A to micro-USB cable that carries data**, for the Pico 2 and Pico 2 W. Many micro-USB cables only charge.
+  Those never show a drive. Test your cable on the first board and keep the one that works.
+- **A USB-C cable**, only for box 1 (the RP2350-Plus).
+- **Male pin headers, a soldering iron and solder**, only for a board that came without headers. Solder two
+  1x20 rows, short pins on the board side, long pins pointing down (the side with no chips). The board goes into
+  sockets on the PCB, so the headers must be straight. Push them into a spare socket or a breadboard while you solder.
+  You can flash a board before or after you solder it.
+- **The release folder** from Thomas, with the firmware files (section 2) and a folder of drive files.
+- **The saved `lib` folder** from Thomas: the libraries the screen needs.
+- **Stickers and a pen**, to label each board (section 6).
+- **The fleet tracker link** (section 7).
 
-## Before you start (once)
+## 2. Which board takes which file
 
-1. Make the release on a computer with the build tools, from the commit you want on the boxes:
+The boards bought so far are 7 Pico 2 and 7 Pico 2 W, all with headers. The store sells unheadered Pico 2 W
+at 1 per household, so expect at most a few of those.
 
-   ```sh
-   firmware/cpfork/release.sh -n main      # shows the steps, changes nothing
-   firmware/cpfork/release.sh main
-   ```
+Look at the big chip in the middle of the board. It must say **RP2350**.
 
-   It prints where the files went (`firmware/cpfork/releases/` by default).
-2. Check the UF2 matches its manifest: `shasum -a 256 313box-*.uf2` gives the same number as the `sha256:` line.
-3. Get the libraries the screen needs, once, while you have internet. Flash the first box by hand ("By hand" below,
-   steps 1 to 4), and with its CIRCUITPY drive still open run:
+| Board | What it says on the board | Firmware file |
+| --- | --- | --- |
+| Raspberry Pi Pico 2 | `Pico 2`, chip `RP2350` | `313box-<sha12>-cp10.3.2-waveshare_rp2350_plus.uf2` |
+| Raspberry Pi Pico 2 W | `Pico 2 W`, chip `RP2350`, plus a silver metal can (the radio) | `313box-<sha12>-cp10.3.2-raspberry_pi_pico2_w.uf2` |
+| Waveshare RP2350-Plus (box 1 only) | `RP2350-Plus`, USB-C plug | `313box-<sha12>-cp10.3.2-waveshare_rp2350_plus.uf2` |
 
-   ```sh
-   pip install circup
-   circup install -r firmware/requirements.txt
-   ```
+`<sha12>` is the 12-character code of the release. Every file in one release has the same code. Use one release
+for every board.
 
-   Copy that box's `lib` folder to your computer and delete `box` from the copy if it is there. That saved `lib`
-   folder is what goes onto every box. No internet is needed after this. Keep every library, the sensor ones too:
-   the flash tool asks for all of `firmware/requirements.txt`. The sensors are not fitted, and the box runs without.
-4. Install what the tool needs: `pip install pyserial` and `brew install picotool`.
+**Never use a Pico, Pico H, Pico W or Pico WH.** Their chip says `RP2040`. They cannot run this firmware. If one got
+mixed in, set it aside and tell Thomas.
 
-## Flash the boxes with the tool (Mac)
+The Pico 2 takes the RP2350-Plus file on purpose. The two boards have the same chip and the same pins for the box.
 
-**The tool has not run on a real box yet** (written Nov 24). Try it on one box first. If it gets stuck, do that box by
-hand with the steps further down: they end in the same place.
+## 3. Before you start (once)
+
+1. Copy the release folder and the saved `lib` folder onto your computer. Put them somewhere easy, like your Desktop.
+2. Make sure the release folder has both firmware files from section 2 and one drive files folder.
+3. Mac only, for the tool: open Terminal and run `python3 -m pip install pyserial`. You also need a copy of the 313 Studio repo.
+   Only the Mac that burns serial numbers needs `brew install picotool`.
+
+## 4. Mac: one command per board
+
+The tool checks the files, copies the firmware and the drive files, and checks the copies. Plug in **one board at a
+time**. Run it from the top folder of the repo:
 
 ```sh
-python3 firmware/tools/flash_box.py firmware/cpfork/releases path/to/saved/lib --dry-run   # writes nothing
-python3 firmware/tools/flash_box.py firmware/cpfork/releases path/to/saved/lib
+python3 firmware/tools/flash_box.py <release-dir> <saved-lib> --board pico2 --bare --no-serial
 ```
 
-The first path is the release folder, or the `.uf2` if the folder holds more than one release. Run `--dry-run` first: it
-checks the release, shows what is plugged in, and lists every step and file.
+- `<release-dir>` is the release folder. `<saved-lib>` is the saved `lib` folder.
+- `--board` says which board is plugged in: `pico2`, `pico2w` or `plus`. The tool then picks the right file from
+  section 2. BOOTSEL identifies the chip family only. Read the model printed on the board before choosing.
+- `--bare` is for a board that is not in a PCB yet. It skips the button, knob, screen and sound checks, and it does
+  **not** burn a serial number when you include `--no-serial`. Keep that flag on every bare-board run.
+- Add `--dry-run` the first time. It shows every step and writes nothing.
 
-**Plug in one box at a time.** With two boxes plugged in the tool stops. Close 313 Studio in Chrome first, since only
-one program can use the box's serial port. If the Mac asks whether Terminal may use files on a removable drive, say
-yes.
+Steps:
 
-Type the box number from its label. Then do what each line says:
+1. Run the command with the right `--board`.
+2. When the tool asks for the boot drive: unplug the board. Hold the white **BOOTSEL** button. Plug the cable in. Let
+   go when the tool says it sees `RP2350`.
+3. Wait for **FLASHED-UNCHECKED**. That means the file and version checks passed. For a failure, follow the next step the tool gives you.
+4. Label the board (section 6) and log it (section 7). Keep the tool’s CSV beside the release for the fitted-box check.
 
-| It asks for | You do |
-| --- | --- |
-| A box is running. May I restart it? | `y` if this is the box to flash. Everything the release has on that box is replaced, `my_box.py` and `project.json` too. |
-| The boot drive | Unplug, hold BOOT on the board, plug in, let go when you see RP2350. |
-| The box number again | Type the number on the label again. This burns the serial number into the chip **for good**. See below. |
-| The hidden drive | Unplug, hold MUTE, plug in, let go when you see CIRCUITPY. Only boxes that already ran our files need this. |
-| A replug | Unplug, count to three, plug in. Touch no key. (The boxes have no power switch.) |
-| Your hands | Press each pad and key, hold the three-pad groups, turn each knob. About two minutes. |
-| SHIFT and LIVE | Boxes with no such keys: press nothing and wait 15 seconds for each. |
-| The screen, the headphones | Look and listen, then `y` or `n`. |
+Later, once a board sits in its PCB, check the whole box with:
 
-Every box ends in a large **PASS** or **FAIL** with what to do next. After a FAIL, fix what it names and type the same
-number again. Starting over is always safe: files that are already right are left alone, and the firmware is copied
-again. Press Enter at the box number to finish.
+```sh
+python3 firmware/tools/flash_box.py <release-dir> <saved-lib> --board pico2 --check-only
+```
 
-Each run adds a row to `box-log.csv` beside the release: box, commit, time, result, the step and reason of a FAIL, and
-the board's own number. The newest row for a box is the one that counts. `--log` picks another file. Only PASS boxes
-ship.
+`--check-only` copies nothing. Use the same release, box number, and CSV from the bare flash. It runs the button, knob, screen and sound checks. If a check fails, fix the problem and run the check again.
 
-### The serial number
+## 5. Any computer: by hand
 
-Each box gets a serial number that matches its label: box 7 is `313-007`. The tool writes it into the chip's one-time
-memory, in boot mode, before the firmware. **It cannot be changed or erased, ever.** Check the label before you type the
-number the second time. Just Enter stops, and burns nothing.
+Use this on Windows, or on a Mac without the tool. One board at a time.
 
-- A box that already has the right number is not asked and not burned again.
-- A box that has another number stops, and says which number to use.
-- A burn that was cut off is finished when you start the box over, with the same number. Before each burn the log gets a
-  BURNING row, so keep that log: it is how the tool knows the number is used.
-- A number that is in the log for another board is refused, also after a FAIL.
-- If the tool says to put the box aside, do not try again: something else is in that memory.
+1. **Hold BOOTSEL and plug in.** Hold the white BOOTSEL button on the board. Plug the cable into the computer. Let go
+   when a drive called `RP2350` shows up.
+2. **Copy the firmware.** Drag the right `.uf2` file from section 2 onto `RP2350`. The drive closes by itself when
+   the copy ends. If the computer says the drive was not ejected properly, that is normal.
+3. **Wait for CIRCUITPY.** After about 10 seconds a new drive called `CIRCUITPY` shows up.
+4. **Copy the drive files.** Open the drive files folder in the release. Copy **everything inside it** to the top of
+   `CIRCUITPY` (not the folder itself). That is `boot.py`, `code.py`, `my_box.py`, `project.json`, `repl.py`,
+   `splash.bin` and anything else in there. Say yes to replacing files.
+5. **Copy the libraries.** Copy the saved `lib` folder onto `CIRCUITPY`. The drive now has a `lib` folder with
+   `adafruit_...` files inside.
+6. **Check for `lib/box`.** If `CIRCUITPY` has a folder `lib/box`, delete it. The firmware has its own copy.
+7. **Eject and unplug.** Eject `CIRCUITPY` first (Mac: drag to the bin. Windows: Safely Remove). Then unplug.
+8. **Replug once.** Plug the board in again and touch nothing. The `CIRCUITPY` drive should **not** show up this
+   time. That is right: `boot.py` hides it.
+9. Label the board (section 6) and log it (section 7).
 
-The box shows its number for a second after the boot animation, and 313 Studio shows it on the Box page.
-`--no-serial` leaves the serial number alone. Use it for a release from before serial numbers. A `box-log.csv` from before
-serial numbers is refused: move it away, or give another file with `--log`.
+For a board flashed by hand, use `firmware/tools/box_check.py` and the Studio checks in the final section once the PCB is fitted. Record the result in the tracker. Thomas burns serial numbers later on his Mac.
 
-**The burn has not run on a real board yet** (written Nov 25). Do one board first and check it before the rest.
+## 6. Label each board
 
-What the tool checks:
+Put a small sticker on the back of each board (the side with no chips), clear of the pins. Write two things:
 
-- The UF2, and every drive file, against the manifest, before it looks for a box.
-- That the drive is `RP2350` with `INFO_UF2.TXT`, or `CIRCUITPY` with a `boot_out.txt` from a Waveshare RP2350-Plus, and
-  a FAT drive on USB. It writes to nothing else. The only thing it removes is `lib/box` on CIRCUITPY.
-- That CIRCUITPY holds no links, and no code the release did not put there that would change what the box runs: a
-  `code.txt` or `main.py`, a `box` folder at the top, any extra `.py` or `.mpy`, in `lib` too. The tool stops and names
-  it, and offers to move it into `moved-off/` beside the log. Say yes, and it copies each one to this Mac, checks the
-  copy, removes it from the drive and goes on. Say no, and the box stops.
-- That the box came back on the firmware it just copied, by the version and build date.
-- Every copied file by size and sha256, read back from the box after unmounting and mounting the drive.
-- That the box starts the normal way with the drive hidden, runs the box code inside the firmware, uses 2048-byte sound
-  blocks, and passes `box_check.py` and `box_check.py --hands`. The chip number must also match after remounting and
-  after the replug. A mismatch or missing number stops the run.
-- That the running box reads the serial number that was burned into it.
+- the board type: `P2` for Pico 2, `P2W` for Pico 2 W;
+- the box serial it will become: `313-002` up to `313-020`. Box 1 is already `313-001`.
 
-If boxes do have SHIFT and LIVE keys, add `--shoulder-keys`, so a missing one fails the box.
+Example: `P2W 313-007`. Give each board the next free number, and never use a number twice. The number on the
+sticker must match the row in the tracker. It is also the number Thomas burns into the chip later, and that
+burn cannot be undone.
 
-## By hand, one box
+Once burned, the serial lives in the Pico's chip, not in the PCB. So the Pico burned as `313-007` goes into the PCB
+that carries the `313-007` sticker. Before you plug a Pico into a PCB, check the two numbers match.
 
-Use this for the first box (to get the libraries), and when the tool will not do.
+## 7. Log each board
 
-1. **Open the boot drive.** Pick one way:
-   - **The box already runs CircuitPython and you have a terminal.** Connect to the box's serial port (for
-     example `screen /dev/cu.usbmodem1201 115200`), press Ctrl-C, then type:
-     `import microcontroller; microcontroller.on_next_reset(microcontroller.RunMode.UF2); microcontroller.reset()`
-   - **Any box.** Hold the BOOT button on the RP2350-Plus board while you plug in the USB-C cable. Let go once
-     the drive shows.
-   - **A brand new board** with nothing on it opens the boot drive by itself.
+Fill in one row per board in the fleet tracker.
 
-   A drive called `RP2350` appears.
-2. **Copy the firmware.** Drag `313box-<commit>-cp10.3.2.uf2` onto `RP2350`. The board restarts by itself when the
-   copy ends. If the computer says the drive was not ejected properly, that is normal.
-3. **Open the CIRCUITPY drive.** A new board shows it by itself. A box that already has our `boot.py` hides it:
-   unplug, then hold **MUTE** while you plug it back in.
-4. **Copy the drive files.** Copy everything inside `313box-<commit>-CIRCUITPY/` to the top of CIRCUITPY:
-   `boot.py`, `code.py`, `my_box.py`, `project.json`, `repl.py`, `splash.bin`, and anything else in that folder
-   (a `sounds` folder, if the release has one). Say yes to replacing files.
-5. **Copy the libraries.** Copy your saved `lib` folder onto CIRCUITPY, so the drive has `lib/adafruit_...` files.
-6. **Remove `lib/box` from the drive** if it is there. The firmware has its own copy and never reads this one, so
-   leaving it only confuses the next person. Never put a folder called `box` at the top of the drive: that one would
-   be used instead of the firmware's.
-7. **Restart.** Eject CIRCUITPY, unplug, and plug in again without touching MUTE.
+**Fleet tracker:** the "313 Box Fleet" sheet, https://claude.ai/artifact/E2rGXgF1HeKT61qniccbC4
 
-## Check it worked
+It has one row per box, `313-001` to `313-020`. Find the row that matches the sticker and fill in:
 
-The tool does 1 to 4. By hand, do 1 and 2 on every box, and 3 and 4 on the first box of each release and on any box that
-seems wrong. Do 5 on the first box of each release either way.
+- **MCU:** `Pico 2` or `Pico 2 W`.
+- **Flashed:** the date, and `tool` or `by hand`. Add `FAIL` and what went wrong if it failed.
+- **Release:** the release code (`<sha12>`).
+- **Box check:** `Flashed, unchecked` for a bare board. The full box check happens later, in the PCB.
+- **Where:** where the board is now.
+- **Notes:** anything odd.
 
-1. The screen plays the boot animation and then shows the pad grid, in about 3 to 4 seconds.
-2. Press a few pads and hear the sound. Start the beat with PLAY. It should play clean, with no clicks.
-3. In a terminal on the box's serial port, press Ctrl-C and type these lines one at a time:
+Leave the other columns (Stage, PCB soldered, Serial burned, Packed) to Thomas.
 
-   ```python
-   import sys, os, box
-   print(os.uname().version)     # starts with 10.3.2
-   print(sys.path)               # includes '.frozen'
-   print(box.__file__)           # box/__init__.py   (not /lib/box/__init__.py)
-   from box.engine import Engine
-   e = Engine()
-   print(e.hw.mixer_bytes)       # 2048 means 23 ms blocks. 4096 means it is not using the event firmware.
-   print(e.hw.out.dma_refill_recoveries)   # a number, usually 0
-   ```
+## 8. Troubleshooting
 
-   Press Ctrl-D to restart the box.
-4. On a Mac with the box plugged in, run `python3 firmware/tools/box_check.py` (needs `pip install pyserial`). Every
-   check must pass. It restarts the box at the end.
-5. Connect the box from 313 Studio on a Chromebook, change a sound, Save to box, unplug, plug in again, and check the
-   change is still there.
+- **No drive shows up when you plug in with BOOTSEL held.** The cable is almost always the cause: it charges but has
+  no data wires. Try another cable. Then try another USB port, without a hub.
+- **The `CIRCUITPY` drive vanished after flashing.** That is normal after a replug. `boot.py` hides the drive unless
+  pin GP7 is connected to ground at power-on. On a finished box GP7 is the MUTE key: hold MUTE while you plug in.
+  On a bare Pico 2 or Pico 2 W, touch a jumper wire from pin 10 (GP7) to pin 8 (GND) while you plug in. To start
+  over instead, hold BOOTSEL, plug in, and copy the firmware again (section 5, step 1).
+- **`CIRCUITPY` never showed up after the firmware copy.** Wait 30 seconds. Then unplug and plug in without BOOTSEL.
+  If it still does not show, flash the firmware again. If that fails twice, check the chip says `RP2350` and that you
+  used the right file from section 2.
+- **The drive shows but is called `RPI-RP2`, not `RP2350`.** That is an RP2040 board (Pico, Pico H, Pico W or Pico
+  WH). It will not run this firmware. Set it aside.
+- **The copy to `CIRCUITPY` says the disk is full.** Delete what is on `CIRCUITPY` except the `lib` folder and copy
+  the drive files again. If it is still full, tell Thomas.
+- **The Mac tool says more than one board is plugged in, and only one is.** Unplug it, wait 5 seconds, plug it in
+  again. If the problem stays, restart the Mac.
+- **A previously flashed bare board starts with its drive hidden.** Set it aside for the fix-it desk. CircuitPython
+  safe mode lets a helper open and back up the drive before changing files. Copying the same UF2 again leaves
+  `boot.py` on the board. [CircuitPython safe mode](https://learn.adafruit.com/welcome-to-circuitpython/troubleshooting)
+- **Anything else:** stop, write it in the tracker note, set the board aside and tell Thomas. Do not guess with a
+  board that might get a serial burn later.
 
-## What this firmware changes for you
+## For Thomas: release and serial numbers
 
-- **Edits to `lib/box` on the drive do nothing.** The box runs the copy inside the firmware. That includes
-  `lib/box/pins.py` (`OLED_DRIVER`, `AUDIO_OUT`). To fix anything in `lib/box`, make a new release from a commit with
-  the fix and flash every box again.
-- `my_box.py`, `project.json`, `code.py`, `boot.py`, `splash.bin` and `sounds/` still live on the drive. 313 Studio
-  saves them as usual.
-- The app's Full control mode replaces `code.py` only. It does not change the firmware.
+These steps stay on Thomas's Mac. The runbook above does not need them.
 
-## If something goes wrong
-
-- **Need the drive back** (to fix a file, or a team broke `code.py`): hold **MUTE** while you plug the box in. The
-  CIRCUITPY drive shows up. Code on the box cannot write to it in this mode. Fix the file, eject, and restart without
-  MUTE.
-- **The screen stays dark or the box does not start:** open the CIRCUITPY drive with MUTE and check the drive files and
-  the `lib` folder are there. Copy them again.
-- **The box has no sound but the screen works:** watch the serial console while it starts. A line that says "audio
-  out" or "runs silent" tells you why. Check the sound board's wires and headphone plug first.
-- **Go back to stock CircuitPython:** open the boot drive (step 1), copy the stock `10.3.2` UF2 from
-  `https://downloads.circuitpython.org/bin/waveshare_rp2350_plus/en_US/`, then copy `firmware/CIRCUITPY/lib/box` from
-  the repo into `lib/box` on the drive. Stock firmware needs that folder. The box then plays in 46 ms blocks by itself.
-- **"More than one board is plugged in", and only one is:** unplug it, wait 5 seconds, plug it in. If `/Volumes` in
-  Finder (Go, Go to Folder) still shows CIRCUITPY or RP2350 with nothing plugged in, restart the Mac.
-- **"This board is already box 4 in the log":** the label or the number typed is wrong. Use the number it names.
-- **Flash the spares** with the same release, check them, and keep them with the mentors.
-
-## Box list
-
-The list is `box-log.csv`, written by the tool. A box flashed by hand has no row: add one in the same shape, with
-`by hand` as the note.
+- **Make the release** from the freeze commit, on a computer with the build tools:
+  `firmware/cpfork/release.sh -n main` (shows the steps), then `firmware/cpfork/release.sh main`. Check each UF2
+  with `shasum -a 256` against the `sha256:` line in its manifest.
+- **Save the libraries** once, with internet: flash one board by hand (section 5, steps 1 to 4), then run
+  `pip install circup` and `circup install -r firmware/requirements.txt` with its `CIRCUITPY` drive open. Copy that
+  `lib` folder off and delete `box` from the copy. Keep every library, the sensor ones too.
+- **Burn serial numbers** on each finished box before it is assigned to students. The full `flash_box.py` run
+  replaces project and code files, so back them up first if the box has been used. The tool writes the serial
+  (`313-007` for box 7) into the chip's one-time memory. **It can never be changed or erased.** It checks the number
+  against `box-log.csv` and refuses a number already used by another board. Keep that log. A box that already has
+  the right number is not burned again.
+- **Edits to `lib/box` on the drive do nothing.** The box runs the copy inside the firmware. To fix `lib/box`, make
+  a new release and flash every box again.
+- **Back to stock CircuitPython:** flash the stock 10.3.2 UF2 for the board from `downloads.circuitpython.org`, then
+  copy `firmware/CIRCUITPY/lib/box` from the repo to `lib/box` on the drive. Stock firmware plays in 46 ms blocks.
+- **Check a finished box** on a Mac with `python3 firmware/tools/box_check.py` (needs `pyserial`), then connect it
+  from 313 Studio on a Chromebook, change a sound, Save to box, replug, and check the change stayed.
