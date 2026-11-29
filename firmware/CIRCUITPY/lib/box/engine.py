@@ -29,6 +29,7 @@ SENSOR_STREAM_MS = 50       # 20 Hz while the app watches
 MAP_MS = 20                 # 50 Hz knob/tilt mappings
 SCREEN_MS = 100
 SCREEN_GAP_MS = 3        # leave this much time before the next step after a screen send
+SCREEN_PREP_MS = 40      # drawing and planning each reached 16 ms on box 313-001 under a busy synth beat
 WAVE_WORK_MS = 50         # a queued wavetable pass can take about 40 ms on the box
 # Garbage collection: CircuitPython collects when its heap runs out, wherever the loop is: about 15 ms on the box
 # (measured with tools/bench_screen.py). While the beat plays, collect a little early, in a gap between steps.
@@ -739,7 +740,9 @@ class Engine:
         return sorted(events, key=lambda ev: ev[3] if len(ev) > 3 else now)
 
     def _screen(self, now, stepped):
-        """Draw periodically and on each step. While playing, send only in a gap that fits the estimated cost."""
+        """Draw periodically and on each step. Leave room for preparation as well as the screen send."""
+        if self.beat.playing and not self._room_before_step(self.clock(), SCREEN_PREP_MS):
+            return
         if stepped or now >= self._next_screen:
             self._next_screen = now + SCREEN_MS
             self._draw(now, stepped)

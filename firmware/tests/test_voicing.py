@@ -175,6 +175,22 @@ class Engine(BoxCase):
     PROJECT = json.dumps({"sounds": SOUNDS, "pads": ["keys", "lead", "kick", "pad"] + [None] * 12})
     MY_BOX = MY_BOX
 
+    def test_screen_preparation_waits_for_a_beat_gap(self):
+        engine = self.engine
+        draws = []
+        engine._draw = lambda *args: draws.append(args)
+        now = engine.clock()
+        budget = enginemod.SCREEN_PREP_MS + enginemod.SCREEN_GAP_MS
+
+        engine.beat.play(now + budget - 1)
+        engine._screen(now, True)
+        self.assertEqual(draws, [])
+
+        engine.beat.stop()
+        engine.beat.play(now + budget)
+        engine._screen(now, True)
+        self.assertEqual(len(draws), 1)
+
     def test_wavetable_work_waits_for_a_gap_or_a_stopped_beat(self):
         engine = self.engine
         work_times = []
