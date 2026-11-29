@@ -44,6 +44,10 @@ TAG=$(printf '%s\n' "$BUILD" | sed -n 's/^TAG=//p')
 REV=$(printf '%s\n' "$BUILD" | sed -n 's/^REV=//p')
 [ -n "$TAG" ] && [ -n "$REV" ] || fail "Could not read TAG and REV from build.sh at $SHORT."
 NAME="313box-$SHORT-cp$TAG"
+case "$BUILD" in
+    *'BOARD=${BOARD:-waveshare_rp2350_plus}'*) ;;
+    *) fail "Commit $SHORT predates board selection. Use release.sh from that commit to build its single-board release." ;;
+esac
 BOARDS="waveshare_rp2350_plus raspberry_pi_pico2_w"
 REF_TAG=
 case "$REF" in
@@ -108,7 +112,7 @@ mkdir "$LOCK/src" "$LOCK/$DRIVE_NAME"
 git -C "$REPO" archive --format=tar -o "$LOCK/source.tar" "$SHA" firmware
 tar -xf "$LOCK/source.tar" -C "$LOCK/src"
 for board in $BOARDS; do
-    BOARD="$board" FREEZE=1 FROZEN_ARTIFACT_DIR="$LOCK" sh "$LOCK/src/firmware/cpfork/build.sh" "$WORK"
+    BOARD="$board" WIRELESS=0 FREEZE=1 FROZEN_ARTIFACT_DIR="$LOCK" sh "$LOCK/src/firmware/cpfork/build.sh" "$WORK"
     [ -s "$LOCK/firmware.uf2" ] || fail "The frozen build did not export a firmware.uf2 for $board."
     mv "$LOCK/firmware.uf2" "$LOCK/$board.uf2"
 done
