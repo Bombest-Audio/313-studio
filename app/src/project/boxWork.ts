@@ -4,7 +4,7 @@ import { briefOf, isTeamId, readBrief } from './brief';
 import type { Project } from './types';
 
 /** The engine this app needs for everything it shows (box.VERSION in firmware/CIRCUITPY/lib/box/__init__.py). */
-export const ENGINE_NEEDED = '0.7.1';
+export const ENGINE_NEEDED = '0.7.2';
 export const OLD_ENGINE_NOTE = 'This box needs an update. Tell a helper.';
 export const OTHER_TEAM_NOTE = "This box has another team's work. Press Save to box to put yours on it.";
 export const COPY_NOTE = 'This box has a different copy of your work. Press Save to box to put this one on it.';

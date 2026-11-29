@@ -35,8 +35,9 @@ WAVE_WORK_MS = 50         # a queued wavetable pass can take about 40 ms on the 
 # (measured with tools/bench_screen.py). While the beat plays, collect a little early, in a gap between steps.
 # gcplan.py decides when: it learns from gc.mem_alloc() where CircuitPython collects by itself, because gc.mem_free()
 # also counts RAM the collector has not been given yet and can stay high right up to a collection. Each reading walks
-# the heap table (about 4.4 ms on the box), so gcplan.py also says when a look is worth it.
+# the heap table (up to 29 ms under synth load on box 313-001), so gcplan.py also says when a look is worth it.
 GC_MS = 16
+GC_READ_MS = 32          # heap readings reached 29 ms on box 313-001 during the busy synth stress
 GC_FREE_BELOW = 48000    # free-memory fallback while there is no usable ceiling
 GC_CHECK_MS = 50         # the shortest wait between looks at the heap (gcplan.py decides when a look is worth it)
                          # 100 ms was too slow: with a long list CircuitPython got there first 69 times in 5 min
@@ -696,12 +697,14 @@ class Engine:
     def _collect_in_gap(self):
         """While the beat plays and the heap is getting full, collect garbage now if it ends before the next step,
         rather than letting CircuitPython do it when the heap runs out, which may be just before a step or a pad.
-        Looking at the heap costs about 4.4 ms on the box, so gcplan.py says when a look is worth it."""
+        Heap readings can take 29 ms under synth load, so both gcplan.py and the beat gap decide when to look."""
         if _mem_free is None or not self.beat.playing:
             return
         if not self._gc_due:
             now = self.clock()
             if now < self._gc_plan.next_read:
+                return
+            if not self._room_before_step(now, GC_READ_MS):
                 return
             self._gc_reads += 1
             used = _mem_alloc() if _mem_alloc else None
