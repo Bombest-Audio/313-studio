@@ -175,6 +175,26 @@ class Engine(BoxCase):
     PROJECT = json.dumps({"sounds": SOUNDS, "pads": ["keys", "lead", "kick", "pad"] + [None] * 12})
     MY_BOX = MY_BOX
 
+    def test_manual_sound_dispatches_a_due_step_before_starting(self):
+        engine = self.engine
+        now = engine.clock()
+        played = []
+        original = engine._play_beat_sounds
+
+        def timed_step(at):
+            played.append(at)
+            return original(at)
+
+        engine._play_beat_sounds = timed_step
+        engine.beat.play(now + 50)
+        engine.play_sound("keys")
+        self.assertEqual(played, [])
+
+        engine.beat._next_at = engine.clock()
+        engine.play_sound("keys")
+        self.assertEqual(len(played), 1)
+        self.assertLessEqual(played[0], engine.clock())
+
     def test_screen_preparation_waits_for_a_beat_gap(self):
         engine = self.engine
         draws = []

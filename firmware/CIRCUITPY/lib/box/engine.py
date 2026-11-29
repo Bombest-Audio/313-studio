@@ -372,6 +372,10 @@ class Engine:
     def play_sound(self, name, pitch=None):
         """Play a sound once. pitch (Hz) plays it at that pitch without changing the project. A hold sound played
         this way (the beat, code, the app) lets go after its decay_ms: only a pad holds it (hold_pad)."""
+        if self.beat.playing and self._steps_left:
+            now = self.clock()
+            if self.beat.pending(now):
+                self._play_beat_sounds(now)                  # a second manual hit must not put a due step behind it
         recipe = self.project["sounds"].get(name)
         if recipe is None:
             return
