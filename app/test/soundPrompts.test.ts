@@ -7,7 +7,7 @@ import fixture from './fixtures/sound-prompts.json';
 import { parseSoundAnswer, resolveEdit, type SoundEdit } from '../src/ai/chatDraft';
 import { projectFacts } from '../src/ai/packText';
 import { buildPack, KIT_ROOTS, proseOf, SOUND_BOOK } from '../src/ai/promptPack';
-import { KIT, pitchOfRecipe, PRESETS } from '../src/project/soundRecipe';
+import { KIT, MOVES, pitchOfRecipe, PRESETS } from '../src/project/soundRecipe';
 import { STARTING_CODE, startingProject } from '../src/project/starter';
 import type { Project, SoundRecipe } from '../src/project/types';
 
@@ -143,7 +143,7 @@ describe('the sound book the prompt carries', () => {
   it('names only presets and moves that exist, with every word-table row read', () => {
     const presets = SOUND_BOOK.presets.map((p) => p.name);
     expect(presets).toEqual(PRESETS.names);
-    expect(SOUND_BOOK.moves.map((m) => m.name)).toEqual(['bright', 'punch', 'length', 'space', 'fat']);
+    expect(SOUND_BOOK.moves.map((m) => m.name)).toEqual([...MOVES]);
     expect(SOUND_BOOK.words.length).toBeGreaterThanOrEqual(45);
     for (const row of SOUND_BOOK.words) {
       for (const t of row.write) {

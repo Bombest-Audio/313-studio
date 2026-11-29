@@ -19,7 +19,7 @@ import make_presets  # noqa: E402
 
 REPO = os.path.dirname(ROOT)
 DATA = make_presets.load()
-SYNTH_WAVES = ("sine", "triangle", "square", "saw", "pulse", "noise")
+SYNTH_WAVES = ("sine", "triangle", "square", "saw", "pulse", "noise", "warm", "dirty", "organ", "chip_tri", "pulse12")
 NOTE = re.compile(r"^[A-G](#|b)?[0-8]$")
 # Brand and product names (and their model numbers) that must never name a preset or sit in its description.
 BANNED = ("808", "909", "303", "tr-", "tb-", "juno", "moog", "roland", "korg", "yamaha", "hoover", "rhodes", "wurli",
@@ -143,8 +143,11 @@ class Recipes(unittest.TestCase):
     def test_fields_stay_in_the_contract_ranges(self):
         for name, s in recipes():
             self.assertIn(s["wave"], SYNTH_WAVES, name)
-            self.assertRegex(s["note"], NOTE, name)
-            self.assertNotIn("pitch", s, name + ": presets give a note, not Hz")
+            if s["wave"] == "noise":
+                self.assertIn("pitch", s, name + ": a noise preset gives its brightness in Hz")
+            else:
+                self.assertRegex(s["note"], NOTE, name)
+                self.assertNotIn("pitch", s, name + ": presets give a note, not Hz")
             self.assertLessEqual(s.get("resonance", 0.7), 2.0, name + ": synth resonance is capped at 2")
             self.assertLessEqual(s.get("tone_hz", 0), 9700, name)
             self.assertIn(s.get("filter", "low"), ("low", "high", "band"), name)

@@ -52,7 +52,7 @@ class WebSimBox(SimBox):
         # The virtual knob starts where the project last saved its volume.
         self.hw.turn_knob(2, engine.project["volume"])
         play_sound, play_beat = engine.play_sound, engine._play_beat_sounds
-        hold_pad, let_go, stop_sound = engine.hold_pad, engine.let_go, engine.stop_sound
+        hold_pad, let_go_pad, stop_sound = engine.hold_pad, engine.let_go_pad, engine.stop_sound
         on_the_beat = [False]
         held_pads = set()                            # pads the page was told hold a note, until they come up
 
@@ -66,7 +66,10 @@ class WebSimBox(SimBox):
             due = engine.beat.due_times if on_the_beat[0] else ()
             when = due[0] if len(due) == 1 else self.now * 1000     # the step's own time, not this tick's
             heard = {"sound": name, "recipe": recipe, "beat": on_the_beat[0], "at": self.epoch + when,
-                     "volume": self.hw.volume, "echo": dict(self.hw.echo), "dirt": dict(self.hw.dirt)}
+                     "volume": self.hw.volume, "echo": dict(self.hw.echo), "dirt": dict(self.hw.dirt),
+                     "step_ms": engine.beat.step_ms()}
+            if pitch is not None:
+                heard["pitched"] = True              # a note from code: up to 4 ring together
             if pad is not None:
                 heard["pad"] = pad                   # a hold sound: it sounds until a let_go for this pad
             self.link.send({"heard": heard})
@@ -83,11 +86,11 @@ class WebSimBox(SimBox):
             held_pads.add(n)
             tell(name, pad=n)
 
-        def released(key):
-            let_go(key)
-            if key[0] == "pad" and key[1] in held_pads:     # even when the box let it go already (room, 10 s)
-                held_pads.discard(key[1])
-                self.link.send({"let_go": {"pad": key[1], "at": self.epoch + self.now * 1000}})
+        def released(n):
+            let_go_pad(n)
+            if n in held_pads:                       # even when the box let it go already (room, 10 s)
+                held_pads.discard(n)
+                self.link.send({"let_go": {"pad": n, "at": self.epoch + self.now * 1000}})
 
         def stopped(name):
             stop_sound(name)
@@ -102,7 +105,7 @@ class WebSimBox(SimBox):
 
         engine.play_sound = heard_sound
         engine.hold_pad = held
-        engine.let_go = released
+        engine.let_go_pad = released
         engine.stop_sound = stopped
         engine._play_beat_sounds = beat_sounds
 

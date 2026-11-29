@@ -159,8 +159,8 @@ class BandTables(unittest.TestCase):
     @staticmethod
     def reset():
         sound._bands.clear()
-        del sound._band_order[:], sound._queue[:], sound._wanted[:]
-        sound._job = None
+        del sound._band_order[:], sound._queue[:], sound._wanted[:], sound._extra_queue[:]
+        sound._job = sound._extra_job = None
 
     def finish_work(self):
         passes = 0
@@ -175,12 +175,49 @@ class BandTables(unittest.TestCase):
 
     def test_a_low_and_a_high_saw_play_different_tables(self):
         self.note({"wave": "saw", "pitch": 100})
+        self.note({"wave": "saw", "pitch": 1000})
         self.finish_work()
         low = self.note({"wave": "saw", "pitch": 100})[0].settings["waveform"]
         high = self.note({"wave": "saw", "pitch": 1000})[0].settings["waveform"]
         self.assertIsNot(low, high)
         self.assertIs(low, sound._bands[("saw", 0)])
-        self.assertIs(high, sound._bands[("saw", notes.band(1000))])     # a cheap band: built right at the hit
+        self.assertIs(high, sound._bands[("saw", notes.band(1000))])
+
+    def test_a_hit_never_builds_even_a_short_band(self):
+        first = self.note({"wave": "saw", "pitch": 1000})[0].settings["waveform"]   # 10 harmonics: still 70 ms on the box
+        self.assertIs(first, sound.WAVES["triangle"])
+        self.assertEqual(sound._bands, {})
+        self.finish_work()
+        self.assertIs(self.note({"wave": "saw", "pitch": 1000})[0].settings["waveform"],
+                      sound._bands[("saw", notes.band(1000))])
+
+    def test_extra_waves_are_built_at_load_or_by_work(self):
+        sound._extras.clear()
+        del sound._extra_queue[:]
+        sound.prepare({"a": load_one({"wave": "organ", "pitch": 200})[0],
+                       "b": load_one({"wave": "saw", "pitch": 100, "layer": {"wave": "warm", "pitch": 50}})[0]})
+        self.assertEqual(sorted(sound._extras), ["organ", "warm"])
+        sound.prepare({"c": load_one({"wave": "dirty", "pitch": 200})[0]}, False)
+        self.assertNotIn("dirty", sound._extras)
+        self.assertEqual(sound._extra_queue, ["dirty"])
+        self.finish_work()
+        self.assertIn("dirty", sound._extras)
+        self.assertEqual(sound._extra_queue, [])
+        self.assertEqual(list(sound._extras["dirty"]), list(sound.extra_wave("dirty")))
+
+    def test_a_hit_on_an_unbuilt_extra_wave_plays_a_stand_in(self):
+        sound._extras.clear()
+        del sound._extra_queue[:]
+        sound._extra_job = None
+        first = self.note({"wave": "organ", "pitch": 200})[0].settings["waveform"]
+        self.assertIs(first, sound.WAVES["sine"])
+        self.assertEqual(sound._extra_queue, ["organ"])
+        passes = self.finish_work()
+        self.assertGreaterEqual(passes, sound.SIZE // sound.EXTRA_STEP - 1)    # in pieces, never at once
+        built = sound._extras["organ"]
+        sound._extras.clear()
+        self.assertEqual(list(built), list(sound.extra_wave("organ")))
+        self.assertIs(self.note({"wave": "organ", "pitch": 200})[0].settings["waveform"], sound._extras["organ"])
 
     def test_the_band_is_picked_from_the_pitch_the_note_lands_on(self):
         sound.prepare({"s": load_one({"wave": "square", "pitch": 200})[0]})
@@ -288,7 +325,7 @@ class NewFields(unittest.TestCase):
         s, errors = load_one({"moves": {"brigth": 1, "lower": 1, "fat": 9}})
         text = " | ".join(errors)
         self.assertIn("Did you mean bright?", text)
-        self.assertIn('Set "note" instead', text)
+        self.assertIn('Use octave (-1 is lower)', text)
         self.assertIn("so it used 3", text)
         self.assertIsNotNone(s["layer"])
 
