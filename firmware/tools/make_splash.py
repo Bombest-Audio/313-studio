@@ -84,7 +84,16 @@ class Frame:
             self.set(x, y + j)
             self.set(x + w - 1, y + j)
 
+    def mark_box(self, value):
+        """The 2 px case mark box, cut 1 px short of each 30 px digit."""
+        self.rect(4, 12, 2, 27, value)
+        self.rect(122, 12, 2, 27, value)
+        for y in (12, 37):
+            for x, width in ((4, 8), (44, 4), (80, 4), (116, 8)):
+                self.rect(x, y, width, 2, value)
+
     def logo(self, x0, y0, scale, shift=None, value=1):
+        self.mark_box(value)
         for g in range(3):
             gx = x0 + g * 6 * scale
             glyph = pixfont.LOGO_313[g]

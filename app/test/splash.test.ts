@@ -5,6 +5,8 @@ import cards from './fixtures/team-card.json';
 import { cardFrame, framePath, parseSplash, splashFrameAt, SPLASH_TOTAL_MS } from '../src/ui/splash';
 
 const file = new Uint8Array(readFileSync(new URL('../../firmware/CIRCUITPY/splash.bin', import.meta.url)));
+const pixel = (frame: Uint8Array, x: number, y: number) =>
+  (frame[y * 16 + (x >> 3)] >> (7 - (x & 7))) & 1;
 
 describe('boot animation file', () => {
   const splash = parseSplash(file)!;
@@ -46,6 +48,17 @@ describe('boot animation file', () => {
     const lit = (path: string) => [...path.matchAll(/h(\d+)v1/g)].reduce((n, m) => n + Number(m[1]), 0);
     expect(lit(framePath(splash.frames[16]))).toBeGreaterThan(128 * 64 * 0.6);
     expect(lit(framePath(splash.frames[0]))).toBeLessThan(128 * 64 * 0.3);
+  });
+
+  it('shows the short box around the settled 313 and cuts it out of the white flash', () => {
+    const white = splash.frames[16];
+    const settled = splash.frames[29];
+    expect(pixel(white, 4, 20)).toBe(0);
+    expect(pixel(white, 12, 20)).toBe(1);
+    expect(pixel(settled, 4, 20)).toBe(1);
+    expect(pixel(settled, 12, 20)).toBe(0);
+    expect(pixel(settled, 44, 12)).toBe(1);
+    expect(pixel(settled, 43, 12)).toBe(0);
   });
 
   it('puts the leftmost pixel in the top bit', () => {

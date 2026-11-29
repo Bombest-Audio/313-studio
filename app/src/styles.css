@@ -158,7 +158,7 @@ input[type='text'], input[type='number'], select { min-height: 44px; padding: 0 
 .bm-label { font-family: var(--display); font-size: 2.3px; letter-spacing: 0.2px; fill: var(--dim); text-anchor: middle; pointer-events: none; }
 .bm-left { text-anchor: end; }
 .bm-right { text-anchor: start; }
-.bm-word { font-family: var(--display); font-size: 5px; letter-spacing: 0.4px; fill: var(--dim); }
+.bm-word { font-family: var(--display); font-size: 9px; font-weight: 700; fill: var(--dim); text-anchor: middle; }
 .bm-hit { fill: transparent; }
 /* A pressed pad's sound name beside the grid: it is what is live, so amber, and it fades out by itself. */
 .bm-flash { font-family: var(--display); font-size: 4px; letter-spacing: 0.3px; fill: var(--amber); pointer-events: none;
