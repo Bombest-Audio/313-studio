@@ -26,7 +26,8 @@ Every file here is under 20 MB. Nothing was left out for size.
 
 ## U1: the Pico socket
 
-- Two 1x20 through-hole female socket rows (U1A and U1B in the parts list), 2.54 mm pitch, rows 17.78 mm apart.
+- Two 1x20 through-hole female socket rows (U1A and U1B on the board), 2.54 mm pitch, rows 17.78 mm apart.
+- U1A and U1B are not in the JLC BOM or placement file. Source and hand-fit both rows before fitting a Pico.
 - On the bottom side. The Pico plugs in from the back.
 - Pinout is the Raspberry Pi Pico 2 pinout. A Pico 2 or a Pico 2 W fits. A Pico, Pico H, Pico W or Pico WH (RP2040)
   also fits the socket but cannot run the firmware.

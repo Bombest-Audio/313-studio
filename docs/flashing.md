@@ -5,7 +5,8 @@ before you flash the first board.
 
 The event has **20 boxes**: box 1 (serial `313-001`, a Waveshare RP2350-Plus) and **19 new boxes** on the green PCB.
 The new PCBs come without a board. Each one takes a Raspberry Pi Pico 2 or Pico 2 W, which plugs into the two long
-sockets on the back. You can flash those boards now, bare, before the PCBs arrive.
+sockets on the back. Those sockets are not in the JLC assembly files and must be fitted separately. You can flash the
+Pico boards now, bare, before the PCBs arrive.
 
 ## 1. What you need
 
