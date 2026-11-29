@@ -1,13 +1,14 @@
 # The objects a team's my_box.py talks to: box.sounds, box.pads, box.knobs, box.motion, box.hand, box.screen,
 # box.midi, box.addons, box.effects. Each one forwards to the running engine (set in bind()). Without an engine (tests, the
 # app's code checker) they keep their values and do nothing, so importing my_box.py never needs hardware.
-# Documented for students in docs/box-api.md; keep the two in step (that page is also Gemini's cheat sheet).
+# Documented for students in docs/box-api.md; keep the two in step (that page is also the AI chat's cheat sheet).
 
 from .mapping import ECHO_QUIET
 from .notes import check_moves, hz as note_hz
 from .project import PAD_COUNT, WAVES, clamp, need_number, preset_error
 from .settings import FX_RANGES
 from .validate import is_index
+from . import voicing
 
 _engine = None
 
@@ -121,13 +122,19 @@ class Sound:
     def __getattr__(self, attr):      # only called for names that don't exist: a friendly typo message
         _no_sound_setting(attr)
 
-    def play(self, note=None):
-        """Play it once. play("E3") (or play(330), in Hz) plays that note and leaves the sound as it is."""
-        if note is None:
+    def play(self, note=None, up=None):
+        """Play it once. play("E3") (or play(330), in Hz) plays that note and leaves the sound as it is. play(up=3)
+        plays 3 semitones above its own note (down: up=-2). Different notes ring together, up to 4."""
+        if up is not None:
+            need_number("up", up, "3")
+            base = _engine.project["sounds"][self.name]["pitch"] if _engine else 220
+            pitch = base * 2 ** (up / 12.0)
+        elif note is None:
             if _engine:
                 _engine.play_sound(self.name)
             return
-        pitch = note_hz(note)
+        else:
+            pitch = note_hz(note)
         if _engine:
             _engine.play_sound(self.name, pitch)
 
@@ -137,7 +144,8 @@ class Sound:
             _engine.stop_sound(self.name)
 
     def tweak(self, **moves):
-        """Word knobs, each a step from -3 to 3: bright, punch, length, space, fat. Changes the sound as it is now."""
+        """Word knobs, each a step from -3 to 3: bright, punch, length, space, fat, grit, motion, octave, louder.
+        Changes the sound as it is now."""
         _moves(moves)
         if _engine:
             _engine.tweak_sound(self.name, moves)
@@ -168,6 +176,34 @@ class Sounds:
 
     def __contains__(self, name):
         return bool(_engine) and name in _engine.project["sounds"]
+
+
+class Music:
+    """The project's key: box.music.key = "A minor" (or "C major", "D blues", "F# minor pentatonic").
+    box.music.scale(3) is a list of the note names that fit, from the key note in octave 3 up one octave."""
+    _own = dict(voicing.MUSIC_DEFAULT)      # used when no box is running (tests, the code checker)
+
+    def _data(self):
+        return _engine.project.setdefault("music", dict(voicing.MUSIC_DEFAULT)) if _engine else self._own
+
+    @property
+    def key(self):
+        return voicing.key_text(self._data())
+
+    @key.setter
+    def key(self, value):
+        parsed = voicing.parse_key(value)
+        if parsed is None:
+            raise ValueError('key needs a note and a scale, like "A minor" or "C major". It got %r. Scales: %s'
+                             % (value, ", ".join(voicing.SCALE_WORDS)))
+        self._data().update(parsed)
+
+    def scale(self, octave=3):
+        need_number("octave", octave, "3")
+        return voicing.scale_notes(self._data(), int(clamp(octave, 0, 7)))
+
+    def __getattr__(self, attr):
+        _no_setting("box.music", attr, ["key", "scale"])
 
 
 class Pads:

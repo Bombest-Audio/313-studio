@@ -9,8 +9,8 @@ raise free memory without lowering memory in use, so the plan only looks for dro
 samples, and can miss collections between polls. When there is no usable ceiling, gc.mem_free() at or below
 free_below is due.
 
-Each reading walks the whole heap table: about 4.4 ms on the box, more than the collections it plans cost in a
-second. So the plan learns how fast memory fills (the fastest seen lately) and reads again after WAIT_SHARE of the
+Each reading walks the whole heap table: 4.4 ms in the earlier frozen build, up to 29 ms during the busy synth stress
+on box 313-001. So the plan learns how fast memory fills (the fastest seen lately) and reads again after WAIT_SHARE of the
 time it predicts until a collection is due (never later than LEARN_MS until it has a ceiling, SETTLED_MS after).
 It does not read right after the engine's own collection: the next reading, corrected for the garbage made since,
 says what the collection left.
