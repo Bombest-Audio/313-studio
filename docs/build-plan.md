@@ -26,6 +26,16 @@ test on a real box with a real A4K Chromebook.
 - [ ] App hosted at its event address (Vercel static site). Copy a Code and a Sounds prompt into a team AI chat account
   from the organizers, paste real answers back, accept them; tighten the cheat sheet where it goes wrong.
 
+## Box batch hardware (status Nov 28)
+- [x] Headers on all 20 PAM8302A amp modules and all 20 PCM5102A DAC modules. Every DAC has the pad 3 to pad 5
+  (XSMT) wire (`hardware/assembly.md`). Nov 28.
+- [x] SHIFT and LIVE shoulder switches soldered on top of the boards (the case's default layout). Nov 28.
+- [x] All boards assembled except the MCU: amp, DAC and switches on, 313-001 included. Nov 28.
+- [ ] MCU boards: Amazon order due Nov 29 (not confirmed).
+- [ ] Cases: printing from the PR 84 files (bottom shell with lip, color top shell, knobs). Not yet test-fitted on a
+  real box: fit the first one, including SHIFT and LIVE through the case tabs, before printing the rest.
+- [ ] Ship the first batch Mon Nov 30, so Mohammad can pick up the rest of the Pis from Micro Center.
+
 ## Dry run + freeze: Nov 30-Dec 3
 - [ ] 2-3 teens or mentors run the missions cold; fix what they trip on
 - [ ] Code freeze Dec 3; make the event firmware release from the freeze commit (`firmware/cpfork/release.sh`) and

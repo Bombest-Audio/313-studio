@@ -27,3 +27,10 @@ Bottom edge: VIN, GND, LCK to GP21, DIN to GP22, BCK to GP20, SCK to GND or open
 Check after soldering: with the box on, pad 3 and pad 5 both read about 3.3 V to G. If the box runs but the DAC is
 silent on both channels, this wire is the first thing to check (it came off once on box 1, 2026-11-25). One channel
 missing points at L or R instead.
+
+## SHIFT and LIVE: switches on top of the board
+
+The two right-angle shoulder switches (uxcell 6 x 6 x 5 mm, 3 mm button) go on the top of the board, the case's
+default layout: the top shell's flexure tabs sit over them. Seat each switch flat with its button just past the board's
+back edge (about 0.45 mm), and solder one bracket leg first so it can be squared before the rest. SHIFT is GP1 and
+LIVE is GP0. Only the one special unit with its switches underneath uses the `shoulders-under` bottom shell.
