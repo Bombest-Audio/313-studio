@@ -969,8 +969,8 @@ def open_circuitpy(mac: Mac, bare: bool = False) -> Volume:
     if seen and seen[0]:
         return seen[0]
     if bare:
-        raise Stop("CIRCUITPY is hidden on this bare Pico", "Hold BOOTSEL while plugging it in to re-flash. "
-                   "The drive files must be copied before boot.py hides CIRCUITPY.")
+        raise Stop("CIRCUITPY is hidden on this bare Pico",
+                   "Set it aside for the fix-it desk. Use CircuitPython safe mode to expose the drive and save its files.")
     mac.say("CIRCUITPY is hidden. Unplug the box, hold MUTE, plug it in, and let go when you see CIRCUITPY.")
     mac.say("Waiting for the CIRCUITPY drive (5 minutes)...")
     volume = wait_for(mac, lambda: find_drive(mac.volumes(), mac.ports(), DRIVE), 300)
@@ -1304,7 +1304,7 @@ def do_box(mac: Mac, release: Release, box: int, rows: list[dict[str, str]], sho
     except Exception as problem:            # anything unforeseen is a FAIL with a row, never a lost box
         failed = (at[0], "%s: %s" % (type(problem).__name__, problem))
         next_step = "Start this box over. If it happens again, put the box aside."
-    if bare and "BOOTSEL" not in next_step:
+    if bare and next_step and "BOOTSEL" not in next_step and "safe mode" not in next_step:
         next_step += " Hold BOOTSEL while plugging it in to re-flash."
     report(mac, box, failed, next_step)
     return log_row(box, release.manifest.commit, now(), failed, board_id, burned,

@@ -562,11 +562,11 @@ class OneBox(OneBoxCase):
         self.assertEqual(self.mac.calls, BURNS + ["remount", "version"])
         self.assertFalse(any("Screen:" in q or "Headphones:" in q for q in self.mac.questions))
 
-    def test_bare_hidden_drive_says_bootsel(self):
+    def test_bare_hidden_drive_sends_operator_to_recovery(self):
         self.mac.old_boot_py = True
         row = self.go(keep=os.path.join(self.temp, "backup"), bare=True)
         self.assertEqual((row[3], row[4]), ("FAIL", "CIRCUITPY drive"))
-        self.assertIn("BOOTSEL", "\n".join(self.mac.said))
+        self.assertIn("safe mode", "\n".join(self.mac.said))
 
     def test_bare_no_serial_still_flashes_and_checks_version(self):
         self.mac.read_otp = mock.Mock(side_effect=AssertionError("read"))
