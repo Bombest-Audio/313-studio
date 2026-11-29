@@ -57,14 +57,14 @@ The tool checks the files, copies the firmware and the drive files, and checks t
 time**. Run it from the top folder of the repo:
 
 ```sh
-python3 firmware/tools/flash_box.py <release-dir> <saved-lib> --board pico2 --bare
+python3 firmware/tools/flash_box.py <release-dir> <saved-lib> --board pico2 --bare --no-serial
 ```
 
 - `<release-dir>` is the release folder. `<saved-lib>` is the saved `lib` folder.
 - `--board` says which board is plugged in: `pico2`, `pico2w` or `plus`. The tool then picks the right file from
-  section 2. If the board does not match, the tool stops.
+  section 2. BOOTSEL identifies the chip family only. Read the model printed on the board before choosing.
 - `--bare` is for a board that is not in a PCB yet. It skips the button, knob, screen and sound checks, and it does
-  **not** burn a serial number. Thomas burns serial numbers later.
+  **not** burn a serial number when you include `--no-serial`. Keep that flag on every bare-board run.
 - Add `--dry-run` the first time. It shows every step and writes nothing.
 
 Steps:
@@ -72,10 +72,8 @@ Steps:
 1. Run the command with the right `--board`.
 2. When the tool asks for the boot drive: unplug the board. Hold the white **BOOTSEL** button. Plug the cable in. Let
    go when the tool says it sees `RP2350`.
-3. When the tool asks for a replug: unplug, count to three, plug in again. Touch no button.
-4. Wait for **PASS** or **FAIL**. A FAIL says what to fix. Fix it and run the same command again. Running it again
-   is always safe.
-5. Label the board (section 6) and log it (section 7).
+3. Wait for **FLASHED-UNCHECKED**. That means the file and version checks passed. For a failure, follow the next step the tool gives you.
+4. Label the board (section 6) and log it (section 7). Keep the tool’s CSV beside the release for the fitted-box check.
 
 Later, once a board sits in its PCB, check the whole box with:
 
@@ -83,7 +81,7 @@ Later, once a board sits in its PCB, check the whole box with:
 python3 firmware/tools/flash_box.py <release-dir> <saved-lib> --board pico2 --check-only
 ```
 
-`--check-only` copies nothing. It runs the button, knob, screen and sound checks on a box that is already flashed.
+`--check-only` copies nothing. Use the same release, box number, and CSV from the bare flash. It runs the button, knob, screen and sound checks. If a check fails, fix the problem and run the check again.
 
 ## 5. Any computer: by hand
 
@@ -105,7 +103,7 @@ Use this on Windows, or on a Mac without the tool. One board at a time.
    time. That is right: `boot.py` hides it.
 9. Label the board (section 6) and log it (section 7).
 
-Do not burn a serial number by hand. Thomas does that later on his Mac.
+For a board flashed by hand, use `firmware/tools/box_check.py` and the Studio checks in the final section once the PCB is fitted. Record the result in the tracker. Thomas burns serial numbers later on his Mac.
 
 ## 6. Label each board
 
