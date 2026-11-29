@@ -21,12 +21,13 @@ export const KNOWN: Record<string, string[]> = {
   Effects: ['set', 'drive', 'lofi', 'echo', 'repeats', 'time'],
   Pads: ['sound', 'assign', 'pressed'],
   Midi: ['note_on', 'note_off', 'cc'],
-  module: ['beat', 'sounds', 'pads', 'knobs', 'effects', 'motion', 'hand', 'screen', 'midi', 'addons', 'note', 'on_pad',
+  Music: ['key', 'scale'],
+  module: ['beat', 'sounds', 'pads', 'knobs', 'effects', 'motion', 'hand', 'screen', 'midi', 'addons', 'music', 'note', 'on_pad', 'on_step',
     'on_release', 'on_key', 'on_swipe', 'on_shake', 'on_tap', 'on_start', 'every'],
 };
 
 /** Words a call can take by name: box.sounds.make("bass", like="pluck", note="C3") and sound.tweak(bright=1). */
-export const KEYWORDS = ['like', 'note', 'bright', 'punch', 'length', 'space', 'fat'];
+export const KEYWORDS = ['like', 'note', 'up', 'bright', 'punch', 'length', 'space', 'fat', 'grit', 'motion', 'octave', 'louder'];
 
 const FRIENDLY_OBJECT: Record<string, string> = {
   Beat: 'the beat', Sound: 'a sound', Sounds: 'the sounds', Screen: 'the screen', Motion: 'the motion sensor', Hand: 'the hand sensor',

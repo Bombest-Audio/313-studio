@@ -1,0 +1,5 @@
+--- a/ports/raspberrypi/boards/raspberry_pi_pico2_w/mpconfigboard.mk
++++ b/ports/raspberrypi/boards/raspberry_pi_pico2_w/mpconfigboard.mk
+@@ -12,0 +13,2 @@
++# The 313 Box uses the OLED, not the PicoDVI video output.
++CIRCUITPY_PICODVI = 0

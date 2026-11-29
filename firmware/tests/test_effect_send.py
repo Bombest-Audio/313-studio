@@ -105,10 +105,10 @@ class BoxSend(BoxCase):
         self.send("kick", 0.5)
         real = self.engine._notes_for
 
-        def no_room_for_the_copy(recipe, synth):
+        def no_room_for_the_copy(recipe, synth, **voice):
             if synth is self.hw.send_synth:
                 raise MemoryError("memory allocation failed")
-            return real(recipe, synth)
+            return real(recipe, synth, **voice)
         self.engine._notes_for = no_room_for_the_copy
         self.pad(0)
         self.pad(0)

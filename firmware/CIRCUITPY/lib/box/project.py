@@ -3,9 +3,11 @@
 
 from . import kit as kitmod
 from . import notes as notesmod
+from . import voicing
 
 FORMAT = 1
-WAVES = ("sine", "triangle", "square", "saw", "noise", "clip", "kit", "pulse")
+WAVES = ("sine", "triangle", "square", "saw", "noise", "clip", "kit", "pulse", "warm", "dirty", "organ", "chip_tri",
+         "pulse12")
 SYNTH_RES_MAX = 2.0         # a synth wave's resonance: more clips inside the filter, whatever the volume
 FILTERS = ("low", "high", "band")
 PAD_COUNT = 16
@@ -17,6 +19,8 @@ SOUND_DEFAULTS = {
     "wave": "sine", "pitch": 220, "drop": None, "attack_ms": 1, "decay_ms": 200,
     "tone_hz": 0, "resonance": 0.7, "volume": 0.8, "fx": 0, "layer": None, "choke": None, "clip": None,
     "kit": None, "note": None, "hold": False, "release_ms": 150, "filter": "low", "like": None,
+    "sweep": None, "wobble": None, "vibrato": None, "chord": None, "voices": 1, "detune_cents": 0, "glide_ms": 0,
+    "ring_ratio": 0,
 }
 LAYER_DEFAULTS = {"wave": "sine", "pitch": 220, "decay_ms": 200, "volume": 0.5, "semis": None}
 EDIT_KEYS = ("moves",)      # read once when a sound is made or changed, then dropped (never stored)
@@ -26,6 +30,7 @@ SOUND_RANGES = (
     ("tone_hz", 0, 20000),
     ("resonance", 0.1, 10),      # the filter's Q; synthio needs a number above 0
     ("release_ms", 5, 3000),     # a held sound's fade after the pad comes up
+    ("voices", 1, 3), ("detune_cents", 0, 40), ("glide_ms", 0, 1000), ("ring_ratio", 0, 16),
 )
 
 SWING_MAX = 0.6             # most swing the beat allows
@@ -202,6 +207,61 @@ def _layer(s, where, errors):
     s["layer"] = layer
 
 
+def _group(s, key, where, errors, example):
+    """A group setting (sweep, wobble, vibrato): a dict, or None. Anything else is dropped with a message."""
+    g = s[key]
+    if g is None:
+        return None
+    if not isinstance(g, dict):
+        errors.append("%s.%s should be a group like %s" % (where, key, example))
+        s[key] = None
+        return None
+    return g
+
+
+def _motion_parts(s, where, errors):
+    """sweep, wobble, vibrato, chord, voices and ring: what makes a sound move, thicken or ring."""
+    g = _group(s, "sweep", where, errors, '{"octaves": 2, "ms": 200}')
+    if g is not None:
+        g.setdefault("octaves", 2)
+        g.setdefault("ms", 200)
+        _num(g, "octaves", -4, 4, errors, where + ".sweep", 2)
+        _num(g, "ms", 20, 4000, errors, where + ".sweep", 200)
+    g = _group(s, "wobble", where, errors, '{"rate": "1/8", "octaves": 1}')
+    if g is not None:
+        g.setdefault("rate", "1/8")
+        g.setdefault("octaves", 1)
+        if isinstance(g["rate"], str):
+            if g["rate"] not in voicing.RATE_STEPS:
+                errors.append("%s.wobble.rate '%s' is not one of %s, or a number of Hz"
+                              % (where, g["rate"], ", ".join(voicing.RATE_STEPS)))
+                g["rate"] = "1/8"
+        else:
+            _num(g, "rate", 0.05, 12, errors, where + ".wobble", 2)
+        _num(g, "octaves", 0, 4, errors, where + ".wobble", 1)
+        if s["sweep"] is not None:
+            errors.append(where + " has a sweep and a wobble; the wobble moves the filter, the sweep is ignored")
+            s["sweep"] = None
+    g = _group(s, "vibrato", where, errors, '{"rate_hz": 5.5, "cents": 15}')
+    if g is not None:
+        g.setdefault("rate_hz", 5.5)
+        g.setdefault("cents", 15)
+        g.setdefault("delay_ms", 0)
+        _num(g, "rate_hz", 0.5, 10, errors, where + ".vibrato", 5.5)
+        _num(g, "cents", 0, 1200, errors, where + ".vibrato", 15)
+        _num(g, "delay_ms", 0, 2000, errors, where + ".vibrato", 0)
+    chord = s["chord"]
+    if chord is not None and (not isinstance(chord, str) or chord not in voicing.CHORDS):
+        errors.append("%s.chord '%s' is not one of %s" % (where, chord, ", ".join(voicing.CHORDS)))
+        s["chord"] = None
+    s["voices"] = int(s["voices"] + 0.5)
+    if s["chord"] and s["voices"] > 1:
+        errors.append(where + " plays a chord, so it plays 1 voice per note")
+        s["voices"] = 1
+    if 0 < s["ring_ratio"] < 0.25:
+        s["ring_ratio"] = 0.25
+
+
 def _synth_parts(s, where, errors):
     """hold, filter and the resonance cap of a synth wave."""
     if not isinstance(s["hold"], bool):
@@ -234,6 +294,7 @@ def normalize_sound(raw, name, errors, kit=None):
     for key, lo, hi in SOUND_RANGES:
         _num(s, key, lo, hi, errors, where, SOUND_DEFAULTS[key])
     _synth_parts(s, where, errors)
+    _motion_parts(s, where, errors)
     if s["drop"] is not None:
         _drop(s, where, errors)
     if s["layer"] is not None:
@@ -347,6 +408,7 @@ def normalize(raw, errors, kit=None):
     p["sounds"] = _normalize_sounds(p, errors, kit)
     p["pads"] = _normalize_pads(p, p["sounds"], errors)
     p["beat"] = _normalize_beat(p, list(p["sounds"].keys()), errors)
+    p["music"] = check_music(p.get("music"), errors)
 
     for key in ("knobs", "moves", "hand", "fx", "screen", "midi"):
         merged = clone(DEFAULT_SECTIONS[key])
@@ -358,6 +420,22 @@ def normalize(raw, errors, kit=None):
     check_screen(p["screen"], errors)
     check_midi(p["midi"], errors)
     return p
+
+
+def check_music(raw, errors):
+    """The music key: {"key": "A", "scale": "minor_pent"}. Code asks it for notes that fit (box.music)."""
+    m = clone(voicing.MUSIC_DEFAULT)
+    m.update(_dict(raw, errors, "music"))
+    tonic = voicing.tonic_name(m["key"])
+    if tonic is None:
+        errors.append("music.key '%s' is not a note name like A or F#; using A" % (m["key"],))
+        tonic = "A"
+    m["key"] = tonic
+    scale = m["scale"]
+    if not isinstance(scale, str) or scale not in voicing.SCALES:
+        errors.append("music.scale '%s' is not one of %s" % (scale, ", ".join(voicing.SCALES)))
+        m["scale"] = "minor_pent"
+    return {"key": m["key"], "scale": m["scale"]}
 
 
 MOVES_WHEN = ("live", "always")
