@@ -1,5 +1,11 @@
 // project.json, as the app sees it. Mirror of firmware/CIRCUITPY/lib/box/project.py and docs/project-format.md.
-export type Wave = 'sine' | 'triangle' | 'square' | 'saw' | 'pulse' | 'noise' | 'clip' | 'kit';
+export type Wave = 'sine' | 'triangle' | 'square' | 'saw' | 'pulse' | 'noise' | 'clip' | 'kit'
+  | 'warm' | 'dirty' | 'organ' | 'chip_tri' | 'pulse12';
+
+/** A chord one hit plays (lib/box/voicing.py CHORDS). */
+export type Chord = '5' | 'maj' | 'min' | 'sus4' | 'maj7' | 'min7' | 'min9';
+/** A wobble's rate: part of a bar (in time with the beat) or Hz. */
+export type WobbleRate = '1/1' | '1/2' | '1/4' | '1/8' | '1/8t' | '1/16' | number;
 
 /** How tone_hz filters a synth wave: "low" keeps what is under it (the default), "high" what is over it, "band" what is near it. */
 export type FilterMode = 'low' | 'high' | 'band';
@@ -31,6 +37,14 @@ export interface SoundRecipe {
   choke?: string | null;                           // sounds in one choke group cut each other off
   clip?: string | null;                            // file in /sounds on the box, for wave "clip"
   kit?: string;                                    // for wave "kit": a voice in firmware/CIRCUITPY/sounds/kit/kit.json
+  sweep?: { octaves: number; ms: number } | null;  // the cutoff starts octaves (-4..4) from tone_hz and reaches it in ms
+  wobble?: { rate: WobbleRate; octaves: number } | null;   // the cutoff moves up and down octaves (0..4); wins over sweep
+  vibrato?: { rate_hz: number; cents: number; delay_ms: number } | null;   // pitch wobble, fading in after delay_ms
+  chord?: Chord | null;                            // one hit plays the chord (1 voice per note)
+  voices?: number;                                 // 1..3 unison copies, detune_cents apart
+  detune_cents?: number;                           // 0..40
+  glide_ms?: number;                               // 0..1000: slide from the last note; the sound plays one note at a time
+  ring_ratio?: number;                             // 0, or 0.25..16: times a sine at ratio x pitch (bell, metal)
 }
 
 export interface Mapping {
@@ -67,6 +81,7 @@ export interface Project {
   fx: { echo: { mix: number; time_ms: number; feedback: number }; crush: number; drive: number };
   screen: { boot_text: string; logo: number[] | null; play_view: 'grid' | 'sound' | 'bpm' | 'message' };
   midi: { enabled: boolean; channel: number; pad_notes: number[]; knob_cc: number[] };
+  music?: { key: string; scale: string };          // the key code asks for notes in (box.music); default A minor_pent
   brief?: Brief;                                   // app data: team id, community card and pitch lines; the box ignores it
 }
 

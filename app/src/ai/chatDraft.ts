@@ -130,7 +130,7 @@ export type SoundAnswer =
 
 const MAX_CHANGES = 4;
 const NEW_NAME = /^[a-z][a-z0-9_]{0,15}$/;
-const ANSWER_WAVES = ['sine', 'triangle', 'square', 'saw', 'pulse', 'noise'];
+const ANSWER_WAVES = ['sine', 'triangle', 'square', 'saw', 'pulse', 'noise', 'warm', 'dirty', 'organ', 'chip_tri', 'pulse12'];
 const FILTERS = ['low', 'high', 'band'];
 const FILTER_WORDS: Record<string, string> = { lowpass: 'low', low_pass: 'low', highpass: 'high', high_pass: 'high', bandpass: 'band', band_pass: 'band' };
 const WAVE_WORDS: Record<string, string> = { sawtooth: 'saw', sin: 'sine', tri: 'triangle', pulse25: 'pulse' };
@@ -138,11 +138,13 @@ const WAVE_WORDS: Record<string, string> = { sawtooth: 'saw', sin: 'sine', tri: 
 // 2 for synth waves).
 const NUMBERS: Record<string, [number, number]> = {
   volume: [0, 1], attack_ms: [0, 2000], decay_ms: [5, 5000], release_ms: [5, 3000], tone_hz: [0, TONE_TOP],
-  resonance: [0.1, 2], fx: [0, 1],
+  resonance: [0.1, 2], fx: [0, 1], voices: [1, 3], detune_cents: [0, 40], glide_ms: [0, 1000], ring_ratio: [0, 16],
 };
+/** Motion groups an answer may set: a group or null. The resolver checks their fields as the box does. */
+const GROUPS = ['sweep', 'wobble', 'vibrato'];
 const TARGET_KEYS = ['sound', 'edit', 'new', 'name'];
 const KNOWN = new Set([...TARGET_KEYS, 'like', 'kit', 'note', 'moves', 'hold', 'filter', 'pad', 'wave', 'pitch', 'drop',
-  'layer', 'choke', ...Object.keys(NUMBERS)]);
+  'layer', 'choke', 'chord', ...GROUPS, ...Object.keys(NUMBERS)]);
 
 /** JSON as a chat writes it: // and /* comments and trailing commas are taken out (never inside a string). */
 export function looseJson(text: string): unknown {
@@ -267,6 +269,15 @@ function readSet(r: Record<string, unknown>, notes: string[]): Read<Record<strin
   if (r.choke !== undefined) {
     if (r.choke === null || (typeof r.choke === 'string' && /^[a-z0-9_]{1,20}$/.test(r.choke))) set.choke = r.choke;
     else notes.push('choke should be a short group name: left out.');
+  }
+  for (const key of GROUPS) {
+    if (r[key] === undefined) continue;
+    if (r[key] === null || (typeof r[key] === 'object' && !Array.isArray(r[key]))) set[key] = r[key];
+    else notes.push(`${key} should be a group of settings, or null: left out.`);
+  }
+  if (r.chord !== undefined) {
+    if (r.chord === null || typeof r.chord === 'string') set.chord = r.chord;
+    else notes.push('chord should be a name like "min7": left out.');
   }
   return { ok: true, value: set };
 }

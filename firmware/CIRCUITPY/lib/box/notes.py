@@ -70,6 +70,14 @@ def hz(value):
     return f
 
 
+NAMES = ("C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B")
+
+
+def name_of(m):
+    """A MIDI number -> a note name with sharps: 60 -> "C4"."""
+    return "%s%d" % (NAMES[m % 12], m // 12 - 1)
+
+
 def name(value):
     """The note name as it is kept: letter in capitals, the rest as written ("bb4" -> "Bb4", "C\u266f3" -> "C#3")."""
     s = _clean(value)
@@ -115,11 +123,15 @@ def harmonics(wave, b):
 
 
 # ---------- moves ----------
-MOVES = ("bright", "punch", "length", "space", "fat")   # applied in this order
+MOVES = ("bright", "punch", "length", "space", "fat", "grit", "motion", "octave", "louder")   # applied in this order
 MOVE_MAX = 3
-SYNTH = ("sine", "triangle", "square", "saw", "pulse")
+SYNTH = ("sine", "triangle", "square", "saw", "pulse", "warm", "dirty", "organ", "chip_tri", "pulse12")
 TONE_LO, TONE_HI = 40, 9700
-NOT_MOVES = ("lower", "higher", "octave", "pitch")
+NOT_MOVES = ("lower", "higher", "pitch")
+# grit steps a wave along its ladder: one rung per step, at most two
+GRIT_LADDERS = (("sine", "warm", "dirty"), ("triangle", "saw"), ("square", "pulse", "pulse12"))
+WOBBLE_BELOW = 200       # motion: a sound under this pitch (a bass), a noise or a slow pad wobbles its filter;
+PAD_ATTACK = 300         # anything else (a lead, keys) gets vibrato
 
 
 def _clamp(x, lo, hi):
@@ -135,7 +147,7 @@ def check_moves(moves, errors, where="moves"):
     for key, m in moves.items():
         if key not in MOVES:
             if key in NOT_MOVES:
-                errors.append('%s: %s is not a move. Set "note" instead, like "C3"' % (where, key))
+                errors.append('%s: %s is not a move. Use octave (-1 is lower), or set "note", like "C3"' % (where, key))
             else:
                 errors.append('%s: there is no move called %s. Did you mean %s? Moves: %s'
                               % (where, key, closest(key, MOVES), ", ".join(MOVES)))
@@ -192,4 +204,72 @@ def apply_moves(s, moves):
             else:
                 s["layer"] = {"wave": wave if wave in SYNTH else "sine", "pitch": layer_hz(s["pitch"], -12),
                               "semis": -12, "decay_ms": s["decay_ms"], "volume": _clamp(_rd(0.35 * m, 3), 0, 1)}
+        elif key == "grit":
+            _grit(s, m)
+        elif key == "motion":
+            _motion(s, m)
+        elif key == "octave":
+            _octave(s, m)
+        elif key == "louder":
+            s["volume"] = _clamp(_rd(s.get("volume", 0.8) * 1.25 ** m, 3), 0, 1)
     return s
+
+
+def _grit(s, m):
+    """Dirtier (+) or cleaner (-): the wave steps along its ladder, and a tone opens or closes a little."""
+    wave = s.get("wave")
+    for ladder in GRIT_LADDERS:
+        if wave in ladder:
+            i = _clamp(ladder.index(wave) + _clamp(m, -2, 2), 0, len(ladder) - 1)
+            s["wave"] = ladder[i]
+            if s.get("layer") and s["layer"].get("wave") == wave:
+                s["layer"]["wave"] = ladder[i]
+    if s.get("tone_hz"):
+        s["tone_hz"] = int(_clamp(math.floor(s["tone_hz"] * 1.2 ** m + 0.5), TONE_LO, TONE_HI))
+    if m >= 3 and wave not in ("noise", "kit", "clip"):
+        s["resonance"] = _clamp(_rd(s.get("resonance", 0.7) + 0.5, 3), 0.1, 2)
+
+
+def _wobbles(s):
+    return s.get("wave") == "noise" or s.get("pitch", 220) < WOBBLE_BELOW or s.get("attack_ms", 1) >= PAD_ATTACK
+
+
+def _motion(s, m):
+    """More movement (+) or steadier (-): a filter wobble on basses, noise and pads, vibrato on everything else."""
+    if s.get("wave") in ("kit", "clip"):
+        return
+    if _wobbles(s):
+        w = s.get("wobble") or {}
+        if m > 0:
+            if not s.get("tone_hz"):            # a wobble moves the tone: give it one (noise: its band)
+                noise = s.get("wave") == "noise"
+                t = s.get("pitch", 220) * (1 if noise else 4)
+                s["tone_hz"] = int(_clamp(math.floor(t + 0.5), TONE_LO, TONE_HI))
+                if noise:
+                    s["filter"] = "band"
+            rate = w.get("rate") or (0.3 if s.get("attack_ms", 1) >= PAD_ATTACK else "1/8")
+            s["wobble"] = {"rate": rate, "octaves": _clamp(_rd(w.get("octaves", 0) + 0.6 * m, 3), 0, 4)}
+            s["sweep"] = None
+        elif w:
+            o = _rd(w.get("octaves", 0) * 0.5 ** (-m), 3)
+            s["wobble"] = dict(w, octaves=o) if o >= 0.05 else None
+        return
+    v = s.get("vibrato") or {}
+    if m > 0:
+        s["vibrato"] = {"rate_hz": v.get("rate_hz", 5.5), "cents": _clamp(_rd(v.get("cents", 0) + 10 * m, 1), 0, 1200),
+                        "delay_ms": v.get("delay_ms", 250)}
+    elif v:
+        c = _rd(v.get("cents", 0) * 0.5 ** (-m), 1)
+        s["vibrato"] = dict(v, cents=c) if c >= 1 else None
+
+
+def _octave(s, m):
+    """Up (+) or down (-) m octaves. A note name moves with it."""
+    target = _rd(s.get("pitch", 220) * 2 ** m, 2)
+    s["pitch"] = _clamp(target, PITCH_LO, PITCH_HI)
+    if s.get("note"):
+        n = midi(s["note"])
+        s["note"] = None if n is None or s["pitch"] != target else name_of(n + 12 * m)
+    layer = s.get("layer")
+    if layer and layer.get("semis") is None:
+        layer["pitch"] = _clamp(_rd(layer.get("pitch", 220) * 2 ** m, 2), PITCH_LO, PITCH_HI)
