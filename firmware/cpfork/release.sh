@@ -45,10 +45,25 @@ REV=$(printf '%s\n' "$BUILD" | sed -n 's/^REV=//p')
 [ -n "$TAG" ] && [ -n "$REV" ] || fail "Could not read TAG and REV from build.sh at $SHORT."
 NAME="313box-$SHORT-cp$TAG"
 case "$BUILD" in
-    *'BOARD=${BOARD:-waveshare_rp2350_plus}'*) ;;
-    *) fail "Commit $SHORT predates board selection. Use release.sh from that commit to build its single-board release." ;;
+    *'BOARD=${BOARD:-waveshare_rp2350_plus}'*)
+        BOARDS="waveshare_rp2350_plus raspberry_pi_pico2_w"
+        BOARD_SUFFIX=1
+        ;;
+    *)
+        BOARDS=$(printf '%s\n' "$BUILD" | sed -n 's/^BOARD=//p')
+        [ "$BOARDS" = waveshare_rp2350_plus ] || fail "Unrecognized board configuration at $SHORT."
+        BOARD_SUFFIX=0
+        ;;
 esac
-BOARDS="waveshare_rp2350_plus raspberry_pi_pico2_w"
+
+image_stem() {
+    if [ "$BOARD_SUFFIX" = 1 ]; then
+        printf '%s-%s' "$NAME" "$1"
+    else
+        printf '%s' "$NAME"
+    fi
+}
+
 REF_TAG=
 case "$REF" in
     refs/tags/*) TAG_REF=$REF; REF_TAG=${REF#refs/tags/} ;;
@@ -86,7 +101,8 @@ complete=
 cleanup() {
     if [ -z "$complete" ] && [ -n "$published" ]; then
         for board in $BOARDS; do
-            rm -f "$OUT/$NAME-$board.uf2" "$OUT/$NAME-$board.txt"
+            stem=$(image_stem "$board")
+            rm -f "$OUT/$stem.uf2" "$OUT/$stem.txt"
         done
         rm -rf "$DRIVE"
     fi
@@ -101,7 +117,8 @@ for path in "$DRIVE"; do
     fi
 done
 for board in $BOARDS; do
-    for path in "$OUT/$NAME-$board.uf2" "$OUT/$NAME-$board.txt"; do
+    stem=$(image_stem "$board")
+    for path in "$OUT/$stem.uf2" "$OUT/$stem.txt"; do
         if [ -e "$path" ] || [ -L "$path" ]; then
             fail "$path already exists. Move it away to build this commit again."
         fi
@@ -128,13 +145,13 @@ checksum() {
 
 for board in $BOARDS; do
 {
-    printf 'firmware: %s-%s.uf2\n' "$NAME" "$board"
+    printf 'firmware: %s.uf2\n' "$(image_stem "$board")"
     printf 'board: %s\n' "$board"
     hash=$(checksum "$LOCK/$board.uf2")
     printf 'sha256: %s\n' "$hash"
     printf 'repo commit: %s (%s)\n' "$SHA" "$REF"
     [ -z "$REF_TAG" ] || printf 'tag: %s\n' "$REF_TAG"
-    printf 'circuitpython: %s at %s, built with FREEZE=1\n' "$TAG" "$REV"
+    printf 'circuitpython: %s at %s, board %s, built with FREEZE=1\n' "$TAG" "$REV" "$board"
     printf 'frozen: firmware/CIRCUITPY/lib/box at %s\n' "$SHORT"
     printf 'built: %s\n' "$(date -u '+%Y-%m-%d %H:%M UTC')"
     printf 'patches applied:\n'
@@ -159,12 +176,14 @@ done
 published=1
 mv "$LOCK/$DRIVE_NAME" "$DRIVE"
 for board in $BOARDS; do
-    mv "$LOCK/$board.uf2" "$OUT/$NAME-$board.uf2"
-    mv "$LOCK/$board.txt" "$OUT/$NAME-$board.txt"
+    stem=$(image_stem "$board")
+    mv "$LOCK/$board.uf2" "$OUT/$stem.uf2"
+    mv "$LOCK/$board.txt" "$OUT/$stem.txt"
 done
 complete=1
 
 for board in $BOARDS; do
-    printf '\nRelease: %s/%s-%s.uf2\nManifest: %s/%s-%s.txt\n' "$OUT" "$NAME" "$board" "$OUT" "$NAME" "$board"
+    stem=$(image_stem "$board")
+    printf '\nRelease: %s/%s.uf2\nManifest: %s/%s.txt\n' "$OUT" "$stem" "$OUT" "$stem"
 done
 printf 'Drive files: %s/\n' "$DRIVE"

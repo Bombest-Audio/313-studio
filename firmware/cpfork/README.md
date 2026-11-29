@@ -35,6 +35,8 @@ build froze `box/hw.py`, and writes to `firmware/cpfork/releases/` (ignored by G
   patch's sha256, and each drive file's sha256
 - `313box-<sha>-CIRCUITPY/`, the files from `firmware/CIRCUITPY` that are not frozen (everything but `lib/box`)
 
+Older single-board commits keep their original names without a board suffix.
+
 `-n` prints the steps and builds nothing. Your uncommitted edits never reach a release, so commit first. It needs no
 network beyond what `build.sh` needs. Flashing the boxes: [docs/flashing.md](../../docs/flashing.md).
 
