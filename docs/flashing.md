@@ -48,8 +48,8 @@ The Pico 2 takes the RP2350-Plus file on purpose. The two boards have the same c
 
 1. Copy the release folder and the saved `lib` folder onto your computer. Put them somewhere easy, like your Desktop.
 2. Make sure the release folder has both firmware files from section 2 and one drive files folder.
-3. Mac only, for the tool: open Terminal and run `pip3 install pyserial` and `brew install picotool`. You also need a
-   copy of the 313 Studio repo, since the tool lives in it.
+3. Mac only, for the tool: open Terminal and run `python3 -m pip install pyserial`. You also need a copy of the 313 Studio repo.
+   Only the Mac that burns serial numbers needs `brew install picotool`.
 
 ## 4. Mac: one command per board
 
@@ -153,6 +153,9 @@ Leave the other columns (Stage, PCB soldered, Serial burned, Packed) to Thomas.
   the drive files again. If it is still full, tell Thomas.
 - **The Mac tool says more than one board is plugged in, and only one is.** Unplug it, wait 5 seconds, plug it in
   again. If the problem stays, restart the Mac.
+- **A previously flashed bare board starts with its drive hidden.** Set it aside for the fix-it desk. CircuitPython
+  safe mode lets a helper open and back up the drive before changing files. Copying the same UF2 again leaves
+  `boot.py` on the board. [CircuitPython safe mode](https://learn.adafruit.com/welcome-to-circuitpython/troubleshooting)
 - **Anything else:** stop, write it in the tracker note, set the board aside and tell Thomas. Do not guess with a
   board that might get a serial burn later.
 
@@ -166,7 +169,8 @@ These steps stay on Thomas's Mac. The runbook above does not need them.
 - **Save the libraries** once, with internet: flash one board by hand (section 5, steps 1 to 4), then run
   `pip install circup` and `circup install -r firmware/requirements.txt` with its `CIRCUITPY` drive open. Copy that
   `lib` folder off and delete `box` from the copy. Keep every library, the sensor ones too.
-- **Burn serial numbers** with `flash_box.py` without `--bare`, on each finished box. The tool writes the serial
+- **Burn serial numbers** on each finished box before it is assigned to students. The full `flash_box.py` run
+  replaces project and code files, so back them up first if the box has been used. The tool writes the serial
   (`313-007` for box 7) into the chip's one-time memory. **It can never be changed or erased.** It checks the number
   against `box-log.csv` and refuses a number already used by another board. Keep that log. A box that already has
   the right number is not burned again.
