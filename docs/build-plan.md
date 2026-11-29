@@ -28,12 +28,11 @@ test on a real box with a real A4K Chromebook.
 
 ## Box batch hardware (status Nov 28)
 - [x] Headers on all 20 PAM8302A amp modules and all 20 PCM5102A DAC modules. Every DAC has the pad 3 to pad 5
-  (XSMT) wire (`hardware/assembly.md`). Nov 28.
-- [x] SHIFT and LIVE shoulder switches soldered on top of the boards (the case's default layout). Nov 28.
-- [x] All boards assembled except the MCU: amp, DAC and switches on, 313-001 included. Nov 28.
-- [ ] MCU boards: Amazon order due Nov 29 (not confirmed).
-- [ ] Cases: printing from the PR 84 files (bottom shell with lip, color top shell, knobs). Not yet test-fitted on a
-  real box: fit the first one, including SHIFT and LIVE through the case tabs, before printing the rest.
+  wire from XSMT to A3V3. See [assembly notes](../hardware/assembly.md).
+- [x] Amp, DAC and shoulder-switch assembly complete across the batch. Standard units have SHIFT and LIVE on top.
+- [ ] Fit the remaining MCUs. Box 313-001 already has a working MCU. The remaining order was expected Nov 29 as of this update.
+- [ ] Cases use the [enclosure files in PR #84](https://github.com/Bombest-Audio/313-studio/pull/84). Fit the first print
+  on an assembled box and check SHIFT, LIVE, the lid and speaker before printing the rest.
 - [ ] Ship the first batch Mon Nov 30, so Mohammad can pick up the rest of the Pis from Micro Center.
 
 ## Dry run + freeze: Nov 30-Dec 3

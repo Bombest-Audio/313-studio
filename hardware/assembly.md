@@ -30,7 +30,8 @@ missing points at L or R instead.
 
 ## SHIFT and LIVE: switches on top of the board
 
-The two right-angle shoulder switches (uxcell 6 x 6 x 5 mm, 3 mm button) go on the top of the board, the case's
-default layout: the top shell's flexure tabs sit over them. Seat each switch flat with its button just past the board's
+On standard units, mount the two right-angle shoulder switches (uxcell 6 x 6 x 5 mm, 3 mm button) on top.
+The top shell's flexure tabs sit over them. Seat each switch flat with its button just past the board's
 back edge (about 0.45 mm), and solder one bracket leg first so it can be squared before the rest. SHIFT is GP1 and
-LIVE is GP0. Only the one special unit with its switches underneath uses the `shoulders-under` bottom shell.
+LIVE is GP0. Match the bottom shell to the actual switch placement. Use the
+[under-board switch shell](enclosure/shoulders-under/README.md) only for the unit with switches underneath.
