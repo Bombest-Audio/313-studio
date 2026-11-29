@@ -1,7 +1,7 @@
 # Day-of lessons: plan
 
 These slides and animations support the [facilitator schedule](lessons.md) for D-Hack 2026 on December 5.
-The day uses a 9:30 to 9:45 kickoff. The MC hands to Mohammad for the theme and day plan. Thomas and Jeff give a box introduction of about six minutes. Teams pick Programming, Marketing and Digital Entrepreneurship leads in the room.
+The day uses a 9:30 to 9:45 kickoff. The MC hands to Mohammad for the theme and day plan. Thomas and Jeff give a box introduction of about six minutes. Teams pick their leads and start the paper community card in the room.
 
 At 11:30 the leads split into three tracks. Only each matching lead attends. Thomas and Jeff teach Programming. The other instructors bring their own material. Programming uses the virtual box from 11:30 to 11:55. Sound basics runs 11:55 to 12:15. Hardware and code runs 12:15 to 12:40. Questions take 12:40 to 1:00. Lunch starts at 1:00. Leads teach their team after lunch.
 
@@ -27,9 +27,9 @@ landmark.
 
 | # | Deck | Slot | Core slides | Core path |
 |---|---|---|---|---|
-| 0 | Kickoff | 9:30 to 9:45, 15 min | 3 | MC to Mohammad, box introduction, choose three leads |
+| 0 | Kickoff | 9:30 to 9:45, 15 min | 3 | MC to Mohammad, box introduction, choose leads, start the card |
 | 1 | Workshop 1: virtual box | 11:30 to 11:55, 25 min | 5 | Button tour, drums and synths, sound, beat |
-| 2 | Sound basics | 11:55 to 12:15, 20 min | 7 | Tone, pitch, length, step, pattern, tempo, swing, signal chain |
+| 2 | Sound basics | 11:55 to 12:15, 20 min | 7 | Tone, pitch, length, step, pattern, tempo, swing, signal chain, knob mapping |
 | 3 | Hardware and code | 12:15 to 12:40, 25 min | 7 | Connect, save, ask, read, run and test |
 | 4 | Sprint | 2:00 to 2:10, 10 min | 5 | Choose a feature, owner and tester |
 | 5 | Brand and pitch | 5:15 to 5:30, 15 min | 6 | Rehearse, export and freeze |

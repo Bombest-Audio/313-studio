@@ -6,7 +6,7 @@ Open [313 Box Lab](../app/public/lessons/index.html) from **Lessons** in Studio,
 
 Saturday, December 5, 2026, in Detroit. The 9:30 kickoff runs for 15 minutes. The MC hands the room to Mohammad for the theme and day plan. Thomas and Jeff then give a box introduction of about six minutes. Teams choose three leads together in the room.
 
-At 11:30, three tracks run at the same time. Only the matching lead attends each track. Thomas and Jeff teach Programming. Other instructors teach Marketing and Digital Entrepreneurship from their own material. A small team can give one person two leads. After lunch, leads teach their team what they learned.
+At 11:30, three tracks run at the same time. Only the matching lead attends each track. Thomas and Jeff teach Programming. Other instructors teach Marketing and Digital Entrepreneurship from their own material. A team that cannot send three people asks an organizer for notes from the track it misses. After lunch, leads teach their team what they learned.
 
 | Time (Detroit) | Activity |
 |---|---|
@@ -28,9 +28,9 @@ Workshop 1 uses the virtual box only. Save hardware for the Hardware and code se
 
 | Slot | Deck and student page | Lead and handoff |
 |---|---|---|
-| 9:30-9:45 | [Kickoff deck](../app/public/lessons/decks/kickoff.html), 3 core slides, 15 min. [Meet your leads](../app/public/lessons/team-kickoff.html) | MC to Mohammad for theme and day. Thomas and Jeff introduce the box. Teams choose leads in the room. |
+| 9:30-9:45 | [Kickoff deck](../app/public/lessons/decks/kickoff.html), 3 core slides, 15 min. [Meet your leads](../app/public/lessons/team-kickoff.html) | MC to Mohammad for theme and day. Thomas and Jeff introduce the box. Teams choose leads and start the paper community card. |
 | 11:30-11:55 | [Virtual box workshop deck](../app/public/lessons/decks/workshop-1.html), 5 core slides, 25 min. [Start on the virtual box](../app/public/lessons/team-sound.html) | Programming lead tours the controls, compares drums and synth notes, makes a sound and changes a beat. |
-| 11:55-12:15 | [Sound basics deck](../app/public/lessons/decks/workshop-2.html), 7 core slides, 20 min. [Learn sound basics](../app/public/lessons/team-beat.html) | Programming lead learns tone, pitch, length, step, pattern, tempo, swing and signal chain. |
+| 11:55-12:15 | [Sound basics deck](../app/public/lessons/decks/workshop-2.html), 7 core slides, 20 min. [Learn sound basics](../app/public/lessons/team-beat.html) | Programming lead learns tone, pitch, length, step, pattern, tempo and swing, then maps a knob to pitch. |
 | 12:15-12:40 | [Hardware and code deck](../app/public/lessons/decks/workshop-3.html), 7 core slides, 25 min. [Connect hardware and change code](../app/public/lessons/team-code.html) | Programming lead plugs in a real box, saves the project and tests one AI helper code change. |
 | 12:40-1:00 | Questions and buffer, 20 min | Finish a save or test. Stop for lunch at 1:00. |
 | 11:30-1:00 | Marketing track | Marketing lead attends the instructor's session. |
