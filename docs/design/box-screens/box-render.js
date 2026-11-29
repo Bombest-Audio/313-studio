@@ -191,8 +191,20 @@
     return function () { s ^= s << 13; s >>>= 0; s ^= s >>> 17; s ^= s << 5; s >>>= 0; return s / 4294967296; };
   }
   function ease(x) { x = Math.max(0, Math.min(1, x)); return 1 - Math.pow(1 - x, 3); }
+  function drawMarkBox(fb, v) {
+    rect(fb, 4, 12, 2, 27, v);
+    rect(fb, 122, 12, 2, 27, v);
+    for (var yi = 0; yi < 2; yi++) {
+      var y = yi === 0 ? 12 : 37;
+      rect(fb, 4, y, 8, 2, v);
+      rect(fb, 44, y, 4, 2, v);
+      rect(fb, 80, y, 4, 2, v);
+      rect(fb, 116, y, 8, 2, v);
+    }
+  }
   function drawLogo(fb, x0, y0, s, opt) {
     opt = opt || {};
+    drawMarkBox(fb, opt.v == null ? 1 : opt.v);
     for (var gI = 0; gI < 3; gI++) {
       var gx = x0 + gI * 6 * s;
       for (var r = 0; r < 7; r++) for (var c = 0; c < 5; c++) {

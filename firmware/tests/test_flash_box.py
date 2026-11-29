@@ -119,6 +119,27 @@ class TempCase(unittest.TestCase):
 
 
 class TheRelease(TempCase):
+    def test_two_board_release_and_plain_pico_mapping(self):
+        plus = NAME + "-waveshare_rp2350_plus"
+        wifi = NAME + "-raspberry_pi_pico2_w"
+        os.remove(os.path.join(self.releases, NAME + ".uf2"))
+        os.remove(os.path.join(self.releases, NAME + ".txt"))
+        for stem, board in ((plus, flash_box.BOARD), (wifi, flash_box.PICO2W)):
+            text = manifest_text().replace(NAME + ".uf2", stem + ".uf2")
+            text = text.replace("board waveshare_rp2350_plus,", "board %s," % board)
+            text += "board: %s\n" % board
+            put(self.releases, {stem + ".uf2": UF2, stem + ".txt": text.encode()})
+        self.assertEqual(flash_box.load_release(self.releases, self.lib, "pico2").manifest.board, flash_box.BOARD)
+        self.assertEqual(flash_box.load_release(self.releases, self.lib, "pico2w").manifest.board, flash_box.PICO2W)
+        self.stops("Cannot choose a UF2", flash_box.load_release, self.releases, self.lib)
+
+    def test_explicit_board_rejects_wrong_single_image(self):
+        self.stops("selected UF2 is for", flash_box.load_release, self.releases, self.lib, "pico2w")
+
+    def test_manifest_board_line_must_agree_with_build_line(self):
+        put(self.releases, {NAME + ".txt": (manifest_text() + "board: raspberry_pi_pico2_w\n").encode()})
+        self.stops("two different boards", self.load)
+
     def test_a_good_release_loads_as_one_plan(self):
         release = self.load()
         self.assertEqual(release.manifest.commit, COMMIT)
@@ -161,7 +182,7 @@ class TheRelease(TempCase):
 
     def test_two_releases_in_one_folder_are_refused(self):
         put(self.releases, {"313box-ffffffffffff-cp10.3.2.uf2": UF2})
-        self.stops("2 firmware files", self.load)
+        self.stops("Cannot choose a UF2", self.load)
 
     def test_a_release_for_another_board_is_refused(self):
         put(self.releases, {NAME + ".txt": manifest_text().replace("waveshare_rp2350_plus", "pico2").encode()})
@@ -221,7 +242,7 @@ class WhatMayBeWrittenTo(TempCase):
                               ({"info_uf2": INFO_UF2.replace("RP2350", "RPI-RP2")}, "not from an RP2350")):
             self.assertIn(words, flash_box.volume_problem(boot_volume(**change), BOOT) or "", change)
         for change, words in (({"name": "NO NAME"}, "name"), ({"boot_out": None}, "no boot_out.txt"),
-                              ({"boot_out": BOOT_OUT.replace("waveshare_rp2350_plus", "pico")}, "Waveshare"),
+                              ({"boot_out": BOOT_OUT.replace("waveshare_rp2350_plus", "pico")}, "supported"),
                               ({"info_uf2": INFO_UF2}, "both"), ({"usb": False}, "USB"),
                               ({"mounted": False}, "left-over folder"), ({"fat": False}, "FAT")):
             self.assertIn(words, flash_box.volume_problem(drive_volume(**change), DRIVE) or "", change)
@@ -271,7 +292,7 @@ class WhatMayBeWrittenTo(TempCase):
         self.assertIsNone(flash_box.boot_out_problem(BOOT_OUT, release))
         self.assertIn("not", flash_box.boot_out_problem(BOOT_OUT.replace("-27", "-22"), release))
         self.assertIn("not", flash_box.boot_out_problem(BOOT_OUT.replace("-dirty", ""), release))
-        self.assertIn("not", flash_box.boot_out_problem("", release))
+        self.assertIn("unknown", flash_box.boot_out_problem("", release))
 
     def test_a_matching_manifest_does_not_make_an_invalid_uf2_flashable(self):
         bad_magic = b"x" + UF2[1:]
@@ -342,6 +363,17 @@ class TheChecksOnTheBox(unittest.TestCase):
 
 class TheLog(TempCase):
     WHEN = datetime.datetime(2026, 11, 28, 9, 30, tzinfo=datetime.timezone.utc)
+
+    def test_existing_serial_log_is_upgraded_without_losing_rows(self):
+        path = os.path.join(self.temp, "old-log.csv")
+        put(self.temp, {"old-log.csv": (",".join(flash_box.OLD_LOG_COLUMNS) +
+                                        "\n7,0123456789ab,2026-11-28T09:30:00+00:00,PASS,,," + UID +
+                                        ",313-007\n").encode()})
+        flash_box.start_log(path)
+        rows = flash_box.read_log(path)
+        self.assertEqual((len(rows), rows[0]["serial"], rows[0]["board"]), (1, "313-007", ""))
+        with open(path, encoding="utf-8") as f:
+            self.assertEqual(f.readline().strip().split(","), flash_box.LOG_COLUMNS)
 
     def test_numbers(self):
         self.assertEqual([flash_box.box_number(t) for t in (" 7 ", "19", "0", "100", "-1", "x", "", "²")],
@@ -439,6 +471,10 @@ class PretendMac(flash_box.Mac):
     def facts(self, port):
         return self.facts_text
 
+    def version(self, port):
+        self.calls.append("version")
+        return "FACT version 10.3.2-dirty on 2026-11-27\nDONE 1\n"
+
     def has_picotool(self):
         return self.picotools
 
@@ -495,10 +531,10 @@ class OneBoxCase(TempCase):
         self.mac = PretendMac(os.path.join(self.temp, "volumes"))
         self.release = self.load()
 
-    def go(self, rows=(), shoulder_keys=False, box=7, with_serial=True, keep=None):
+    def go(self, rows=(), shoulder_keys=False, box=7, with_serial=True, keep=None, bare=False):
         self.recorded = []
         return flash_box.do_box(self.mac, self.release, box, list(rows), shoulder_keys, lambda: TheLog.WHEN,
-                                self.record if with_serial else None, keep)
+                                self.record if with_serial else None, keep, bare)
 
     def record(self, row):
         self.recorded.append((row, list(self.mac.calls)))
@@ -519,9 +555,51 @@ class OneBoxCase(TempCase):
 
 
 class OneBox(OneBoxCase):
+    def test_bare_flash_stops_after_version_and_logs_identity(self):
+        row = self.go(keep=os.path.join(self.temp, "backup"), bare=True)
+        self.assertEqual(row[3], "FLASHED-UNCHECKED")
+        self.assertEqual(row[6:], [UID, "313-007", flash_box.BOARD, flash_box.sha256(UF2)])
+        self.assertEqual(self.mac.calls, BURNS + ["remount", "version"])
+        self.assertFalse(any("Screen:" in q or "Headphones:" in q for q in self.mac.questions))
+
+    def test_bare_hidden_drive_sends_operator_to_recovery(self):
+        self.mac.old_boot_py = True
+        row = self.go(keep=os.path.join(self.temp, "backup"), bare=True)
+        self.assertEqual((row[3], row[4]), ("FAIL", "CIRCUITPY drive"))
+        self.assertIn("safe mode", "\n".join(self.mac.said))
+
+    def test_bare_no_serial_still_flashes_and_checks_version(self):
+        self.mac.read_otp = mock.Mock(side_effect=AssertionError("read"))
+        row = self.go(with_serial=False, bare=True)
+        self.assertEqual((row[3], row[7]), ("FLASHED-UNCHECKED", ""))
+        self.assertEqual(self.mac.calls, ["remount", "version"])
+
+    def test_bare_wrong_serial_version_fails(self):
+        self.mac.version = lambda port: "FACT version 9.0.0\n"
+        self.fails_at("firmware check", "did not report CircuitPython", bare=True)
+
+    def test_board_mismatch_is_refused_before_files(self):
+        self.mac.boot_out = BOOT_OUT.replace(flash_box.BOARD, flash_box.PICO2W)
+        self.fails_at("CIRCUITPY drive", "copied UF2")
+        self.assertEqual(self.drive_files(), {})
+
+    def test_recordings_are_backed_up_before_cleanup(self):
+        keep = os.path.join(self.temp, "recordings-backup")
+        put(self.mac.drive, {"lesson.py": b"lesson", "sounds/my-take.wav": b"my take"})
+        self.assertEqual(self.go(keep=keep)[3], "PASS")
+        self.assertEqual(flash_box.read_tree(keep), {"lesson.py": b"lesson", "sounds/my-take.wav": b"my take"})
+        self.assertNotIn("sounds/my-take.wav", self.drive_files())
+
+    def test_empty_unknown_folder_is_backed_up(self):
+        os.makedirs(os.path.join(self.mac.drive, "old-lessons"))
+        keep = os.path.join(self.temp, "empty-backup")
+        self.assertEqual(self.go(keep=keep)[3], "PASS")
+        self.assertTrue(os.path.isdir(os.path.join(keep, "old-lessons")))
+
     def test_a_new_board_from_plug_in_to_pass(self):
         row = self.go()
-        self.assertEqual(row, ["7", COMMIT[:12], "2026-11-28T09:30:00+00:00", "PASS", "", "", UID, "313-007"])
+        self.assertEqual(row[:8], ["7", COMMIT[:12], "2026-11-28T09:30:00+00:00", "PASS", "", "", UID, "313-007"])
+        self.assertEqual(row[8:], [flash_box.BOARD, flash_box.sha256(UF2)])
         self.assertEqual(self.drive_files(), self.release.files)
         with open(os.path.join(self.mac.boot, NAME + ".uf2"), "rb") as f:
             self.assertEqual(f.read(), UF2)
@@ -533,7 +611,7 @@ class OneBox(OneBoxCase):
         put(self.mac.drive, {"settings.toml": b"", "code.py": b'print("Hello World!")\n', "sd/placeholder.txt": b"SD",
                              ".fseventsd/no_log": b"", ".metadata_never_index": b"", ".Trashes": b""})
         os.makedirs(os.path.join(self.mac.drive, "lib"))
-        self.assertEqual(self.go()[3], "PASS")
+        self.assertEqual(self.go(keep=os.path.join(self.temp, "initial-backup"))[3], "PASS")
         self.assertEqual(self.drive_files()["code.py"], b"code")
 
     def test_a_settings_file_with_something_in_it_is_not_fine(self):
@@ -565,13 +643,15 @@ class OneBox(OneBoxCase):
         self.go()
         self.assertNotIn("reboot", self.mac.calls)
 
-    def test_lib_box_is_the_only_thing_removed(self):
+    def test_unknown_drive_files_are_backed_up_before_removal(self):
         put(self.mac.drive, {"lib/box/hw.py": b"old", "lib/box/deep/x.py": b"old", "lib/boxer.txt": b"keep",
                              "notes.txt": b"keep", "lib/other/box/y.txt": b"keep"})
-        self.assertEqual(self.go()[3], "PASS")
+        keep = os.path.join(self.temp, "backup")
+        self.assertEqual(self.go(keep=keep)[3], "PASS")
         files = self.drive_files()
         kept = {"lib/boxer.txt": b"keep", "notes.txt": b"keep", "lib/other/box/y.txt": b"keep"}
-        self.assertEqual(files, {**self.release.files, **kept})
+        self.assertEqual(files, self.release.files)
+        self.assertEqual(flash_box.read_tree(keep), kept)
 
     def test_a_box_folder_at_the_top_of_the_drive_stops_before_any_copy(self):
         put(self.mac.drive, {"box/__init__.py": b"theirs"})
@@ -589,8 +669,9 @@ class OneBox(OneBoxCase):
                              "notes.txt": b"keep"})
         self.assertEqual(self.go(keep=keep)[3], "PASS")
         self.assertEqual(flash_box.read_tree(keep),
-                         {"bench_clocks.py": b"bench", "box/__init__.py": b"theirs", "lib/extra.mpy": b"x"})
-        self.assertEqual(self.drive_files(), {**self.release.files, "notes.txt": b"keep"})
+                         {"bench_clocks.py": b"bench", "box/__init__.py": b"theirs", "lib/extra.mpy": b"x",
+                          "notes.txt": b"keep"})
+        self.assertEqual(self.drive_files(), self.release.files)
         self.assertTrue(any("Move it to" in q for q in self.mac.questions))
 
     def test_stray_code_stays_and_the_box_stops_on_a_no(self):
@@ -849,7 +930,7 @@ class SerialRows(unittest.TestCase):
 class BurningOneBox(OneBoxCase):
     def test_a_board_with_the_right_serial_is_not_asked_and_not_burned(self):
         self.mac.otp = make_otp(rows=burned("313-007"))
-        self.assertEqual(self.go()[3:], ["PASS", "", "", UID, "313-007"])
+        self.assertEqual(self.go()[3:8], ["PASS", "", "", UID, "313-007"])
         self.assertFalse(any("burn it" in q for q in self.mac.questions))
         self.assertFalse(any(call.startswith("burn") for call in self.mac.calls))
 
@@ -866,7 +947,7 @@ class BurningOneBox(OneBoxCase):
         self.mac.otp = make_otp(rows=burned("313-003"))
         row = self.fails_at("serial number", "This board is 313-003 for good")
         self.assertEqual((self.mac.calls, self.mac.writes), ([], []))
-        self.assertEqual(row[6:], [UID, "313-003"])
+        self.assertEqual(row[6:8], [UID, "313-003"])
         self.assertIn("Use number 3", "\n".join(self.mac.said))
 
     def test_a_number_burned_into_another_board_is_refused_even_if_that_box_failed(self):
@@ -890,7 +971,7 @@ class BurningOneBox(OneBoxCase):
             real(*args)
         self.mac.burn_row = stops
         row = self.fails_at("serial number", "not all burned. picotool said: cable")
-        self.assertEqual(row[6:], [UID, "313-007"])
+        self.assertEqual(row[6:8], [UID, "313-007"])
         self.assertEqual(self.mac.writes, [])
         self.mac.burn_row, self.mac.calls = real, []
         self.assertEqual(self.go(rows=[dict(zip(flash_box.LOG_COLUMNS, row))])[3], "PASS")
@@ -899,7 +980,8 @@ class BurningOneBox(OneBoxCase):
     def test_a_row_is_in_the_log_before_the_first_burn(self):
         self.go()
         row = ["7", COMMIT[:12], "2026-11-28T09:30:00+00:00", "BURNING", "serial number", "burning", UID, "313-007"]
-        self.assertEqual(self.recorded, [(row, [])], "written before anything was burned")
+        self.assertEqual([(got[:8], calls) for got, calls in self.recorded], [(row, [])],
+                         "written before anything was burned")
         rows = [dict(zip(flash_box.LOG_COLUMNS, row))]
         self.assertEqual(flash_box.serial_taken(rows, "313-007", "FFFF"), UID)
         self.assertFalse(flash_box.already_passed(rows, 7))
@@ -947,7 +1029,7 @@ class BurningOneBox(OneBoxCase):
                 raise OSError("gone")
             return real()
         self.mac.read_otp = read
-        self.assertEqual(self.fails_at("serial number", "could not be read")[6:], [UID, "313-007"])
+        self.assertEqual(self.fails_at("serial number", "could not be read")[6:8], [UID, "313-007"])
 
     def test_a_box_swapped_while_waiting_for_the_number_is_not_burned(self):
         real = self.mac.ask
@@ -968,7 +1050,7 @@ class BurningOneBox(OneBoxCase):
     def test_the_drive_that_comes_back_must_be_the_burned_chip(self):
         self.mac.otp = make_otp("FFFF000011112222")
         row = self.fails_at("CIRCUITPY drive", "different box")
-        self.assertEqual(row[6:], ["FFFF000011112222", "313-007"], "the row names the chip that was burned")
+        self.assertEqual(row[6:8], ["FFFF000011112222", "313-007"], "the row names the chip that was burned")
         self.assertEqual(self.drive_files(), {})
 
     def test_the_running_box_must_say_its_serial(self):
@@ -981,7 +1063,7 @@ class BurningOneBox(OneBoxCase):
         self.mac.read_otp = mock.Mock(side_effect=AssertionError("read"))
         self.mac.facts_text = FACTS.replace("313-007", "None")
         row = self.go(with_serial=False)
-        self.assertEqual(row[3:], ["PASS", "", "", UID, ""])
+        self.assertEqual(row[3:8], ["PASS", "", "", UID, ""])
 
 
 class Waiting(unittest.TestCase):
@@ -1007,6 +1089,67 @@ class Waiting(unittest.TestCase):
 
 
 class TheCommand(TempCase):
+    def test_board_is_detected_from_boot_out_when_two_images_exist(self):
+        plus = NAME + "-waveshare_rp2350_plus"
+        wifi = NAME + "-raspberry_pi_pico2_w"
+        os.remove(os.path.join(self.releases, NAME + ".uf2"))
+        os.remove(os.path.join(self.releases, NAME + ".txt"))
+        for stem, board in ((plus, flash_box.BOARD), (wifi, flash_box.PICO2W)):
+            text = manifest_text().replace(NAME + ".uf2", stem + ".uf2")
+            text = text.replace("board waveshare_rp2350_plus,", "board %s," % board)
+            put(self.releases, {stem + ".uf2": UF2, stem + ".txt": text.encode()})
+        self.mac.state = "drive"
+        self.mac.boot_out = BOOT_OUT.replace(flash_box.BOARD, flash_box.PICO2W)
+        self.assertEqual(self.main("--dry-run"), 0)
+        self.assertIn("Board image: " + flash_box.PICO2W, "\n".join(self.mac.said))
+
+    def test_bare_and_check_only_dry_runs_show_their_paths(self):
+        self.assertEqual(self.main("--dry-run", "--bare", "--board", "pico2"), 0)
+        self.assertIn("FLASHED-UNCHECKED", "\n".join(self.mac.said))
+        self.assertEqual(self.main("--dry-run", "--check-only"), 0)
+        self.assertIn("record the check in that serial's row", "\n".join(self.mac.said))
+        self.assertFalse(os.path.exists(self.log))
+
+    def test_check_only_updates_the_flashing_row(self):
+        flash_box.start_log(self.log)
+        flashed = flash_box.log_row(7, COMMIT, TheLog.WHEN, None, UID, "313-007",
+                                    flash_box.BOARD, flash_box.sha256(UF2), "FLASHED-UNCHECKED")
+        flash_box.add_row(self.log, flashed)
+        self.mac.state = "hidden"
+        answers = iter(["7", ""])
+        self.mac.ask = lambda question: next(answers) if "Box number" in question else "y"
+        self.assertEqual(self.main("--check-only"), 0)
+        rows = flash_box.read_log(self.log)
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["result"], "PASS")
+        self.assertEqual(rows[0]["board"], flash_box.BOARD)
+        self.assertEqual(self.mac.calls, ["engine", "hands"])
+
+    def test_check_only_failure_can_be_retried_without_reflashing(self):
+        flash_box.start_log(self.log)
+        flash_box.add_row(self.log, flash_box.log_row(7, COMMIT, TheLog.WHEN, None, UID, "313-007",
+                                                      flash_box.BOARD, flash_box.sha256(UF2), "FLASHED-UNCHECKED"))
+        self.mac.state = "hidden"
+        self.mac.engine_code = 1
+        answers = iter(["7", ""])
+        self.mac.ask = lambda question: next(answers) if "Box number" in question else "y"
+        self.assertEqual(self.main("--check-only"), 1)
+        rows = flash_box.read_log(self.log)
+        self.assertEqual((len(rows), rows[0]["result"], rows[0]["step"]), (1, "FLASHED-UNCHECKED", "engine check"))
+        self.mac.engine_code = 0
+        answers = iter(["7", ""])
+        self.assertEqual(self.main("--check-only"), 0)
+        self.assertEqual([row["result"] for row in flash_box.read_log(self.log)], ["PASS"])
+
+    def test_known_wrong_board_is_refused_before_reset_or_writes(self):
+        self.mac.state = "drive"
+        self.mac.boot_out = BOOT_OUT.replace(flash_box.BOARD, flash_box.PICO2W)
+        answers = iter(["7", ""])
+        self.mac.ask = lambda question: next(answers) if "Box number" in question else "y"
+        self.assertEqual(self.main("--bare", "--board", "pico2"), 1)
+        self.assertEqual((self.mac.calls, self.mac.writes), ([], []))
+        self.assertIn("Choose the matching --board", "\n".join(self.mac.said))
+
     def setUp(self):
         super().setUp()
         self.mac = PretendMac(os.path.join(self.temp, "volumes"))

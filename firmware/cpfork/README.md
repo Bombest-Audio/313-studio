@@ -30,10 +30,12 @@ the firmware uses 97% of its flash. See [Phase 3a](../../docs/research-phase3a.m
 it exports `firmware/` at that commit with `git archive`, runs that commit's `build.sh` with `FREEZE=1`, checks the
 build froze `box/hw.py`, and writes to `firmware/cpfork/releases/` (ignored by Git):
 
-- `313box-<sha>-cp10.3.2.uf2`, the firmware (`<sha>` is the first 12 characters of the commit)
-- `313box-<sha>-cp10.3.2.txt`, the manifest: the UF2's sha256, the commit, CircuitPython tag and revision, each
+- `313box-<sha>-cp10.3.2-<board>.uf2`, the firmware for each board (`<sha>` is the first 12 characters of the commit)
+- `313box-<sha>-cp10.3.2-<board>.txt`, the manifest: the UF2's sha256, the commit, CircuitPython tag and revision, each
   patch's sha256, and each drive file's sha256
 - `313box-<sha>-CIRCUITPY/`, the files from `firmware/CIRCUITPY` that are not frozen (everything but `lib/box`)
+
+Older single-board commits keep their original names without a board suffix.
 
 `-n` prints the steps and builds nothing. Your uncommitted edits never reach a release, so commit first. It needs no
 network beyond what `build.sh` needs. Flashing the boxes: [docs/flashing.md](../../docs/flashing.md).

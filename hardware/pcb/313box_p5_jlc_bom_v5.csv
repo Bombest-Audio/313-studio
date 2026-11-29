@@ -1,0 +1,23 @@
+Comment,Designator,Footprint,LCSC Part #
+470uF 10V,C1,CP_Radial_D8.0mm_P3.50mm,C2835690
+SS14,D1,D_SMA,C2480
+1N4148WS,"D16,D6,D11,D4,D3,D13,D17,D12,D18,D14,D5,D8,D9,D7,D15,D10",D_SOD-323,C2128
+LED 3mm red,D2,LED_D3.0mm,C99771
+Female header 1x4 8.5mm,J1,PinSocket_1x04_P2.54mm_Vertical,C2905415
+Female header 1x6 8.5mm,J2,PinSocket_1x06_P2.54mm_Vertical,C42431861
+Pin header 1x3,J3,PinHeader_1x03_P2.54mm_Vertical,C49257
+SJ1-3525N jack,J5,Jack_3.5mm_CUI_SJ1-3525N_P5,C20182915
+Female header 1x5 8.5mm,"J6,J4",PinSocket_1x05_P2.54mm_Vertical,C50950
+STEMMA QT add-ons,J7,JST_SH_SM04B-SRSS-TB_1x04-1MP_P1.00mm_Horizontal,C160404
+QT to APDS-9960,J8,JST_SH_SM04B-SRSS-TB_1x04-1MP_P1.00mm_Horizontal,C160404
+QT to LSM6DSOX,J9,JST_SH_SM04B-SRSS-TB_1x04-1MP_P1.00mm_Horizontal,C160404
+AO3401A,Q1,SOT-23,C15127
+100,"R2,R1",R_0805_2012Metric,C17408
+10k,"R3,R9,R10,R4",R_0805_2012Metric,C17414
+470,R5,R_0805_2012Metric,C17710
+1k,R7,R_0805_2012Metric,C17513
+PTV09A-4020F-B103 10k,"RV3,RV1,RV2",Potentiometer_Bourns_PTV09A-1_Single_Vertical,C5848782
+"Tactile switch 6x6x5 mm THT, SHOU HAN TS665CJ (legs 6.5 mm apart joined, 4.5 mm apart switched, per datasheet) + round cap","SW22,SW18,SW20,SW21,SW17,SW19",SW_PUSH_6mm_P5,C393938
+PTS810 reset,SW25,SW_SPST_PTS810,C221895
+PCM12SMTR power,SW26,SW_SPDT_PCM12,C221841
+"Tactile switch 6x6x5 mm THT, SHOU HAN TS665CJ (legs 6.5 mm apart joined, 4.5 mm apart switched, per datasheet) + cap <=7 mm (16 pads)","SW4,SW5,SW2,SW3,SW12,SW15,SW8,SW6,SW1,SW10,SW13,SW7,SW14,SW9,SW16,SW11",SW_PUSH_6mm_P5,C393938
