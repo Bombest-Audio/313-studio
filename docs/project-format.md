@@ -19,13 +19,14 @@ are `app/src/project/types.ts`. Change all three together.
 | `fx` | `echo` {mix, time_ms, feedback}, `crush`, `drive` | `echo.mix` is the echo on every sound. A sound's own `fx` adds more for that sound through a second echo with the same time and feedback (`fxsend.py`, `hw._make_send`). Recordings play dry. Team code sets these with `box.effects` (`Settings.set_fx`), where "no echo" is stored as mix 0.006 and feedback 0 (the reason is at `ECHO_QUIET` in `mapping.py`) and the mix stops at 0.5 (the reason is at `FX_RANGES` in `settings.py`). Echo uses `audiodelays.Echo`; drive/crush use `audiofilters.Distortion` (untested on the board until bring-up) |
 | `screen` | `boot_text`, `logo` (null, or 32 whole numbers: one per row, top bit = left pixel), `play_view` | `play_view` is kept so old projects load, and the box ignores it: the home screen always shows the pad grid. |
 | `midi` | `enabled`, `channel` 1-16, `pad_notes[16]`, `knob_cc[3]` (0-119: 120 and up are MIDI's channel mode messages, such as all notes off) | When enabled, a played pad sends its note and a moved knob sends its controller number. Bad values fall back to defaults |
+| `music` | `key` (C, C#, D, Eb, E, F, F#, G, Ab, A, Bb, B), `scale` (major, minor, dorian, phrygian, harmonic_minor, major_pent, minor_pent, blues, chromatic) | The key code asks for notes in (`box.music`). Default A minor_pent; a bad value falls back to it |
 | `brief` | optional: `team` (8 letters and digits the app makes), `community`, `person`, `need` (strings), `picked` (bool), `pitch` {`who`, `problem`, `sound`}, and `save` (8 letters and digits: the id of the last Save to box, on the box only) | App data for the community card and pitch lines. The box keeps it and ignores it. The app cuts each string to 80 characters and never sends `person` to any AI |
 
 ## Sound recipe
 
 | Field | Default | Meaning |
 | --- | --- | --- |
-| `wave` | sine | sine, triangle, square, saw, pulse, noise, clip, kit. saw, square and pulse (a 25% pulse) are band-limited: one 512-sample table per octave, picked from the note's pitch, so they stay clean up high |
+| `wave` | sine | sine, triangle, square, saw, pulse, noise, clip, kit, and warm (soft saturated sine), dirty (clipped sine), organ (drawbar mix), chip_tri (4-bit triangle), pulse12 (12.5% pulse). saw, square and pulse (a 25% pulse) are band-limited: one 512-sample table per octave, picked from the note's pitch, so they stay clean up high |
 | `pitch` | 220 | Hz. For noise it is where the hiss sits: the noise goes through a band at this pitch (up to 9700 Hz), so 8500 is a hat and 1300 a clap |
 | `note` | null | A note name instead of Hz: "C3", "F#2", "Bb4" (A4 = 440 Hz, C4 is middle C). With both, `note` wins and `pitch` becomes its Hz. Never a MIDI number |
 | `like` | null | A preset from `docs/presets.json` (on the box: `lib/box/presets.py`). Its fields are the base and the sound's own fields go on top. A name that is not a preset is refused with the closest one |
@@ -39,6 +40,13 @@ are `app/src/project/types.ts`. Change all three together.
 | `choke` | null | Sounds sharing a choke group cut each other off (closed hat stops open hat) |
 | `clip` | null | File in `/sounds/` for wave `clip` (22,050 Hz mono 16-bit WAV, about 88 KB per 2 s). The mixer refuses any other rate: the box logs it and plays on |
 | `kit` | null | The drum for wave `kit`: one of the voices in `/sounds/kit/kit.json` (below) |
+| `sweep` | null | `{"octaves": 2, "ms": 200}`: the cutoff starts `octaves` (-4 to 4) above `tone_hz` and reaches it in `ms` (20 to 4000), fast then slow (acid, pluck). Needs a tone; the cutoff stays 30 to 9700 Hz |
+| `wobble` | null | `{"rate": "1/8", "octaves": 2}`: the cutoff moves up and down `octaves` (0 to 4) around `tone_hz`. `rate` is part of a bar (1/1, 1/2, 1/4, 1/8, 1/8t, 1/16, in time with the beat) or Hz (0.05 to 12). With both, the wobble wins and the sweep is dropped |
+| `vibrato` | null | `{"rate_hz": 5.5, "cents": 15, "delay_ms": 250}`: the pitch wobbles `cents` (0 to 1200) at `rate_hz` (0.5 to 10), fading in after `delay_ms` (0 to 2000) |
+| `chord` | null | One hit plays a chord on the note: 5, maj, min, sus4, maj7, min7, min9. Each note plays at volume / notes; a chord plays 1 voice per note |
+| `voices`, `detune_cents` | 1, 0 | 1 to 3 unison copies, `detune_cents` (0 to 40) apart, at volume / voices (supersaw, reese) |
+| `glide_ms` | 0 | 0 to 1000: each note slides from the last note this sound played. A gliding sound plays one held note at a time |
+| `ring_ratio` | 0 | 0, or 0.25 to 16: the sound times a sine at ratio x pitch (bell, metal). Skipped when that sine would be over 11 kHz |
 
 ### Edits: `moves` (never stored)
 
@@ -53,8 +61,12 @@ it is now, never a preset, in this order:
 | `length` | `decay_ms` and `release_ms` times 1.6^m |
 | `space` | `fx` plus 0.15 m (0 to 1) |
 | `fat` | m > 0: the layer gets 0.35 m louder, or a new layer 12 half steps down at 0.35 m; m < 0: no layer. Not on a kit drum or a recording |
+| `grit` | The wave steps along its ladder, at most 2 rungs: sine, warm, dirty; triangle, saw; square, pulse, pulse12 (a layer on the same wave moves too). `tone_hz` times 1.2^m; m of 3 or more also adds 0.5 to `resonance` (at most 2) |
+| `motion` | A bass (under 200 Hz), noise or slow pad (attack 300 ms or more) gets a filter `wobble`: octaves plus 0.6 m, rate 1/8 (0.3 Hz on a pad), and a tone of 4 times the pitch if it had none (noise: its band). Anything else gets `vibrato`: cents plus 10 m, 5.5 Hz, after 250 ms. m < 0 halves it per step |
+| `octave` | `pitch` times 2^m and the `note` moves with it; a layer without `semis` moves too |
+| `louder` | `volume` times 1.25^m (0 to 1) |
 
-Lower and higher are not moves: they are a new `note`. `firmware/tests/fixtures/sound_moves.json` holds the cases the
+Lower and higher are not moves: use `octave`, or a new `note`. `firmware/tests/fixtures/sound_moves.json` holds the cases the
 box (`lib/box/notes.py`) and the app (`app/src/project/soundRecipe.ts`) must both get right.
 
 Noise never repeats: it is a 4,096-sample white table played one sample at a time, times a 1,024-sample one as a ring

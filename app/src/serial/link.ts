@@ -40,6 +40,10 @@ export interface Heard {
   /** The pad that holds a "hold" sound down: it rings until a let_go names this pad. Missing: it holds for decay_ms at
    *  most (code can never leave a drone). */
   pad?: number;
+  /** The beat's step (a 16th) in ms, for a wobble in time. Missing from an older engine: 120 BPM. */
+  step_ms?: number;
+  /** A note code gave (play("E3")): notes like it ring together, up to 4. */
+  pitched?: boolean;
 }
 
 /** The serial number burned into the box, like 313-007, or null when it has none or is an older box. */

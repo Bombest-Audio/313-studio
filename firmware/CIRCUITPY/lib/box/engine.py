@@ -29,12 +29,15 @@ SENSOR_STREAM_MS = 50       # 20 Hz while the app watches
 MAP_MS = 20                 # 50 Hz knob/tilt mappings
 SCREEN_MS = 100
 SCREEN_GAP_MS = 3        # leave this much time before the next step after a screen send
+SCREEN_PREP_MS = 40      # drawing and planning each reached 16 ms on box 313-001 under a busy synth beat
+WAVE_WORK_MS = 50         # a queued wavetable pass can take about 40 ms on the box
 # Garbage collection: CircuitPython collects when its heap runs out, wherever the loop is: about 15 ms on the box
 # (measured with tools/bench_screen.py). While the beat plays, collect a little early, in a gap between steps.
 # gcplan.py decides when: it learns from gc.mem_alloc() where CircuitPython collects by itself, because gc.mem_free()
 # also counts RAM the collector has not been given yet and can stay high right up to a collection. Each reading walks
-# the heap table (about 4.4 ms on the box), so gcplan.py also says when a look is worth it.
+# the heap table (up to 29 ms under synth load on box 313-001), so gcplan.py also says when a look is worth it.
 GC_MS = 16
+GC_READ_MS = 32          # heap readings reached 29 ms on box 313-001 during the busy synth stress
 GC_FREE_BELOW = 48000    # free-memory fallback while there is no usable ceiling
 GC_CHECK_MS = 50         # the shortest wait between looks at the heap (gcplan.py decides when a look is worth it)
                          # 100 ms was too slow: with a long list CircuitPython got there first 69 times in 5 min
@@ -56,6 +59,7 @@ KNOB_SHOW_MS = 1000         # a knob turn takes over the screen until this long 
 HOLD_VOICES = 12            # held notes (hold sounds) at once, all sounds together, counting the ones still fading
                             # after a let-go: past it the oldest end fast, so drums always find a free channel of the 24
 HOLD_SAFETY_MS = 10000      # a held note lets go by itself after this long, so a lost pad-up can't leave a drone
+POLY_NOTES = 4              # notes of one sound ringing at once when code plays it at different notes (a chord)
 INPUT_KINDS = ("pad", "key")  # a press of one of these ends the boot early
 
 
@@ -93,6 +97,9 @@ class Engine:
         self.controls.locked = self.project["demo_lock"]
         self._send_failed = False          # the last effect send copy could not be made (logged once, not per hit)
         self.playing_notes = {}            # sound name -> (notes, its echo copy's notes), so a re-hit or choke releases cleanly
+        self._poly = {}                    # sound name -> [(Hz, (notes, echo notes))]: its hits still ringing, oldest first
+        self._last_note = {}               # sound name -> (Hz, ms it rings until): where a gliding sound glides from
+        self._hook_pad = None              # the pad whose on_pad hooks are running: hold notes they play are that pad's
         self.toasts = toast.Toasts()       # the takeover's one message slot, and the note line
         self.toasts.hold()                 # nothing is said until the boot is over
         self._now = self.clock()           # the time of this pass, for messages posted from anywhere
@@ -365,6 +372,10 @@ class Engine:
     def play_sound(self, name, pitch=None):
         """Play a sound once. pitch (Hz) plays it at that pitch without changing the project. A hold sound played
         this way (the beat, code, the app) lets go after its decay_ms: only a pad holds it (hold_pad)."""
+        if self.beat.playing and self._steps_left:
+            now = self.clock()
+            if self.beat.pending(now):
+                self._play_beat_sounds(now)                  # a second manual hit must not put a due step behind it
         recipe = self.project["sounds"].get(name)
         if recipe is None:
             return
@@ -377,19 +388,54 @@ class Engine:
             recipe = dict(recipe)
             recipe["pitch"] = projectmod.clamp(pitch, *projectmod.sound_range("pitch"))
         if self._holds(recipe):
-            self._hold(("code", name, recipe["pitch"]), name, recipe, min(recipe["decay_ms"], HOLD_SAFETY_MS))
+            if self._hook_pad is not None:                     # played by an on_pad hook: it holds while that pad does
+                self._hold(("pad", self._hook_pad, name, recipe["pitch"]), name, recipe, HOLD_SAFETY_MS)
+            else:
+                self._hold(("code", name, recipe["pitch"]), name, recipe, min(recipe["decay_ms"], HOLD_SAFETY_MS))
             return
-        self._release(self.playing_notes.get(name))             # a re-hit cuts the last hit of the same sound
+        ringing = self._poly.setdefault(name, [])
+        if pitch is None or recipe.get("glide_ms") or recipe["wave"] in ("kit", "noise"):
+            self._release_sound(name)                          # a re-hit cuts the last hit of the same sound
+            ringing = self._poly.setdefault(name, [])
+        else:                                                  # code playing other notes: they ring together
+            for e in [e for e in ringing if e[0] == recipe["pitch"]]:
+                ringing.remove(e)
+                self._release(e[1])
+            while len(ringing) >= POLY_NOTES:
+                self._release(ringing.pop(0)[1])
         self._choke(name, recipe)
-        notes = self._notes_for(recipe, self.hw.synth)
+        args = self._voice_args(name, recipe)
+        notes = self._notes_for(recipe, self.hw.synth, **args)
         self.playing_notes[name] = (notes, None)               # tracked before anything else can go wrong
+        ringing.append((recipe["pitch"], self.playing_notes[name]))
         self.hw.play_notes(notes)
-        echo_notes = self._play_send(recipe)
+        echo_notes = self._play_send(recipe, args)
         if echo_notes:
             self.playing_notes[name] = (notes, echo_notes)
+            ringing[-1] = (recipe["pitch"], self.playing_notes[name])
+        self._last_note[name] = (recipe["pitch"], self._now + int(recipe["decay_ms"]))
         cut = self._cut_ms(recipe)
         if cut is not None:                                    # a kit drum shortened by its decay: let go on time
             self._cuts.append((self._now + cut, self.playing_notes[name]))
+
+    def _voice_args(self, name, recipe):
+        """What notes_for needs beyond the recipe: the beat's step (a wobble in time) and, for a gliding sound whose
+        last note still rings, where to glide from."""
+        out = {"step_ms": self.beat.step_ms()}
+        if recipe.get("glide_ms"):
+            last = self._last_note.get(name)
+            if last and last[1] > self._now:
+                out["glide_from"] = last[0]
+        return out
+
+    def _release_sound(self, name):
+        """Let go of every hit of this sound still ringing (and its last hit, if that was held)."""
+        playing = self.playing_notes.get(name)
+        ringing = self._poly.pop(name, ())
+        for e in ringing:
+            self._release(e[1])
+        if playing and all(e[1] is not playing for e in ringing):
+            self._release(playing)
 
     def _choke(self, name, recipe):
         """Cut the other sounds in this sound's choke group (held ones too)."""
@@ -397,9 +443,9 @@ class Engine:
         if not group:
             return
         sounds = self.project["sounds"]
-        for other, playing in self.playing_notes.items():
+        for other in list(self.playing_notes):
             if other != name and sounds.get(other, {}).get("choke") == group:
-                self._release(playing)
+                self._release_sound(other)
         for e in [e for e in self._held if e[1] != name and sounds.get(e[1], {}).get("choke") == group]:
             self._held.remove(e)
             self._cut_now(e[2])                                # a held note's own release is slow: a choke is fast
@@ -418,13 +464,19 @@ class Engine:
     def _hold(self, key, name, recipe, ms):
         self.let_go(key)                                       # a re-hit of the same pad (or note) lets the last go
         self._choke(name, recipe)
-        notes = self._notes_for(recipe, self.hw.synth)
+        if recipe.get("glide_ms"):                             # a gliding sound plays one note at a time: the last
+            for e in [e for e in self._held if e[1] == name]:  # ends fast, and the new one slides from its pitch
+                self._held.remove(e)
+                self._cut_now(e[2])
+        args = self._voice_args(name, recipe)
+        notes = self._notes_for(recipe, self.hw.synth, **args)
         self._make_hold_room(len(notes))
         entry = [key, name, (notes, None), recipe.get("release_ms", 150), self._now + int(ms)]
+        self._last_note[name] = (recipe["pitch"], self._now + int(ms))
         self._held.append(entry)                               # tracked before anything else can go wrong
         self.playing_notes[name] = entry[2]
         self.hw.play_notes(notes)
-        echo_notes = self._play_send(recipe)
+        echo_notes = self._play_send(recipe, args)
         if echo_notes:
             entry[2] = self.playing_notes[name] = (notes, echo_notes)
 
@@ -453,17 +505,26 @@ class Engine:
         for e in [e for e in self._held if e[0] == key]:
             self._let_go_entry(e)
 
+    def let_go_pad(self, n):
+        """Pad n came up: its hold sound and every hold note its on_pad hooks played fade out."""
+        for e in [e for e in self._held if e[0][0] == "pad" and e[0][1] == n]:
+            self._let_go_entry(e)
+
     def stop_sound(self, name):
         """box.sounds[name].stop(): every held note of this sound fades out, and a hit still ringing stops."""
         for e in [e for e in self._held if e[1] == name]:
             self._let_go_entry(e)
-        self._release(self.playing_notes.pop(name, None))
+        self._release_sound(name)
+        self.playing_notes.pop(name, None)
 
     def _let_go_entry(self, e):
         if e in self._held:
             self._held.remove(e)
         notes, echo_notes = e[2]
         tail = self._fade(notes, e[3])
+        last = self._last_note.get(e[1])
+        if last:
+            self._last_note[e[1]] = (last[0], min(last[1], self._now + e[3]))
         if echo_notes:
             self._fade(echo_notes, e[3])
         self._release(e[2])
@@ -487,7 +548,7 @@ class Engine:
                 keep.append(cut)
         self._cuts = keep
 
-    def _play_send(self, recipe):
+    def _play_send(self, recipe, args=None):
         """The effect send: play a quieter copy of the sound into the echo path, if the box has one (hw.send_synth)
         and the sound has a send. Returns the copy's notes, or None. The copy is an extra: if it can't be made on
         this hit (no memory left for its notes), the sound itself has already played, the box says so once, and
@@ -498,7 +559,7 @@ class Engine:
             copy = fxsend.recipe(recipe)
             if not copy:
                 return None
-            echo_notes = self._notes_for(copy, self.hw.send_synth)
+            echo_notes = self._notes_for(copy, self.hw.send_synth, **(args or {}))
             self.hw.play_send(echo_notes)
             self._send_failed = False
             return echo_notes
@@ -631,7 +692,7 @@ class Engine:
             self._stream()
         self._report_team_code_errors()
         self._release_cuts(now)
-        if self._work:
+        if self._work and (not self.beat.playing or self._room_before_step(self.clock(), WAVE_WORK_MS)):
             self._work()                       # a little of a saw, square or pulse table a sound now needs
         if self.display:
             self._screen(now, stepped)
@@ -640,12 +701,14 @@ class Engine:
     def _collect_in_gap(self):
         """While the beat plays and the heap is getting full, collect garbage now if it ends before the next step,
         rather than letting CircuitPython do it when the heap runs out, which may be just before a step or a pad.
-        Looking at the heap costs about 4.4 ms on the box, so gcplan.py says when a look is worth it."""
+        Heap readings can take 29 ms under synth load, so both gcplan.py and the beat gap decide when to look."""
         if _mem_free is None or not self.beat.playing:
             return
         if not self._gc_due:
             now = self.clock()
             if now < self._gc_plan.next_read:
+                return
+            if not self._room_before_step(now, GC_READ_MS):
                 return
             self._gc_reads += 1
             used = _mem_alloc() if _mem_alloc else None
@@ -684,7 +747,9 @@ class Engine:
         return sorted(events, key=lambda ev: ev[3] if len(ev) > 3 else now)
 
     def _screen(self, now, stepped):
-        """Draw periodically and on each step. While playing, send only in a gap that fits the estimated cost."""
+        """Draw periodically and on each step. Leave room for preparation as well as the screen send."""
+        if self.beat.playing and not self._room_before_step(self.clock(), SCREEN_PREP_MS):
+            return
         if stepped or now >= self._next_screen:
             self._next_screen = now + SCREEN_MS
             self._draw(now, stepped)
@@ -700,7 +765,7 @@ class Engine:
         self.display.refresh(now)
 
     def _room_before_step(self, now, send_ms):
-        """True if a send of send_ms started now ends SCREEN_GAP_MS before the next step is due."""
+        """True if work of this duration can finish with the guard time before the next beat step."""
         due = self.beat.next_at
         return due is not None and due - now >= send_ms + SCREEN_GAP_MS
 
@@ -736,6 +801,7 @@ class Engine:
                     # After a stall two steps fire at once and the first may belong to the pattern that just
                     # ended, so the hit goes into the pattern this step came from, not the one showing now.
                     self._record_hit(name, step, now, self.beat.due_patterns[i])
+            hooks.fire_step(step)
         return len(due)
 
     def _report_team_code_errors(self):
@@ -800,11 +866,15 @@ class Engine:
                 self._do(action, now)
             if fires:
                 self._fired.add(n)
-                hooks.fire_pad(n)
+                self._hook_pad = n
+                try:
+                    hooks.fire_pad(n)
+                finally:
+                    self._hook_pad = None
                 self._pad_note_on(n)
         else:
             self.roll.release(n, self._input_at)
-            self.let_go(("pad", n))                            # a hold sound on this pad fades out
+            self.let_go_pad(n)                                 # a hold sound on this pad fades out
             if n in self._fired:                               # only presses that fired get a release
                 self._fired.discard(n)
                 hooks.fire_release(n)

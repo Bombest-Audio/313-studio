@@ -6,7 +6,8 @@ set -eu
 
 TAG=10.3.2
 REV=b443389ed800401ba01a96bfbe0eb623b28f5bfd
-BOARD=waveshare_rp2350_plus
+BOARD=${BOARD:-waveshare_rp2350_plus}
+WIRELESS=${WIRELESS:-0}
 HERE=$(cd "$(dirname "$0")" && pwd -P)
 WORK=${1:-"$HERE/../../../circuitpython-313"}
 UPSTREAM=https://github.com/adafruit/circuitpython.git
@@ -18,6 +19,11 @@ fail() {
 }
 
 [ "$#" -le 1 ] || fail "Usage: $0 [work-folder]"
+case "$BOARD" in
+    waveshare_rp2350_plus) [ "$WIRELESS" = 0 ] || fail "WIRELESS is only supported on raspberry_pi_pico2_w." ;;
+    raspberry_pi_pico2_w) case "$WIRELESS" in 0|1) ;; *) fail "WIRELESS must be 0 or 1." ;; esac ;;
+    *) fail "Unsupported BOARD: $BOARD" ;;
+esac
 if [ -n "$ARTIFACT_DIR" ]; then
     [ "${FREEZE:-}" = 1 ] || fail "FROZEN_ARTIFACT_DIR requires FREEZE=1."
     ARTIFACT_DIR=$(cd "$ARTIFACT_DIR" && pwd -P) || fail "The artifact directory must exist."
@@ -88,11 +94,23 @@ export PATH
 # folder would leave main.c without frozen-module support and the box would keep loading /lib/box.
 OUT="build-$BOARD"
 set --
+if [ "$BOARD" = raspberry_pi_pico2_w ]; then
+    # Keep CYW43 for the onboard LED and VBUS sense. Bluetooth is already disabled in the RP port.
+    # WIRELESS=1 exists for a measured comparison; release builds use the smaller default.
+    if [ "$WIRELESS" = 0 ]; then
+        OUT="$OUT-no-wifi"
+        set -- "CIRCUITPY_WIFI=0" "CIRCUITPY_WEB_WORKFLOW=0" "CIRCUITPY_MDNS=0" \
+            "CIRCUITPY_SOCKETPOOL=0" "CIRCUITPY_SSL=0" "CIRCUITPY_HASHLIB=0"
+    else
+        # GCC 15 diagnoses warnings in upstream mbedTLS and TLSF as errors.
+        set -- "DISABLE_WARNINGS=-Wno-error"
+    fi
+fi
 if [ "${FREEZE:-}" = 1 ]; then
-    OUT="build-$BOARD-frozen"
+    OUT="$OUT-frozen"
     stage=$(mktemp -d "$lock/frozen.XXXXXX")
     python "$HERE/stage_frozen.py" "$HERE/../CIRCUITPY/lib/box" "$stage"
-    set -- "FROZEN_MANIFEST=../../.cpfork-build.lock/${stage##*/}/manifest.py"
+    set -- "$@" "FROZEN_MANIFEST=../../.cpfork-build.lock/${stage##*/}/manifest.py"
 fi
 
 # A board configuration patch can change the builtin module list without invalidating the generated C files.

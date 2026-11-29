@@ -1,0 +1,20 @@
+--- a/ports/raspberrypi/boards/waveshare_rp2350_plus/mpconfigboard.mk
++++ b/ports/raspberrypi/boards/waveshare_rp2350_plus/mpconfigboard.mk
+@@ -12,2 +12,16 @@
+ CIRCUITPY_PICODVI = 0
+-CIRCUITPY__EVE = 1
++CIRCUITPY__EVE = 0
++
++# 313 Box: no radio, camera, video out, USB host, floppy or crypto parts on this board.
++# Dropping their modules frees flash for the frozen box code.
++CIRCUITPY_USB_HOST = 0
++CIRCUITPY_USB_VIDEO = 0
++CIRCUITPY_IMAGECAPTURE = 0
++CIRCUITPY_FLOPPYIO = 0
++CIRCUITPY_BLEIO_HCI = 0
++CIRCUITPY_QRIO = 0
++CIRCUITPY_RGBMATRIX = 0
++CIRCUITPY_GIFIO = 0
++CIRCUITPY_AESIO = 0
++CIRCUITPY_HASHLIB = 0
++CIRCUITPY_AUDIOFILEWRITER = 0
