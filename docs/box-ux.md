@@ -392,11 +392,13 @@ any change to `display.py`, `view.py` or the screen bus.
   (2.3 ms on 2 pages, 4.0 ms on 3). `SEND_PYTHON_MS = 2` is kept out of each send's budget for the Python part of the send.
 - **Budget:** `REFRESH_BUDGET_MS = 12`. `view.plan(old, new, budget)` writes areas in priority order: step row, wipe band and marks, then label and
   note, then grid tiles, then the takeover, then hit fades (dropped first). The rest goes out on the next send.
-- **When sends happen:** while the beat plays, the engine checks the current time after planning. It sends if the estimated cost fits
+- **When sends happen:** while the beat plays, the engine leaves 40 ms for drawing and planning before it starts either job. On box 313-001,
+  each reached 16 ms during a busy synth test. It checks the current time again after planning and sends if the estimated cost fits
   with at least `SCREEN_GAP_MS` (3 ms) to spare. The display adjusts its estimate from recent sends. An area larger than the normal
   budget needs a longer gap and can stay pending until playback stops.
 - **Garbage collection** takes about 15 ms on the box and can land anywhere. While the beat plays, the engine collects early, in a gap between
-  steps, once less than 48 KB is free (`engine._collect_in_gap`).
+  steps, once less than 48 KB is free (`engine._collect_in_gap`). A heap reading reached 29 ms during the synth stress on box 313-001,
+  so the engine also leaves 32 ms plus the 3 ms guard before starting a reading. A pending collection keeps its separate gap check.
 
 | Area | Measured |
 |---|---|

@@ -28,7 +28,7 @@ theme M.I.C.: Music Impact Community) build a music product for a community they
 | --- | --- | --- | --- |
 | 1 | Plug in and play | All 16 pads seen over the live link (a real box or the virtual box) | 11:30 workshop 1 |
 | 2 | Your sound | A pad holds a team-made sound, saved to the box | Workshop 1 |
-| 3 | Your beat | A pattern with 8+ steps plays on the box | Workshop 2 |
+| 3 | Your beat | A pattern with 8+ steps plays on the box | Virtual box workshop |
 | 4 | Make it move | A knob and a sensor change a sound. A box that reports no built-in sensors: a knob turned, and a knob set to a new sound setting | Workshop 2 |
 | 5 | Build with AI | Their hook runs; AI log has an entry | Workshop 3 |
 | 6 | Your product | Community card filled in (who it's for, one person, what they need) and a starting point clicked, even the beat machine | 2:00 sprint |
@@ -42,8 +42,8 @@ A mission stays ticked once it is done on a Chromebook, even if a later change w
 The day plan additions (community card at kickoff, idea sparks, pitch prompt, outside-AI log entries, toolkit) are
 designed in `docs/superpowers/specs/2026-11-22-day-plan-enhancements-design.md`. 15 teams.
 
-- **Community card**: at kickoff each team takes 5 minutes to fill in who it's for, one person in it (described, no real name) and what
-  they need, on paper (`docs/community-card.md`) and on the Box page. Kept in `project.json` as `brief`.
+- **Community card**: at kickoff each team starts a paper card (`docs/community-card.md`). At the sprint, put who it is for, one person in it
+  (with no real name), and what they need on the Box page. Kept in `project.json` as `brief`.
 - **Idea sparks**: twelve music product ideas on the Box page, each with a first ask. Inspiration only.
 - **Pitch help**: the Box page copies a name and pitch prompt for the team's own AI chat (the organizers give each
   team an account). The one person field is never in the prompt.

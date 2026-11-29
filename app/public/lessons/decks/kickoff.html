@@ -10,86 +10,45 @@
   <script src="clips.js" defer></script>
 </head>
 <body>
-<deck-stage width="1920" height="1080" data-slot="10">
+<deck-stage width="1920" height="1080" data-slot="15">
 
-  <section data-label="Title" data-min="1" class="title" style="--type-hero:124px">
-    <div class="words">
-      <p class="kicker">D-Hack 2026 · 313 Studio</p>
-      <h1>Your box.<br>Your sound.<br><span class="amber">Your people.</span></h1>
-      <p class="sub">Today you build a music product for a community you care about.</p>
-    </div>
+  <section data-label="Welcome" data-min="4" class="title">
+    <div class="words"><p class="kicker">9:30 · Kickoff</p><h1>Music.<br>Impact.<br><span class="amber">Community.</span></h1><p class="sub">Build a music product for people you care about.</p></div>
     <div class="pic" style="background-image:url('../img/kickoff.webp')"></div>
     <aside class="notes">
-      TIME: 1 min
-      SAY: Welcome to 313 Studio. Today you build a music product for people you care about. The theme is Music, Impact, Community. You will make a sound, build a beat, change the code and pitch it tonight.
-      DO: Press T to start the timer. Press N to hide or show these notes.
-      EXPECT: Every team sits together at one table.
-      IF NOT: Point late teams to a free table and start anyway.
-      CUT: Say only the first two sentences.
+      TIME: 4 min
+      SAY: The MC welcomes the room, then hands the microphone to Mohammad. Mohammad introduces the theme and the day. Teams will build a music product for a community they care about.
+      DO: The MC hands the microphone to Mohammad. Show the theme.
+      EXPECT: Teams know the theme and the day plan.
+      IF NOT: If the handoff runs long, go straight to the box introduction.
+      CUT: Say the theme and name the three tracks.
     </aside>
   </section>
-
-  <section data-label="Team jobs" data-min="2" class="list">
-    <p class="kicker">Everyone has a job</p>
-    <h2>Pick four leads</h2>
-    <div class="list two"><ul>
-      <li><b>Community lead:</b> keeps the card and speaks for the audience.</li>
-      <li><b>Sound lead:</b> makes the sounds and the beat.</li>
-      <li><b>Tech lead:</b> connects, runs code and saves.</li>
-      <li><b>Story lead:</b> keeps notes and leads the pitch.</li>
-    </ul></div>
-    <p class="small">Three people? One person is community lead and story lead. Everyone gets a turn on the box.</p>
+  <section data-label="Meet the box" data-min="6" class="split pic-left">
+    <div class="words"><p class="kicker">Thomas and Jeff · About six minutes</p><h2>Meet the 313 Box</h2><div class="list"><ul><li>16 pads, six keys and three knobs.</li><li>Make sounds and arrange a beat.</li><li>Try it first in the virtual box.</li></ul></div></div>
+    <div class="pic" style="background-image:url('../img/box.webp')"></div>
     <aside class="notes">
-      TIME: 2 min
-      SAY: Each team needs four leads. The community lead keeps the card. The sound lead makes the sounds and the beat. The tech lead connects, runs code and saves. The story lead keeps notes and leads the pitch. You have one minute to pick.
-      DO: Wait one minute. Ask one team to say its jobs out loud.
-      EXPECT: Each person can say their own job.
-      IF NOT: Three people share four jobs: one person is community lead and story lead. A fifth person leads testing.
-      CUT: Skip the out loud check.
+      TIME: 6 min
+      SAY: Thomas and Jeff give a quick tour of the box. The pads play sounds. The keys and knobs change what it does. The virtual box lets you explore before hardware time.
+      DO: Thomas and Jeff point to the pads, keys and knobs. Show the virtual box on the projector.
+      EXPECT: Teams can point to a pad, a key and a knob.
+      IF NOT: If the box is unavailable, use the picture and virtual box.
+      CUT: Show the pads and name the virtual box.
     </aside>
   </section>
-
-  <section data-label="Community card" data-min="5" class="split">
-    <div class="words">
-      <p class="kicker">Five minutes, right now</p>
-      <h2>Your community card</h2>
-      <div class="list"><ul>
-        <li><b>Who it's for:</b> one real community</li>
-        <li><b>One person in it:</b> describe them, no real names</li>
-        <li><b>What they need:</b> one sentence</li>
-      </ul></div>
-    </div>
-    <div class="pic" style="background-image:url('../img/community.webp')"></div>
+  <section data-label="Team jobs" data-min="5" class="list">
+    <p class="kicker">Pick leads together, here in the room</p><h2>Three tracks. Three leads.</h2>
+    <ul><li><b>Programming lead:</b> joins the box workshop with Thomas and Jeff.</li><li><b>Marketing lead:</b> joins the marketing track.</li><li><b>Digital Entrepreneurship lead:</b> joins the business track.</li></ul>
+    <p class="small">Choose who goes to each track. After lunch, each lead teaches the team.</p>
     <aside class="notes">
       TIME: 5 min
-      SAY: First, two minutes. Each person names a community they know, like a block, a choir or a team. Pick one together. Then three minutes to write. Who is it for? Describe one person in it. What do they need? Never write a real name, on this card or in any chat.
-      DO: Hand out one paper card per team. Call out when two minutes are gone. Call out again at five minutes.
-      EXPECT: Every card has three lines and no real names.
-      IF NOT: A stuck team can answer this: who on your block or in your family loves music? Write that person down.
-      CUT: Give three minutes in all. Teams finish the last line at the 2:00 sprint.
+      SAY: Pick your three leads together now. At 11:30, each lead attends only their matching track. Write one line about who you want to help. After lunch, teach your teammates what you learned.
+      DO: Give teams two minutes to choose leads and three minutes to start the paper community card.
+      EXPECT: Each team knows who attends each track and who its product is for.
+      IF NOT: If your team cannot send three people, ask an organizer how to get the notes from the track you miss.
+      CUT: Name the tracks. Ask teams to choose leads and start the card before 11:30.
     </aside>
   </section>
-
-  <section data-label="Pick a box" data-min="2" class="list">
-    <p class="kicker">Listen, then circle one letter on your card</p>
-    <h2>Which box is yours?</h2>
-    <ul>
-      <li><button class="clip" data-clip="drum">D</button><b>Drum machine:</b> a drum on every pad.</li>
-      <li><button class="clip" data-clip="synth">S</button><b>Melodic synth:</b> 16 notes that fit together.</li>
-      <li><button class="clip" data-clip="effects">E</button><b>Effects processor:</b> a dry sound, then crunch, then space.</li>
-      <li><button class="clip" data-clip="game">G</button><b>Melody game:</b> the box plays a tune, you play it back.</li>
-    </ul>
-    <p class="small">On the back: when someone does this, the box does that.</p>
-    <aside class="notes">
-      TIME: 2 min
-      SAY: Same box, four ways to use it. Listen to each one. Which fits your person? Circle D, S, E or G on your card. Then finish this on the back: when someone does this, the box does that. You get the final word at 11:25.
-      DO: Click D, then S, then E, then G on the slide. Each plays for ten seconds. Give them one minute to write.
-      EXPECT: Each card has one circle and one sentence.
-      IF NOT: No sound? Say it out loud: drums, notes, sounds you bend, or a game. Two circles? Fine, they choose at 11:25. Stuck on the sentence? Use this: when someone presses pad 1, the box plays a low sound.
-      CUT: Play the clips and circle. Write the sentence at 11:00.
-    </aside>
-  </section>
-
   <section data-label="Extra" data-extra class="statement">
     <p class="kicker">The lesson ends here</p>
     <h2>Extra slides</h2>
@@ -134,13 +93,13 @@
     <h2>Six blocks</h2>
     <ol>
       <li class="now"><span class="t">Now</span><span class="what">Kickoff</span><span class="small">Jobs and your community card</span></li>
-      <li><span class="t">11:00</span><span class="what">Idea to code</span><span class="small">Write one rule and test it</span></li>
-      <li><span class="t">11:30</span><span class="what">Build on the box</span><span class="small">Sound, beat, knob and code</span></li>
+      <li><span class="t">11:30</span><span class="what">Three tracks</span><span class="small">Each lead joins their track</span></li>
+      <li><span class="t">1:00</span><span class="what">Lunch</span><span class="small">Share what you learned after lunch</span></li>
       <li><span class="t">2:00</span><span class="what">Sprint</span><span class="small">Build your product</span></li>
       <li><span class="t">3:30</span><span class="what">Check</span><span class="small">Someone new tries it</span></li>
       <li><span class="t">5:15</span><span class="what">Pitch</span><span class="small">Name it, then freeze at 5:30</span></li>
     </ol>
-    <aside class="notes">The workshop block runs from 11:00 to 1:00. Jeff leads idea to code first. The workshop lead leads the box workshops second. Pitches start at 6:00.</aside>
+    <aside class="notes">Three tracks run together from 11:30 to 1:00. The Programming lead starts with the virtual box. Lunch is at 1:00. Pitches start at 6:00.</aside>
   </section>
 
   <section data-label="Seven missions" class="list">

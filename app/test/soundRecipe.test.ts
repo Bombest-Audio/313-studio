@@ -177,7 +177,7 @@ describe('moves', () => {
     const typo = readMoves({ brigth: 1 });
     expect(typo.moves).toEqual({});
     expect(typo.notes[0]).toContain('Did you mean bright');
-    expect(readMoves({ lower: 1 }).notes[0]).toContain('Set "note" instead');
+    expect(readMoves({ lower: 1 }).notes[0]).toContain("Use octave (-1 is lower)");
     expect(readMoves({ bright: 'lots' }).notes[0]).toContain('whole number');
   });
 });

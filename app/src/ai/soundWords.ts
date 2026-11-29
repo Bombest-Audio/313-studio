@@ -63,7 +63,7 @@ export function readPresets(raw: unknown): { presets: PresetInfo[]; moves: MoveI
   return { presets, moves };
 }
 
-const WAVE_WORDS = ['sine', 'triangle', 'square', 'saw', 'pulse'];
+const WAVE_WORDS = ['sine', 'triangle', 'square', 'saw', 'pulse', 'warm', 'dirty', 'organ', 'chip_tri', 'pulse12'];
 
 /** Is one Write token from the word table a real instruction: a preset, a move, a note, a setting? */
 export function writeTokenOk(token: string, presets: readonly string[], moves: readonly string[]): boolean {
