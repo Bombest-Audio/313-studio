@@ -13,7 +13,7 @@ import { PrintPanel } from './PrintPanel';
 import { PromptCopy } from './PromptCopy';
 import { Recorder } from './Recorder';
 
-const WAVES: Wave[] = ['sine', 'triangle', 'square', 'saw', 'pulse', 'noise'];
+const WAVES: Wave[] = ['sine', 'triangle', 'square', 'saw', 'pulse', 'noise', 'warm', 'dirty', 'organ', 'chip_tri', 'pulse12'];
 
 /** How far a kit drum's pitch can move: an octave down to an octave up, in half steps (the box clamps the same). */
 const SEMITONES = Math.round(12 * Math.log2(KIT_PITCH.max));

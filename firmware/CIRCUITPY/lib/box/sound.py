@@ -13,8 +13,15 @@
 # synthio moves an LFO one 256-sample block before its first read, so every LFO table here starts one block early
 # (LEAD_MS) and is built with phase_offset 0.
 # saw, square and pulse are band-limited: one table per octave band (notes.band), built from harmonics at project
-# load, or a few harmonics a pass when a sound changes (work()), at most TABLE_LIMIT of them in all (1 KB each). A hold sound sustains until the engine lets it go,
+# load, or a few harmonics a pass when a sound changes (work()), at most TABLE_LIMIT of them in all (1 KB each). A hit
+# never builds a band: summing even 10 harmonics takes about 70 ms on the box, longer than the mixer can wait.
+# The EXTRA_WAVES are built at project load too, or EXTRA_STEP samples a pass by work(); until then a hit plays
+# EXTRA_STAND_IN. A hold sound sustains until the engine lets it go,
 # then fades by release_ms (fade()).
+# A hit may spread into several notes (voicing.spread: a chord, or unison copies detune_cents apart), share one pitch
+# path (drop, glide from the last note, vibrato: LFOs chained through their offsets, no Math blocks) and one filter
+# whose cutoff can move: a sweep (once, from tone x 2^octaves to the tone) or a wobble (looping, in time with the beat).
+# Every cutoff a sweep or wobble reaches is held inside 30 to 9,700 Hz in its table.
 import array
 import math
 import random
@@ -22,6 +29,7 @@ import synthio
 
 from . import kit as kitmod
 from . import notes as notesmod
+from . import voicing
 
 SIZE = 512
 AMP = 32000
@@ -42,9 +50,12 @@ BLIP_MS = 80             # a kit drum whose table is missing plays a short sine 
 BAND_WAVES = ("saw", "square", "pulse")
 TABLE_LIMIT = 6          # band tables kept at once: 6 KB in all
 STEP_HARMONICS = 2       # harmonics work() adds to a queued band table per pass (about 1,000 sums)
-CHEAP_HARMONICS = 10     # a band with this many harmonics or fewer (440 Hz and up) is built right at the hit
 SYNTH_RES_MAX = 2.0      # project.SYNTH_RES_MAX: a synth wave's resonance clips inside the filter above this
 FILTER_MODES = {"low": "LOW_PASS", "high": "HIGH_PASS", "band": "BAND_PASS"}
+EXTRA_WAVES = ("warm", "dirty", "organ", "chip_tri", "pulse12")   # built at load (prepare), else by work()
+CUTOFF_LO = 30           # a moving cutoff never goes under this (a low-pass near 0 Hz sticks)
+RING_TOP = 11000         # a ring tone at or above half the sample rate is skipped by synthio: none is set
+VIB_RAMP_MS = 150        # a delayed vibrato fades in over this long
 
 
 def _table(fn, n=SIZE):
@@ -65,19 +76,23 @@ WAVES = _build_waves()
 WAVES["noise"] = _table(lambda i: random.randint(-AMP, AMP), NOISE_SIZE)          # the ring
 NOISE_MAIN_TABLE = _table(lambda i: random.randint(-AMP, AMP), NOISE_MAIN)
 _lfo_tables = {}
+_extras = {}             # wave name -> array('h'), the EXTRA_WAVES built so far
 _kit = {"index": None, "tables": {}}
 _bands = {}              # (wave, band) -> array('h')
 _band_order = []         # the same keys, oldest first
 _wanted = []             # the keys the project's sounds play (prepare): kept when room is made
 _queue = []              # keys waiting to be built a few harmonics at a time (work())
 _job = None              # the build in progress: [key, sums, harmonics, next harmonic]
+_extra_queue = []        # EXTRA_WAVES names waiting for work()
+_extra_job = None        # the extra wave being built: [wave, sums so far]
+EXTRA_STEP = 128         # samples of an extra wave work() adds per pass (a whole one is about 40 ms on the box)
+EXTRA_STAND_IN = {"warm": "sine", "organ": "sine", "dirty": "triangle", "chip_tri": "triangle", "pulse12": "triangle"}
 
 
 # ---------- band-limited saw, square and pulse ----------
 # A low band sums up to 81 harmonics of 512 samples: far too long for one pass of the main loop. At project load
-# prepare() builds them all at once; after that a band is queued and work() adds STEP_HARMONICS per pass. A cheap band
-# (CHEAP_HARMONICS or fewer) is built right at the hit. Until a band is ready the note plays a higher band of its wave
-# (duller, never harsh) or the triangle.
+# prepare() builds them all at once; after that a band is queued and work() adds STEP_HARMONICS per pass. Until a band
+# is ready the note plays a higher band of its wave (duller, never harsh) or the triangle.
 def _band_start(wave, b):
     acc = array.array("f")
     for _ in range(SIZE):
@@ -117,10 +132,6 @@ def build_band(wave, b):
     return _band_finish(job)
 
 
-def _cheap(b):
-    return notesmod.HARM_TOP // notesmod.BAND_TOPS[b] <= CHEAP_HARMONICS    # the most harmonics band b has
-
-
 def _keep(key, t):
     _bands[key] = t
     _band_order.append(key)
@@ -152,8 +163,18 @@ def _queue_band(key):
 def work(count=STEP_HARMONICS):
     """One small piece of a queued band build: the engine calls it once a pass. Returns True while work is left.
     Never raises: a table there is no memory for is left out, and its notes keep their stand-in."""
-    global _job
+    global _job, _extra_job
     try:
+        if _job is None and (_extra_job or _extra_queue):
+            if _extra_job is None:
+                _extra_job = [_extra_queue.pop(0), array.array("f")]
+            wave, acc = _extra_job
+            for i in range(len(acc), min(len(acc) + EXTRA_STEP, SIZE)):
+                acc.append(_shape(wave, i))
+            if len(acc) >= SIZE:
+                _extra_job = None
+                _extras[wave] = _extra_finish(acc)
+            return bool(_extra_job or _extra_queue or _queue)
         if _job is None:
             while _queue and _queue[0] in _bands:
                 _queue.pop(0)
@@ -166,13 +187,13 @@ def work(count=STEP_HARMONICS):
             _make_room(job[0])
             _keep(job[0], t)
     except MemoryError:
-        _job = None
-    return _job is not None or bool(_queue)
+        _job = _extra_job = None
+    return _job is not None or bool(_queue) or bool(_extra_job or _extra_queue)
 
 
 def band_table(wave, pitch):
     """The table a note of wave at pitch plays. The best band if it is built. Else, while it is queued, a higher band
-    (duller, never harsh), a cheap band built now, or the triangle. With no room left for another table, the wave's
+    (duller, never harsh), or the triangle. With no room left for another table, the wave's
     newest table."""
     b = notesmod.band(pitch)
     if b >= len(notesmod.BAND_TOPS):
@@ -183,12 +204,6 @@ def band_table(wave, pitch):
         return t
     room = _room() or key in _queue or (_job is not None and _job[0] == key)
     if room:
-        if _cheap(b) and key not in _queue:
-            try:
-                _make_room(key)
-                return _keep(key, build_band(wave, b))
-            except MemoryError:
-                pass
         _queue_band(key)
     for up in range(b + 1, len(notesmod.BAND_TOPS)):
         if (wave, up) in _bands:
@@ -197,6 +212,59 @@ def band_table(wave, pitch):
     if mine and not room:
         return _bands[mine[-1]]
     return WAVES["triangle"]
+
+
+# ---------- the other waves (built on first use, 1 KB each) ----------
+def _shape(wave, i):
+    sine = WAVES["sine"]                             # reads of the sine table, not math.sin: 512 calls add up
+    mask = SIZE - 1
+    v = sine[i] / AMP
+    if wave == "warm":
+        return 1.5 * v - 0.5 * v * v * v             # a soft round edge: mostly the fundamental, a little 3rd
+    if wave == "dirty":
+        v *= 1.8                                     # folded back at the edges: odd harmonics, a hard buzz
+        while v > 1 or v < -1:
+            v = (2 if v > 1 else -2) - v
+        return v
+    if wave == "organ":                              # drawbars at the note, an octave up, a fifth above that, 2 up
+        return v + (0.7 * sine[(2 * i) & mask] + 0.5 * sine[(3 * i) & mask] + 0.4 * sine[(4 * i) & mask]) / AMP
+    if wave == "chip_tri":                           # a 16-step triangle, as old game chips play it
+        return math.floor((4 * abs(i / SIZE - 0.5) - 1) * 7.5 + 0.5) / 7.5
+    if wave == "pulse12":                            # a thin 12.5% pulse, its DC taken out
+        return (1.75 if i < SIZE // 8 else -0.25) / 1.75
+    return v
+
+
+def _extra_finish(acc):
+    peak = max(max(acc), -min(acc)) or 1.0
+    k = AMP / peak
+    return _table(lambda i: acc[i] * k)
+
+
+def extra_wave(wave):
+    """The whole table of an extra wave, built now if it is not yet: about 40 ms on the box, so only at load."""
+    t = _extras.get(wave)
+    if t is None:
+        acc = array.array("f")
+        for i in range(SIZE):                        # one pass of the shape, then scaled: half the work of two
+            acc.append(_shape(wave, i))
+        t = _extras[wave] = _extra_finish(acc)
+        if wave in _extra_queue:
+            _extra_queue.remove(wave)
+    return t
+
+
+def wave_table(wave, pitch):
+    if wave in BAND_WAVES:
+        return band_table(wave, pitch)
+    if wave in EXTRA_WAVES:
+        t = _extras.get(wave)
+        if t is not None:
+            return t
+        if wave not in _extra_queue and not (_extra_job and _extra_job[0] == wave):
+            _extra_queue.append(wave)                # a hit never builds it: work() does, a piece a pass
+        return WAVES[EXTRA_STAND_IN[wave]]
+    return WAVES.get(wave, WAVES["sine"])
 
 
 def _voice_pitches(recipe):
@@ -209,16 +277,29 @@ def _voice_pitches(recipe):
 
 
 def prepare(sounds, now=True):
-    """The band tables these sounds play: built now (project load), or with now=False queued for work() (a sound
-    changed while the box plays, so nothing waits). Tables no sound wants go first when there is no room. Never
+    """The band tables and extra waves these sounds play: built now (project load), or with now=False queued for
+    work() (a sound changed while the box plays, so nothing waits). Tables no sound wants go first when there is no room. Never
     raises: a table that can't be built is left to the hit, which plays a stand-in."""
     want = []
+    extras = []
     for recipe in sounds.values():
         for wave, pitch in _voice_pitches(recipe):
+            if wave in EXTRA_WAVES and wave not in _extras and wave not in extras and not (
+                    _extra_job and _extra_job[0] == wave):
+                extras.append(wave)
             b = notesmod.band(pitch)
             if wave in BAND_WAVES and b < len(notesmod.BAND_TOPS) and (wave, b) not in want:
                 want.append((wave, b))
     _wanted[:] = want
+    for wave in extras:
+        if not now:
+            if wave not in _extra_queue:
+                _extra_queue.append(wave)
+            continue
+        try:
+            extra_wave(wave)
+        except MemoryError:
+            break
     for key in list(_queue):
         if key not in want:
             _queue.remove(key)
@@ -357,6 +438,94 @@ def drop_lfo(drop):
                        once=True, interpolate=True)
 
 
+def ramp_points(ms, delay_ms=0):
+    """33 values: 1 at the start falling in a straight line to 0 at ms (a glide in octaves), or with delay_ms 0
+    until delay_ms and then rising to 1 over ms (a vibrato fading in). One block early, as every table here."""
+    dur = delay_ms + ms + LEAD_MS
+    pts = []
+    for i in range(LFO_POINTS):
+        t = max(0.0, dur * i / (LFO_POINTS - 1) - LEAD_MS)
+        if delay_ms:
+            v = min(1.0, max(0.0, (t - delay_ms) / ms))
+        else:
+            v = max(0.0, 1.0 - t / ms)
+        pts.append(int(v * 32767))
+    return pts
+
+
+def glide_lfo(from_hz, to_hz, ms, offset=0.0):
+    """Bend from the last note's pitch to this one in ms, straight in octaves (an even slide). offset: the rest of
+    the pitch path (a drop) it rides on."""
+    octaves = math.log(from_hz / to_hz) / math.log(2)
+    ms = max(ms, 1)
+    pts = _cached(("glide", round(ms, 1)), lambda: array.array("h", ramp_points(ms)))
+    return synthio.LFO(waveform=pts, rate=1000.0 / (ms + LEAD_MS), scale=octaves, offset=offset, phase_offset=0.0,
+                       once=True, interpolate=True)
+
+
+def vibrato_lfo(vib, offset=0.0):
+    """Pitch wobble: rate_hz, cents deep, fading in after delay_ms. Rides on offset (glide, drop)."""
+    depth = vib.get("cents", 0) / 1200.0
+    delay = vib.get("delay_ms", 0)
+    scale = depth
+    if delay > 0:
+        pts = _cached(("vib", round(delay, 1)), lambda: array.array("h", ramp_points(VIB_RAMP_MS, delay)))
+        scale = synthio.LFO(waveform=pts, rate=1000.0 / (delay + VIB_RAMP_MS + LEAD_MS), scale=depth, offset=0.0,
+                            phase_offset=0.0, once=True, interpolate=True)
+    return synthio.LFO(waveform=WAVES["sine"], rate=vib.get("rate_hz", 5.5), scale=scale, offset=offset,
+                       phase_offset=0.0, once=False, interpolate=True)
+
+
+def pitch_path(recipe, to_hz, glide_from=None):
+    """The note's bend: its drop, a glide from glide_from (Hz, the sound's last note, when glide_ms is set) and its
+    vibrato, chained. None when the pitch stays put."""
+    bend = drop_lfo(recipe.get("drop"))
+    ms = recipe.get("glide_ms") or 0
+    if ms and glide_from and abs(glide_from - to_hz) > 0.01:
+        bend = glide_lfo(glide_from, to_hz, ms, 0.0 if bend is None else bend)
+    vib = recipe.get("vibrato")
+    if vib and vib.get("cents"):
+        bend = vibrato_lfo(vib, 0.0 if bend is None else bend)
+    return bend
+
+
+def _cutoff_table(hz_at, count):
+    """count cutoff values (Hz, each held inside CUTOFF_LO..NOISE_TOP) as an LFO table and the scale that plays it."""
+    f = [min(max(hz_at(i), CUTOFF_LO), NOISE_TOP) for i in range(count)]
+    top = max(f)
+    return array.array("h", [int(v / top * 32767) for v in f]), top
+
+
+def sweep_lfo(tone_hz, sweep):
+    """A filter envelope: the cutoff starts at tone x 2^octaves and falls (or rises, octaves below 0) to tone_hz in
+    ms, fast at first (drop_points' curve)."""
+    octaves, ms = sweep.get("octaves", 0), max(sweep.get("ms", 200), 1)
+    if not octaves:
+        return tone_hz
+    key = ("sweep", int(tone_hz), round(octaves, 2), round(ms, 1))
+
+    def build():
+        shape = drop_points(octaves, ms)
+        return _cutoff_table(lambda i: tone_hz * 2 ** (octaves * shape[i] / 32767.0), LFO_POINTS)
+    pts, top = _cached(key, build)
+    return synthio.LFO(waveform=pts, rate=1000.0 / (ms + LEAD_MS), scale=top, offset=0.0, phase_offset=0.0,
+                       once=True, interpolate=True)
+
+
+def wobble_lfo(tone_hz, wobble, step_ms):
+    """A cutoff that moves up and down `octaves` around tone_hz, at a rate in Hz or in time with the beat."""
+    octaves = wobble.get("octaves", 0)
+    if not octaves:
+        return tone_hz
+    key = ("wob", int(tone_hz), round(octaves, 2))
+
+    def build():
+        return _cutoff_table(lambda i: tone_hz * 2 ** (octaves * math.sin(2 * math.pi * i / 32)), 32)
+    pts, top = _cached(key, build)
+    return synthio.LFO(waveform=pts, rate=voicing.wobble_hz(wobble.get("rate", "1/8"), step_ms), scale=top,
+                       offset=0.0, phase_offset=0.0, once=False, interpolate=True)
+
+
 def _lfo(d):
     """A kit LFO dict (kit.notes; its table is already an array('h')) -> synthio.LFO, or a plain number."""
     if d is None or not isinstance(d, dict):
@@ -374,11 +543,13 @@ def make_filter(synth, tone_hz, resonance, mode="LOW_PASS"):
     9 and 10 APIs."""
     if not tone_hz:
         return None
-    hz = min(tone_hz, NOISE_TOP)
-    try:
-        return getattr(synth, _OLD_FILTERS[mode])(hz, resonance)       # CircuitPython 9.x
-    except AttributeError:
-        pass
+    moving = not isinstance(tone_hz, (int, float))       # an LFO (sweep, wobble): only the 10.x Biquad takes one
+    hz = tone_hz if moving else min(tone_hz, NOISE_TOP)
+    if not moving:
+        try:
+            return getattr(synth, _OLD_FILTERS[mode])(hz, resonance)   # CircuitPython 9.x
+        except AttributeError:
+            pass
     try:
         return synthio.Biquad(getattr(synthio.FilterMode, mode), frequency=hz, Q=resonance)   # 10.x
     except (AttributeError, TypeError):
@@ -390,12 +561,19 @@ def noise_band(pitch):
     return min(max(pitch, 30), NOISE_TOP)
 
 
-def _filter_for(synth, wave, pitch, tone_hz, resonance, mode="low"):
+def _filter_for(synth, wave, pitch, tone_hz, resonance, mode="low", cutoff=None):
     """A tone setting is a low-pass (or the sound's filter: high or band, for a synth wave). With the tone off, noise
-    goes through a band at its pitch, so a hat hisses high and a clap sits low. Other waves play as they are."""
+    goes through a band at its pitch, so a hat hisses high and a clap sits low. Other waves play as they are.
+    cutoff: a moving cutoff (sweep_lfo, wobble_lfo) in place of tone_hz; where the box can't move one, the tone."""
+    if tone_hz and cutoff is not None and not isinstance(cutoff, (int, float)):
+        res = resonance if wave == "noise" else min(resonance, SYNTH_RES_MAX)
+        mode_name = "LOW_PASS" if wave == "noise" and mode == "low" else FILTER_MODES.get(mode, "LOW_PASS")
+        f = make_filter(synth, cutoff, res, mode_name)
+        if f is not None:
+            return f
     if tone_hz:
         if wave == "noise":
-            return make_filter(synth, tone_hz, resonance)
+            return make_filter(synth, tone_hz, resonance, FILTER_MODES.get(mode, "LOW_PASS"))
         return make_filter(synth, tone_hz, min(resonance, SYNTH_RES_MAX), FILTER_MODES.get(mode, "LOW_PASS"))
     if wave == "noise":
         return make_filter(synth, noise_band(pitch), resonance, "BAND_PASS")
@@ -404,9 +582,12 @@ def _filter_for(synth, wave, pitch, tone_hz, resonance, mode="low"):
 
 # ---------- one note ----------
 def _voice(synth, wave, pitch, attack_ms, decay_ms, volume, drop=None, tone_hz=0, resonance=NOISE_Q, mode="low",
-           release_ms=None):
-    """One note. release_ms set: a hold note (full level until let go)."""
-    if release_ms is None:
+           release_ms=None, bend=None, filt=None, ring_ratio=0, shared=None):
+    """One note. release_ms set: a hold note (full level until let go). bend (a pitch path) and filt (a filter made
+    once for the hit) are shared by every note of a hit; without them the note makes its own from drop and tone."""
+    if shared is not None:
+        kw = dict(shared)
+    elif release_ms is None:
         kw = dict(envelope=envelope(attack_ms, decay_ms), amplitude=amp_lfo(attack_ms, decay_ms, volume))
     else:
         kw = dict(envelope=hold_envelope(attack_ms, release_ms), amplitude=volume)
@@ -416,12 +597,17 @@ def _voice(synth, wave, pitch, attack_ms, decay_ms, volume, drop=None, tone_hz=0
         kw["ring_frequency"] = RING_HZ
         hz = NOISE_HZ
     else:
-        kw["waveform"] = band_table(wave, pitch) if wave in BAND_WAVES else WAVES.get(wave, WAVES["sine"])
+        kw["waveform"] = wave_table(wave, pitch)
         hz = pitch
-    bend = drop_lfo(drop)
+        if ring_ratio and ring_ratio * pitch < RING_TOP:
+            kw["ring_waveform"] = WAVES["sine"]
+            kw["ring_frequency"] = ring_ratio * pitch
+    if bend is None:
+        bend = drop_lfo(drop)
     if bend is not None:
         kw["bend"] = bend
-    filt = _filter_for(synth, wave, pitch, tone_hz, resonance, mode)
+    if filt is None:
+        filt = _filter_for(synth, wave, pitch, tone_hz, resonance, mode)
     if filt is not None:
         kw["filter"] = filt
     return synthio.Note(hz, **kw)
@@ -469,17 +655,44 @@ def cut_ms(recipe):
     return kitmod.hit_cut_ms(_kit["index"], recipe)
 
 
-def notes_for(recipe, synth):
-    """A list of synthio.Note for one hit of this sound (one per layer, or per kit note)."""
+def _moving_cutoff(recipe, step_ms):
+    tone = recipe.get("tone_hz", 0)
+    if not tone:
+        return None
+    if recipe.get("wobble"):
+        return wobble_lfo(tone, recipe["wobble"], step_ms)
+    if recipe.get("sweep"):
+        return sweep_lfo(tone, recipe["sweep"])
+    return None
+
+
+def notes_for(recipe, synth, step_ms=125.0, glide_from=None):
+    """A list of synthio.Note for one hit of this sound: one per chord note or unison copy, plus its layer (or one per
+    kit note). step_ms: the beat's step, for a wobble in time. glide_from: the Hz of the sound's last note, still
+    sounding, when it glides."""
     wave = recipe["wave"]
     if wave == "clip":
         return []                      # clips play through the mixer, not the synth (engine handles them)
     if wave == "kit":
         return kit_notes(recipe, synth)
     held = recipe.get("release_ms", 150) if recipe.get("hold") else None
-    out = [_voice(synth, wave, recipe["pitch"], recipe["attack_ms"], recipe["decay_ms"], recipe["volume"],
-                  recipe.get("drop"), recipe.get("tone_hz", 0), recipe.get("resonance", 0.7),
-                  recipe.get("filter", "low"), held)]
+    pitch = recipe["pitch"]
+    parts = voicing.spread(recipe) if wave != "noise" else [(0, 0.0)]
+    volume = recipe["volume"] / len(parts)
+    bend = pitch_path(recipe, pitch, glide_from)
+    filt = _filter_for(synth, wave, pitch, recipe.get("tone_hz", 0), recipe.get("resonance", 0.7),
+                       recipe.get("filter", "low"), _moving_cutoff(recipe, step_ms))
+    ring = recipe.get("ring_ratio") or 0
+    if held is None:
+        shared = {"envelope": envelope(recipe["attack_ms"], recipe["decay_ms"]),
+                  "amplitude": amp_lfo(recipe["attack_ms"], recipe["decay_ms"], volume)}
+    else:
+        shared = {"envelope": hold_envelope(recipe["attack_ms"], held), "amplitude": volume}
+    out = []
+    for semis, cents in parts:
+        p = pitch * 2 ** (semis / 12.0 + cents / 1200.0) if (semis or cents) else pitch
+        out.append(_voice(synth, wave, p, recipe["attack_ms"], recipe["decay_ms"], volume, None, 0, NOISE_Q, "low",
+                          held, bend, filt, ring, shared))
     layer = recipe.get("layer")
     if layer:
         out.append(_voice(synth, layer["wave"], layer_pitch(recipe, layer), 1, layer["decay_ms"], layer["volume"],

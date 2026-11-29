@@ -17,5 +17,7 @@ export function hitOf(heard: Heard, pageMs: number, clips: Record<string, Uint8A
     dirt: { drive: drive ?? 0, crush: crush ?? 0 },
     clip: clip ? clips[clip] : undefined,
     pad: typeof heard.pad === 'number' ? heard.pad : undefined,
+    pitched: heard.pitched === true,
+    stepMs: typeof heard.step_ms === 'number' && heard.step_ms > 0 ? heard.step_ms : undefined,
   };
 }

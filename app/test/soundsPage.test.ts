@@ -35,7 +35,7 @@ describe('the Sounds page: presets', () => {
 
   it('remakes a sound from a preset and keeps its note', () => {
     const made = fromPreset(lead, 'pluck');
-    expect(made).toMatchObject({ wave: 'saw', like: 'pluck', note: 'A4', pitch: 440, tone_hz: 1800 });
+    expect(made).toMatchObject({ wave: 'saw', like: 'pluck', note: 'A4', pitch: 440, tone_hz: 600 });
     const noNote = fromPreset({ wave: 'sine', pitch: 98, decay_ms: 200, volume: 0.8 }, 'bell');
     expect(noNote).toMatchObject({ pitch: 98, like: 'bell' });
     expect(noNote?.note).toBeUndefined();

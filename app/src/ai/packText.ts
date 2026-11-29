@@ -226,14 +226,15 @@ export function kindRules(kind: AskKind, kitNames: readonly string[] = [], book?
     ' - sound: a name from the Sounds line to change that sound. A new short name (lowercase letters, digits and _) makes a new sound, and a new sound needs "like". "n*" changes every sound whose name starts with n.\n' +
     ` - like: start the sound again from a preset. Exactly one of: ${presets.join(', ')}. Leave it out to keep the sound as it is and only change what you write.\n` +
     kitRule +
-    ' - note: a note name like "C3", "F#2" or "Bb4" (C4 is middle C). Lower or higher means a new note: the "Each sound" line has each note now. Never a number.\n' +
+    ' - note: a note name like "C3", "F#2" or "Bb4" (C4 is middle C). The "Each sound" line has each note now. Never a number. For an octave lower or higher, use the octave move.\n' +
     ` - moves: {"MOVE": steps} with MOVE one of ${moves.join(', ')}. Steps are whole numbers from ${MOVE_MIN} to ${MOVE_MAX}, counted from how the sound is now: 1 is a little, 3 is a lot.\n` +
     ' - hold: true keeps it playing while the pad is held, false plays it once.\n' +
     ' - filter: "low" (normal), "high" (no bass, thin) or "band" (narrow, like a phone).\n' +
-    ' - volume: 0 to 1, only when they ask for louder or quieter.\n' +
+    ` - chord: one hit plays a chord on the note. One of: 5, maj, min, sus4, maj7, min7, min9. Only when they ask for chords.\n` +
+
     ' - pad: 1 to 16 puts the sound on that pad (pad 1 is bottom left).\n' +
     '3. Change the sound they name. Make a new sound only when they ask for one, and put it on a pad.\n' +
-    '4. Never make up a preset, move, kit or sound name. If the box can\'t do it (wobble, vibrato, slides, real instruments), say so in your sentence and pick the nearest change.\n' +
+    '4. Never make up a preset, move, kit or sound name. If the box can\'t do it (real instruments, a real voice), say so in your sentence and pick the nearest change.\n' +
     '5. Tempo, swing and effects are not in this answer: tell them where to set them (the Beat page, or Controls then Effects).\n\n' +
     soundBookText(book)
   );
