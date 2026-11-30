@@ -58,6 +58,19 @@ the back of the case.
 A 4-color replica of the finished box for show: `313box_replica_4c_project.3mf` (A1 project), `313box_replica_4c_v2.3mf`,
 `313box_p5_replica_v4.3mf`, and one STL per color in `stl/` (red, black, yellow, slate).
 
+## batch/ (many cases at once)
+
+Full plates for an A1 with the AMS lite. Load Bambu PETG Basic Black in AMS slot 1 and Gray in slot 2, open a
+project and print. Built by `tools/make_batch_projects.py --slice` from the single-case projects.
+
+| File | Plate | Time |
+|---|---|---|
+| `313box_batch_top_shells_x3_A1.3mf` | 3 top shells (313 mark) + 3 screen rests | about 6 h 5 min, 151 g black, 3 g gray |
+| `313box_batch_bottom_shells_x3_A1.3mf` | 3 bottom shells with lip and back logo + 3 speaker bars | about 5 h 53 min, 198 g black, 2 g gray |
+| `313box_batch_knobs_x32_A1.3mf` | 32 knobs with pointers (10 cases + 2 spares) | about 2 h 54 min, 1 g black, 44 g gray |
+
+Ten cases: the top and bottom plates 4 times each (12 of each), the knob plate once. About 50 h in all.
+
 ## Fonts (macOS only)
 
 The tools read fonts from macOS system paths: `tools/make_top_shell.py` uses
