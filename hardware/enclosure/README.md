@@ -80,5 +80,6 @@ in each script at a copy of the same font, or the mark will not match `mark-spec
 
 ## Source
 
-These were generated from the P5 board outline by scripts that no longer exist. Edit the STLs/3MFs directly, or
-rebuild the generator from `313box_p5_shell.stl` if the shell needs real changes.
+The original bottom shell and small-parts models start from the files in `p5-shell/`. The tools in `tools/` build
+the deeper and branded bottom variants from that shell. Follow the [top shell rebuild instructions](top-shell/README.md#rebuild)
+for the lid, fit coupon, cap geometry, print projects and renders.
