@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build full-plate A1 + AMS lite projects for printing many cases: open one, hit print.
+"""Build full-plate A1 + AMS lite projects after the single-case fit check.
 
 Three projects, each one plate packed as full as the 256 x 256 mm bed allows:
 
@@ -27,16 +27,18 @@ import subprocess
 import sys
 import zipfile
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 import numpy as np
 import trimesh
+
+from make_a1_project import BAMBU
 
 HERE = Path(__file__).resolve().parent
 ENCLOSURE = HERE.parent
 COLOR = ENCLOSURE / "top-shell" / "color"
 LIP = ENCLOSURE / "bottom-lip"
 OUT = ENCLOSURE / "batch"
-BAMBU = Path("/Applications/BambuStudio.app/Contents/MacOS/BambuStudio")
 BED = 256.0
 BLACK, GRAY = 1, 2
 COLOURS = {1: "#1B1B1B", 2: "#8E9089", 3: "#1B1B1B", 4: "#8E9089"}
@@ -148,7 +150,6 @@ def write(objects, template, out, name, tower_xy):
                       + '  <plate>\n    <metadata key="plater_id" value="1"/>\n    <metadata key="plater_name" value=""/>\n'
                       '    <metadata key="locked" value="false"/>\n    <metadata key="filament_map_mode" value="Auto For Flush"/>\n'
                       + "".join(plate) + "  </plate>\n</config>\n")
-    OUT.mkdir(exist_ok=True)
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
         for f, data in statics.items():
             z.writestr(f, data)
@@ -163,7 +164,7 @@ def three_up(big, small, gap=3.0, edge=1.5):
     """Two big parts turned 90 degrees along the back, one square-on at the front left; the small parts and the
     prime tower share the front right corner. Returns (objects, tower box, tower xy)."""
     w90, d90 = footprint(big, 90)
-    w0, d0 = footprint(big, 0)
+    w0, d0 = footprint(big)
     y_back = BED - edge - d90
     if y_back - gap < edge + d0:
         sys.exit("three of these do not fit on one plate")
@@ -171,7 +172,7 @@ def three_up(big, small, gap=3.0, edge=1.5):
     # front-right corner, right of the front part: the small parts stand along the right edge, the prime tower
     # between them and the front part, with the whole depth up to the back row to grow into
     x_free, y_top = edge + w0 + gap, y_back - gap
-    sw, sd = footprint(small, 0)
+    sw, _ = footprint(small)
     for i in range(3):
         objects.append(place(small, 0, BED - edge - (i + 1) * sw - i * gap, edge))
     tower = (x_free + 3, edge + 3)
@@ -179,43 +180,51 @@ def three_up(big, small, gap=3.0, edge=1.5):
     return objects, tower_box, tower
 
 
-def knob_plate(sets=8, gap=4.0, edge=1.5):
-    w, d = footprint(KNOBS_LOADED, 0)
+def knob_plate(knobs, sets=8, gap=4.0, edge=1.5):
+    w, d = footprint(knobs)
     objects = []
     for i in range(sets):
         col, row = divmod(i, 4)
-        objects.append(place(KNOBS_LOADED, 0, edge + col * (w + gap), BED - edge - (row + 1) * d - row * gap))
+        objects.append(place(knobs, 0, edge + col * (w + gap), BED - edge - (row + 1) * d - row * gap))
     tower = (edge + 3, edge + 3)
     return objects, (0, 0, tower[0] + 38, tower[1] + 80), tower
 
 
 def main():
-    global KNOBS_LOADED
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--slice", action="store_true")
     args = ap.parse_args()
-    KNOBS_LOADED = load(KNOBS)
+    if args.slice and not BAMBU.is_file():
+        ap.error(f"Bambu Studio not found at {BAMBU}")
     jobs = [
         ("313box_batch_top_shells_x3_A1.3mf", ENCLOSURE / "top-shell" / "313box_p5_top_shell_color_A1_project.3mf",
          three_up(load(TOP_SET), load(SCREEN_REST))),
         ("313box_batch_bottom_shells_x3_A1.3mf", LIP / "313box_p5_shell_deep35_logo_lip_A1_project.3mf",
          three_up(load(BOTTOM_SET), load(SPEAKER_BAR))),
         ("313box_batch_knobs_x32_A1.3mf", ENCLOSURE / "top-shell" / "313box_p5_small_parts_color_A1_project.3mf",
-         knob_plate()),
+         knob_plate(load(KNOBS))),
     ]
+    OUT.mkdir(exist_ok=True)
     for out_name, template, (objects, tower_box, tower_xy) in jobs:
         check(objects, tower_box)
-        out = OUT / out_name
-        write(objects, template, out, out_name.replace("_A1.3mf", ""), tower_xy)
+        with TemporaryDirectory(dir=OUT) as staging:
+            raw = Path(staging) / out_name
+            write(objects, template, raw, raw.stem.removesuffix("_A1"), tower_xy)
+            result = raw
+            if args.slice:
+                sliced = raw.with_name(raw.stem + ".sliced.3mf")
+                completed = subprocess.run(
+                    [str(BAMBU), "--slice", "0", "--export-3mf", str(sliced), str(raw)],
+                    capture_output=True,
+                    text=True,
+                )
+                if completed.returncode != 0 or not sliced.is_file():
+                    print(completed.stdout[-3000:], completed.stderr[-3000:], sep="\n")
+                    sys.exit(f"Bambu Studio CLI failed on {out_name} (exit {completed.returncode})")
+                result = sliced
+            result.replace(OUT / out_name)
         if args.slice:
-            sliced = out.with_name(out.stem + ".sliced.3mf")
-            r = subprocess.run([str(BAMBU), "--slice", "0", "--export-3mf", str(sliced.resolve()), str(out.resolve())],
-                               capture_output=True, text=True)
-            if r.returncode != 0 or not sliced.exists():
-                print(r.stdout[-3000:], r.stderr[-3000:], sep="\n")
-                sys.exit(f"Bambu Studio CLI failed on {out.name} (exit {r.returncode})")
-            sliced.replace(out)
-            print(f"sliced {out.name}")
+            print(f"sliced {out_name}")
 
 
 if __name__ == "__main__":
