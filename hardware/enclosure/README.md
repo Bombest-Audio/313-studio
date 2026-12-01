@@ -61,9 +61,10 @@ A 4-color replica of the finished box for show: `313box_replica_4c_project.3mf` 
 ## batch/ (many cases at once)
 
 Print and assemble one box first. Check the lid fit, button travel and speaker clamp before using the batch plates.
-For the batch plates, load Bambu PETG Basic Black in AMS lite slot 1 and Gray in slot 2, then confirm the
-filament mapping in Bambu Studio. Rebuild the plates from the single-case projects with
-`python3 tools/make_batch_projects.py --slice` from this directory.
+Load Bambu PETG Basic Black in AMS lite slot 1. The top and knob plates also use Gray in slot 2.
+Confirm the filament mapping in Bambu Studio. To rebuild, install the enclosure Python dependencies
+listed under [FlashForge single-case plates](#flashforge-single-case-plates), then run
+`python3 tools/make_plain_bottom.py` followed by `python3 tools/make_batch_projects.py --slice` from this directory.
 
 | File | Plate | Time |
 |---|---|---|
@@ -72,7 +73,7 @@ filament mapping in Bambu Studio. Rebuild the plates from the single-case projec
 | `313box_batch_knobs_x32_A1.3mf` | 32 knobs with pointers (10 cases + 2 spare knobs) | about 2 h 54 min, 1 g black, 44 g gray |
 
 For ten cases on the Bambu A1, run each shell plate four times (12 tops and 12 bottoms) and the knob plate once.
-Allow about 51 hours of printer time.
+Allow about 50 hours of printer time.
 
 ### FlashForge single-case plates
 

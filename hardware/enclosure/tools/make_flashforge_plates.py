@@ -8,8 +8,7 @@ from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
 import trimesh
 
-from add_back_logo import plain_back
-from make_shoulders_under_shell import build as build_bottom
+from make_plain_bottom import build_plain_bottom
 from make_top_shell import for_print
 
 ENCLOSURE = Path(__file__).resolve().parents[1]
@@ -36,18 +35,13 @@ def main():
     args = parser.parse_args()
 
     top = ENCLOSURE / "top-shell"
-    bottom = plain_back(
-        ENCLOSURE / "p5-shell" / "313box_p5_shell_deep35.stl",
-        no_batteries=True,
-        no_sensor_posts=True,
-    )
     plates = {
         "1_top_plate_x1.stl": plate(
             trimesh.load_mesh(top / "313box_p5_top_shell.stl"),
             trimesh.load_mesh(top / "color" / "313box_p5_top_shell_screen_rest.stl"),
         ),
         "2_bottom_plate_x1.stl": plate(
-            build_bottom(bottom, with_tabs=False),
+            build_plain_bottom(),
             trimesh.load_mesh(ENCLOSURE / "bottom-lip" / "313box_p5_shell_deep35_logo_lip_speaker_bar.stl"),
         ),
     }

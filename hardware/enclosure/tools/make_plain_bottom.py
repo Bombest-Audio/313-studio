@@ -1,36 +1,33 @@
 #!/usr/bin/env python3
-"""The bottom shell with a lip and a plain back: no logo, no company name (D-Hack boxes carry none).
+"""Build the plain-back bottom shell with the standard lid lip and speaker mount."""
 
-Takes the deep shell with the back logo and its inlay, joins them so the back is flat and solid, then adds the same lip
-as make_shoulders_under_shell.py. Writes bottom-lip/313box_p5_shell_deep35_plain_lip.stl, one black part. The speaker bar
-is the same as bottom-lip/..._logo_lip_speaker_bar.stl.
-
-Usage (from hardware/enclosure): python3 tools/make_plain_bottom.py
-"""
-import sys
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 import trimesh
 
-HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE))
-import make_shoulders_under_shell as M  # noqa: E402
+from add_back_logo import plain_back
+from make_shoulders_under_shell import build
 
-ENCLOSURE = HERE.parent
+ENCLOSURE = Path(__file__).resolve().parents[1]
+DEEP_SHELL = ENCLOSURE / "p5-shell" / "313box_p5_shell_deep35.stl"
+PLAIN_BOTTOM = ENCLOSURE / "bottom-lip" / "313box_p5_shell_deep35_plain_lip.stl"
+
+
+def build_plain_bottom():
+    shell = plain_back(DEEP_SHELL, no_batteries=True, no_sensor_posts=True)
+    return build(shell, with_tabs=False)
 
 
 def main():
-    shell = trimesh.load(ENCLOSURE / "p5-shell" / "313box_p5_shell_deep35_logo.stl", force="mesh")
-    inlay = trimesh.load(ENCLOSURE / "p5-shell" / "313box_p5_shell_deep35_logo_inlay.stl", force="mesh")
-    blank = trimesh.boolean.union([shell, inlay], engine="manifold")
-    if not blank.is_watertight:
-        sys.exit("shell plus inlay is not watertight")
-    out = M.build(blank, with_tabs=False)
-    if not out.is_watertight:
-        sys.exit("plain bottom shell is not watertight")
-    path = ENCLOSURE / "bottom-lip" / "313box_p5_shell_deep35_plain_lip.stl"
-    out.export(path)
-    print(f"{path.name}: {out.extents.round(1).tolist()} mm")
+    with TemporaryDirectory(dir=PLAIN_BOTTOM.parent) as staging:
+        stl = Path(staging) / PLAIN_BOTTOM.name
+        build_plain_bottom().export(stl)
+        mesh = trimesh.load_mesh(stl)
+        if not mesh.is_volume:
+            raise SystemExit("Plain bottom shell needs a watertight mesh with consistent winding")
+        stl.replace(PLAIN_BOTTOM)
+    print(f"{PLAIN_BOTTOM.name}: {mesh.extents.round(1).tolist()} mm")
 
 
 if __name__ == "__main__":
