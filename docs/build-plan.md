@@ -38,7 +38,7 @@ test on a real box with a real A4K Chromebook.
 ## Dry run + freeze: Nov 30-Dec 3
 - [ ] 2-3 teens or mentors run the missions cold; fix what they trip on
 - [ ] Code freeze Dec 3; make the event firmware release from the freeze commit (`firmware/cpfork/release.sh`) and
-  flash it on all 20 boxes: box 1 plus 19 new PCBs (`docs/flashing.md`); set A4K Chromebook policies; install the PWA
+  flash it on all 20 boxes, all on the PCB (`docs/flashing.md`); set A4K Chromebook policies; install the PWA
 
 ## Cut order if a week slips
 Add-ons panel -> MIDI -> Describe a sound -> virtual box. Mentors cover each in code on the day.

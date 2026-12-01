@@ -3,10 +3,10 @@
 This is the runbook for putting the event firmware on the boards for the 313 Boxes. Read it once, top to bottom,
 before you flash the first board.
 
-The event has **20 boxes**: box 1 (serial `313-001`, a Waveshare RP2350-Plus) and **19 new boxes** on the green PCB.
-The new PCBs come without a board. Each one takes a Raspberry Pi Pico 2 or Pico 2 W, which plugs into the two long
+The event has **20 boxes**, all on the green PCB. Box `313-001` is already assembled. The other **19** still need a
+board. The PCBs come without one. Each one takes a Raspberry Pi Pico 2 or Pico 2 W, which plugs into the two long
 sockets on the back. Those sockets are not in the JLC assembly files and must be fitted separately. You can flash the
-Pico boards now, bare, before the PCBs arrive.
+Pico boards bare, before they go into a PCB.
 
 ## 1. What you need
 
@@ -14,7 +14,6 @@ Pico boards now, bare, before the PCBs arrive.
   for a Mac only.
 - **A USB-A to micro-USB cable that carries data**, for the Pico 2 and Pico 2 W. Many micro-USB cables only charge.
   Those never show a drive. Test your cable on the first board and keep the one that works.
-- **A USB-C cable**, only for box 1 (the RP2350-Plus).
 - **Male pin headers, a soldering iron and solder**, only for a board that came without headers. Solder two
   1x20 rows, short pins on the board side, long pins pointing down (the side with no chips). The board goes into
   sockets on the PCB, so the headers must be straight. Push them into a spare socket or a breadboard while you solder.
@@ -35,7 +34,6 @@ Look at the big chip in the middle of the board. It must say **RP2350**.
 | --- | --- | --- |
 | Raspberry Pi Pico 2 | `Pico 2`, chip `RP2350` | `313box-<sha12>-cp10.3.2-waveshare_rp2350_plus.uf2` |
 | Raspberry Pi Pico 2 W | `Pico 2 W`, chip `RP2350`, plus a silver metal can (the radio) | `313box-<sha12>-cp10.3.2-raspberry_pi_pico2_w.uf2` |
-| Waveshare RP2350-Plus (box 1 only) | `RP2350-Plus`, USB-C plug | `313box-<sha12>-cp10.3.2-waveshare_rp2350_plus.uf2` |
 
 `<sha12>` is the 12-character code of the release. Every file in one release has the same code. Use one release
 for every board.
@@ -111,7 +109,7 @@ For a board flashed by hand, use `firmware/tools/box_check.py` and the Studio ch
 Put a small sticker on the back of each board (the side with no chips), clear of the pins. Write two things:
 
 - the board type: `P2` for Pico 2, `P2W` for Pico 2 W;
-- the box serial it will become: `313-002` up to `313-020`. Box 1 is already `313-001`.
+- the box serial it will become: `313-002` up to `313-020`. `313-001` is already taken by the first assembled box.
 
 Example: `P2W 313-007`. Give each board the next free number, and never use a number twice. The number on the
 sticker must match the row in the tracker. It is also the number Thomas burns into the chip later, and that
