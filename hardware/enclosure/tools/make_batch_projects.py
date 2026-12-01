@@ -4,7 +4,7 @@
 Three projects, each one plate packed as full as the 256 x 256 mm bed allows:
 
   batch/313box_batch_top_shells_x3_A1.3mf     3 top shells (new 313 mark) + 3 screen rests
-  batch/313box_batch_bottom_shells_x3_A1.3mf  3 bottom shells with the lip and back logo + 3 speaker bars
+  batch/313box_batch_bottom_shells_x3_A1.3mf  3 bottom shells with the lip and a plain back (no logo) + 3 speaker bars
   batch/313box_batch_knobs_x32_A1.3mf         32 knobs with their pointers (10 cases + 2 spares)
 
 Ten cases: print the top and bottom plates 4 times each (12 of each, 2 spares) and the knob plate once.
@@ -47,7 +47,7 @@ FLUSH = {(1, 2): 450, (2, 1): 200}  # mm3; black to gray needs the most
 TOP_SET = [(COLOR / "313box_p5_top_shell_shell.stl", BLACK), (COLOR / "313box_p5_top_shell_pads.stl", BLACK),
            (COLOR / "313box_p5_top_shell_keys.stl", BLACK), (COLOR / "313box_p5_top_shell_highlight.stl", GRAY)]
 SCREEN_REST = [(COLOR / "313box_p5_top_shell_screen_rest.stl", BLACK)]
-BOTTOM_SET = [(LIP / "313box_p5_shell_deep35_logo_lip.stl", BLACK), (LIP / "313box_p5_shell_deep35_logo_lip_inlay.stl", GRAY)]
+BOTTOM_SET = [(LIP / "313box_p5_shell_deep35_plain_lip.stl", BLACK)]  # plain back, from make_plain_bottom.py
 SPEAKER_BAR = [(LIP / "313box_p5_shell_deep35_logo_lip_speaker_bar.stl", BLACK)]
 KNOBS = [(COLOR / "313box_p5_small_parts_knobs.stl", GRAY), (COLOR / "313box_p5_small_parts_pointers.stl", BLACK)]
 

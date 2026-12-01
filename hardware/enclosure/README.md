@@ -68,7 +68,7 @@ filament mapping in Bambu Studio. Rebuild the plates from the single-case projec
 | File | Plate | Time |
 |---|---|---|
 | `313box_batch_top_shells_x3_A1.3mf` | 3 top shells (313 mark) + 3 screen rests | about 6 h 5 min, 151 g black, 3 g gray |
-| `313box_batch_bottom_shells_x3_A1.3mf` | 3 bottom shells with lip and back logo + 3 speaker bars | about 5 h 53 min, 198 g black, 2 g gray |
+| `313box_batch_bottom_shells_x3_A1.3mf` | 3 bottom shells with lip and a plain back (no logo, from `tools/make_plain_bottom.py`) + 3 speaker bars | about 5 h 38 min, 199 g black, no gray |
 | `313box_batch_knobs_x32_A1.3mf` | 32 knobs with pointers (10 cases + 2 spare knobs) | about 2 h 54 min, 1 g black, 44 g gray |
 
 FlashForge (FlashPrint): `batch/313box_flashforge_stl.zip` has one plate STL each for the top and the bottom, one colour, plain back (no logo), 150 x 150 mm bed. See `batch/flashforge/READ-ME.txt`.
