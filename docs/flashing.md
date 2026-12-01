@@ -3,10 +3,10 @@
 This is the runbook for putting the event firmware on the boards for the 313 Boxes. Read it once, top to bottom,
 before you flash the first board.
 
-The event has **20 boxes**, all on the green PCB. Box `313-001` is already assembled. The other **19** still need a
-board. The PCBs come without one. Each one takes a Raspberry Pi Pico 2 or Pico 2 W, which plugs into the two long
-sockets on the back. Those sockets are not in the JLC assembly files and must be fitted separately. You can flash the
-Pico boards bare, before they go into a PCB.
+The event has **20 boxes** on the green PCB. Box `313-001` is already assembled. The other **19** still need a
+Raspberry Pi Pico 2 or Pico 2 W. It plugs into two long sockets on the back of the PCB. Fit those sockets
+separately from the JLC assembly. You can flash the Pico boards before installing them. Thomas will update
+the assembled `313-001` using the [finished-box steps](#for-thomas-release-and-serial-numbers).
 
 ## 1. What you need
 
@@ -60,8 +60,8 @@ python3 firmware/tools/flash_box.py <release-dir> <saved-lib> --board pico2 --ba
 ```
 
 - `<release-dir>` is the release folder. `<saved-lib>` is the saved `lib` folder.
-- `--board` says which board is plugged in: `pico2`, `pico2w` or `plus`. The tool then picks the right file from
-  section 2. BOOTSEL identifies the chip family only. Read the model printed on the board before choosing.
+- Choose `--board pico2` for a Pico 2 or `--board pico2w` for a Pico 2 W. The tool picks the corresponding
+  release file from section 2. BOOTSEL identifies the chip family only. Read the model printed on the board before choosing.
 - `--bare` is for a board that is not in a PCB yet. It skips the button, knob, screen and sound checks, and it does
   **not** burn a serial number when you include `--no-serial`. Keep that flag on every bare-board run.
 - Add `--dry-run` the first time. It shows every step and writes nothing.
@@ -168,8 +168,9 @@ These steps stay on Thomas's Mac. The runbook above does not need them.
 - **Save the libraries** once, with internet: flash one board by hand (section 5, steps 1 to 4), then run
   `pip install circup` and `circup install -r firmware/requirements.txt` with its `CIRCUITPY` drive open. Copy that
   `lib` folder off and delete `box` from the copy. Keep every library, the sensor ones too.
-- **Burn serial numbers** on each finished box before it is assigned to students. The full `flash_box.py` run
-  replaces project and code files, so back them up first if the box has been used. The tool writes the serial
+- **Update `313-001` and burn serial numbers** on the finished boxes before assigning them to students. Use the
+  full Mac tool with the matching `--board` option and enter `1` when it asks for the number of the assembled box.
+  The full run replaces project and code files. Back those up first on `313-001` and any other box that has been used. The tool writes the serial
   (`313-007` for box 7) into the chip's one-time memory. **It can never be changed or erased.** It checks the number
   against `box-log.csv` and refuses a number already used by another board. Keep that log. A box that already has
   the right number is not burned again.
