@@ -21,15 +21,11 @@ from test_flash_box import DRIVE_FILES, LIB_FILES, NAME, VERSION, manifest_text,
 PLUS, PICO2W = "waveshare_rp2350_plus", "raspberry_pi_pico2_w"
 WHEN = datetime.datetime(2026, 11, 29, 22, 1)
 
-# The first 62 bytes of the boot sector the fork's own f_mkfs writes at sector 63 for each drive size (run on the host
-# with fatfs_check's config on 2026-12-01), with the volume serial (bytes 39-42) set to zero. The builder must match.
-MKFS_VBR = {
-    PLUS: "ebfe904d53444f53352e300002020100010002c117f809003f00ff003f0000000000000080002900000000"
-          "4e4f204e414d45202020204641542020202020",
-    PICO2W: "ebfe904d53444f53352e300002020100010002b913f808003f00ff003f0000000000000080002900000000"
-            "4e4f204e414d45202020204641542020202020",
-}
-MKFS_PARTITION = {PLUS: "0001010001fe3f003f000000c1170000", PICO2W: "0001010001fe3f003f000000b9130000"}
+# The first 62 bytes of the boot sector CircuitPython wrote on a real Waveshare RP2350-Plus (drive area erased, board
+# booted, flash read back with picotool, 2026-12-01), with the volume serial (bytes 39-42) set to zero. No MBR: the
+# volume starts at sector 0. The builder must match. The Pico 2 W has no measurement yet; see test_pico2w_boot_sector.
+BOARD_VBR_PLUS = ("ebfe904d53444f53352e3000020201000100020018f80a003f00ff00010000000000000080002900000000"
+                  "4e4f204e414d45202020204641542020202020")
 
 
 def rp2350_uf2(size: int, start: int = 0x10000000) -> bytes:
@@ -130,21 +126,25 @@ class Layout(unittest.TestCase):
         with self.assertRaises(BuildError):
             full_uf2.drive_area("raspberry_pi_pico")
 
-    def test_geometry_is_what_f_mkfs_picks(self):
-        self.assertEqual(full_uf2.geometry(6081)["fat_sectors"], 9)
-        self.assertEqual(full_uf2.geometry(6081)["clusters"], 3019)
-        self.assertEqual(full_uf2.geometry(5049)["fat_sectors"], 8)
-        self.assertEqual(full_uf2.geometry(5049)["clusters"], 2504)
+    def test_geometry_is_what_circuitpython_picks(self):
+        self.assertEqual(full_uf2.geometry(6144)["fat_sectors"], 10)
+        self.assertEqual(full_uf2.geometry(6144)["per_cluster"], 2)
+        self.assertEqual(full_uf2.geometry(5112)["fat_sectors"], 8)
 
-    def test_boot_sectors_match_f_mkfs_except_the_serial(self):
-        for board in (PLUS, PICO2W):
-            sectors = full_uf2.drive_area(board)[1] // 512
-            image, _ = full_uf2.build_image({"a.txt": b"x"}, sectors, WHEN, 0x12345678)
-            self.assertEqual(image[446:462].hex(), MKFS_PARTITION[board])
-            vbr = bytearray(image[63 * 512:63 * 512 + 62])
-            self.assertEqual(vbr[39:43], struct.pack("<I", 0x12345678))
-            vbr[39:43] = bytes(4)
-            self.assertEqual(vbr.hex(), MKFS_VBR[board])
+    def test_plus_boot_sector_matches_the_real_board_except_the_serial(self):
+        sectors = full_uf2.drive_area(PLUS)[1] // 512
+        image, _ = full_uf2.build_image({"a.txt": b"x"}, sectors, WHEN, 0x12345678)
+        vbr = bytearray(image[:62])
+        self.assertEqual(vbr[39:43], struct.pack("<I", 0x12345678))
+        vbr[39:43] = bytes(4)
+        self.assertEqual(vbr.hex(), BOARD_VBR_PLUS)
+        self.assertEqual(image[510:512], b"\x55\xaa")
+
+    def test_pico2w_boot_sector_has_the_plus_shape_for_its_size(self):
+        sectors = full_uf2.drive_area(PICO2W)[1] // 512
+        image, _ = full_uf2.build_image({"a.txt": b"x"}, sectors, WHEN, 1)
+        bps, spc, rsv, nfat, nroot, tot16, media, fatsz, _spt, _heads, hidden = struct.unpack_from("<HBHBHHBHHHI", image, 11)
+        self.assertEqual((bps, spc, rsv, nfat, nroot, tot16, media, fatsz, hidden), (512, 2, 1, 1, 512, sectors, 0xF8, 8, 1))
 
 
 class TheImage(unittest.TestCase):

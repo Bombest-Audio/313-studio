@@ -10,11 +10,11 @@
     313box-<sha12>-cp<ver>-<board>-full.json   what the web flasher reads: sha256, size, board, commit, ranges
     index.json                                 the boards in this folder, for the web flasher
 
-The drive image is laid out the way CircuitPython's own f_mkfs lays out a fresh CIRCUITPY drive (lib/oofatfs/ff.c
-in the fork, called from supervisor/shared/filesystem.c without FM_SFD): an MBR with one FAT12 partition at sector 63,
-1 reserved sector, 1 FAT, 512 root entries, 2 sectors per cluster. The boot sectors match f_mkfs byte for byte except
-the volume serial. CircuitPython mounts it as it is and never formats it again (fatfs_check/ proves this with the
-fork's FatFs code). Where the drive sits in flash comes from the fork:
+The drive image is laid out the way CircuitPython formats a blank CIRCUITPY drive on the board. Measured on a real
+RP2350-Plus (erase the drive area, boot, read the flash back): no MBR, one FAT12 volume starting at sector 0 and
+spanning the whole drive, 1 reserved sector, 1 FAT, 512 root entries, 2 sectors per cluster, hidden sectors 1. The boot
+sector matches that dump byte for byte except the volume serial. An MBR plus a partition at sector 63 (what a host
+build of f_mkfs writes) mounts on a host but CircuitPython on the board rejects it and formats the drive. Where the drive sits in flash comes from the fork:
 ports/raspberrypi/mpconfigport.h puts it at CIRCUITPY_FIRMWARE_SIZE + 4 KiB (the NVM sector) and it runs to the end
 of the flash chip (supervisor/internal_flash.c). Both boards have a 4 MiB W25Q32 (EXTERNAL_FLASH_DEVICES).
 
@@ -174,23 +174,14 @@ class Node:
         self.cluster = 0
 
 
-VOLUME_START = 63                      # f_mkfs without FM_SFD: b_vol = 63
-
-
-def mbr(volume_sectors: int, system: int = 0x01) -> bytes:
-    """The partition table f_mkfs writes for a new single partition (system 0x01: FAT12)."""
-    out = bytearray(SECTOR)
-    cylinder = (VOLUME_START + volume_sectors) // (63 * 255)
-    out[446:462] = struct.pack("<BBBBBBBBII", 0, 1, 1, 0, system, 254, ((cylinder >> 2) & 0xC0) | 63,
-                               cylinder & 0xFF, VOLUME_START, volume_sectors)
-    out[510:512] = b"\x55\xAA"
-    return bytes(out)
+VOLUME_START = 0                       # measured on a board: the volume starts at the first drive sector
+HIDDEN_SECTORS = 1                     # measured: the boot sector of a drive CircuitPython formatted says 1
 
 
 def build_image(files: dict[str, bytes], device_sectors: int, when: datetime.datetime, serial: int,
                 label: str = "CIRCUITPY") -> tuple[bytes, int]:
-    """A drive image of device_sectors holding files (path -> bytes, '/' separated): MBR, then a FAT12 volume at
-    sector 63. Returns (image, bytes in use from the start). Everything after the used length is zero in the image
+    """A drive image of device_sectors holding files (path -> bytes, '/' separated): one FAT12 volume
+    from sector 0. Returns (image, bytes in use from the start). Everything after the used length is zero in the image
     and may be left out of flash."""
     total_sectors = device_sectors - VOLUME_START
     geo = geometry(total_sectors)
@@ -288,7 +279,7 @@ def build_image(files: dict[str, bytes], device_sectors: int, when: datetime.dat
     boot = bytearray(SECTOR)
     boot[0:11] = b"\xEB\xFE\x90MSDOS5.0"
     struct.pack_into("<HBHBHHBHHHII", boot, 11, SECTOR, geo["per_cluster"], 1, 1, geo["root_entries"],
-                     total_sectors, 0xF8, geo["fat_sectors"], 63, 255, VOLUME_START, 0)
+                     total_sectors, 0xF8, geo["fat_sectors"], 63, 255, HIDDEN_SECTORS, 0)
     struct.pack_into("<BBBI11s8s", boot, 36, 0x80, 0, 0x29, serial & 0xFFFFFFFF, b"NO NAME    ", b"FAT     ")
     boot[510:512] = b"\x55\xAA"
 
@@ -301,7 +292,7 @@ def build_image(files: dict[str, bytes], device_sectors: int, when: datetime.dat
 
     head = bytes(boot) + bytes(fat_raw) + root_raw.ljust(geo["root_entries"] * 32, b"\0")
     assert len(head) == geo["data_start"] * SECTOR
-    image = mbr(total_sectors) + bytes((VOLUME_START - 1) * SECTOR) + head + bytes(data)
+    image = head + bytes(data)
     used = len(image)
     return image.ljust(device_sectors * SECTOR, b"\0"), used
 
