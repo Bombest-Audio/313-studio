@@ -71,10 +71,19 @@ filament mapping in Bambu Studio. Rebuild the plates from the single-case projec
 | `313box_batch_bottom_shells_x3_A1.3mf` | 3 bottom shells with lip and back logo + 3 speaker bars | about 5 h 53 min, 198 g black, 2 g gray |
 | `313box_batch_knobs_x32_A1.3mf` | 32 knobs with pointers (10 cases + 2 spare knobs) | about 2 h 54 min, 1 g black, 44 g gray |
 
-FlashForge (FlashPrint): `batch/313box_flashforge_stl.zip` has one plate STL each for the top and the bottom, one colour, plain back (no logo), 150 x 150 mm bed. See `batch/flashforge/READ-ME.txt`.
-
-For ten cases, run each shell plate four times (12 tops and 12 bottoms) and the knob plate once.
+For ten cases on the Bambu A1, run each shell plate four times (12 tops and 12 bottoms) and the knob plate once.
 Allow about 51 hours of printer time.
+
+### FlashForge single-case plates
+
+[Download the STL bundle](batch/313box_flashforge_stl.zip) for FlashPrint. It has one lid plate
+and one plain-back bottom plate in one colour. The plates fit a 150 × 150 mm usable bed.
+See the [print instructions](batch/flashforge/READ-ME.txt).
+
+With the [top shell Python dependencies](top-shell/README.md#rebuild) installed, add
+`python3 -m pip install shapely scipy rtree mapbox-earcut` and run
+`python3 tools/make_flashforge_plates.py` from this directory to rebuild the STLs and ZIP.
+The script uses the one-colour lid, screen rest, deep shell and speaker bar STLs already in the repo.
 
 ## Fonts (macOS only)
 
