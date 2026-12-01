@@ -69,6 +69,8 @@ project and print. Built by `tools/make_batch_projects.py --slice` from the sing
 | `313box_batch_bottom_shells_x3_A1.3mf` | 3 bottom shells with lip and back logo + 3 speaker bars | about 5 h 53 min, 198 g black, 2 g gray |
 | `313box_batch_knobs_x32_A1.3mf` | 32 knobs with pointers (10 cases + 2 spares) | about 2 h 54 min, 1 g black, 44 g gray |
 
+FlashForge (FlashPrint): `batch/313box_flashforge_stl.zip` has one plate STL each for the top and the bottom, one colour, plain back (no logo), 150 x 150 mm bed. See `batch/flashforge/READ-ME.txt`.
+
 Ten cases: the top and bottom plates 4 times each (12 of each), the knob plate once. About 50 h in all.
 
 ## Fonts (macOS only)
