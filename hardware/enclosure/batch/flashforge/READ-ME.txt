@@ -1,9 +1,10 @@
-313 Box case parts for FlashPrint (any FlashForge). One-colour STLs, already oriented to print. Do not scale.
+313 Box case parts for FlashPrint on a printer with at least a 150 x 150 mm usable bed. One-colour STLs, already oriented to print. Do not scale.
 
 Per box print one of each plate:
   1_top_plate_x1.stl     lid + screen rest, 133.6 x 125.8 x 16.4 mm, 313 mark engraved 0.4 mm, caps print in place
   2_bottom_plate_x1.stl  bottom shell + speaker bar, 136.3 x 127.3 x 40.6 mm, plain back
 
-Each plate is laid out and fits a 150 x 150 mm bed. The small part sits behind the big one, 5 mm apart.
+Center each plate in FlashPrint and confirm both parts are within the printable area. The small part sits behind the shell with a 5 mm gap.
 Use PETG, 0.2 mm layers, 0.4 mm nozzle, no supports. Black for both.
-Knobs come separately from Thomas. Scaling moves the USB port: keep 100%.
+Knobs come separately from Thomas. Scaling changes the port and board fit. Keep the scale at 100%.
+Print and assemble one set first. Check the lid, button travel and speaker clamp before making more.

@@ -181,7 +181,8 @@ def remove_sensor_posts(shell):
     return shell
 
 
-def build(shell_path, no_batteries=False, no_sensor_posts=False):
+def plain_back(shell_path, no_batteries=False, no_sensor_posts=False):
+    """Prepare the deep shell and fill the original deboss in the back."""
     shell = trimesh.load(shell_path, force="mesh")
     if no_batteries:
         shell = close_hatches(shell)
@@ -189,11 +190,15 @@ def build(shell_path, no_batteries=False, no_sensor_posts=False):
         shell = remove_sensor_posts(shell)
     if not FILL.within(section(shell, 1.2)):
         sys.exit("fill slab is not inside solid floor; check FILL against this shell")
+    slab = trimesh.creation.box(bounds=[[*FILL.bounds[:2], 0], [*FILL.bounds[2:], FILL_Z]])
+    return trimesh.boolean.union([shell, slab], engine="manifold")
+
+
+def build(shell_path, no_batteries=False, no_sensor_posts=False):
+    filled = plain_back(shell_path, no_batteries, no_sensor_posts)
     art = affinity.scale(back_art(), xfact=-1, yfact=1, origin=(MIRROR_X, 0))
     if not art.within(FILL.buffer(-1.0)):
         sys.exit("art does not fit inside the fill slab with 1 mm to spare")
-    slab = trimesh.creation.box(bounds=[[*FILL.bounds[:2], 0], [*FILL.bounds[2:], FILL_Z]])
-    filled = trimesh.boolean.union([shell, slab], engine="manifold")
     pocket = extrude(art, -1.0, INLAY_DEPTH)
     body = trimesh.boolean.difference([filled, pocket], engine="manifold")
     inlay = extrude(art, 0.0, INLAY_DEPTH)
