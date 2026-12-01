@@ -23,7 +23,7 @@ WHEN = datetime.datetime(2026, 11, 29, 22, 1)
 
 # The first 62 bytes of the boot sector CircuitPython wrote on a real Waveshare RP2350-Plus (drive area erased, board
 # booted, flash read back with picotool, 2026-12-01), with the volume serial (bytes 39-42) set to zero. No MBR: the
-# volume starts at sector 0. The builder must match. The Pico 2 W has no measurement yet; see test_pico2w_boot_sector.
+# volume starts at sector 0. The builder must match. The Pico 2 W has no measurement yet; the Pico 2 W test verifies the expected geometry for that drive size.
 BOARD_VBR_PLUS = ("ebfe904d53444f53352e3000020201000100020018f80a003f00ff00010000000000000080002900000000"
                   "4e4f204e414d45202020204641542020202020")
 
@@ -126,7 +126,7 @@ class Layout(unittest.TestCase):
         with self.assertRaises(BuildError):
             full_uf2.drive_area("raspberry_pi_pico")
 
-    def test_geometry_is_what_circuitpython_picks(self):
+    def test_fat12_geometry_for_both_drive_sizes(self):
         self.assertEqual(full_uf2.geometry(6144)["fat_sectors"], 10)
         self.assertEqual(full_uf2.geometry(6144)["per_cluster"], 2)
         self.assertEqual(full_uf2.geometry(5112)["fat_sectors"], 8)

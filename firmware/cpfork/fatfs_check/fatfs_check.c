@@ -9,6 +9,8 @@
    The second number is the size of the block device CircuitPython would report: (flash size - drive start).
    Give a 16 MiB chip's number too, to check the image still mounts on a bigger flash. Exit 0 only if f_mount
    returned FR_OK and every file read back. */
+#include <errno.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -17,13 +19,13 @@
 #include "diskio.h"
 
 static unsigned char *disk;
-static DWORD disk_sectors, image_sectors;
+static DWORD disk_sectors;
 static int writes;
 
 DRESULT disk_read(void *drv, BYTE *buff, DWORD sector, UINT count) {
     (void)drv;
-    if (sector + count > disk_sectors) return RES_PARERR;
-    memcpy(buff, disk + sector * 512, count * 512);
+    if (sector > disk_sectors || count > disk_sectors - sector) return RES_PARERR;
+    memcpy(buff, disk + (size_t)sector * 512, (size_t)count * 512);
     return RES_OK;
 }
 DRESULT disk_write(void *drv, const BYTE *buff, DWORD sector, UINT count) {
@@ -55,8 +57,12 @@ static int walk(const char *path, const char *out) {
         if (f_readdir(&dir, &info) != FR_OK) { printf("cannot read folder %s\n", path); return 1; }
         if (!info.fname[0]) break;
         char inner[512], local[1024];
-        snprintf(inner, sizeof inner, "%s/%s", strcmp(path, "/") ? path : "", info.fname);
-        snprintf(local, sizeof local, "%s%s", out, inner);
+        int inner_len = snprintf(inner, sizeof inner, "%s/%s", strcmp(path, "/") ? path : "", info.fname);
+        int local_len = snprintf(local, sizeof local, "%s%s", out, inner);
+        if (inner_len < 0 || (size_t)inner_len >= sizeof inner || local_len < 0 || (size_t)local_len >= sizeof local) {
+            fprintf(stderr, "output path is too long in %s\n", path);
+            return 1;
+        }
         if (info.fattrib & AM_DIR) {
             mkdir(local, 0755);
             if (walk(inner, out)) return 1;
@@ -67,13 +73,18 @@ static int walk(const char *path, const char *out) {
         UINT got;
         if (f_open(&fs, &f, inner, FA_READ) != FR_OK) { printf("cannot open %s\n", inner); return 1; }
         FILE *o = fopen(local, "wb");
+        if (!o) { perror(local); return 1; }
         unsigned long total = 0;
         do {
-            if (f_read(&f, buf, sizeof buf, &got) != FR_OK) { printf("cannot read %s\n", inner); return 1; }
-            fwrite(buf, 1, got, o);
+            if (f_read(&f, buf, sizeof buf, &got) != FR_OK) {
+                fprintf(stderr, "cannot read %s\n", inner);
+                fclose(o);
+                return 1;
+            }
+            if (fwrite(buf, 1, got, o) != got) { perror(local); fclose(o); return 1; }
             total += got;
         } while (got);
-        fclose(o);
+        if (fclose(o) != 0) { perror(local); return 1; }
         f_close(&f);
         if (total != info.fsize) { printf("%s: read %lu of %lu bytes\n", inner, total, (unsigned long)info.fsize); return 1; }
         printf("F %s %lu\n", inner, total);
@@ -87,14 +98,25 @@ int main(int argc, char **argv) {
     if (argc != 4) { fprintf(stderr, "usage: %s image device-bytes out-folder\n", argv[0]); return 2; }
     FILE *in = fopen(argv[1], "rb");
     if (!in) { perror(argv[1]); return 2; }
-    fseek(in, 0, SEEK_END);
+    char *end;
+    errno = 0;
+    unsigned long device_size = strtoul(argv[2], &end, 10);
+    if (errno || argv[2][0] < '0' || argv[2][0] > '9' || *end || !device_size ||
+        device_size > UINT32_MAX || device_size % 512 != 0) {
+        fprintf(stderr, "device size must be a positive whole number of 512-byte sectors\n");
+        return 2;
+    }
+    if (fseek(in, 0, SEEK_END) != 0) { perror(argv[1]); return 2; }
     long size = ftell(in);
-    fseek(in, 0, SEEK_SET);
-    image_sectors = size / 512;
-    disk_sectors = strtoul(argv[2], 0, 0) / 512;
-    if (disk_sectors < image_sectors) { fprintf(stderr, "device smaller than image\n"); return 2; }
-    disk = calloc(disk_sectors, 512);
-    memset(disk + image_sectors * 512, 0xFF, (disk_sectors - image_sectors) * 512);
+    if (size <= 0 || (unsigned long)size > device_size || size % 512 != 0) {
+        fprintf(stderr, "image must contain whole 512-byte sectors and fit on the device\n");
+        return 2;
+    }
+    if (fseek(in, 0, SEEK_SET) != 0) { perror(argv[1]); return 2; }
+    disk_sectors = (DWORD)(device_size / 512);
+    disk = malloc(device_size);
+    if (!disk) { perror("allocate drive image"); return 2; }
+    memset(disk + size, 0xFF, device_size - (size_t)size);
     if (fread(disk, 1, size, in) != (size_t)size) { perror("read"); return 2; }
     fclose(in);
     fs.drv = 0;

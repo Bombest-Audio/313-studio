@@ -14,7 +14,7 @@ The drive image is laid out the way CircuitPython formats a blank CIRCUITPY driv
 RP2350-Plus (erase the drive area, boot, read the flash back): no MBR, one FAT12 volume starting at sector 0 and
 spanning the whole drive, 1 reserved sector, 1 FAT, 512 root entries, 2 sectors per cluster, hidden sectors 1. The boot
 sector matches that dump byte for byte except the volume serial. An MBR plus a partition at sector 63 (what a host
-build of f_mkfs writes) mounts on a host but CircuitPython on the board rejects it and formats the drive. Where the drive sits in flash comes from the fork:
+build of f_mkfs writes) mounts on a host but the RP2350-Plus tested here rejected it and formatted the drive. Where the drive sits in flash comes from the fork:
 ports/raspberrypi/mpconfigport.h puts it at CIRCUITPY_FIRMWARE_SIZE + 4 KiB (the NVM sector) and it runs to the end
 of the flash chip (supervisor/internal_flash.c). Both boards have a 4 MiB W25Q32 (EXTERNAL_FLASH_DEVICES).
 
@@ -175,7 +175,6 @@ class Node:
         self.cluster = 0
 
 
-VOLUME_START = 0                       # measured on a board: the volume starts at the first drive sector
 HIDDEN_SECTORS = 1                     # measured: the boot sector of a drive CircuitPython formatted says 1
 
 
@@ -184,8 +183,7 @@ def build_image(files: dict[str, bytes], device_sectors: int, when: datetime.dat
     """A drive image of device_sectors holding files (path -> bytes, '/' separated): one FAT12 volume
     from sector 0. Returns (image, bytes in use from the start). Everything after the used length is zero in the image
     and may be left out of flash."""
-    total_sectors = device_sectors - VOLUME_START
-    geo = geometry(total_sectors)
+    geo = geometry(device_sectors)
     stamp = dos_time(when)
     cluster_bytes = geo["per_cluster"] * SECTOR
     root = Node("", None)
@@ -276,7 +274,7 @@ def build_image(files: dict[str, bytes], device_sectors: int, when: datetime.dat
     boot = bytearray(SECTOR)
     boot[0:11] = b"\xEB\xFE\x90MSDOS5.0"
     struct.pack_into("<HBHBHHBHHHII", boot, 11, SECTOR, geo["per_cluster"], 1, 1, geo["root_entries"],
-                     total_sectors, 0xF8, geo["fat_sectors"], 63, 255, HIDDEN_SECTORS, 0)
+                     device_sectors, 0xF8, geo["fat_sectors"], 63, 255, HIDDEN_SECTORS, 0)
     struct.pack_into("<BBBI11s8s", boot, 36, 0x80, 0, 0x29, serial & 0xFFFFFFFF, b"NO NAME    ", b"FAT     ")
     boot[510:512] = b"\x55\xAA"
 

@@ -49,11 +49,11 @@ page, `app/flash.html`) then flashes a whole box. It also writes a `.json` per b
 It runs the same release checks as `flash_box.py` first.
 
 The drive starts at `CIRCUITPY_FIRMWARE_SIZE + 4 KiB` (1 MiB on the Plus build, 1540 KiB on the Pico 2 W build) and
-runs to the end of the 4 MiB flash. It is laid out the way CircuitPython formats a blank drive on the board: no MBR, one
-FAT12 volume from sector 0 over the whole drive, 2 sectors per cluster, hidden sectors 1. The Plus boot sector matches a
-dump from a real board byte for byte except the volume serial (`firmware/tests/test_full_uf2.py`). A host build of
-`f_mkfs` writes an MBR instead, and the board rejects that and formats the drive, so measure on a board, not on the host. Only the 4 KiB sectors the drive uses are in the UF2, and the NVM
-sector is never written.
+runs to the end of the 4 MiB flash. The image has a single FAT12 volume starting at sector 0, 2 sectors per cluster,
+and a hidden-sector field of 1. Its Plus boot sector matches a dump from a real board except for the volume serial
+(`firmware/tests/test_full_uf2.py`). The Plus reformatted the MBR layout produced by the host `f_mkfs` build. The
+Pico 2 W image uses the same layout at its own drive size and still needs a hardware check. The UF2 contains only
+the 4 KiB sectors used by the filesystem and preserves the NVM sector.
 
 To prove an image mounts with CircuitPython's own FatFs code, without a board, build `fatfs_check/` against the fork:
 
