@@ -40,6 +40,32 @@ Older single-board commits keep their original names without a board suffix.
 `-n` prints the steps and builds nothing. Your uncommitted edits never reach a release, so commit first. It needs no
 network beyond what `build.sh` needs. Flashing the boxes: [docs/flashing.md](../../docs/flashing.md).
 
+### One file per board: `full_uf2.py`
+
+`python3 firmware/cpfork/full_uf2.py <release-dir> <saved-lib> [out-dir]` turns each board UF2 into
+`313box-<sha>-cp10.3.2-<board>-full.uf2`: the firmware blocks unchanged, then a ready CIRCUITPY drive with the drive
+files, the saved `lib` and the marker files CircuitPython puts on a new drive. One copy (or one press on the flash
+page, `app/flash.html`) then flashes a whole box. It also writes a `.json` per board and `index.json` for the page.
+It runs the same release checks as `flash_box.py` first.
+
+The drive starts at `CIRCUITPY_FIRMWARE_SIZE + 4 KiB` (1 MiB on the Plus build, 1540 KiB on the Pico 2 W build) and
+runs to the end of the 4 MiB flash. It is laid out the way the fork's own `f_mkfs` lays out a new drive: an MBR, one
+FAT12 partition at sector 63, 2 sectors per cluster. The boot sectors match `f_mkfs` byte for byte except the
+volume serial (`firmware/tests/test_full_uf2.py`). Only the 4 KiB sectors the drive uses are in the UF2, and the NVM
+sector is never written.
+
+To prove an image mounts with CircuitPython's own FatFs code, without a board, build `fatfs_check/` against the fork:
+
+```sh
+CP=../circuitpython-313
+cc -O1 -w -I firmware/cpfork/fatfs_check -I $CP/lib/oofatfs -DFFCONF_H='"ffconf.h"' \
+   firmware/cpfork/fatfs_check/fatfs_check.c $CP/lib/oofatfs/ff.c $CP/lib/oofatfs/ffunicode.c -o /tmp/fatfs_check
+/tmp/fatfs_check drive.img 3145728 /tmp/drive-out    # drive.img: the drive bytes from the -full.uf2
+```
+
+It must print `f_mount: 0 (FR_OK, mounts as it is)` and copy out every file. Compare `/tmp/drive-out` with the
+release folder and the saved `lib` (`diff -r`). Use 15728640 as the second number to check a 16 MiB flash chip too.
+
 ## Build checkout
 
 The script needs a dedicated checkout at the pinned CircuitPython revision. It stages the research patches
