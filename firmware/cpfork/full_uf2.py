@@ -31,6 +31,7 @@ import os
 import re
 import struct
 import sys
+import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 TOOLS = os.path.join(os.path.dirname(HERE), "tools")
@@ -190,7 +191,8 @@ def build_image(files: dict[str, bytes], device_sectors: int, when: datetime.dat
     root = Node("", None)
     for path in sorted(files):
         parts = path.split("/")
-        if any(p in ("", ".", "..") for p in parts) or "\\" in path:
+        if any(not part or part.endswith((" ", ".")) or
+               any(ord(c) < 32 or c in '<>:"|?*\\' for c in part) for part in parts):
             raise BuildError("bad path on the drive: %r" % path)
         here = root
         for part in parts[:-1]:
@@ -198,8 +200,8 @@ def build_image(files: dict[str, bytes], device_sectors: int, when: datetime.dat
             child = here.children.get(key)
             if child is None:
                 child = here.children[key] = Node(part, None)
-            elif child.data is not None:
-                raise BuildError("%s is a file and a folder" % part)
+            elif child.data is not None or child.name != part:
+                raise BuildError("conflicting drive path: %s" % path)
             here = child
         key = parts[-1].casefold()
         if key in here.children:
@@ -209,18 +211,19 @@ def build_image(files: dict[str, bytes], device_sectors: int, when: datetime.dat
     fat = [0] * (geo["clusters"] + 2)
     fat[0], fat[1] = 0xFF8, 0xFFF
     data = bytearray()
-    next_cluster = [2]
+    next_cluster = 2
 
     def allocate(length: int) -> int:
+        nonlocal next_cluster
         count = (length + cluster_bytes - 1) // cluster_bytes
         if count == 0:
             return 0
-        first = next_cluster[0]
+        first = next_cluster
         if first + count - 2 > geo["clusters"]:
             raise BuildError("the files do not fit on the drive")
         for n in range(first, first + count):
             fat[n] = n + 1 if n < first + count - 1 else 0xFFF
-        next_cluster[0] += count
+        next_cluster += count
         data.extend(bytes(count * cluster_bytes))
         return first
 
@@ -228,48 +231,42 @@ def build_image(files: dict[str, bytes], device_sectors: int, when: datetime.dat
         at = (cluster - 2) * cluster_bytes
         data[at:at + len(payload)] = payload
 
-    def entries_for(node: Node) -> list[bytes]:
-        out, taken = [], set()
-        for child in sorted(node.children.values(), key=lambda c: c.name):
-            sfn, nt, long = short_name(child.name, taken)
-            taken.add(sfn)
-            if long:
-                out += lfn_entries(child.name, sfn)
-            attr = ATTR_DIR if child.data is None else ATTR_ARCHIVE
-            size = 0 if child.data is None else len(child.data)
-            out.append((child, sfn, attr, nt, size))
-        return out
-
     def place(node: Node, parent_cluster: int) -> bytes:
-        """Allocate the folder's own clusters first, then its children, and return the entries as bytes."""
-        listing = entries_for(node)
-        count = len(listing) + (2 if node is not root else 0)
-        if node is not root:
-            node.cluster = allocate(max(count, 1) * 32)
-        elif count + 1 > geo["root_entries"]:
-            raise BuildError("too many entries at the top of the drive")
-        for item in listing:
-            if isinstance(item, tuple):
-                child = item[0]
-                if child.data is not None:
-                    child.cluster = allocate(len(child.data))
-                    if child.data:
-                        put(child.cluster, child.data)
-        for item in listing:
-            if isinstance(item, tuple) and item[0].data is None:
-                place(item[0], node.cluster)
+        """Allocate space for a directory, then build its entries and children."""
+        listing = []
+        taken = set()
+        for child in sorted(node.children.values(), key=lambda c: c.name):
+            sfn, nt, needs_long_name = short_name(child.name, taken)
+            taken.add(sfn)
+            long_entries = lfn_entries(child.name, sfn) if needs_long_name else []
+            listing.append((child, sfn, nt, long_entries))
+
+        count = sum(len(long_entries) + 1 for _, _, _, long_entries in listing)
         raw = bytearray()
-        if node is not root:
+        if node is root:
+            if count + 1 > geo["root_entries"]:
+                raise BuildError("too many entries at the top of the drive")
+        else:
+            node.cluster = allocate((count + 2) * 32)
             raw += dir_entry(b".          ", ATTR_DIR, 0, node.cluster, 0, stamp)
             raw += dir_entry(b"..         ", ATTR_DIR, 0, parent_cluster, 0, stamp)
-        for item in listing:
-            if isinstance(item, tuple):
-                child, sfn, attr, nt, size = item
-                raw += dir_entry(sfn, attr, nt, child.cluster, size, stamp)
+
+        # File clusters come before child directories, matching the established image layout.
+        for child, _, _, _ in listing:
+            if child.data is not None:
+                child.cluster = allocate(len(child.data))
+                if child.data:
+                    put(child.cluster, child.data)
+        for child, sfn, nt, long_entries in listing:
+            if child.data is None:
+                place(child, node.cluster)
+                attr, size = ATTR_DIR, 0
             else:
-                raw += item
+                attr, size = ATTR_ARCHIVE, len(child.data)
+            raw += b"".join(long_entries)
+            raw += dir_entry(sfn, attr, nt, child.cluster, size, stamp)
         if node is not root:
-            put(node.cluster, bytes(raw))
+            put(node.cluster, raw)
         return bytes(raw)
 
     root_raw = place(root, 0)
@@ -304,13 +301,19 @@ def read_uf2(raw: bytes) -> list[tuple[int, bytes]]:
     if not raw or len(raw) % 512:
         raise BuildError("not a UF2 file")
     blocks = []
+    pages, numbers = set(), set()
+    count = len(raw) // 512
     for at in range(0, len(raw), 512):
-        m0, m1, flags, addr, size, _no, _count, family = struct.unpack_from("<8I", raw, at)
+        m0, m1, flags, addr, size, number, total, family = struct.unpack_from("<8I", raw, at)
         end, = struct.unpack_from("<I", raw, at + 508)
         if (m0, m1, end) != (UF2_MAGIC0, UF2_MAGIC1, UF2_END):
             raise BuildError("block %d is not a UF2 block" % (at // 512))
-        if not flags & UF2_FAMILY_PRESENT or family != RP2350_ARM_S or size != 256 or addr % 256:
+        if flags & 1 or not flags & UF2_FAMILY_PRESENT or family != RP2350_ARM_S or size != 256 or addr % 256:
             raise BuildError("block %d is not an RP2350 flash block" % (at // 512))
+        if addr in pages or number in numbers or number >= count or total != count:
+            raise BuildError("UF2 has duplicate pages or inconsistent block numbers")
+        pages.add(addr)
+        numbers.add(number)
         blocks.append((addr, raw[at + 32:at + 32 + 256]))
     return blocks
 
@@ -329,11 +332,13 @@ def combine(firmware_uf2: bytes, board: str, image: bytes, used: int) -> tuple[b
     start, size = drive_area(board)
     if len(image) != size:
         raise BuildError("image is %d bytes, the drive is %d" % (len(image), size))
+    if not 0 < used <= size:
+        raise BuildError("used drive size is outside the image")
     blocks = read_uf2(firmware_uf2)
     nvm = XIP_BASE + start - NVM_BYTES
     top = max(addr for addr, _ in blocks) + 256
-    if min(addr for addr, _ in blocks) < XIP_BASE or top > nvm:
-        raise BuildError("the firmware runs into the NVM sector or the drive (ends at 0x%x)" % top)
+    if min(addr for addr, _ in blocks) != XIP_BASE or top > nvm:
+        raise BuildError("the firmware is outside its flash region (ends at 0x%x)" % top)
     span = (used + FLASH_SECTOR - 1) // FLASH_SECTOR * FLASH_SECTOR
     for offset in range(0, span, 256):
         blocks.append((XIP_BASE + start + offset, image[offset:offset + 256]))
@@ -379,7 +384,7 @@ def build_board(uf2_path: str, lib: str, out: str) -> dict:
     serial = int.from_bytes(hashlib.sha256(manifest.sha256.encode()).digest()[:4], "little")
     image, used = build_image(files, size // SECTOR, when, serial)
     full, written = combine(release.uf2, manifest.board, image, used)
-    stem = os.path.basename(uf2_path)[:-len(".uf2")] + "-full"
+    stem = "313box-%s-cp%s-%s-full" % (manifest.commit[:12], manifest.circuitpython, manifest.board)
     with open(os.path.join(out, stem + ".uf2"), "wb") as f:
         f.write(full)
     info = {
@@ -410,26 +415,36 @@ def main(argv: list[str]) -> int:
         return 2
     release, lib = argv[0], argv[1]
     out = argv[2] if len(argv) == 3 else os.path.join(release, "full")
-    names = sorted(n for n in os.listdir(release) if re.fullmatch(r"313box-[0-9a-f]{12}-cp.+\.uf2", n)
-                   and not n.endswith("-full.uf2"))
-    if not names:
-        print("No board UF2 in %s" % release, file=sys.stderr)
-        return 1
-    os.makedirs(out, exist_ok=True)
-    boards = []
     try:
-        for name in names:
-            info = build_board(os.path.join(release, name), lib, out)
-            boards.append(info)
-            print("%s  %s  %d bytes, drive %d of %d bytes used" % (info["sha256"], info["file"], info["bytes"],
-                                                                   info["drive_used_bytes"], info["drive_bytes"]))
-    except BuildError as problem:
+        names = sorted(n for n in os.listdir(release) if re.fullmatch(r"313box-[0-9a-f]{12}-cp.+\.uf2", n)
+                       and not n.endswith("-full.uf2"))
+        if not names:
+            raise BuildError("No board UF2 in %s" % release)
+        os.makedirs(out, exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=out) as staging:
+            boards = {}
+            for name in names:
+                info = build_board(os.path.join(release, name), lib, staging)
+                board = info["board"]
+                if board in boards:
+                    raise BuildError("more than one firmware file for %s" % board)
+                boards[board] = info
+            if len({info["commit"] for info in boards.values()}) != 1:
+                raise BuildError("the board files must come from the same release commit")
+            index = {"boards": [{k: info[k] for k in ("board", "label", "file", "sha256", "bytes", "commit")}
+                                for info in boards.values()]}
+            with open(os.path.join(staging, "index.json"), "w", encoding="utf-8") as f:
+                json.dump(index, f, indent=2)
+                f.write("\n")
+            for info in boards.values():
+                for name in (info["file"], info["file"][:-len(".uf2")] + ".json"):
+                    os.replace(os.path.join(staging, name), os.path.join(out, name))
+                print("%s  %s  %d bytes, drive %d of %d bytes used" %
+                      (info["sha256"], info["file"], info["bytes"], info["drive_used_bytes"], info["drive_bytes"]))
+            os.replace(os.path.join(staging, "index.json"), os.path.join(out, "index.json"))
+    except (BuildError, OSError, ValueError) as problem:
         print("Stopped: %s" % problem, file=sys.stderr)
         return 1
-    index = {"boards": [{k: b[k] for k in ("board", "label", "file", "sha256", "bytes", "commit")} for b in boards]}
-    with open(os.path.join(out, "index.json"), "w", encoding="utf-8") as f:
-        json.dump(index, f, indent=2)
-        f.write("\n")
     print("Wrote %s" % os.path.join(out, "index.json"))
     return 0
 

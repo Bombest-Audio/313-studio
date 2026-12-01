@@ -4,15 +4,16 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { BoxConnection, serialSupported } from '../serial/connection';
 import { readFacts, restartIntoFlashMode, type BoxFacts } from './boxSerial';
+import { checkBootDrive } from './bootDrive';
 import { flashRanges as flashBoard, VerifyError, type FlashStep } from './flash';
 import {
-  BOARD_FOR, checkPickedFile, deviceKind, downloadImage, entryFor, FileProblem, loadIndex,
+  BOARD_FOR, checkPickedFile, deviceKind, downloadImage, entryFor, FileProblem, imagePages, loadIndex, MAX_UF2_BYTES,
   type FirmwareEntry, type Model,
 } from './firmware';
 import { Picoboot, PicobootError, RASPBERRY_PI_VID } from './picoboot';
-import { flashRanges, readUf2, Uf2Error } from './uf2';
+import { flashRanges, Uf2Error, type FlashRange } from './uf2';
 
-type Phase = 'idle' | 'waiting' | 'found' | 'checking' | 'flashing' | 'restarting' | 'done' | 'failed';
+type Phase = 'idle' | 'waiting' | 'found' | 'checking' | 'flashing' | 'restarting' | 'done' | 'copied' | 'failed';
 
 interface Problem {
   what: string;
@@ -52,17 +53,41 @@ export function FlashPage() {
   const [boardName, setBoardName] = useState('');
   const [facts, setFacts] = useState<BoxFacts | null>(null);
   const [index, setIndex] = useState<FirmwareEntry[] | null | undefined>(undefined);
-  const [picked, setPicked] = useState<{ name: string; bytes: Uint8Array; sha: string } | null>(null);
+  const [picked, setPicked] = useState<{ bytes: Uint8Array; sha: string } | null>(null);
   const [count, setCount] = useState(0);
+  const [active, setActive] = useState(false);
+  const activeRef = useRef(false);
   const images = useRef(new Map<string, Uint8Array>());
-  const busy = phase !== 'idle' && phase !== 'done' && phase !== 'failed';
+  const busy = active;
 
   useEffect(() => {
     void loadIndex().then(setIndex);
   }, []);
 
   const entry = model && index ? entryFor(index, model) : null;
-  const ready = !!model && (!!entry || (!!picked && picked.name.includes(`-${BOARD_FOR[model]}`)));
+  const ready = !!model && index !== undefined && (!!entry || !!picked);
+
+  async function run(action: () => Promise<void>) {
+    if (activeRef.current) return;
+    activeRef.current = true;
+    setActive(true);
+    try {
+      await action();
+    } finally {
+      activeRef.current = false;
+      setActive(false);
+    }
+  }
+
+  function chooseModel(choice: Model) {
+    if (activeRef.current || model === choice) return;
+    setModel(choice);
+    setPicked(null);
+    setFacts(null);
+    setNote('');
+    setProblem(null);
+    setPhase('idle');
+  }
 
   function fail(what: string, next: string) {
     setProblem({ what, next });
@@ -72,7 +97,10 @@ export function FlashPage() {
   /** The image for the chosen board: the picked file, or the site's file, downloaded once and checked. */
   async function image(): Promise<Uint8Array> {
     if (!model) throw new FileProblem('Pick the board first.');
-    if (picked && picked.name.includes(`-${BOARD_FOR[model]}`)) return picked.bytes;
+    if (picked) {
+      if (entry && picked.sha !== entry.sha256) throw new FileProblem('The picked file does not match this release.');
+      return picked.bytes;
+    }
     if (!entry) throw new FileProblem('This site has no firmware for this board. Pick the .uf2 file from the release below.');
     const have = images.current.get(entry.sha256);
     if (have) return have;
@@ -86,6 +114,7 @@ export function FlashPage() {
     setNote('');
     setFacts(null);
     setFraction(0);
+    setBoardName('');
     if (!navigator.usb) {
       fail('This browser cannot reach USB boards.', 'Use Chrome, or use "Copy to the RP2350 drive" below.');
       return;
@@ -112,9 +141,10 @@ export function FlashPage() {
     setPhase('found');
 
     setPhase('checking');
-    let ranges;
+    let ranges: FlashRange[];
     try {
-      ranges = flashRanges(readUf2(await image()));
+      if (!model) throw new FileProblem('Pick the board first.');
+      ranges = flashRanges(imagePages(await image(), model));
     } catch (error) {
       if (error instanceof FileProblem || error instanceof Uf2Error) fail(error.message, 'Nothing was written to the board.');
       else fail(`The file check stopped: ${String(error)}`, 'Nothing was written to the board. Press the button again.');
@@ -136,12 +166,12 @@ export function FlashPage() {
         if (s === 'restart') setPhase('restarting');
       });
     } catch (error) {
-      await boot.release();
       const what = error instanceof VerifyError ? error.message : error instanceof PicobootError ? error.message : `The flash stopped: ${String(error)}`;
       fail(what, 'Keep the board plugged in, hold BOOTSEL if it restarted, and press the button again. A board can be flashed again any time.');
       return;
+    } finally {
+      await boot.release();
     }
-    await boot.release();
     setCount((n) => n + 1);
     setPhase('done');
   }
@@ -165,13 +195,13 @@ export function FlashPage() {
       setPhase('idle');
       setNote('The box is restarting into flash mode. Wait 3 seconds, then press "Flash this board" and pick "RP2350 Boot".');
     } catch (error) {
-      await conn.close();
       fail(`The box did not answer: ${error instanceof Error ? error.message : String(error)}`, 'Unplug it, hold BOOTSEL while you plug it in, then press "Flash this board".');
     }
   }
 
   async function checkBox() {
     setNote('');
+    setFacts(null);
     let conn: BoxConnection;
     try {
       conn = await BoxConnection.request();
@@ -180,9 +210,7 @@ export function FlashPage() {
       return;
     }
     try {
-      const got = await readFacts(conn);
-      setFacts(got);
-      if (!got) setNote('The box answered, but not with its versions. Unplug it and plug it in again, then check again.');
+      setFacts(await readFacts(conn));
     } catch (error) {
       setNote(`The box did not answer: ${error instanceof Error ? error.message : String(error)}. Wait until the screen shows the pad grid and check again.`);
     } finally {
@@ -191,60 +219,64 @@ export function FlashPage() {
   }
 
   async function copyToDrive() {
+    setPhase('idle');
+    setFacts(null);
     setProblem(null);
     setNote('');
     if (!window.showDirectoryPicker) {
       setNote('This browser cannot write to drives. Use "Download the file" and drag it onto the RP2350 drive.');
       return;
     }
-    let bytes: Uint8Array;
-    try {
-      bytes = await image();
-      flashRanges(readUf2(bytes));
-    } catch (error) {
-      fail(error instanceof Error ? error.message : String(error), 'Nothing was written to the board.');
-      return;
-    }
     let dir: FileSystemDirectoryHandle;
     try {
+      // The browser requires the click's activation, so open the picker before any download.
       dir = await window.showDirectoryPicker({ mode: 'readwrite', id: 'rp2350' });
     } catch {
-      setNote('No drive picked. Pick the drive called RP2350.');
+      setNote('No drive opened. If Chrome blocks the boot drive, download the file and copy it with your file manager.');
       return;
     }
+    let bytes: Uint8Array;
     try {
-      await dir.getFileHandle('INFO_UF2.TXT');
-    } catch {
-      fail(`The folder "${dir.name}" is not the RP2350 drive.`, 'Hold BOOTSEL while you plug the board in, then pick the drive called RP2350.');
+      await checkBootDrive(dir);
+      if (!model) throw new FileProblem('Pick the board first.');
+      bytes = await image();
+      imagePages(bytes, model);
+    } catch (error) {
+      fail(error instanceof Error ? error.message : 'The drive or image could not be checked.', 'Nothing was written to the board.');
       return;
     }
+    setBoardName('');
+    setFacts(null);
     setPhase('flashing');
     setStep('write');
     setFraction(0);
+    let writer: FileSystemWritableFileStream | undefined;
     try {
       const file = await dir.getFileHandle('313box.uf2', { create: true });
-      const out = await file.createWritable();
-      await out.write(bytes as Uint8Array<ArrayBuffer>);
-      await out.close();
+      writer = await file.createWritable();
+      await writer.write(bytes as Uint8Array<ArrayBuffer>);
+      await writer.close();
     } catch {
-      // The board restarts as soon as it has the last block, so the drive can vanish before the copy is closed.
+      await writer?.abort().catch(() => undefined);
+      fail('The browser could not confirm the file was copied.', 'If the box restarted, check its firmware. Otherwise, use your file manager to copy the release file.');
+      return;
     }
     setFraction(1);
-    setPhase('done');
-    setCount((n) => n + 1);
-    setNote('Copied. The board restarts by itself when the copy ends. This way has no read-back check: press "Check the box" to be sure.');
+    setPhase('copied');
+    setNote('The file copy finished. Use “Check the box” after it restarts to read its firmware versions.');
   }
 
-  async function pickFile(event: Event) {
-    const input = event.currentTarget as HTMLInputElement;
-    const file = input.files?.[0];
-    input.value = '';
-    if (!file || !model) return;
-    const bytes = new Uint8Array(await file.arrayBuffer());
+  async function pickFile(file: File) {
+    if (!model) return;
+    setPhase('idle');
+    setFacts(null);
+    setProblem(null);
     try {
-      readUf2(bytes);
+      if (file.size > MAX_UF2_BYTES) throw new FileProblem('This file is too large for a 313 Box.');
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      imagePages(bytes, model);
       const sha = await checkPickedFile(file.name, bytes, model, index ?? null);
-      setPicked({ name: file.name, bytes, sha });
+      setPicked({ bytes, sha });
       setNote(`Using ${file.name}, sha256 ${sha.slice(0, 16)}... Check it against the release manifest.`);
     } catch (error) {
       setPicked(null);
@@ -253,7 +285,7 @@ export function FlashPage() {
   }
 
   const pct = Math.round(fraction * 100);
-  const at = order(phase === 'failed' ? 'idle' : phase);
+  const at = order(phase === 'copied' ? 'flashing' : phase);
   const expected = model ? BOARD_FOR[model] : '';
 
   return (
@@ -261,18 +293,18 @@ export function FlashPage() {
       <div class="brand"><span class="mark"><i /><i /><i /><i /></span>313 STUDIO</div>
       <h1>Flash a box</h1>
       <p class="hint">
-        One press puts the event firmware and the box files on a board. It erases everything that was on the board.
-        Use Chrome on a Mac, Windows, Linux or a Chromebook. One board at a time.
+        Flashing replaces the firmware and files on CIRCUITPY. Back up any project and code you want to keep.
+        Use Chrome and connect one board at a time.
       </p>
 
       <section aria-labelledby="which">
         <h2 id="which">1. Which board?</h2>
         <p class="hint">Look at the board. A Pico 2 W has a small silver metal can on it (the radio). A Pico 2 has none.</p>
         <div class="row">
-          <button class="choice" aria-pressed={model === 'pico2'} disabled={busy} onClick={() => setModel('pico2')}>
+          <button class="choice" aria-pressed={model === 'pico2'} disabled={busy} onClick={() => chooseModel('pico2')}>
             <b>Pico 2</b><span class="hint">No metal can. Also the RP2350-Plus.</span>
           </button>
-          <button class="choice" aria-pressed={model === 'pico2w'} disabled={busy} onClick={() => setModel('pico2w')}>
+          <button class="choice" aria-pressed={model === 'pico2w'} disabled={busy} onClick={() => chooseModel('pico2w')}>
             <b>Pico 2 W</b><span class="hint">Has the silver metal can.</span>
           </button>
         </div>
@@ -283,13 +315,13 @@ export function FlashPage() {
         <p class="hint">Hold the white BOOTSEL button, plug the board in, then let go.</p>
         <p class="hint">A box that already runs the event firmware needs no button:</p>
         <div class="row">
-          <button class="btn" disabled={busy} onClick={() => void restartRunningBox()}>Restart a running box into flash mode</button>
+          <button class="btn" disabled={busy} onClick={() => void run(restartRunningBox)}>Restart a running box into flash mode</button>
         </div>
       </section>
 
       <section aria-labelledby="go">
         <h2 id="go">3. Flash</h2>
-        <button class="btn primary big" disabled={busy || !ready} onClick={() => void flashOne()}>
+        <button class="btn primary big" disabled={busy || !ready} onClick={() => void run(flashOne)}>
           {phase === 'done' ? 'Flash the next board' : 'Flash this board'}
         </button>
         {!model && <p class="hint">Pick the board first.</p>}
@@ -306,7 +338,7 @@ export function FlashPage() {
             </li>
           ))}
         </ol>
-        {(phase === 'flashing' || phase === 'restarting' || phase === 'done') && (
+        {(phase === 'flashing' || phase === 'restarting' || phase === 'done' || phase === 'copied') && (
           <progress max={100} value={pct} aria-label="Flash progress">{pct}%</progress>
         )}
         <p role="status" class="hint">{note}</p>
@@ -319,21 +351,22 @@ export function FlashPage() {
           </div>
         )}
 
-        {phase === 'done' && (
+        {(phase === 'done' || phase === 'copied') && (
           <div class="donecard">
             <p>
-              <b>Done.</b> The board is restarting. {count > 1 ? `${count} boards flashed in this tab.` : ''} Label it and log it
-              (docs/flashing.md, sections 6 and 7).
+              <b>{phase === 'done' ? 'Flash verified.' : 'File copied.'}</b>{' '}
+              {phase === 'done' && count > 1 ? `${count} boards verified in this tab. ` : ''}
+              Label and log the board after checking it (sections 7 and 8 of the flashing runbook).
             </p>
             <p class="hint">To be sure, wait for the box to start, then check it. A bare board has no screen: wait 10 seconds.</p>
-            <button class="btn" onClick={() => void checkBox()}>Check the box</button>
-            {facts && (
-              <p class={facts.board === expected ? '' : 'bad'}>
-                {facts.board === expected ? 'Checked: ' : 'Wrong image for this board: '}
-                board {facts.board}, engine {facts.engine}, CircuitPython {facts.circuitpython}.
-              </p>
-            )}
           </div>
+        )}
+        <button class="btn" disabled={busy} onClick={() => void run(checkBox)}>Check the box</button>
+        {facts && (
+          <p class={expected && facts.board !== expected ? 'bad' : ''}>
+            {expected && facts.board !== expected ? 'Unexpected firmware board ID: ' : ''}
+            board {facts.board}, engine {facts.engine}, CircuitPython {facts.circuitpython}.
+          </p>
         )}
       </section>
 
@@ -341,12 +374,16 @@ export function FlashPage() {
         <summary>Other ways</summary>
         <p class="hint">If Chrome cannot use the board directly (often on Windows), copy the file onto the RP2350 drive instead.</p>
         <div class="row">
-          <button class="btn" disabled={busy || !ready} onClick={() => void copyToDrive()}>Copy to the RP2350 drive</button>
+          <button class="btn" disabled={busy || !ready} onClick={() => void run(copyToDrive)}>Copy to the RP2350 drive</button>
           {entry && <a class="btn linkbtn" href={`firmware/${entry.file}`} download>Download the file</a>}
         </div>
         <label class="hint">
-          Use a .uf2 file from this computer:{' '}
-          <input type="file" accept=".uf2" disabled={busy || !model} onChange={(e) => void pickFile(e)} />
+          Use a combined -full.uf2 file from this computer:{' '}
+          <input type="file" accept=".uf2" disabled={busy || !model || index === undefined} onChange={(e) => {
+            const file = e.currentTarget.files?.[0];
+            e.currentTarget.value = '';
+            if (file) void run(() => pickFile(file));
+          }} />
         </label>
         {entry && <p class="hint mono">{entry.file}<br />sha256 {entry.sha256}</p>}
       </details>

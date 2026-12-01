@@ -65,7 +65,8 @@ cc -O1 -w -I firmware/cpfork/fatfs_check -I $CP/lib/oofatfs -DFFCONF_H='"ffconf.
 ```
 
 It must print `f_mount: 0 (FR_OK, mounts as it is)` and copy out every file. Compare `/tmp/drive-out` with the
-release folder and the saved `lib` (`diff -r`). Use 15728640 as the second number to check a 16 MiB flash chip too.
+release folder and the saved `lib` (`diff -r`), allowing for the expected filesystem marker files. Use 2617344
+as the second number for the Pico 2 W image.
 
 ## Build checkout
 

@@ -185,7 +185,8 @@ class TheImage(unittest.TestCase):
             self.build({"big.bin": b"x" * (4 * 1024 * 1024)})
 
     def test_bad_paths_stop_the_build(self):
-        for files in ({"../x": b""}, {"a//b": b""}, {"a": b"", "a/b": b""}, {"A.py": b"", "a.py": b""}):
+        for files in ({"../x": b""}, {"a//b": b""}, {"a": b"", "a/b": b""}, {"A.py": b"", "a.py": b""},
+                      {"bad?.py": b""}, {"Lib/a": b"", "lib/b": b""}):
             with self.assertRaises(BuildError):
                 self.build(files)
 
@@ -211,6 +212,14 @@ class TheUf2(unittest.TestCase):
         image, used = full_uf2.build_image({}, 6144, WHEN, 1)
         with self.assertRaises(BuildError):
             full_uf2.combine(rp2350_uf2(1020 * 1024 + 256), PLUS, image, used)
+
+    def test_rejects_duplicate_and_truncated_firmware_blocks(self):
+        raw = rp2350_uf2(512)
+        duplicate = bytearray(raw)
+        struct.pack_into("<I", duplicate, 512 + 12, 0x10000000)
+        for malformed in (raw[:512], bytes(duplicate)):
+            with self.assertRaises(BuildError):
+                full_uf2.read_uf2(malformed)
 
     def test_not_an_rp2350_uf2_is_refused(self):
         bad = bytearray(rp2350_uf2(256))
@@ -251,6 +260,23 @@ class FromARelease(unittest.TestCase):
                     **{p: b"" for p in full_uf2.MARKER_FILES}}
             found.pop("<label>")
             self.assertEqual(found, want)
+
+    def test_duplicate_board_keeps_published_release_intact(self):
+        with tempfile.TemporaryDirectory() as temp:
+            releases, lib, out = (os.path.join(temp, n) for n in ("releases", "lib", "out"))
+            firmware = rp2350_uf2(3000)
+            text = manifest_text(firmware)
+            qualified = NAME + "-" + PLUS
+            put(releases, {NAME + ".uf2": firmware, NAME + ".txt": text.encode()})
+            put(os.path.join(releases, "313box-0123456789ab-CIRCUITPY"), DRIVE_FILES)
+            put(lib, LIB_FILES)
+            self.assertEqual(full_uf2.main([releases, lib, out]), 0)
+            before = full_uf2.flash_box.read_tree(out)
+            self.assertIn(qualified + "-full.uf2", before)
+            put(releases, {qualified + ".uf2": firmware,
+                           qualified + ".txt": text.replace(NAME + ".uf2", qualified + ".uf2").encode()})
+            self.assertEqual(full_uf2.main([releases, lib, out]), 1)
+            self.assertEqual(full_uf2.flash_box.read_tree(out), before)
 
     def test_a_release_that_fails_its_checks_writes_nothing(self):
         with tempfile.TemporaryDirectory() as temp:
