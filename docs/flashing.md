@@ -3,10 +3,10 @@
 This is the runbook for putting the event firmware on the boards for the 313 Boxes. Read it once, top to bottom,
 before you flash the first board.
 
-The event has **20 boxes**: box 1 (serial `313-001`, a Waveshare RP2350-Plus) and **19 new boxes** on the green PCB.
-The new PCBs come without a board. Each one takes a Raspberry Pi Pico 2 or Pico 2 W, which plugs into the two long
-sockets on the back. Those sockets are not in the JLC assembly files and must be fitted separately. You can flash the
-Pico boards now, bare, before the PCBs arrive.
+The event has **20 boxes** on the green PCB. Box `313-001` is already assembled. The other **19** still need a
+Raspberry Pi Pico 2 or Pico 2 W. It plugs into two long sockets on the back of the PCB. Fit those sockets
+separately from the JLC assembly. You can flash the Pico boards before installing them. Thomas will update
+the assembled `313-001` using the [finished-box steps](#for-thomas-release-and-serial-numbers).
 
 ## 1. What you need
 
@@ -14,7 +14,6 @@ Pico boards now, bare, before the PCBs arrive.
   for a Mac only.
 - **A USB-A to micro-USB cable that carries data**, for the Pico 2 and Pico 2 W. Many micro-USB cables only charge.
   Those never show a drive. Test your cable on the first board and keep the one that works.
-- **A USB-C cable**, only for box 1 (the RP2350-Plus).
 - **Male pin headers, a soldering iron and solder**, only for a board that came without headers. Solder two
   1x20 rows, short pins on the board side, long pins pointing down (the side with no chips). The board goes into
   sockets on the PCB, so the headers must be straight. Push them into a spare socket or a breadboard while you solder.
@@ -35,7 +34,6 @@ Look at the big chip in the middle of the board. It must say **RP2350**.
 | --- | --- | --- |
 | Raspberry Pi Pico 2 | `Pico 2`, chip `RP2350` | `313box-<sha12>-cp10.3.2-waveshare_rp2350_plus.uf2` |
 | Raspberry Pi Pico 2 W | `Pico 2 W`, chip `RP2350`, plus a silver metal can (the radio) | `313box-<sha12>-cp10.3.2-raspberry_pi_pico2_w.uf2` |
-| Waveshare RP2350-Plus (box 1 only) | `RP2350-Plus`, USB-C plug | `313box-<sha12>-cp10.3.2-waveshare_rp2350_plus.uf2` |
 
 `<sha12>` is the 12-character code of the release. Every file in one release has the same code. Use one release
 for every board.
@@ -62,8 +60,8 @@ python3 firmware/tools/flash_box.py <release-dir> <saved-lib> --board pico2 --ba
 ```
 
 - `<release-dir>` is the release folder. `<saved-lib>` is the saved `lib` folder.
-- `--board` says which board is plugged in: `pico2`, `pico2w` or `plus`. The tool then picks the right file from
-  section 2. BOOTSEL identifies the chip family only. Read the model printed on the board before choosing.
+- Choose `--board pico2` for a Pico 2 or `--board pico2w` for a Pico 2 W. The tool picks the corresponding
+  release file from section 2. BOOTSEL identifies the chip family only. Read the model printed on the board before choosing.
 - `--bare` is for a board that is not in a PCB yet. It skips the button, knob, screen and sound checks, and it does
   **not** burn a serial number when you include `--no-serial`. Keep that flag on every bare-board run.
 - Add `--dry-run` the first time. It shows every step and writes nothing.
@@ -111,7 +109,7 @@ For a board flashed by hand, use `firmware/tools/box_check.py` and the Studio ch
 Put a small sticker on the back of each board (the side with no chips), clear of the pins. Write two things:
 
 - the board type: `P2` for Pico 2, `P2W` for Pico 2 W;
-- the box serial it will become: `313-002` up to `313-020`. Box 1 is already `313-001`.
+- the box serial it will become: `313-002` up to `313-020`. `313-001` is already taken by the first assembled box.
 
 Example: `P2W 313-007`. Give each board the next free number, and never use a number twice. The number on the
 sticker must match the row in the tracker. It is also the number Thomas burns into the chip later, and that
@@ -170,8 +168,9 @@ These steps stay on Thomas's Mac. The runbook above does not need them.
 - **Save the libraries** once, with internet: flash one board by hand (section 5, steps 1 to 4), then run
   `pip install circup` and `circup install -r firmware/requirements.txt` with its `CIRCUITPY` drive open. Copy that
   `lib` folder off and delete `box` from the copy. Keep every library, the sensor ones too.
-- **Burn serial numbers** on each finished box before it is assigned to students. The full `flash_box.py` run
-  replaces project and code files, so back them up first if the box has been used. The tool writes the serial
+- **Update `313-001` and burn serial numbers** on the finished boxes before assigning them to students. Use the
+  full Mac tool with the matching `--board` option and enter `1` when it asks for the number of the assembled box.
+  The full run replaces project and code files. Back those up first on `313-001` and any other box that has been used. The tool writes the serial
   (`313-007` for box 7) into the chip's one-time memory. **It can never be changed or erased.** It checks the number
   against `box-log.csv` and refuses a number already used by another board. Keep that log. A box that already has
   the right number is not burned again.
