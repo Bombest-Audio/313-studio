@@ -30,3 +30,6 @@ cloudflare/.wrangler/
 
 # drumlab renders and the local boxsim build (firmware/tools/drumlab)
 firmware/tools/drumlab/out/
+
+# combined board images for the flash page (firmware/cpfork/full_uf2.py), copied in at deploy
+app/public/firmware/

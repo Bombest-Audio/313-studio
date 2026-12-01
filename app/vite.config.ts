@@ -67,7 +67,11 @@ export default defineConfig({
   define: { __PYODIDE_VERSION__: JSON.stringify(PYODIDE_VERSION) },
   server: { fs: { allow: ['..'] } },
   build: {
-    rollupOptions: { output: { manualChunks: { editor: ['codemirror', '@codemirror/lang-python', '@codemirror/state'] } } },
+    rollupOptions: {
+      // flash.html: the "Flash a box" page for the person preparing boards (src/flash). Not linked from the app.
+      input: { main: fileURLToPath(new URL('./index.html', import.meta.url)), flash: fileURLToPath(new URL('./flash.html', import.meta.url)) },
+      output: { manualChunks: { editor: ['codemirror', '@codemirror/lang-python', '@codemirror/state'] } },
+    },
   },
   test: { environment: 'node', include: ['test/**/*.test.ts'] },
 });

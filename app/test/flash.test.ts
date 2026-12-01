@@ -1,0 +1,272 @@
+// The flash page's parts without a board: UF2 reading, the PICOBOOT packets, a whole flash against a pretend RP2350
+// bootrom that keeps a flash chip in memory, and the file checks.
+import { describe, expect, it } from 'vitest';
+import { parseFacts } from '../src/flash/boxSerial';
+import { flashRanges as flashBoard, VerifyError } from '../src/flash/flash';
+import { checkImage, checkPickedFile, deviceKind, downloadImage, entryFor, FileProblem, loadIndex, type FirmwareEntry } from '../src/flash/firmware';
+import { commandPacket, findInterface, Picoboot, PICOBOOT_MAGIC, PicobootError, type PicobootDevice } from '../src/flash/picoboot';
+import { flashRanges, readUf2, sha256Hex, totalBytes, Uf2Error } from '../src/flash/uf2';
+
+const BASE = 0x10000000;
+
+function uf2(pages: [number, number][], family = 0xe48bff59): Uint8Array {
+  const out = new Uint8Array(pages.length * 512);
+  const view = new DataView(out.buffer);
+  pages.forEach(([addr, fill], n) => {
+    const at = n * 512;
+    view.setUint32(at, 0x0a324655, true);
+    view.setUint32(at + 4, 0x9e5d5157, true);
+    view.setUint32(at + 8, 0x2000, true);
+    view.setUint32(at + 12, addr, true);
+    view.setUint32(at + 16, 256, true);
+    view.setUint32(at + 20, n, true);
+    view.setUint32(at + 24, pages.length, true);
+    view.setUint32(at + 28, family, true);
+    out.fill(fill, at + 32, at + 32 + 256);
+    view.setUint32(at + 508, 0x0ab16f30, true);
+  });
+  return out;
+}
+
+/** A pretend RP2350 in BOOTSEL: parses PICOBOOT packets the way the bootrom does and keeps 4 MiB of flash. */
+class PretendBoard implements PicobootDevice {
+  flash = new Uint8Array(4 * 1024 * 1024).fill(0x5a);
+  log: string[] = [];
+  opened = false;
+  claimed = -1;
+  badRead = -1;                 // an address that reads back wrong
+  failWriteAt = -1;             // a write command that stalls
+  private pending: { id: number; addr: number; size: number; length: number } | null = null;
+  private awaitingAck: 'in' | 'out' | null = null;
+  private readOut: Uint8Array | null = null;
+  configuration = {
+    interfaces: [
+      { interfaceNumber: 0, claimed: false, alternate: { interfaceClass: 8, interfaceSubclass: 6, interfaceProtocol: 80, endpoints: [] } },
+      {
+        interfaceNumber: 1, claimed: false,
+        alternate: {
+          interfaceClass: 0xff, interfaceSubclass: 0, interfaceProtocol: 0,
+          endpoints: [{ endpointNumber: 3, direction: 'out' as const, type: 'bulk' as const }, { endpointNumber: 4, direction: 'in' as const, type: 'bulk' as const }],
+        },
+      },
+    ],
+  };
+
+  async open() { this.opened = true; }
+  async close() { this.opened = false; }
+  async selectConfiguration() {}
+  async claimInterface(n: number) { this.claimed = n; }
+  async releaseInterface() { this.claimed = -1; }
+  async clearHalt() {}
+  async controlTransferOut(setup: USBControlTransferParameters) {
+    this.log.push(`control ${setup.request.toString(16)}`);
+    this.pending = null;
+    this.awaitingAck = null;
+    return { bytesWritten: 0, status: 'ok' as const };
+  }
+  async controlTransferIn() {
+    const data = new DataView(new ArrayBuffer(16));
+    data.setUint32(4, 5, true);
+    return { data, status: 'ok' as const };
+  }
+
+  private offset(addr: number) {
+    return addr - BASE;
+  }
+
+  async transferOut(ep: number, raw: BufferSource) {
+    expect(ep).toBe(3);
+    const data = new Uint8Array(raw as ArrayBuffer);
+    if (this.awaitingAck === 'out') {
+      expect(data.length).toBe(0);
+      this.awaitingAck = null;
+      return { bytesWritten: 0, status: 'ok' as const };
+    }
+    if (this.pending) {                               // the data of a write
+      const { addr, length } = this.pending;
+      expect(data.length).toBe(length);
+      if (addr === this.failWriteAt) return { bytesWritten: 0, status: 'stall' as const };
+      const at = this.offset(addr);
+      for (let i = 0; i < data.length; i++) {
+        expect(this.flash[at + i]).toBe(0xff);          // a write never lands on unerased flash
+        this.flash[at + i] = data[i];
+      }
+      this.pending = null;
+      this.awaitingAck = 'in';
+      return { bytesWritten: data.length, status: 'ok' as const };
+    }
+    expect(data.length).toBe(32);
+    const view = new DataView(data.buffer, data.byteOffset);
+    expect(view.getUint32(0, true)).toBe(PICOBOOT_MAGIC);
+    const id = data[8], size = data[9], length = view.getUint32(12, true);
+    const a = view.getUint32(16, true), b = view.getUint32(20, true);
+    const name = { 0x01: 'exclusive', 0x03: 'erase', 0x84: 'read', 0x05: 'write', 0x06: 'exit_xip', 0x0a: 'reboot2' }[id] ?? `cmd ${id}`;
+    this.log.push(name === 'exclusive' ? `exclusive ${data[16]}` : name === 'reboot2' ? `reboot2 ${a} ${b}` : ['erase', 'read', 'write'].includes(name) ? `${name} ${a.toString(16)} ${b}` : name);
+    if (id === 0x03) {
+      expect(size).toBe(8);
+      expect(a % 4096).toBe(0);
+      expect(b % 4096).toBe(0);
+      this.flash.fill(0xff, this.offset(a), this.offset(a) + b);
+      this.awaitingAck = 'in';
+    } else if (id === 0x05) {
+      expect(b).toBe(length);
+      expect(a % 256).toBe(0);
+      this.pending = { id, addr: a, size: b, length };
+    } else if (id === 0x84) {
+      this.readOut = this.flash.slice(this.offset(a), this.offset(a) + b);
+      if (this.badRead >= a && this.badRead < a + b) this.readOut[this.badRead - a] ^= 1;
+    } else {
+      this.awaitingAck = 'in';
+    }
+    return { bytesWritten: 32, status: 'ok' as const };
+  }
+
+  async transferIn(ep: number, length: number) {
+    expect(ep).toBe(4);
+    if (this.readOut) {
+      expect(length).toBe(this.readOut.length);
+      const out = this.readOut;
+      this.readOut = null;
+      this.awaitingAck = 'out';
+      return { data: new DataView(out.buffer), status: 'ok' as const };
+    }
+    expect(this.awaitingAck).toBe('in');
+    this.awaitingAck = null;
+    return { data: new DataView(new ArrayBuffer(0)), status: 'ok' as const };
+  }
+}
+
+describe('UF2', () => {
+  it('reads pages and makes whole erased sectors, joined into runs', () => {
+    const file = uf2([[BASE, 1], [BASE + 256, 2], [BASE + 4096, 3], [BASE + 0x100000, 4]]);
+    const ranges = flashRanges(readUf2(file));
+    expect(ranges.map((r) => [r.addr, r.data.length])).toEqual([[BASE, 8192], [BASE + 0x100000, 4096]]);
+    expect(ranges[0].data[0]).toBe(1);
+    expect(ranges[0].data[256]).toBe(2);
+    expect(ranges[0].data[512]).toBe(0xff);
+    expect(ranges[0].data[4096]).toBe(3);
+    expect(totalBytes(ranges)).toBe(12288);
+  });
+
+  it('refuses files that are not RP2350 flash images', () => {
+    expect(() => readUf2(new Uint8Array(0))).toThrow(Uf2Error);
+    expect(() => readUf2(new Uint8Array(512))).toThrow(Uf2Error);
+    expect(() => readUf2(uf2([[BASE, 1]], 0xe48bff56))).toThrow(/not for an RP2350/);
+    expect(() => readUf2(uf2([[0x20000000, 1]]))).toThrow(/outside the flash/);
+    expect(() => readUf2(uf2([[BASE, 1], [BASE, 2]]))).toThrow(/twice/);
+  });
+});
+
+describe('PICOBOOT', () => {
+  it('packs a command like picoboot.h', () => {
+    const packet = commandPacket(7, 0x05, Uint8Array.of(1, 2, 3, 4, 5, 6, 7, 8), 4096);
+    const view = new DataView(packet.buffer);
+    expect(packet.length).toBe(32);
+    expect(view.getUint32(0, true)).toBe(0x431fd10b);
+    expect(view.getUint32(4, true)).toBe(7);
+    expect([packet[8], packet[9], packet[10], packet[11]]).toEqual([5, 8, 0, 0]);
+    expect(view.getUint32(12, true)).toBe(4096);
+    expect([...packet.subarray(16, 24)]).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
+  });
+
+  it('finds the vendor interface, not the drive', () => {
+    expect(findInterface(new PretendBoard())).toEqual({ iface: 1, epIn: 4, epOut: 3 });
+  });
+
+  it('flashes, reads back and restarts a board', async () => {
+    const board = new PretendBoard();
+    const pages: [number, number][] = [];
+    for (let a = 0; a < 20000; a += 256) pages.push([BASE + a, (a / 256) & 0xff]);
+    pages.push([BASE + 0x100000, 0xab]);
+    const ranges = flashRanges(readUf2(uf2(pages)));
+    const boot = await Picoboot.connect(board);
+    expect(board.claimed).toBe(1);
+    const seen: [string, number][] = [];
+    await flashBoard(boot, ranges, (step, f) => seen.push([step, f]));
+    for (const r of ranges) expect(board.flash.subarray(r.addr - BASE, r.addr - BASE + r.data.length)).toEqual(r.data);
+    expect(board.flash[0x100000 + 4096]).toBe(0x5a);              // flash after the last sector is untouched
+    expect(board.log.slice(0, 4)).toEqual(['control 41', 'exclusive 1', 'exit_xip', 'erase 10000000 20480']);
+    expect(board.log.at(-1)).toBe('reboot2 0 500');
+    const fractions = seen.map(([, f]) => f);
+    expect(fractions).toEqual([...fractions].sort((a, b) => a - b));
+    expect(seen.at(-1)).toEqual(['restart', 1]);
+    await boot.release();
+    expect(board.opened).toBe(false);
+  });
+
+  it('stops on a bad read-back and does not restart', async () => {
+    const board = new PretendBoard();
+    board.badRead = BASE + 300;
+    const boot = await Picoboot.connect(board);
+    await expect(flashBoard(boot, flashRanges(readUf2(uf2([[BASE, 1]]))), () => {})).rejects.toBeInstanceOf(VerifyError);
+    expect(board.log.some((l) => l.startsWith('reboot2'))).toBe(false);
+  });
+
+  it('turns a stalled write into a plain error with the bootrom status', async () => {
+    const board = new PretendBoard();
+    board.failWriteAt = BASE;
+    const boot = await Picoboot.connect(board);
+    const run = flashBoard(boot, flashRanges(readUf2(uf2([[BASE, 1]]))), () => {});
+    await expect(run).rejects.toBeInstanceOf(PicobootError);
+    await expect(run).rejects.toThrow(/BAD_ALIGNMENT/);
+  });
+});
+
+describe('the files and boards', () => {
+  const bytes = new TextEncoder().encode('image');
+  const entry = async (): Promise<FirmwareEntry> => ({
+    board: 'waveshare_rp2350_plus', label: 'Pico 2', file: 'x-waveshare_rp2350_plus-full.uf2',
+    sha256: await sha256Hex(bytes), bytes: bytes.length, commit: 'c'.repeat(40),
+  });
+
+  it('knows a Pico 2 W from the choice, not the bootrom', async () => {
+    const e = await entry();
+    const w = { ...e, board: 'raspberry_pi_pico2_w', file: 'x-raspberry_pi_pico2_w-full.uf2' };
+    expect(entryFor([e, w], 'pico2')).toBe(e);
+    expect(entryFor([e, w], 'pico2w')).toBe(w);
+    expect(entryFor([e], 'pico2w')).toBeNull();
+  });
+
+  it('tells RP2350 and RP2040 boot mode apart', () => {
+    expect(deviceKind({ vendorId: 0x2e8a, productId: 0x000f })).toBe('rp2350-boot');
+    expect(deviceKind({ vendorId: 0x2e8a, productId: 0x0003 })).toBe('rp2040-boot');
+    expect(deviceKind({ vendorId: 0x2e8a, productId: 0x10b1 })).toBe('other');
+    expect(deviceKind({ vendorId: 0x239a, productId: 0x8162 })).toBe('other');
+  });
+
+  it('checks size and sha256 before anything is written', async () => {
+    const e = await entry();
+    await expect(checkImage(bytes, e)).resolves.toBeUndefined();
+    await expect(checkImage(new TextEncoder().encode('imagf'), e)).rejects.toThrow(/checksum/);
+    await expect(checkImage(new TextEncoder().encode('imag'), e)).rejects.toThrow(/bytes/);
+  });
+
+  it('downloads from the site and checks the file', async () => {
+    const e = await entry();
+    const get = (async (url: string) => (url === `firmware/${e.file}` ? new Response(bytes) : new Response('', { status: 404 }))) as typeof fetch;
+    expect(await downloadImage(e, get)).toEqual(bytes);
+    await expect(downloadImage({ ...e, file: 'gone.uf2' }, get)).rejects.toBeInstanceOf(FileProblem);
+  });
+
+  it('reads the index, or says there is none', async () => {
+    const e = await entry();
+    expect(await loadIndex((async () => new Response(JSON.stringify({ boards: [e] }))) as typeof fetch)).toEqual([e]);
+    expect(await loadIndex((async () => new Response('', { status: 404 })) as typeof fetch)).toBeNull();
+    expect(await loadIndex((async () => { throw new Error('offline'); }) as typeof fetch)).toBeNull();
+  });
+
+  it('only takes a picked file for the chosen board', async () => {
+    const e = await entry();
+    await expect(checkPickedFile('a-waveshare_rp2350_plus-full.uf2', bytes, 'pico2', null)).resolves.toBe(e.sha256);
+    await expect(checkPickedFile('a-raspberry_pi_pico2_w-full.uf2', bytes, 'pico2', null)).rejects.toThrow(/not for a Pico 2/);
+    await expect(checkPickedFile('a.bin', bytes, 'pico2', null)).rejects.toThrow(/\.uf2/);
+    await expect(checkPickedFile('a-waveshare_rp2350_plus-full.uf2', new Uint8Array(3), 'pico2', [e])).rejects.toThrow(/not the one/);
+  });
+
+  it('reads what a box says it runs', () => {
+    expect(parseFacts('BOX waveshare_rp2350_plus | 0.7.4 | 10.3.2-dirty on 2026-11-29\r\n')).toEqual({
+      board: 'waveshare_rp2350_plus', engine: '0.7.4', circuitpython: '10.3.2-dirty on 2026-11-29',
+    });
+    expect(parseFacts('Traceback')).toBeNull();
+  });
+});

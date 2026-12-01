@@ -24,6 +24,7 @@ self.addEventListener('fetch', (event) => {
   // The address typed without its last slash. Other apps may share this site: their pages are not ours to keep.
   if (url.pathname + '/' === HOME.pathname) return event.respondWith(Response.redirect(HOME.href));
   if (!url.pathname.startsWith(HOME.pathname)) return;
+  if (url.pathname.startsWith(HOME.pathname + 'firmware/')) return;      // board images for the flash page: always fresh, never kept
   event.respondWith(
     caches.match(event.request, { ignoreVary: true }).then(      // the same file for everyone, whatever a server in between says
       (hit) =>
