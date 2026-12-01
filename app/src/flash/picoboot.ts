@@ -17,6 +17,7 @@ export const PC = {
   REBOOT2: 0x0a,
 } as const;
 const IF_RESET = 0x41;
+const USB_TIMEOUT_MS = 10_000;
 const IF_CMD_STATUS = 0x42;
 export const EXCLUSIVE = 1;
 export const REBOOT2_NORMAL = 0x0;
@@ -26,6 +27,13 @@ const STATUS_NAMES = [
   'INTERLEAVED_WRITE', 'REBOOTING', 'UNKNOWN_ERROR', 'INVALID_STATE', 'NOT_PERMITTED', 'INVALID_ARG',
   'BUFFER_TOO_SMALL', 'PRECONDITION_NOT_MET', 'MODIFIED_DATA', 'INVALID_DATA', 'NOT_FOUND', 'UNSUPPORTED_MODIFICATION',
 ];
+
+function withDeadline<T>(operation: Promise<T>): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const timeout = setTimeout(() => reject(new PicobootError('The board stopped answering over USB.', 'TIMEOUT')), USB_TIMEOUT_MS);
+    void operation.then(resolve, reject).finally(() => clearTimeout(timeout));
+  });
+}
 
 export type PicobootDevice = Pick<USBDevice,
   'configuration' | 'opened' | 'open' | 'close' | 'selectConfiguration' | 'claimInterface' | 'releaseInterface' |
@@ -77,30 +85,38 @@ export class Picoboot {
 
   /** Open the device and claim its PICOBOOT interface. Throws PicobootError with a plain reason. */
   static async connect(device: PicobootDevice): Promise<Picoboot> {
-    if (!device.opened) await device.open();
-    if (!device.configuration) await device.selectConfiguration(1);
-    const found = findInterface(device);
-    if (!found) throw new PicobootError('This board has no PICOBOOT interface.');
     try {
-      await device.claimInterface(found.iface);
+      if (!device.opened) await withDeadline(device.open());
+      if (!device.configuration) await withDeadline(device.selectConfiguration(1));
+      const found = findInterface(device);
+      if (!found) throw new PicobootError('This board has no PICOBOOT interface.');
+      try {
+        await withDeadline(device.claimInterface(found.iface));
+      } catch (error) {
+        throw new PicobootError(`The computer would not let this page use the board (${String(error)}).`, 'CLAIM');
+      }
+      const boot = new Picoboot(device, found.iface, found.epIn, found.epOut);
+      await boot.reset();
+      return boot;
     } catch (error) {
-      throw new PicobootError(`The computer would not let this page use the board (${String(error)}).`, 'CLAIM');
+      await withDeadline(device.close()).catch(() => undefined);
+      throw error;
     }
-    const boot = new Picoboot(device, found.iface, found.epIn, found.epOut);
-    await boot.reset();
-    return boot;
   }
 
   /** Clear any half-finished command, the way picotool starts. */
   async reset() {
-    await this.device.controlTransferOut({ requestType: 'vendor', recipient: 'interface', request: IF_RESET, value: 0, index: this.iface });
+    const result = await withDeadline(this.device.controlTransferOut(
+      { requestType: 'vendor', recipient: 'interface', request: IF_RESET, value: 0, index: this.iface },
+    ));
+    if (result.status !== 'ok') throw new PicobootError('The board did not reset its USB flash connection.');
   }
 
   async status(): Promise<{ token: number; status: string; cmd: number; inProgress: boolean } | null> {
     try {
-      const got = await this.device.controlTransferIn(
-        { requestType: 'vendor', recipient: 'interface', request: IF_CMD_STATUS, value: 0, index: this.iface }, 16);
-      if (!got.data || got.data.byteLength < 16) return null;
+      const got = await withDeadline(this.device.controlTransferIn(
+        { requestType: 'vendor', recipient: 'interface', request: IF_CMD_STATUS, value: 0, index: this.iface }, 16));
+      if (got.status !== 'ok' || !got.data || got.data.byteLength < 16) return null;
       const code = got.data.getUint32(4, true);
       return { token: got.data.getUint32(0, true), status: STATUS_NAMES[code] ?? `status ${code}`, cmd: got.data.getUint8(8), inProgress: got.data.getUint8(9) !== 0 };
     } catch {
@@ -111,8 +127,8 @@ export class Picoboot {
   private async fail(what: string): Promise<never> {
     const status = await this.status();
     try {
-      await this.device.clearHalt('in', this.epIn);
-      await this.device.clearHalt('out', this.epOut);
+      await withDeadline(this.device.clearHalt('in', this.epIn));
+      await withDeadline(this.device.clearHalt('out', this.epOut));
       await this.reset();
     } catch {
       /* the board may have gone */
@@ -120,29 +136,39 @@ export class Picoboot {
     throw new PicobootError(`${what} failed${status ? ` (${status.status})` : ''}.`, status?.status);
   }
 
+  private async transfer<T>(operation: Promise<T>): Promise<T | null> {
+    try {
+      return await withDeadline(operation);
+    } catch (error) {
+      // A timed-out transfer may still be pending. Stop here and close the device.
+      if (error instanceof PicobootError && error.status === 'TIMEOUT') throw error;
+      return null;
+    }
+  }
+
   /** Send one command. Returns the IN data for reads. */
   async command(id: number, args: Uint8Array, out?: Uint8Array, inLength = 0): Promise<Uint8Array> {
     const length = out ? out.length : inLength;
     const token = this.token++;
     const name = `Command 0x${id.toString(16)}`;
-    const sent = await this.device.transferOut(this.epOut, commandPacket(token, id, args, length) as Uint8Array<ArrayBuffer>).catch(() => null);
-    if (!sent || sent.status !== 'ok') return this.fail(name);
+    const sent = await this.transfer(this.device.transferOut(this.epOut, commandPacket(token, id, args, length) as Uint8Array<ArrayBuffer>));
+    if (!sent || sent.status !== 'ok' || sent.bytesWritten !== 32) return this.fail(name);
     let data = new Uint8Array(0);
     if (out && out.length) {
-      const wrote = await this.device.transferOut(this.epOut, out as Uint8Array<ArrayBuffer>).catch(() => null);
+      const wrote = await this.transfer(this.device.transferOut(this.epOut, out as Uint8Array<ArrayBuffer>));
       if (!wrote || wrote.status !== 'ok' || wrote.bytesWritten !== out.length) return this.fail(name);
     } else if (inLength) {
-      const got = await this.device.transferIn(this.epIn, inLength).catch(() => null);
+      const got = await this.transfer(this.device.transferIn(this.epIn, inLength));
       if (!got || got.status !== 'ok' || !got.data || got.data.byteLength !== inLength) return this.fail(name);
       data = new Uint8Array(got.data.buffer, got.data.byteOffset, got.data.byteLength).slice();
     }
     // The finishing zero-length packet goes the other way from the data.
     if (id & 0x80) {
-      const ack = await this.device.transferOut(this.epOut, new Uint8Array(0)).catch(() => null);
+      const ack = await this.transfer(this.device.transferOut(this.epOut, new Uint8Array(0)));
       if (!ack || ack.status !== 'ok') return this.fail(name);
     } else {
-      const ack = await this.device.transferIn(this.epIn, 1).catch(() => null);
-      if (!ack || ack.status !== 'ok') return this.fail(name);
+      const ack = await this.transfer(this.device.transferIn(this.epIn, 1));
+      if (!ack || ack.status !== 'ok' || ack.data?.byteLength !== 0) return this.fail(name);
     }
     return data;
   }
@@ -167,17 +193,13 @@ export class Picoboot {
     return this.command(PC.READ, words(addr, size), undefined, size);
   }
 
-  /** Restart into the firmware just written. The board leaves the bus, so a failure after the command is normal. */
+  /** Request restart after a delay so the bootrom can acknowledge the command before disconnecting. */
   async reboot(delayMs = 500) {
-    await this.command(PC.REBOOT2, words(REBOOT2_NORMAL, delayMs, 0, 0)).catch(() => undefined);
+    await this.command(PC.REBOOT2, words(REBOOT2_NORMAL, delayMs, 0, 0));
   }
 
   async release() {
-    try {
-      await this.device.releaseInterface(this.iface);
-      await this.device.close();
-    } catch {
-      /* gone already */
-    }
+    await withDeadline(this.device.releaseInterface(this.iface)).catch(() => undefined);
+    await withDeadline(this.device.close()).catch(() => undefined);
   }
 }

@@ -10,15 +10,15 @@ the assembled `313-001` using the [finished-box steps](#for-thomas-release-and-s
 
 ## 1. What you need
 
-- **A computer with Chrome.** Mac, Windows, Linux or a Chromebook. The flash page (section 4) works on all of them.
-  The one-command tool (section 5) is for a Mac only. The by-hand steps (section 6) work anywhere.
+- **A computer with Chrome** for the flash page (section 4). Use the Mac tool in section 5 or the by-hand steps
+  in section 6 if Chrome cannot connect.
 - **A USB-A to micro-USB cable that carries data**, for the Pico 2 and Pico 2 W. Many micro-USB cables only charge.
   Those never show a drive. Test your cable on the first board and keep the one that works.
 - **Male pin headers, a soldering iron and solder**, only for a board that came without headers. Solder two
   1x20 rows, short pins on the board side, long pins pointing down (the side with no chips). The board goes into
   sockets on the PCB, so the headers must be straight. Push them into a spare socket or a breadboard while you solder.
   You can flash a board before or after you solder it.
-- **The flash page address**, `https://bom.best/313-studio/flash.html`, for section 4. Nothing else to download.
+- **The flash page address**, `https://bom.best/313-studio/flash.html`, for section 4. If the site has no images, bring the combined `-full.uf2` files from Thomas.
 - For sections 5 and 6 only: **the release folder** from Thomas, with the firmware files (section 2) and a folder of
   drive files, and **the saved `lib` folder**: the libraries the screen needs.
 - **Stickers and a pen**, to label each board (section 7).
@@ -44,14 +44,14 @@ mixed in, set it aside and tell Thomas.
 
 The Pico 2 takes the RP2350-Plus file on purpose. The two boards have the same chip and the same pins for the box.
 
-## 3. Before you start (once)
+## 3. Before using the Mac tool or flashing by hand
 
 1. Copy the release folder and the saved `lib` folder onto your computer. Put them somewhere easy, like your Desktop.
 2. Make sure the release folder has both firmware files from section 2 and one drive files folder.
 3. Mac only, for the tool: open Terminal and run `python3 -m pip install pyserial`. You also need a copy of the 313 Studio repo.
    Only the Mac that burns serial numbers needs `brew install picotool`.
 
-## 4. Any computer: the flash page in Chrome
+## 4. Flash page in Chrome
 
 The flash page puts the firmware, the drive files and the libraries on a board in one go, then checks what it wrote.
 Open `https://bom.best/313-studio/flash.html` in Chrome. One board at a time.
@@ -62,31 +62,31 @@ Open `https://bom.best/313-studio/flash.html` in Chrome. One board at a time.
    runs the event firmware needs no button: press **Restart a running box into flash mode**, pick `313 Box` in
    Chrome's list, wait 3 seconds.
 3. **Press Flash this board.** Chrome shows a list: pick **RP2350 Boot**, then **Connect**. The page checks the file,
-   then shows `Flashing nn%` while it erases, writes and reads everything back, then `Restarting` and `Done`.
+   then shows progress as it erases, writes and reads back the firmware and drive image sectors. Wait for **Flash verified**.
 4. Optional: press **Check the box** and pick `313 Box`. The page shows the board, the engine version and the
    CircuitPython version the board now runs. A bare board needs about 10 seconds to start first.
 5. Label the board (section 7) and log it (section 8). Write `web` in the Flashed column.
 
-The page erases the whole board, project and code included. If it stops, it says what went wrong and what to do.
-Flashing again is always safe.
+Flashing replaces the firmware and files on CIRCUITPY, including the project and code. Back up those files first
+if the box has been used. The image preserves the NVM sector and the serial in the chip’s one-time memory.
 
 **How each computer behaves**
 
-- **Mac and Chromebook:** works as above. The `RP2350` drive may disappear while the page flashes. That is normal.
-- **Windows:** Windows 10 and 11 give the board to Chrome with no driver install (the RP2350 tells Windows to use
-  its built-in WinUSB driver). If the page says Windows did not hand the board over, use **Other ways**, then
-  **Copy to the RP2350 drive**, and pick the drive called `RP2350`. That copy has no read-back check: press
-  **Check the box** after it.
+- **Mac and Chromebook:** The `RP2350` drive may disappear while Chrome uses the USB flash interface.
+- **Windows:** If Chrome cannot claim the USB interface, try **Other ways** → **Copy to the RP2350 drive**.
+  If Chrome blocks access to the drive, download the combined file and copy it with File Explorer. Both copy
+  methods require a separate **Check the box** step.
 - **Linux:** Chrome needs permission for the board first. Once per computer:
 
   ```sh
-  echo 'SUBSYSTEM=="usb", ATTRS{idVendor}=="2e8a", ATTRS{idProduct}=="000f", MODE="0666"' | sudo tee /etc/udev/rules.d/60-rp2350.rules
+  echo 'SUBSYSTEM=="usb", ATTRS{idVendor}=="2e8a", ATTRS{idProduct}=="000f", TAG+="uaccess"' | sudo tee /etc/udev/rules.d/60-rp2350.rules
   sudo udevadm control --reload-rules
   ```
 
   Then unplug and plug the board in again. Or use **Copy to the RP2350 drive**.
-- **No Wi-Fi at the table:** open the page once while online, then use **Other ways** to pick the `-full.uf2` file
-  from the release folder on the computer. The page checks it is for the board you picked.
+- **No Wi-Fi at the table:** keep the flash page open, or open it through an already installed Studio cache.
+  Choose the release’s `-full.uf2` under **Other ways**. Compare its SHA-256 with the accompanying JSON when
+  using a local file and the site has no release index. You can also copy the combined file with your file manager.
 
 ## 5. Mac: one command per board
 
@@ -169,7 +169,7 @@ Fill in one row per board in the fleet tracker.
 It has one row per box, `313-001` to `313-020`. Find the row that matches the sticker and fill in:
 
 - **MCU:** `Pico 2` or `Pico 2 W`.
-- **Flashed:** the date, and `tool` or `by hand`. Add `FAIL` and what went wrong if it failed.
+- **Flashed:** the date and `web`, `tool` or `by hand`. Add `FAIL` and what went wrong if it failed.
 - **Release:** the release code (`<sha12>`).
 - **Box check:** `Flashed, unchecked` for a bare board. The full box check happens later, in the PCB.
 - **Where:** where the board is now.

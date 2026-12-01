@@ -1,9 +1,10 @@
 // The flash page's parts without a board: UF2 reading, the PICOBOOT packets, a whole flash against a pretend RP2350
 // bootrom that keeps a flash chip in memory, and the file checks.
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { checkBootDrive } from '../src/flash/bootDrive';
 import { parseFacts } from '../src/flash/boxSerial';
 import { flashRanges as flashBoard, VerifyError } from '../src/flash/flash';
-import { checkImage, checkPickedFile, deviceKind, downloadImage, entryFor, FileProblem, loadIndex, type FirmwareEntry } from '../src/flash/firmware';
+import { checkImage, checkPickedFile, deviceKind, downloadImage, entryFor, FileProblem, imagePages, loadIndex, type FirmwareEntry } from '../src/flash/firmware';
 import { commandPacket, findInterface, Picoboot, PICOBOOT_MAGIC, PicobootError, type PicobootDevice } from '../src/flash/picoboot';
 import { flashRanges, readUf2, sha256Hex, totalBytes, Uf2Error } from '../src/flash/uf2';
 
@@ -28,6 +29,19 @@ function uf2(pages: [number, number][], family = 0xe48bff59): Uint8Array {
   return out;
 }
 
+function combinedImage(drive: number, extra: [number, number][] = [], skip = -1): Uint8Array {
+  const pages: [number, number][] = [[BASE, 1], ...extra];
+  for (let offset = 0; offset < 4096; offset += 256) {
+    if (offset !== skip) pages.push([BASE + drive + offset, 0]);
+  }
+  const bytes = uf2(pages);
+  const marker = (pages.findIndex(([addr]) => addr === BASE + drive + 256) * 512) + 32;
+  const view = new DataView(bytes.buffer);
+  view.setUint32(marker + 198, 63, true);
+  view.setUint16(marker + 254, 0xaa55, true);
+  return bytes;
+}
+
 /** A pretend RP2350 in BOOTSEL: parses PICOBOOT packets the way the bootrom does and keeps 4 MiB of flash. */
 class PretendBoard implements PicobootDevice {
   flash = new Uint8Array(4 * 1024 * 1024).fill(0x5a);
@@ -35,6 +49,7 @@ class PretendBoard implements PicobootDevice {
   opened = false;
   claimed = -1;
   badRead = -1;                 // an address that reads back wrong
+  rebootFails = false;
   failWriteAt = -1;             // a write command that stalls
   private pending: { id: number; addr: number; size: number; length: number } | null = null;
   private awaitingAck: 'in' | 'out' | null = null;
@@ -102,6 +117,7 @@ class PretendBoard implements PicobootDevice {
     const a = view.getUint32(16, true), b = view.getUint32(20, true);
     const name = { 0x01: 'exclusive', 0x03: 'erase', 0x84: 'read', 0x05: 'write', 0x06: 'exit_xip', 0x0a: 'reboot2' }[id] ?? `cmd ${id}`;
     this.log.push(name === 'exclusive' ? `exclusive ${data[16]}` : name === 'reboot2' ? `reboot2 ${a} ${b}` : ['erase', 'read', 'write'].includes(name) ? `${name} ${a.toString(16)} ${b}` : name);
+    if (id === 0x0a && this.rebootFails) return { bytesWritten: 0, status: 'stall' as const };
     if (id === 0x03) {
       expect(size).toBe(8);
       expect(a % 4096).toBe(0);
@@ -146,6 +162,23 @@ describe('UF2', () => {
     expect(ranges[0].data[512]).toBe(0xff);
     expect(ranges[0].data[4096]).toBe(3);
     expect(totalBytes(ranges)).toBe(12288);
+  });
+
+  it('checks the selected drive layout and refuses missing or protected pages', () => {
+    const plus = 1024 * 1024;
+    const wireless = 1540 * 1024;
+    expect(imagePages(combinedImage(plus), 'pico2').has(BASE + plus)).toBe(true);
+    expect(imagePages(combinedImage(wireless), 'pico2w').has(BASE + wireless)).toBe(true);
+    expect(() => imagePages(combinedImage(wireless), 'pico2')).toThrow(/combined/);
+    expect(() => imagePages(uf2([[BASE, 1]]), 'pico2')).toThrow(/combined/);
+    expect(() => imagePages(combinedImage(plus, [[BASE + plus - 4096, 1]]), 'pico2')).toThrow(/saved settings/);
+    expect(() => imagePages(combinedImage(plus, [], 512), 'pico2')).toThrow(/missing pages/);
+  });
+
+  it('refuses a truncated UF2 before it can produce flash ranges', () => {
+    const file = uf2([[BASE, 1], [BASE + 256, 2]]);
+    expect(() => readUf2(file.slice(0, 512))).toThrow(/incomplete/);
+    expect(() => readUf2(uf2([[BASE + 4 * 1024 * 1024, 1]]))).toThrow(/outside the flash/);
   });
 
   it('refuses files that are not RP2350 flash images', () => {
@@ -194,6 +227,36 @@ describe('PICOBOOT', () => {
     expect(board.opened).toBe(false);
   });
 
+  it('reports a rejected restart and closes a device that cannot initialize', async () => {
+    const board = new PretendBoard();
+    const boot = await Picoboot.connect(board);
+    board.rebootFails = true;
+    await expect(boot.reboot()).rejects.toBeInstanceOf(PicobootError);
+    await boot.release();
+
+    const unavailable = new PretendBoard();
+    unavailable.claimInterface = async () => { throw new Error('busy'); };
+    await expect(Picoboot.connect(unavailable)).rejects.toMatchObject({ status: 'CLAIM' });
+    expect(unavailable.opened).toBe(false);
+  });
+
+  it('stops issuing flash commands if the USB transfer stalls indefinitely', async () => {
+    const board = new PretendBoard();
+    const boot = await Picoboot.connect(board);
+    board.transferOut = vi.fn(() => new Promise<never>(() => {}));
+    vi.useFakeTimers();
+    try {
+      const run = flashBoard(boot, flashRanges(readUf2(uf2([[BASE, 1]]))), () => {});
+      const rejected = expect(run).rejects.toMatchObject({ status: 'TIMEOUT' });
+      await vi.advanceTimersByTimeAsync(10_000);
+      await rejected;
+      expect(board.transferOut).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+      await boot.release();
+    }
+  });
+
   it('stops on a bad read-back and does not restart', async () => {
     const board = new PretendBoard();
     board.badRead = BASE + 300;
@@ -213,15 +276,15 @@ describe('PICOBOOT', () => {
 });
 
 describe('the files and boards', () => {
-  const bytes = new TextEncoder().encode('image');
+  const bytes = new Uint8Array(512);
   const entry = async (): Promise<FirmwareEntry> => ({
-    board: 'waveshare_rp2350_plus', label: 'Pico 2', file: 'x-waveshare_rp2350_plus-full.uf2',
+    board: 'waveshare_rp2350_plus', label: 'Pico 2', file: '313box-cccccccccccc-cp10.3.2-waveshare_rp2350_plus-full.uf2',
     sha256: await sha256Hex(bytes), bytes: bytes.length, commit: 'c'.repeat(40),
   });
 
   it('knows a Pico 2 W from the choice, not the bootrom', async () => {
     const e = await entry();
-    const w = { ...e, board: 'raspberry_pi_pico2_w', file: 'x-raspberry_pi_pico2_w-full.uf2' };
+    const w = { ...e, board: 'raspberry_pi_pico2_w', file: '313box-cccccccccccc-cp10.3.2-raspberry_pi_pico2_w-full.uf2' };
     expect(entryFor([e, w], 'pico2')).toBe(e);
     expect(entryFor([e, w], 'pico2w')).toBe(w);
     expect(entryFor([e], 'pico2w')).toBeNull();
@@ -237,7 +300,7 @@ describe('the files and boards', () => {
   it('checks size and sha256 before anything is written', async () => {
     const e = await entry();
     await expect(checkImage(bytes, e)).resolves.toBeUndefined();
-    await expect(checkImage(new TextEncoder().encode('imagf'), e)).rejects.toThrow(/checksum/);
+    await expect(checkImage(new Uint8Array(512).fill(1), e)).rejects.toThrow(/checksum/);
     await expect(checkImage(new TextEncoder().encode('imag'), e)).rejects.toThrow(/bytes/);
   });
 
@@ -257,10 +320,29 @@ describe('the files and boards', () => {
 
   it('only takes a picked file for the chosen board', async () => {
     const e = await entry();
-    await expect(checkPickedFile('a-waveshare_rp2350_plus-full.uf2', bytes, 'pico2', null)).resolves.toBe(e.sha256);
-    await expect(checkPickedFile('a-raspberry_pi_pico2_w-full.uf2', bytes, 'pico2', null)).rejects.toThrow(/not for a Pico 2/);
+    await expect(checkPickedFile(e.file, bytes, 'pico2', null)).resolves.toBe(e.sha256);
+    await expect(checkPickedFile(e.file.replace('waveshare_rp2350_plus', 'raspberry_pi_pico2_w'), bytes, 'pico2', null)).rejects.toThrow(/not for a Pico 2/);
     await expect(checkPickedFile('a.bin', bytes, 'pico2', null)).rejects.toThrow(/\.uf2/);
-    await expect(checkPickedFile('a-waveshare_rp2350_plus-full.uf2', new Uint8Array(3), 'pico2', [e])).rejects.toThrow(/not the one/);
+    await expect(checkPickedFile(e.file, new Uint8Array(3), 'pico2', [e])).rejects.toThrow(/not the one/);
+  });
+
+  it('rejects a malformed release index before offering a download', async () => {
+    const e = await entry();
+    const getIndex = (boards: unknown[]) =>
+      loadIndex((async () => new Response(JSON.stringify({ boards }))) as typeof fetch);
+    await expect(getIndex([e, e])).resolves.toBeNull();
+    await expect(getIndex([{ ...e, file: '../other-file.uf2' }])).resolves.toBeNull();
+    await expect(getIndex([null])).resolves.toBeNull();
+  });
+
+  it('requires the RP2350 drive label and boot marker for a browser copy', async () => {
+    const dir = (name: string, info: string) => ({
+      name,
+      getFileHandle: async () => ({ getFile: async () => ({ text: async () => info }) }),
+    }) as unknown as FileSystemDirectoryHandle;
+    await expect(checkBootDrive(dir('RP2350', 'Model: Raspberry Pi RP2350\r\nBoard-ID: RP2350\r\n'))).resolves.toBeUndefined();
+    await expect(checkBootDrive(dir('RP2350', 'Board-ID: RPI-RP2\n'))).rejects.toBeInstanceOf(FileProblem);
+    await expect(checkBootDrive(dir('Desktop', 'Board-ID: RP2350\n'))).rejects.toBeInstanceOf(FileProblem);
   });
 
   it('reads what a box says it runs', () => {

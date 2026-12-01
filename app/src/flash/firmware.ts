@@ -1,7 +1,7 @@
 // Which image goes on which board, where the page gets it, and the checks before any byte reaches a board.
 // The images and firmware/index.json come from firmware/cpfork/full_uf2.py, copied into public/firmware at deploy.
 import { RASPBERRY_PI_VID, RP2040_BOOT_PID, RP2350_BOOT_PID } from './picoboot';
-import { sha256Hex } from './uf2';
+import { FLASH_END, FLASH_SECTOR, PAGE, XIP_BASE, readUf2, sha256Hex } from './uf2';
 
 export type Model = 'pico2' | 'pico2w';
 
@@ -11,6 +11,37 @@ export const BOARD_FOR: Record<Model, string> = {
   pico2: 'waveshare_rp2350_plus',
   pico2w: 'raspberry_pi_pico2_w',
 };
+
+// Keep these drive offsets in sync with firmware/cpfork/full_uf2.py.
+export const MAX_UF2_BYTES = (FLASH_END - XIP_BASE) * 2;
+const DRIVE_OFFSET: Record<Model, number> = { pico2: 1024 * 1024, pico2w: 1540 * 1024 };
+
+function imageName(name: string, board: string): boolean {
+  return /^313box-[0-9a-f]{12}-cp[0-9.]+-[a-z0-9_]+-full\.uf2$/.test(name) && name.endsWith(`-${board}-full.uf2`);
+}
+
+/** Verify that the file includes the firmware and the drive for the selected memory layout, protecting NVM. */
+export function imagePages(bytes: Uint8Array, model: Model): Map<number, Uint8Array> {
+  const pages = readUf2(bytes);
+  const drive = XIP_BASE + DRIVE_OFFSET[model];
+  const mbr = pages.get(drive + PAGE);
+  const partition = mbr && new DataView(mbr.buffer, mbr.byteOffset, mbr.byteLength);
+  if (!pages.has(XIP_BASE) || !pages.has(drive) || !partition ||
+      partition.getUint32(198, true) !== 63 || partition.getUint16(254, true) !== 0xaa55) {
+    throw new FileProblem('Pick the combined -full.uf2 image for this board. It must contain the firmware and drive files.');
+  }
+  for (const addr of pages.keys()) {
+    if (addr >= drive - FLASH_SECTOR && addr < drive) {
+      throw new FileProblem('This image would overwrite the board’s saved settings. Check the release and board model.');
+    }
+  }
+  const last = Math.max(...pages.keys());
+  if ((last + PAGE) % FLASH_SECTOR) throw new FileProblem('The drive image ends partway through a flash sector.');
+  for (let addr = drive; addr <= last; addr += PAGE) {
+    if (!pages.has(addr)) throw new FileProblem('The drive image is missing pages.');
+  }
+  return pages;
+}
 
 export interface FirmwareEntry {
   board: string;
@@ -28,8 +59,18 @@ export async function loadIndex(get: typeof fetch = fetch): Promise<FirmwareEntr
   try {
     const res = await get(INDEX_URL, { cache: 'no-store' });
     if (!res.ok) return null;
-    const index = (await res.json()) as { boards?: FirmwareEntry[] };
-    return Array.isArray(index.boards) && index.boards.length ? index.boards : null;
+    const index = (await res.json()) as { boards?: unknown[] } | null;
+    if (!Array.isArray(index?.boards)) return null;
+    const entries = index.boards.filter((value): value is FirmwareEntry => {
+      const e = value as Partial<FirmwareEntry> | null;
+      return !!e && typeof e.board === 'string' && Object.values(BOARD_FOR).includes(e.board) &&
+        typeof e.label === 'string' && typeof e.file === 'string' && imageName(e.file, e.board) &&
+        typeof e.sha256 === 'string' && /^[0-9a-f]{64}$/.test(e.sha256) &&
+        typeof e.bytes === 'number' && Number.isSafeInteger(e.bytes) && e.bytes > 0 && e.bytes <= MAX_UF2_BYTES && e.bytes % 512 === 0 &&
+        typeof e.commit === 'string' && /^[0-9a-f]{40}$/.test(e.commit) && e.file.startsWith(`313box-${e.commit.slice(0, 12)}-`);
+    });
+    return entries.length && entries.length === index.boards.length && new Set(entries.map((e) => e.board)).size === entries.length &&
+      new Set(entries.map((e) => e.commit)).size === 1 ? entries : null;
   } catch {
     return null;
   }
@@ -68,7 +109,7 @@ export async function checkImage(bytes: Uint8Array, entry: Pick<FirmwareEntry, '
 export async function checkPickedFile(name: string, bytes: Uint8Array, model: Model, index: FirmwareEntry[] | null): Promise<string> {
   const board = BOARD_FOR[model];
   if (!name.endsWith('.uf2')) throw new FileProblem('Pick the .uf2 file from the release.');
-  if (!name.includes(`-${board}`)) {
+  if (!imageName(name, board)) {
     throw new FileProblem(`This file is not for a ${model === 'pico2w' ? 'Pico 2 W' : 'Pico 2'}. Pick the file with "${board}" in its name.`);
   }
   const sha = await sha256Hex(bytes);
