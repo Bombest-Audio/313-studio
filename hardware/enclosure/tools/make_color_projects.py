@@ -65,6 +65,13 @@ PROJECTS = {
         ("313box_p5_top_shell_x2_keys.stl", 3), ("313box_p5_top_shell_x2_highlight.stl", 2),
         ("313box_p5_top_shell_x2_screen_rest.stl", 3),
     ],
+    # trial: the gray plate at 0.28 mm layers, 45 min faster a plate. The 0.4 mm print-in-place gaps
+    # may fuse at this layer height, so check every cap moves before printing more than one
+    "313box_p5_top_shell_x2_gray_028_color_A1_project.3mf": [
+        ("313box_p5_top_shell_x2_shell.stl", 3), ("313box_p5_top_shell_x2_pads.stl", 3),
+        ("313box_p5_top_shell_x2_keys.stl", 3), ("313box_p5_top_shell_x2_highlight.stl", 2),
+        ("313box_p5_top_shell_x2_screen_rest.stl", 3),
+    ],
     "313box_p5_knobs12_color_A1_project.3mf": [
         ("313box_p5_knobs12_knobs.stl", 3), ("313box_p5_knobs12_pointers.stl", 2),
     ],
@@ -209,6 +216,8 @@ def main():
             continue
         out = COLOR.parent / out_name
         extra = {"wipe_tower_x": ["215"], "wipe_tower_y": ["15"]} if "_x2_" in out_name else None  # clear of both tops
+        if "_028_" in out_name:
+            extra = {**(extra or {}), "layer_height": "0.28"}
         project(parts, out, out_name.replace("_A1_project.3mf", ""), extra)
         if args.slice:
             sliced = out.with_name(out.stem + ".sliced.3mf")
