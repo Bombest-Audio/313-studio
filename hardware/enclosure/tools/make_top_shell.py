@@ -731,6 +731,10 @@ def main():
          args.out / "313box_p5_knob_caps.stl")
     k = knob_single()
     save(to_trimesh(k), args.out / "313box_p5_knob_cap_single.stl")
+    # 30 one-colour knobs centred on a 150 mm bed (FlashForge / FlashPrint); print it twice for 60
+    thirty = [(-50 + (i % 6) * 20, -40 + (i // 6) * 20, 0) for i in range(30)]
+    save(for_print(to_trimesh(union([k.translate(p) for p in thirty])), flip=False, bed=75.0),
+         args.out / "313box_p5_knobs_x30_flashforge.stl")
     save(for_print(to_trimesh(raised_caps()), flip=False), args.out / "313box_p5_raised_caps.stl")
 
 

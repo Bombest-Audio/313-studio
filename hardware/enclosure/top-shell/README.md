@@ -22,6 +22,7 @@ but no fit has been tried on a real box. Print the fit coupon first.
 | `313box_p5_raised_caps_A1_project.3mf` | Raised key caps: 18 pad and 7 round (spares included) that stand 1.2 mm up from the face, black PETG, printed top down. They replace the print-in-place caps, but only in a top printed before the keeper (see below). About 1 h 18 min, 10.7 g. |
 | `313box_p5_top_shell_A1_project.3mf` | The top shell in one color, for a printer without an AMS. The highlight is engraved 0.4 mm instead. About 3 h 55 min. |
 | `313box_p5_knob_caps_A1_project.3mf` | The small parts in one color. About 50 min. |
+| `313box_p5_knobs_x30_flashforge.stl` | 30 knobs in one color (the pointer is a groove), 115 x 95 mm, centred on a 150 x 150 mm bed for a FlashForge in FlashPrint. Upright, no supports, print at 100%. Not printed on a FlashForge yet. |
 | `color/*.stl` | The color parts as separate STLs, in place relative to each other, for any multi-color slicer. |
 | `*.stl` | The one-color parts for any slicer, already turned the way they print. |
 | `renders/` | Pictures and cut-through drawings (`sections.png`) for review. |
