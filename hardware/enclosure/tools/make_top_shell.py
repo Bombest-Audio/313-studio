@@ -191,6 +191,53 @@ def oled_frame():
     return mod_c, act_c
 
 
+# Keeper: the caps' tabs only stop a cap going up, so with the top off the box a cap could drop out underneath.
+# A thin grid under the pads, and a ring under each side key, hung from the guides on small legs, catches the
+# tabs from below. Each cap still moves on its own; the keeper sits KEEPER_GAP under the tabs, so it never
+# touches a cap on a box that's together (the switch holds the cap up).
+KEEPER_GAP = 0.8  # tab bottom to keeper (also what the first keeper layer bridges over in the print)
+KEEPER_T = 1.0
+KEEPER_LEG = 1.6  # leg diameter
+POST_CLEAR = 0.5  # post to keeper opening, each side
+
+
+def keeper():
+    zs = sleeve_bottom()
+    z_tab_bot = zs - TAB_GAP - TAB_H
+    z1 = z_tab_bot - KEEPER_GAP
+    z0 = z1 - KEEPER_T
+    w, h, r = PAD_CAP
+    reach = CLEAR + SLEEVE_WALL
+    xs = sorted(B.PAD_X)
+    ys = sorted(B.PAD_Y)
+    x0, x1 = xs[0] - w / 2 - reach, xs[-1] + w / 2 + reach
+    y0, y1 = ys[0] - h / 2 - reach, ys[-1] + h / 2 + reach
+    hole = POST + 2 * POST_CLEAR
+    grid = rrect(x1 - x0, y1 - y0, 1.0, (x0 + x1) / 2, (y0 + y1) / 2)
+    for x, y in B.PADS:
+        grid = grid - rrect(hole, hole, 0.5, x, y)
+    parts = [prism(grid, z0, z1)]
+    # legs at every corner where four pads meet, and along the edges, inside the guides' footprint
+    gx = [xs[0] - 5.0] + [(a + b) / 2 for a, b in zip(xs, xs[1:])] + [xs[-1] + 5.0]
+    gy = [ys[0] - 4.4] + [(a + b) / 2 for a, b in zip(ys, ys[1:])] + [ys[-1] + 4.4]
+    for x in gx:
+        for y in gy:
+            # 1.2 x 0.8 mm: fits the 1 mm web between post openings without touching them, and stays clear of
+            # the caps' corners and tabs and of the notch wall
+            parts.append(box(x - 0.6, x + 0.6, y - 0.4, y + 0.4, z0 + 0.3, zs + 0.01))
+    # side keys: a ring under each, four legs on the diagonals, clear of the cap's tab ring and of the
+    # neighbouring key's
+    r_leg = FACE_CAP_D / 2 + TAB_OUT + 0.4 + KEEPER_LEG / 2
+    r_out = r_leg + KEEPER_LEG / 2
+    r_in = POST * 0.7071 + POST_CLEAR  # clears the square post's corners
+    d = r_leg * 0.7071
+    for x, y in B.FACE_KEYS.values():
+        parts.append(prism(circle(2 * r_out, x, y) - circle(2 * r_in, x, y), z0, z1))
+        for dx, dy in ((d, d), (-d, d), (d, -d), (-d, -d)):
+            parts.append(cyl(KEEPER_LEG, z0 + 0.3, zs + 0.01, x + dx, y + dy))
+    return union(parts)
+
+
 def shell_body():
     out = outline()
     under = LID_TOP - LID
@@ -215,6 +262,7 @@ def shell_body():
     if rib > 0:
         for x in B.SHOULDERS.values():
             parts.append(box(x - 2.5, x + 2.5, y_in - rib, y_in + 0.01, *SHOULDER_CONTACT_Z))
+    parts.append(keeper())
     # OLED cradle
     (mx, my), _ = oled_frame()
     inner = rrect(B.OLED_PCB[0] + 2 * CRADLE_CLEAR, B.OLED_PCB[1] + 2 * CRADLE_CLEAR, 0.5, mx, my)
@@ -646,6 +694,18 @@ def main():
         "pointers": union([kp.translate(p) for p in spots]),
         "gauge_rest": union([shaft_gauge().translate((0, -12, 0)), rest.translate((0, -27 - (lo[1] + lo[4]) / 2, -lo[2]))]),
     }
+    # batch plates: two tops per plate (one 56 mm up, one 56 mm down; screen rests beside each), 12 knobs
+    names2 = names + ["screen_rest"]
+    singles = [trimesh.load(color_dir / f"313box_p5_top_shell_{n}.stl") for n in names2]
+    for n, t in zip(names2, singles):
+        pair = [t.copy(), t.copy()]
+        pair[0].apply_translation((0, 56.0, 0))
+        pair[1].apply_translation((0, -56.0, 0))
+        save(trimesh.util.concatenate(pair), color_dir / f"313box_p5_top_shell_x2_{n}.stl")
+    twelve = [(-20 + (i % 3) * 20, -30 + (i // 3) * 20, 0) for i in range(12)]
+    k12 = [to_trimesh(union([kb.translate(p) for p in twelve])), to_trimesh(union([kp.translate(p) for p in twelve]))]
+    for n, t in zip(("knobs", "pointers"), for_print_set(k12, flip=False)):
+        save(t, color_dir / f"313box_p5_knobs12_{n}.stl")
     # just the three knobs, for a quick print
     three = [(-20 + i * 20, 0, 0) for i in range(3)]
     knobs3 = [to_trimesh(union([kb.translate(p) for p in three])), to_trimesh(union([kp.translate(p) for p in three]))]

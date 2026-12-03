@@ -14,10 +14,12 @@ but no fit has been tried on a real box. Print the fit coupon first.
 | File | What it is |
 |---|---|
 | `313box_p5_top_fit_coupon_A1_project.3mf` | Optional. One color. The middle of the lid (screen window and cradle, knob 2's hole, the top two left keys, the first row of pads) and the SHIFT corner with its flexure tab. About 1 h. |
-| `313box_p5_top_shell_color_A1_project.3mf` | **The full top in one print:** shell with all 22 caps in place, black with gray outlines and lettering, plus the screen rest in black beside it (needs the AMS lite). About 2 h 11 min, 50.8 g black and 1.3 g gray, 5 filament swaps. |
+| `313box_p5_top_shell_color_A1_project.3mf` | **The full top in one print:** shell with all 22 caps in place, black with gray outlines and lettering, plus the screen rest in black beside it (needs the AMS lite). About 2 h 21 min, 52.3 g black and 1.3 g gray, 5 filament swaps. |
+| `313box_p5_top_shell_x2_color_A1_project.3mf` | **Batch plate: two full tops** side by side, same settings and spools. About 4 h 26 min (2 h 13 min a top), 103.8 g black and 1.7 g gray, 5 swaps. |
+| `313box_p5_knobs12_color_A1_project.3mf` | **Batch plate: 12 knobs** (four boxes), gray with black pointers. About 1 h 22 min, 20.2 g. |
 | `313box_p5_knobs3_color_A1_project.3mf` | Just the 3 knobs: gray with black pointers, same 2 spools. About 42 min, 9 g. |
 | `313box_p5_small_parts_color_A1_project.3mf` | 4 gray knob caps (3 and a spare) with black pointers, a shaft gauge and the screen rest. Same 2 spools. About 55 min. |
-| `313box_p5_raised_caps_A1_project.3mf` | Raised key caps: 18 pad and 7 round (spares included) that stand 1.2 mm up from the face, black PETG, printed top down. They replace the print-in-place caps. About 1 h 18 min, 10.7 g. |
+| `313box_p5_raised_caps_A1_project.3mf` | Raised key caps: 18 pad and 7 round (spares included) that stand 1.2 mm up from the face, black PETG, printed top down. They replace the print-in-place caps, but only in a top printed before the keeper (see below). About 1 h 18 min, 10.7 g. |
 | `313box_p5_top_shell_A1_project.3mf` | The top shell in one color, for a printer without an AMS. The highlight is engraved 0.4 mm instead. About 3 h 55 min. |
 | `313box_p5_knob_caps_A1_project.3mf` | The small parts in one color. About 50 min. |
 | `color/*.stl` | The color parts as separate STLs, in place relative to each other, for any multi-color slicer. |
@@ -65,8 +67,14 @@ from underneath with a blunt pencil once; that breaks any whisker between cap an
 ## The keys: why caps printed in place
 
 Each cap slides in a 6 mm deep guide (the 2 mm lid plus a 4 mm sleeve under it), 0.4 mm clear on every side. Below the
-sleeve, 45° tabs reach 0.5 mm past the hole, so a cap cannot fall out, and a 6 x 6 mm square post, the size of the switch, rests on the switch plunger. At rest the
+sleeve, 45° tabs reach 0.5 mm past the hole, so a cap cannot fall out of the top, and a 6 x 6 mm square post, the size of the switch, rests on the switch plunger. At rest the
 cap top is flush with the lid and outlined by a small V groove. A press moves the cap straight down onto the switch.
+
+**The keeper** stops the caps falling out the bottom when the top is off the box. It is a 1 mm grid printed in place
+0.8 mm under the caps' tabs, held up by thin legs from the sleeves, with a 7 mm hole round each cap's post. Each cap
+still moves on its own: the keeper touches none of them (0.4 mm clear) and only catches a cap that drops 0.8 mm.
+The pads share one grid; each face key has its own ring on four legs. With the top on the box the switches hold the
+caps up and the keeper does nothing.
 
 | Option | For | Against |
 |---|---|---|
@@ -76,6 +84,9 @@ cap top is flush with the lid and outlined by a small V groove. A press moves th
 | Silicone-style mat | Best drum-pad feel | Needs TPU or a mould; neither is set up here |
 
 ## Raised caps: keys that stand up from the face
+
+**Not with the keeper.** Raised caps go in from underneath, and the keeper now closes that way. They fit only a top
+printed before the keeper was added (commit dfff542 or earlier).
 
 The caps that print in place come out flush with the lid; a cap can't stand proud of a lid printed face down. For keys
 that stand up 1.2 mm, print the raised caps and swap them in. They are the same caps (same 0.4 mm clearance, same
