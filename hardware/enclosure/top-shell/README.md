@@ -16,6 +16,7 @@ but no fit has been tried on a real box. Print the fit coupon first.
 | `313box_p5_top_fit_coupon_A1_project.3mf` | Optional. One color. The middle of the lid (screen window and cradle, knob 2's hole, the top two left keys, the first row of pads) and the SHIFT corner with its flexure tab. About 1 h. |
 | `313box_p5_top_shell_color_A1_project.3mf` | **The full top in one print:** shell with all 22 caps in place, black with gray outlines and lettering, plus the screen rest in black beside it (needs the AMS lite). About 2 h 28 min, 53.5 g black and 2.0 g gray, 5 filament swaps. |
 | `313box_p5_top_shell_x2_color_A1_project.3mf` | **Batch plate: two full tops** side by side, same settings and spools. About 4 h 37 min (2 h 18 min a top), 105.8 g black and 2.4 g gray, 5 swaps. |
+| `313box_p5_top_shell_x2_gray_color_A1_project.3mf` | **The same batch plate with the colors swapped, for when black runs low:** gray tops with black outlines and lettering. Same spools in the same slots (black in 2, gray in 3), so nothing is reloaded. About 4 h 37 min, 106.4 g gray and 2.0 g black. |
 | `313box_p5_knobs12_color_A1_project.3mf` | **Batch plate: 12 knobs** (four boxes), gray with black pointers. About 1 h 22 min, 20.2 g. |
 | `313box_p5_knobs3_color_A1_project.3mf` | Just the 3 knobs: gray with black pointers, same 2 spools. About 42 min, 9 g. |
 | `313box_p5_small_parts_color_A1_project.3mf` | 4 gray knob caps (3 and a spare) with black pointers, a shaft gauge and the screen rest. Same 2 spools. About 55 min. |

@@ -58,6 +58,13 @@ PROJECTS = {
         ("313box_p5_top_shell_x2_keys.stl", 2), ("313box_p5_top_shell_x2_highlight.stl", 3),
         ("313box_p5_top_shell_x2_screen_rest.stl", 2),
     ],
+    # the same plate with the colours swapped (gray top, black outlines and lettering), for when black runs low;
+    # the spools stay in their slots, only the parts move
+    "313box_p5_top_shell_x2_gray_color_A1_project.3mf": [
+        ("313box_p5_top_shell_x2_shell.stl", 3), ("313box_p5_top_shell_x2_pads.stl", 3),
+        ("313box_p5_top_shell_x2_keys.stl", 3), ("313box_p5_top_shell_x2_highlight.stl", 2),
+        ("313box_p5_top_shell_x2_screen_rest.stl", 3),
+    ],
     "313box_p5_knobs12_color_A1_project.3mf": [
         ("313box_p5_knobs12_knobs.stl", 3), ("313box_p5_knobs12_pointers.stl", 2),
     ],
@@ -191,12 +198,15 @@ def main():
     ap.add_argument("--template", type=Path, default=TEMPLATE, help="the 4-colour replica project")
     ap.add_argument("--stock", type=Path, default=STOCK, help="the stock shell project (infill settings)")
     ap.add_argument("--slice", action="store_true")
+    ap.add_argument("--only", help="build only the projects whose file name contains this text")
     args = ap.parse_args()
     TEMPLATE, STOCK = args.template, args.stock
     for p in (TEMPLATE, STOCK):
         if not p.exists():
             sys.exit(f"{p} not found; pass --template / --stock")
     for out_name, parts in PROJECTS.items():
+        if args.only and args.only not in out_name:
+            continue
         out = COLOR.parent / out_name
         extra = {"wipe_tower_x": ["215"], "wipe_tower_y": ["15"]} if "_x2_" in out_name else None  # clear of both tops
         project(parts, out, out_name.replace("_A1_project.3mf", ""), extra)
