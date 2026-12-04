@@ -20,14 +20,22 @@ function imageName(name: string, board: string): boolean {
   return /^313box-[0-9a-f]{12}-cp[0-9.]+-[a-z0-9_]+-full\.uf2$/.test(name) && name.endsWith(`-${board}-full.uf2`);
 }
 
+/** The drive starts with a FAT boot sector, with no partition table: that is how CircuitPython formats it on the board,
+ *  and how full_uf2.py builds it. `head` and `tail` are the two 256-byte pages of that 512-byte sector. */
+function fatBootSector(head: Uint8Array | undefined, tail: Uint8Array | undefined): boolean {
+  if (!head || !tail || head.length < 62 || tail.length < 256) return false;
+  const first = new DataView(head.buffer, head.byteOffset, head.byteLength);
+  const last = new DataView(tail.buffer, tail.byteOffset, tail.byteLength);
+  const fsType = String.fromCharCode(...head.subarray(54, 57));
+  return (head[0] === 0xeb || head[0] === 0xe9) && first.getUint16(11, true) === 512 && fsType === 'FAT' &&
+    last.getUint16(254, true) === 0xaa55;
+}
+
 /** Verify that the file includes the firmware and the drive for the selected memory layout, protecting NVM. */
 export function imagePages(bytes: Uint8Array, model: Model): Map<number, Uint8Array> {
   const pages = readUf2(bytes);
   const drive = XIP_BASE + DRIVE_OFFSET[model];
-  const mbr = pages.get(drive + PAGE);
-  const partition = mbr && new DataView(mbr.buffer, mbr.byteOffset, mbr.byteLength);
-  if (!pages.has(XIP_BASE) || !pages.has(drive) || !partition ||
-      partition.getUint32(198, true) !== 63 || partition.getUint16(254, true) !== 0xaa55) {
+  if (!pages.has(XIP_BASE) || !fatBootSector(pages.get(drive), pages.get(drive + PAGE))) {
     throw new FileProblem('Pick the combined -full.uf2 image for this board. It must contain the firmware and drive files.');
   }
   for (const addr of pages.keys()) {

@@ -29,16 +29,26 @@ function uf2(pages: [number, number][], family = 0xe48bff59): Uint8Array {
   return out;
 }
 
-function combinedImage(drive: number, extra: [number, number][] = [], skip = -1): Uint8Array {
+/** A combined image as full_uf2.py lays it out: the drive starts with a FAT boot sector and no partition table.
+ *  `mbr` makes the old, wrong layout (a partition table, the volume at sector 63) that the board refused. */
+function combinedImage(drive: number, extra: [number, number][] = [], skip = -1, mbr = false): Uint8Array {
   const pages: [number, number][] = [[BASE, 1], ...extra];
   for (let offset = 0; offset < 4096; offset += 256) {
     if (offset !== skip) pages.push([BASE + drive + offset, 0]);
   }
   const bytes = uf2(pages);
-  const marker = (pages.findIndex(([addr]) => addr === BASE + drive + 256) * 512) + 32;
+  const at = (addr: number) => (pages.findIndex(([a]) => a === addr) * 512) + 32;
   const view = new DataView(bytes.buffer);
-  view.setUint32(marker + 198, 63, true);
-  view.setUint16(marker + 254, 0xaa55, true);
+  const head = at(BASE + drive);
+  const tail = at(BASE + drive + 256);
+  if (mbr) {
+    view.setUint32(tail + 198, 63, true);
+  } else if (head >= 32) {
+    bytes.set([0xeb, 0xfe, 0x90], head);
+    view.setUint16(head + 11, 512, true);
+    bytes.set([...'FAT     '].map((c) => c.charCodeAt(0)), head + 54);
+  }
+  if (tail >= 32) view.setUint16(tail + 254, 0xaa55, true);
   return bytes;
 }
 
@@ -170,6 +180,8 @@ describe('UF2', () => {
     expect(imagePages(combinedImage(plus), 'pico2').has(BASE + plus)).toBe(true);
     expect(imagePages(combinedImage(wireless), 'pico2w').has(BASE + wireless)).toBe(true);
     expect(() => imagePages(combinedImage(wireless), 'pico2')).toThrow(/combined/);
+    // The old layout with a partition table: the board reformatted it, so the page must refuse it
+    expect(() => imagePages(combinedImage(plus, [], -1, true), 'pico2')).toThrow(/combined/);
     expect(() => imagePages(uf2([[BASE, 1]]), 'pico2')).toThrow(/combined/);
     expect(() => imagePages(combinedImage(plus, [[BASE + plus - 4096, 1]]), 'pico2')).toThrow(/saved settings/);
     expect(() => imagePages(combinedImage(plus, [], 512), 'pico2')).toThrow(/missing pages/);
