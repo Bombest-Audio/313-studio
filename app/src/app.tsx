@@ -31,7 +31,7 @@ import { downloadText } from './download';
 import { useBootSplash } from './state/useBootSplash';
 import { useStored, useStoredBig } from './state/useStored';
 import { useClips } from './state/useClips';
-import { load, store } from './storage';
+import { CLEAR_QUESTION, clearAll, load, store } from './storage';
 import { hitOf } from './sim/heard';
 import type { BoxDisk } from './sim/messages';
 import { openPretendBox, PRETEND_WORKS } from './sim/pretendBox';
@@ -572,6 +572,16 @@ export function App() {
     startOver();
   }
 
+  /** Start over for a new team: clear what this Chromebook keeps, then load Studio fresh. */
+  function clearEverything() {
+    if (writing.current) {
+      alert('Wait for the box to finish saving before you start over.');
+      return;
+    }
+    if (!confirm(CLEAR_QUESTION)) return;
+    void clearAll().then(() => location.reload());
+  }
+
   /** What missions 2, 4 and 7 remember is about the project that was just replaced. */
   function startOver() {
     mark({ soundSaved: false, knobTargets: {} });
@@ -824,6 +834,7 @@ export function App() {
             onExportProject={exportFile}
             onImportProject={importFile}
             onExportAiLog={() => downloadText('ai-log.txt', exportAiLog(shownName(project), aiLog), 'text/plain')}
+            onClearAll={clearEverything}
           />
         </main>
       </div>
