@@ -1,6 +1,6 @@
-// An open tab learns about a new deploy and offers a reload, but never reloads by itself.
+// An open tab learns about a new deploy and reloads itself when idle, never during a box save or run.
 import { describe, expect, it, vi } from 'vitest';
-import { showUpdateBar, UPDATE_TEXT, watchForUpdates } from '../src/updateBar';
+import { holdReload, noteInput, readyToReload, showUpdateBar, UPDATE_TEXT, watchForUpdates } from '../src/updateBar';
 
 /** Just enough of a document for the bar: elements with text, style, attributes, children and click handlers. */
 function fakeDocument() {
@@ -25,7 +25,7 @@ function fakeDocument() {
 }
 
 describe('the update bar', () => {
-  it('shows once, says what to do, and reloads only on a click', () => {
+  it('shows once, says what happens, and reloads at once on a click', () => {
     const doc = fakeDocument();
     const reload = vi.fn();
     const bar = showUpdateBar(doc as unknown as Document, reload) as any;
@@ -41,14 +41,40 @@ describe('the update bar', () => {
     expect(UPDATE_TEXT).not.toMatch(/[–—]/);
   });
 
-  it('shows when a new app takes over a page that already had one, not on the first install', () => {
+  it('waits for a pause and for the box to finish, then reloads by itself', () => {
+    vi.useFakeTimers();
+    const doc = fakeDocument() as any;
+    doc.visibilityState = 'visible';
+    const target = new EventTarget();
+    const workers = Object.assign(target, { controller: {} }) as unknown as ServiceWorkerContainer;
+    const reload = vi.fn();
+    noteInput(Date.now());                 // typing right now
+    holdReload(true);                      // and a box save in flight
+    watchForUpdates(workers, doc as unknown as Document, undefined, reload);
+    target.dispatchEvent(new Event('controllerchange'));
+    expect(doc.getElementById('update-bar')).toBeTruthy();
+    vi.advanceTimersByTime(10_000);
+    expect(reload).not.toHaveBeenCalled(); // still saving
+    holdReload(false);
+    vi.advanceTimersByTime(5000);
+    expect(reload).toHaveBeenCalledOnce(); // saved, and quiet for 3 s
+    vi.useRealTimers();
+  });
+
+  it('reloads at once when the page is idle or hidden, and not on the first install', () => {
+    expect(readyToReload(Date.now() + 10_000, false)).toBe(true);
+    noteInput(Date.now());
+    expect(readyToReload(Date.now(), false)).toBe(false);
+    expect(readyToReload(Date.now(), true)).toBe(true);
     for (const hadOne of [true, false]) {
-      const doc = fakeDocument();
+      const doc = fakeDocument() as any;
+      doc.visibilityState = 'hidden';
       const target = new EventTarget();
       const workers = Object.assign(target, { controller: hadOne ? {} : null }) as unknown as ServiceWorkerContainer;
-      watchForUpdates(workers, doc as unknown as Document);
+      const reload = vi.fn();
+      watchForUpdates(workers, doc as unknown as Document, undefined, reload);
       target.dispatchEvent(new Event('controllerchange'));
-      expect(!!doc.getElementById('update-bar')).toBe(hadOne);
+      expect(reload).toHaveBeenCalledTimes(hadOne ? 1 : 0);
     }
   });
 });
