@@ -71,6 +71,11 @@ export function saveFailureWords(message: string): string {
   return message;
 }
 
+/** Does the box have this sound yet? null: it has not said, so try. A sound made here plays here until Save to box. */
+export function boxHasSound(boxSounds: string[] | null, name: string): boolean {
+  return !boxSounds || boxSounds.includes(name);
+}
+
 /** Does a pad press play its sound with the box screen showing this mode label (lib/box/view.py)? "" is the home
  *  screen; SOUND, LIVE and REC play. STEP, "PAT 3", "120BPM", MUTE and MIC use the pads for something else. */
 export function padPlays(label: string): boolean {
@@ -214,7 +219,12 @@ export function App() {
     if (!('pad' in hand)) return;
     const sound = projectRef.current.pads[hand.pad];
     setLive((live) => withPad(live, hand.pad, hand.on, sound));
-    if (hand.on && sound) playSound(sound, 'here');
+    if (!hand.on || !sound) return;
+    playSound(sound, 'here');
+    // The real box plays it too, so a pad pressed on the screen sounds on both. A play command is not a pad press, so
+    // the box does not send it back and the computer does not play it twice.
+    const box = connRef.current;
+    if (box && !box.simulated && boxHasSound(boxSounds.current, sound)) void box.send({ cmd: 'play', sound }).catch(() => undefined);
   }
 
   function onRecorded(message: Extract<BoxMessage, { recorded: unknown }>) {

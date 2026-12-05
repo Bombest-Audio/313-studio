@@ -7,7 +7,7 @@ import type { Live } from './live';
 
 /** The line above the picture, short enough for one line at 125 percent zoom on a Chromebook. With no box nothing drives the picture's screen, so it stays still: say so. */
 export function liveBoxHint(connected: boolean, pressable: boolean, realBox = false): string {
-  if (realBox) return 'Press a pad here, or use the letter keys, to hear it on this computer. The real box plays its own pads.';
+  if (realBox) return 'Press a pad here, or use the letter keys: it plays on this computer and on the box. The box plays its own pads too.';
   if (!connected) return `${pressable ? 'Press the pads, or use the letter keys.' : 'Press the pads here.'} Plug in your box to see its screen change.`;
   if (pressable) return 'Press the pads and keys, drag the knobs, or use the letter keys.';
   return 'Press anything on the box and watch it light up here.';

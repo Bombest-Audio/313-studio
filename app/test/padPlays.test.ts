@@ -42,3 +42,13 @@ describe('saveFailureWords', () => {
     expect(saveFailureWords('The box disconnected. Connect it and try again.')).toBe('The box disconnected. Connect it and try again.');
   });
 });
+
+import { boxHasSound } from '../src/app';
+
+describe('boxHasSound', () => {
+  it('sends a screen pad to the box when the box has the sound, or has not said', () => {
+    expect(boxHasSound(['kick', 'snare'], 'kick')).toBe(true);
+    expect(boxHasSound(null, 'kick')).toBe(true);
+    expect(boxHasSound(['kick'], 'my_recording')).toBe(false);     // made here, not saved yet: plays here only
+  });
+});
