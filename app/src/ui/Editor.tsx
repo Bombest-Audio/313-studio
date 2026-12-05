@@ -1,10 +1,11 @@
 import { useEffect, useRef } from 'preact/hooks';
 import { basicSetup, EditorView } from 'codemirror';
 import { python } from '@codemirror/lang-python';
-import { HighlightStyle, syntaxHighlighting } from '@codemirror/language';
+import { HighlightStyle, indentUnit, syntaxHighlighting } from '@codemirror/language';
 import { tags } from '@lezer/highlight';
-import { EditorState, StateEffect, StateField } from '@codemirror/state';
-import { Decoration, type DecorationSet } from '@codemirror/view';
+import { EditorState, StateEffect, StateField, type Extension } from '@codemirror/state';
+import { Decoration, keymap, type DecorationSet, type ViewUpdate } from '@codemirror/view';
+import { indentWithTab } from '@codemirror/commands';
 import { autocompletion, type CompletionContext } from '@codemirror/autocomplete';
 import { suggest } from '../errors/completions';
 
@@ -54,6 +55,25 @@ function boxCompletions(context: CompletionContext) {
   return { from: context.pos - found.typed.length, options: found.names.map((label) => ({ label, type: 'property' })) };
 }
 
+/** Everything the editor is made of. Tab indents, as Python needs: without it Tab left the editor, so a team's next
+ *  key press landed on the page. Esc, then Tab still moves on (CodeMirror's own way out), as the hint says. */
+export function editorExtensions(onUpdate: (u: ViewUpdate) => void): Extension[] {
+  return [
+    basicSetup,
+    keymap.of([indentWithTab]),
+    python(),
+    theme,
+    syntaxHighlighting(colors),
+    errorLineField,
+    autocompletion({ override: [boxCompletions] }),
+    EditorState.tabSize.of(4),
+    indentUnit.of('    '),                 // Python's 4 spaces, as the error help says (not CodeMirror's 2)
+    EditorView.updateListener.of(onUpdate),
+  ];
+}
+
+export const TAB_HINT = 'Tab moves a line in. To leave the code with the keyboard, press Esc, then Tab.';
+
 /** CodeMirror 6 Python editor with box.* suggestions and a marker on the line that crashed. */
 export function Editor(props: {
   value: string;
@@ -71,22 +91,13 @@ export function Editor(props: {
       parent: host.current!,
       state: EditorState.create({
         doc: props.value,
-        extensions: [
-          basicSetup,
-          python(),
-          theme,
-          syntaxHighlighting(colors),
-          errorLineField,
-          autocompletion({ override: [boxCompletions] }),
-          EditorState.tabSize.of(4),
-          EditorView.updateListener.of((u) => {
-            if (u.docChanged) latest.current.onChange(u.state.doc.toString());
-            if (u.selectionSet) {
-              const r = u.state.selection.main;
-              latest.current.onSelection?.(u.state.sliceDoc(r.from, r.to));
-            }
-          }),
-        ],
+        extensions: editorExtensions((u) => {
+          if (u.docChanged) latest.current.onChange(u.state.doc.toString());
+          if (u.selectionSet) {
+            const r = u.state.selection.main;
+            latest.current.onSelection?.(u.state.sliceDoc(r.from, r.to));
+          }
+        }),
       }),
     });
     return () => view.current?.destroy();
@@ -104,5 +115,10 @@ export function Editor(props: {
     view.current?.dispatch({ effects: setErrorLine.of(props.errorLine ?? null) });
   }, [props.errorLine]);
 
-  return <div class="editor" ref={host} />;
+  return (
+    <>
+      <div class="editor" ref={host} />
+      <span class="hint">{TAB_HINT}</span>
+    </>
+  );
 }
