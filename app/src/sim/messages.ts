@@ -13,6 +13,7 @@ export type ToWorker =
   | { write: string };
 
 export type FromWorker =
+  | { loaded: true }             // the page has handed the worker its runtime files: Python starts now
   | { ready: true }
   | { alive: true }              // sent about twice a second while the box runs: silence means team code is stuck
   | { data: string }             // text from the box, as a serial port would give it
