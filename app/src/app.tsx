@@ -492,7 +492,7 @@ export function App() {
   async function startVirtual() {
     if (starting) return;
     const simple = (error?: Error) => {
-      setVirtualNote(error ? `The full virtual box could not start: ${error.message}` : 'The full virtual box needs WebAssembly and workers.');
+      setVirtualNote(error ? `The full virtual box could not start: ${error.message}.` : 'The full virtual box needs WebAssembly and workers.');
       setVirtual(true);
       setLive((live) => ({ ...live, knobs: [0.5, 0.5, 0.5] }));
     };
