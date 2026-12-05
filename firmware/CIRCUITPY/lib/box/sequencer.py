@@ -3,6 +3,7 @@
 # Times are whole milliseconds (ints) from clock.py. Floats are not used for times: CircuitPython floats
 # lose precision as they grow, so after an hour switched on a float clock only moves in ~1 ms steps, ~30 ms after a day.
 from .project import STEPS, MAX_PATTERNS, TEMPO_MIN, TEMPO_MAX, SWING_MAX, clamp, need_number
+from .validate import is_index
 
 
 LATE_STEPS = 2           # the most late steps played in one pass of the loop: after a stall, no burst
@@ -26,6 +27,8 @@ class Beat:
         self.due_patterns = []   # for each step the last tick() returned: the pattern it belongs to
         self.due_times = []      # ... and the time (ms) that step was meant to play
         self.on_change = None    # engine hook: called with (field) when data changes, so the app/screen can refresh
+        self.known = None        # engine hook: known() gives the project's sounds by name, so a pattern edit can't add
+                                 # one that isn't there ("hihat" for "hat_closed" would sit in the pattern, never heard)
 
     # tempo and swing are properties so hooks can write box.beat.tempo += 5 and stay in range, and so a value
     # that is not a number is refused on the line that set it instead of stopping the beat later
@@ -118,7 +121,7 @@ class Beat:
         while now >= self._next_at and len(due) < most:
             self._advance()
             self._last_at = self._next_at
-            due.append((self.step, self.sounds_at(self.step)))
+            due.append((self.step, self._at(self.step)))
             self.due_patterns.append(self.current)   # two steps can come back at once, from two different patterns
             self.due_times.append(self._last_at)
             # swing: even 16ths (0-based odd steps) arrive late, the following step early by the same amount.
@@ -174,14 +177,35 @@ class Beat:
     def pattern(self, index=None):
         return self.patterns[self.current if index is None else index]
 
-    def sounds_at(self, step):
+    def _step(self, step, before=False):
+        """A step number from team code, checked: 0-15, or an error that says so (not IndexError). before: -1 is
+        allowed too, what box.beat.step reads just after PLAY, before the first step."""
+        if not is_index(step) or not (-1 if before else 0) <= step < STEPS:
+            raise ValueError("steps are numbered 0 to %d. It got %r." % (STEPS - 1, step))
+        return int(step)
+
+    def _sound(self, sound):
+        """A sound name from team code, checked against the project's sounds when the engine has said what they are."""
+        sounds = self.known() if self.known else None
+        if sounds is not None and (not isinstance(sound, str) or sound not in sounds):
+            raise KeyError("no sound called %r. Your sounds: %s" % (sound, ", ".join(sounds)))
+        return sound
+
+    def _at(self, step):
         return [name for name, steps in self.pattern().items() if steps[step] == "x"]
 
+    def sounds_at(self, step):
+        """The sounds on this step of the pattern. Step -1 (no step played yet) has none."""
+        step = self._step(step, True)
+        return self._at(step) if step >= 0 else []
+
     def is_on(self, sound, step):
-        return self.pattern().get(sound, "." * STEPS)[step] == "x"
+        step = self._step(step, True)
+        return step >= 0 and self.pattern().get(sound, "." * STEPS)[step] == "x"
 
     def set_step(self, sound, step, on=True, pattern=None):
         """Turn one step of a sound on or off, in the current pattern or in the pattern with this index."""
+        sound, step = self._sound(sound), self._step(step)
         target = self.pattern(pattern)
         row = list(target.get(sound, "." * STEPS))
         row[step] = "x" if on else "."
@@ -189,7 +213,7 @@ class Beat:
         self._changed("patterns")
 
     def toggle(self, sound, step):
-        self.set_step(sound, step, not self.is_on(sound, step))
+        self.set_step(self._sound(sound), step, not self.is_on(sound, step))
 
     def clear(self):
         self.patterns[self.current] = {}
