@@ -26,10 +26,19 @@ test on a real box with a real A4K Chromebook.
 - [ ] App hosted at its event address (Vercel static site). Copy a Code and a Sounds prompt into a team AI chat account
   from the organizers, paste real answers back, accept them; tighten the cheat sheet where it goes wrong.
 
+## Box batch hardware (status Nov 28)
+- [x] Headers on all 20 PAM8302A amp modules and all 20 PCM5102A DAC modules. Every DAC has the pad 3 to pad 5
+  wire from XSMT to A3V3. See [assembly notes](../hardware/assembly.md).
+- [x] Amp, DAC and shoulder-switch assembly complete across the batch. Standard units have SHIFT and LIVE on top.
+- [ ] Fit the remaining MCUs. Box 313-001 already has a working MCU. The remaining order was expected Nov 29 as of this update.
+- [ ] Cases use the [enclosure files in PR #84](https://github.com/Bombest-Audio/313-studio/pull/84). Fit the first print
+  on an assembled box and check SHIFT, LIVE, the lid and speaker before printing the rest.
+- [ ] Ship the first batch Mon Nov 30, so Mohammad can pick up the rest of the Pis from Micro Center.
+
 ## Dry run + freeze: Nov 30-Dec 3
 - [ ] 2-3 teens or mentors run the missions cold; fix what they trip on
 - [ ] Code freeze Dec 3; make the event firmware release from the freeze commit (`firmware/cpfork/release.sh`) and
-  flash its UF2 on 15 boxes plus 1 spare (`docs/flashing.md`); set A4K Chromebook policies; install the PWA
+  [flash all 20 PCB boxes](flashing.md), including the assembled `313-001`. Set A4K Chromebook policies and install the PWA.
 
 ## Cut order if a week slips
 Add-ons panel -> MIDI -> Describe a sound -> virtual box. Mentors cover each in code on the day.

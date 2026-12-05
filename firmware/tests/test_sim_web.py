@@ -61,6 +61,34 @@ class WebBoxTest(unittest.TestCase):
         self.assertFalse(heard[0]["beat"])
         self.assertIn("pitch", heard[0]["recipe"])
 
+    def test_a_hold_pad_is_heard_with_its_pad_and_let_go_when_it_comes_up(self):
+        project = {"sounds": {"pad": {"wave": "saw", "note": "C3", "hold": True, "release_ms": 300}},
+                   "pads": ["pad"]}
+        self.start({"/project.json": json.dumps(project).encode()})
+        self.send(hand={"pad": 0, "on": True})
+        heard = [m["heard"] for m in self.run_for(50) if "heard" in m]
+        self.assertEqual([h["pad"] for h in heard], [0])
+        self.assertTrue(heard[0]["recipe"]["hold"])
+        self.send(hand={"pad": 0, "on": False})
+        gone = [m["let_go"] for m in self.run_for(50) if "let_go" in m]
+        self.assertEqual([g["pad"] for g in gone], [0])
+
+    def test_a_note_played_from_code_is_heard_at_that_pitch(self):
+        self.start({"/my_box.py": b'import box\n\n\n@box.on_pad\ndef hit(n):\n    box.sounds["kick"].play("A3")\n'})
+        self.send(hand={"pad": 0, "on": True})
+        heard = [m["heard"] for m in self.run_for(50) if "heard" in m]
+        self.assertIn(220.0, [h["recipe"]["pitch"] for h in heard])
+
+    def test_virtual_knob_starts_at_the_saved_volume(self):
+        self.start()
+        project = self.web.box.engine.project
+        project["volume"] = 0.23
+        self.save("project.json", json.dumps(project))
+        self.run_for(4000)
+        self.send(hand={"pad": 0, "on": True})
+        heard = [m["heard"] for m in self.run_for(50) if "heard" in m]
+        self.assertAlmostEqual(heard[0]["volume"], 0.23)
+
     def test_a_sound_is_heard_with_the_effects_it_goes_through(self):
         self.start({"/my_box.py": b"import box\n\n\n@box.on_pad\ndef hit(n):\n    box.effects.set(drive=0.6, lofi=0.4, "
                                   b"echo=0.3)\n"})

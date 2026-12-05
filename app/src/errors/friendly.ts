@@ -12,7 +12,8 @@ export interface FriendlyError {
 export const KNOWN: Record<string, string[]> = {
   Beat: ['tempo', 'swing', 'playing', 'step', 'current', 'patterns', 'play', 'stop', 'toggle_play', 'next_pattern',
     'prev_pattern', 'select', 'queue', 'add_empty', 'step_ms', 'sounds_at', 'toggle', 'set_step', 'is_on', 'clear', 'randomize'],
-  Sound: ['pitch', 'decay', 'attack', 'tone', 'volume', 'fx', 'wave', 'play'],
+  Sound: ['pitch', 'note', 'decay', 'attack', 'tone', 'volume', 'fx', 'wave', 'play', 'stop', 'tweak'],
+  Sounds: ['make', 'names'],
   Screen: ['text', 'number', 'clear'],
   Motion: ['tilt_x', 'tilt_y', 'shaking'],
   Hand: ['distance', 'light', 'colour', 'color'],
@@ -20,12 +21,16 @@ export const KNOWN: Record<string, string[]> = {
   Effects: ['set', 'drive', 'lofi', 'echo', 'repeats', 'time'],
   Pads: ['sound', 'assign', 'pressed'],
   Midi: ['note_on', 'note_off', 'cc'],
-  module: ['beat', 'sounds', 'pads', 'knobs', 'effects', 'motion', 'hand', 'screen', 'midi', 'addons', 'on_pad', 'on_release',
-    'on_key', 'on_swipe', 'on_shake', 'on_tap', 'on_start', 'every'],
+  Music: ['key', 'scale'],
+  module: ['beat', 'sounds', 'pads', 'knobs', 'effects', 'motion', 'hand', 'screen', 'midi', 'addons', 'music', 'note', 'on_pad', 'on_step',
+    'on_release', 'on_key', 'on_swipe', 'on_shake', 'on_tap', 'on_start', 'every'],
 };
 
+/** Words a call can take by name: box.sounds.make("bass", like="pluck", note="C3") and sound.tweak(bright=1). */
+export const KEYWORDS = ['like', 'note', 'up', 'bright', 'punch', 'length', 'space', 'fat', 'grit', 'motion', 'octave', 'louder'];
+
 const FRIENDLY_OBJECT: Record<string, string> = {
-  Beat: 'the beat', Sound: 'a sound', Screen: 'the screen', Motion: 'the motion sensor', Hand: 'the hand sensor',
+  Beat: 'the beat', Sound: 'a sound', Sounds: 'the sounds', Screen: 'the screen', Motion: 'the motion sensor', Hand: 'the hand sensor',
   Knobs: 'the knobs', Effects: 'the effects', Pads: 'the pads', Midi: 'MIDI', module: 'box',
 };
 
@@ -107,8 +112,33 @@ export function explain(traceback: string): FriendlyError {
     return { line, kind, raw, message: `${at}Python can't read this line. Look for a missing colon at the end, or a bracket or quote that isn't closed.` };
   if (kind === 'KeyError')
     return { line, kind, raw, message: `${at}${rest.replace(/^['"]|['"]$/g, '') || 'That name is not in the list.'}` };
+  if (kind === 'TypeError') {
+    // CPython: "make() got an unexpected keyword argument 'lik'"   CircuitPython: "unexpected keyword argument 'lik'"
+    const word = rest.match(/unexpected keyword argument '(\w+)'/)?.[1];
+    if (word) {
+      const guess = closest(word, KEYWORDS);
+      return {
+        line, kind, raw,
+        message: `${at}${word} is not a word this call takes.` + (guess ? ` Did you mean ${guess}?` : ` Try one of: ${KEYWORDS.join(', ')}.`),
+        fix: guess ? { from: word, to: guess } : undefined,
+      };
+    }
+  }
   if (kind === 'TypeError')
     return { line, kind, raw, message: `${at}Something got the wrong kind of value (${rest}). Check numbers vs words, and the brackets on function calls.` };
+  if (kind === 'ValueError') {
+    // The box's own words (lib/box/notes.py): "tweak: there is no move called brigt. Did you mean bright? Moves: ..."
+    // and (lib/box/project.py) 'like "pluk" is not a preset. Did you mean "pluck"?'
+    const move = rest.match(/there is no move called (\w+)\. Did you mean (\w+)\?/);
+    const preset = rest.match(/"(\w+)" is not a preset\. Did you mean "(\w+)"\?/);
+    const [, wrong, guess] = move ?? preset ?? [];
+    if (wrong && guess)
+      return {
+        line, kind, raw,
+        message: `${at}There is no ${move ? 'move' : 'preset'} called ${wrong}. Did you mean ${guess}?`,
+        fix: { from: wrong, to: guess },
+      };
+  }
   if (kind === 'ValueError')
     return { line, kind, raw, message: `${at}That value isn't allowed here (${rest}).` };
   if (kind === 'ZeroDivisionError')

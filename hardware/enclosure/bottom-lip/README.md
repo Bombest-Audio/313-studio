@@ -1,7 +1,8 @@
-# Bottom shell with a lip (every unit)
+# Bottom shell with a lip (standard units)
 
 The deep shell with the back logo (`p5-shell/313box_p5_shell_deep35_logo`) plus a lip the top shell slots into, so the
-top stays put without screws. Screws still go in the same holes if you want them.
+top stays put without screws. Screws still go in the same holes. Use the [under-board switch version](../shoulders-under/README.md)
+for the unit with SHIFT and LIVE soldered to the underside.
 
 | File | What it is |
 |---|---|
@@ -18,7 +19,7 @@ The lip:
 - **The collar's foot** wraps 1.5 mm down the outside of the wall with a 45° underside, so it prints without supports.
 
 The box is 2.7 mm wider and longer (136.3 x 112.3 mm) and 2.5 mm taller at the rim than the plain shell. The lip is
-checked against the top shell model, not printed yet.
+checked against the top shell model, not printed yet. Print one and test the lid, buttons and speaker before printing the batch.
 
 ## Speaker holder
 

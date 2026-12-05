@@ -76,6 +76,20 @@ class CollectsBeforeCircuitPythonTests(BoxCase):
         per_second = (self.heap.reads - reads) / (self.box.now - start)
         self.assertLess(per_second, 8)                       # it was 20 a second, 4.4 ms each
 
+    def test_heap_read_waits_until_it_can_finish_before_the_next_step(self):
+        now = self.box.now_ms()
+        budget = enginemod.GC_READ_MS + enginemod.SCREEN_GAP_MS
+        self.engine.beat._next_at = now + budget - 1
+        self.engine._collect_in_gap()
+        self.assertEqual(self.heap.reads, 0)
+        self.assertEqual(self.engine._gc_reads, 0)
+        self.assertEqual(self.engine._gc_plan.next_read, 0)
+
+        self.engine.beat._next_at = now + budget
+        self.engine._collect_in_gap()
+        self.assertGreater(self.heap.reads, 0)
+        self.assertEqual(self.engine._gc_reads, 1)
+
     def test_once_due_it_waits_for_a_gap_without_reading_again(self):
         plan = self.engine._gc_plan
         plan.due(100 * KB, 10 * KB, self.box.now_ms())       # due now: under the free rule
@@ -107,8 +121,8 @@ class CollectsBeforeCircuitPythonTests(BoxCase):
 
     def test_gap_is_checked_after_reading_the_heap(self):
         enginemod._mem_free = lambda: 10 * KB
-        self.heap.READ_MS = 12
-        self.engine.beat._next_at = self.box.now_ms() + enginemod.GC_MS + enginemod.SCREEN_GAP_MS + 5
+        self.heap.READ_MS = 20
+        self.engine.beat._next_at = self.box.now_ms() + enginemod.GC_READ_MS + enginemod.SCREEN_GAP_MS
         self.engine._collect_in_gap()
         self.assertEqual(self.heap.ours, [])
         self.assertTrue(self.engine._gc_due)

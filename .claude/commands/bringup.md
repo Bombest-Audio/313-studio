@@ -11,7 +11,8 @@ replies showing what passed.
 3. **Audio**: at the REPL, a minimal `synthio` beep through `hw.Hardware`; then `Engine.play_sound("kick")`.
    Check the volume cap on batteries (VBUS_SENSE). Barebones first (only the Pico and the OLED plugged in): the engine
    must boot, log the missing parts and run every pad, key, knob and the screen. For sound without the DAC, set
-   `AUDIO_OUT = "pwm"` in `pins.py` and jumper J2 DIN to J3 L for the headphone jack.
+   `AUDIO_OUT = "pwm"` in `pins.py` and jumper J2 DIN to J3 L for the headphone jack. With the DAC: the module must
+   have its pad 3 (XSMT) wired to pad 5 (A3V3) or it stays muted (`hardware/assembly.md`).
 4. **Pads**: all 16 report the right index (pad 1 bottom-left, left to right, then up a row: bottom row n=0..3, top row n=12..15); chords work (diodes); roll-off rule only
    within one thumb half.
 5. **Keys**: SOUND PATTERN TEMPO STEP MUTE PLAY SHIFT LIVE map to the right names; MUTE at power-on shows the drive.

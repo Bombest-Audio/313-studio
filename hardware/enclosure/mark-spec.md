@@ -5,6 +5,10 @@ bottom of the box. Detroit, thinking outside the box. No other words, no slant, 
 
 Chosen on 2026-11-27: variant C ("35%") from the first rectangle set.
 
+![The 313 mark, gray on black PETG and black on white](mark-preview.png)
+
+`mark-preview.png` is drawn from `mark_cs()`; redraw it if the geometry changes.
+
 ## Geometry (cap height = 1.0)
 
 All sizes are fractions of the numerals' cap height. On the case the cap height is 13 mm.

@@ -2,11 +2,11 @@ import { useEffect, useRef } from 'preact/hooks';
 import type { Project } from '../project/types';
 import type { Hand } from '../serial/link';
 import {
-  dragKnob, FACE_KEYS, KNOBS, MIC, OLED_MODULE, OLED_SCREEN, OUTLINE, PADS, PICTURE, POWER_LED, SENSE_WINDOW,
+  dragKnob, FACE_KEYS, FLASH_SPOT, KNOBS, MIC, OLED_MODULE, OLED_SCREEN, OUTLINE, PADS, PICTURE, POWER_LED, SENSE_WINDOW,
   SHOULDER_KEYS, stepKnob,
 } from './boxLayout';
 import { KNOB_IDS, knobLabel, knobWords } from './knobLabel';
-import type { Live } from './live';
+import { FLASH_MS, freshFlash, type Live } from './live';
 import { Oled } from './Oled';
 import { idleScreen } from './oledView';
 import { padForCode, PadKeys } from './padKeys';
@@ -145,7 +145,13 @@ export function BoxModel(props: { project: Project; live: Live; onPad: (n: numbe
       <rect x={SENSE_WINDOW.x} y={SENSE_WINDOW.y} width={SENSE_WINDOW.width} height={SENSE_WINDOW.height} rx="1" class="bm-edge" />
       <circle cx={POWER_LED.x} cy={POWER_LED.y} r="1.2" class="bm-edge" />
       <circle cx={MIC.x} cy={MIC.y} r="1.6" class="bm-edge" />
-      <text x="16" y="82" class="bm-word">313 BOX</text>
+      <g aria-label="313 mark">
+        <path
+          d="M58.46 43.64H57.33V47.86H58.46 M61.78 43.64H63.78 M66.21 43.64H68.21 M71.54 43.64H72.67V47.86H71.54 M61.78 47.86H63.78 M66.21 47.86H68.21"
+          fill="none" stroke="var(--dim)" stroke-width="0.35" stroke-linejoin="miter"
+        />
+        <text x="65" y="49" textLength="12.48" lengthAdjust="spacingAndGlyphs" class="bm-word">313</text>
+      </g>
 
       {SHOULDER_KEYS.map((k) => (
         <g key={k.name} class={onHand ? 'bm-touch' : ''} role={onHand ? 'button' : undefined} tabindex={onHand ? 0 : undefined}
@@ -184,6 +190,12 @@ export function BoxModel(props: { project: Project; live: Live; onPad: (n: numbe
           <text x={k.x < 65 ? k.x - 5.5 : k.x + 5.5} y={k.y + 0.8} class={'bm-label ' + (k.x < 65 ? 'bm-left' : 'bm-right')}>{k.name}</text>
         </g>
       ))}
+
+      {freshFlash(live.flash) && live.flash && (
+        // Keyed by the press, so the fade starts again on every one. The "Last thing you did" card says it in words.
+        <text key={live.flash.id} x={FLASH_SPOT.x} y={FLASH_SPOT.y} class="bm-flash" aria-hidden="true"
+          style={{ animationDuration: `${FLASH_MS}ms` }}>{live.flash.name.toUpperCase()}</text>
+      )}
 
       {PADS.map((spot, n) => {
         const sound = project.pads[n];

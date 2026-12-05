@@ -187,7 +187,8 @@ python3 tools/render_top_shell.py               # renders/; needs Blender and a 
 
 `tools/p5_board.py` has every board position (from the P5 Gerbers, the placement file and the front silkscreen) and every
 part height (from datasheets), with where each came from. `tools/make_top_shell.py` has the shell's own sizes at the top.
-Needs Python with `manifold3d`, `trimesh`, `numpy`, `matplotlib`.
+Install the Python dependencies with `python3 -m pip install manifold3d trimesh numpy matplotlib networkx`.
+Bambu Studio is needed for `--slice`. The lid generator uses the DIN font described in the [enclosure notes](../README.md#fonts-macos-only).
 
 ![exploded](renders/exploded.jpg)
 ![top](renders/top_view.jpg)

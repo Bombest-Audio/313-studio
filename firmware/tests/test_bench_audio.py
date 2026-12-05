@@ -122,8 +122,13 @@ class DevicePayloadTests(unittest.TestCase):
             result = self.run_payload(root, Mock(underruns=7))
         self.assertEqual(result["dma_refill_recoveries"], -1)
 
-    def run_payload(self, root, out=None):
+    def test_audio_cost_includes_the_loud_stage_when_present(self):
+        with TemporaryDirectory() as root:
+            self.run_payload(root, loud=Mock())
+
+    def run_payload(self, root, out=None, loud=None):
         hardware = FakeHardware()
+        hardware.loud = loud
         hardware.mixer_bytes = 4096                 # the size the engine ended on is what the bench reports
         hardware.out = out or Mock(spec=["play", "stop"])   # like stock firmware: no counter at all
         hardware.synth.release_all = Mock()
@@ -172,7 +177,7 @@ class DevicePayloadTests(unittest.TestCase):
         self.assertEqual(saved.read_text(), '{"name":"A different project"}')
         self.assertEqual(box.beat.tempo, 120)
         hardware.out.stop.assert_called_once_with()
-        hardware.out.play.assert_called_once_with(hardware.mixer)
+        hardware.out.play.assert_called_once_with(loud or hardware.mixer)
         return result
 
 

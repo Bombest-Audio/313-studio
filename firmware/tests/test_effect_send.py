@@ -40,7 +40,9 @@ class SendRecipe(unittest.TestCase):
 
 
 def amplitude(notes):
-    return notes[0].settings["amplitude"]
+    """How loud the first note is: a plain number, or the size of its amplitude LFO (every sound has one now)."""
+    a = notes[0].settings["amplitude"]
+    return a.settings["scale"] if hasattr(a, "settings") else a
 
 
 class BoxSend(BoxCase):
@@ -55,10 +57,11 @@ class BoxSend(BoxCase):
     def test_with_a_send_a_quieter_copy_goes_to_the_echo(self):
         self.send("kick", 0.5)
         self.pad(0)
-        volume = self.engine.project["sounds"]["kick"]["volume"]
         self.assertEqual(len(self.hw.sent), 1)
-        self.assertAlmostEqual(amplitude(self.hw.sent[0]), volume * 0.5)
-        self.assertAlmostEqual(amplitude(self.hw.played[-1]), volume)      # the sound itself is as loud as before
+        self.assertAlmostEqual(amplitude(self.hw.sent[0]), amplitude(self.hw.played[-1]) * 0.5)
+        self.send("kick", 0)
+        self.pad(0)
+        self.assertAlmostEqual(amplitude(self.hw.played[-1]), amplitude(self.hw.sent[0]) * 2)   # as loud as before
 
     def test_the_beat_sends_too(self):
         self.send("kick", 1)
@@ -86,7 +89,7 @@ class BoxSend(BoxCase):
     def test_team_code_can_set_the_send(self):
         box.sounds["kick"].fx = 1
         self.pad(0)
-        self.assertAlmostEqual(amplitude(self.hw.sent[0]), self.engine.project["sounds"]["kick"]["volume"])
+        self.assertAlmostEqual(amplitude(self.hw.sent[0]), amplitude(self.hw.played[-1]))
 
     def test_a_box_with_no_send_path_just_plays_the_sound(self):
         """Every optional part is optional: if the second echo could not be made, the box still plays."""
@@ -102,10 +105,10 @@ class BoxSend(BoxCase):
         self.send("kick", 0.5)
         real = self.engine._notes_for
 
-        def no_room_for_the_copy(recipe, synth):
+        def no_room_for_the_copy(recipe, synth, **voice):
             if synth is self.hw.send_synth:
                 raise MemoryError("memory allocation failed")
-            return real(recipe, synth)
+            return real(recipe, synth, **voice)
         self.engine._notes_for = no_room_for_the_copy
         self.pad(0)
         self.pad(0)

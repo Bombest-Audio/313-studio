@@ -6,10 +6,10 @@ import type { SoundRecipe } from '../project/types';
 export const TAG = '@313 ';
 
 export type BoxMessage =
-  | { hello: { engine: string; format: number; project: string; sounds: string[]; hooks: string[]; usb_power: boolean; addons: string[]; sensors?: unknown } }
+  | { hello: { engine: string; format: number; project: string; sounds: string[]; hooks: string[]; usb_power: boolean; addons: string[]; sensors?: unknown; serial?: unknown } }
   | { ev: 'pad'; n: number; on: boolean }
   | { ev: 'key'; name: string; on: boolean }
-  | { ev: 'knob'; k: 'tone' | 'decay' | 'fx'; v: number }
+  | { ev: 'knob'; k: 'tone' | 'decay' | 'fx'; v: number; t?: string; mapped?: boolean }   // t: the job it did (knob 3 alone: volume)
   | { ev: 'swipe'; dir: 'up' | 'down' | 'left' | 'right' }
   | { ev: 'shake' }
   | { ev: 'tap' }
@@ -23,7 +23,8 @@ export type BoxMessage =
   | { project: unknown }
   | { saved: boolean }
   | { recorded: string | null; ok: boolean; error: string | null }
-  | { heard: Heard };
+  | { heard: Heard }
+  | { let_go: { sound?: string; pad?: number; at?: number } };
 
 /** Only from the pretend box in the page (firmware/sim/web.py): a sound it just played, for the page to play. `at` is the
  *  page's clock in ms. */
@@ -36,6 +37,18 @@ export interface Heard {
   echo: { mix?: number | null; time_ms?: number | null; feedback?: number | null };
   /** Drive and lo-fi, 0..1. Missing from an engine before 0.2.0: both off. */
   dirt?: { drive?: number | null; crush?: number | null };
+  /** The pad that holds a "hold" sound down: it rings until a let_go names this pad. Missing: it holds for decay_ms at
+   *  most (code can never leave a drone). */
+  pad?: number;
+  /** The beat's step (a 16th) in ms, for a wobble in time. Missing from an older engine: 120 BPM. */
+  step_ms?: number;
+  /** A note code gave (play("E3")): notes like it ring together, up to 4. */
+  pitched?: boolean;
+}
+
+/** The serial number burned into the box, like 313-007, or null when it has none or is an older box. */
+export function helloSerial(hello: { serial?: unknown }): string | null {
+  return typeof hello.serial === 'string' && /^313-\d{3}$/.test(hello.serial) ? hello.serial : null;
 }
 
 /** The built-in sensors a hello names, or null when it does not say (a box from before the field): null is "not known".

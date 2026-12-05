@@ -12,10 +12,10 @@ Code: `firmware/CIRCUITPY/lib/box/link.py` (box) and `app/src/serial/link.ts` (a
 
 | Message | When |
 | --- | --- |
-| `{"hello": {"engine", "format", "project", "sounds", "hooks", "usb_power", "addons", "sensors"}}` | Engine start, and on `{"cmd":"hello"}`. See "Built-in sensors" below |
+| `{"hello": {"engine", "format", "project", "sounds", "hooks", "usb_power", "addons", "sensors", "serial"}}` | Engine start, and on `{"cmd":"hello"}`. See "Built-in sensors" and "Serial number" below |
 | `{"ev":"pad","n":0-15,"on":bool}` | Pad down / up |
 | `{"ev":"key","name":"PLAY","on":bool}` | Face or shoulder key |
-| `{"ev":"knob","k":"tone"|"decay"|"fx","v":0-1}` | A knob moved enough to matter |
+| `{"ev":"knob","k":"tone"|"decay"|"fx","v":0-1,"t":target,"mapped":bool}` | A knob moved enough to matter. `t` is the target. `mapped` is true when the project assigned the job. Older boxes omit both fields |
 | `{"ev":"swipe","dir":"up"}`, `{"ev":"shake"}`, `{"ev":"tap"}` | Gestures |
 | `{"s":{"tilt":[x,y],"prox":0-1,"light":0-1,"knobs":[a,b,c]}}` | 20 times a second, only while watching |
 | `{"step":n,"pattern":p}` | Each beat step, only while watching |
@@ -27,7 +27,8 @@ Code: `firmware/CIRCUITPY/lib/box/link.py` (box) and `app/src/serial/link.ts` (a
 | `{"project":{...}}` | Reply to `dump`: the live project including beat edits made on the box |
 | `{"saved":bool}` | Reply to `save` |
 | `{"recorded":name,"ok":bool,"error":str|null}` | Reply to `record`: 2 s from the box mic is in `/sounds/<name>.wav` |
-| `{"heard":{"sound","recipe","beat","at","volume","echo","dirt"}}` | Only from the pretend box in the page (`firmware/sim/web.py`): a sound it just played, for the page to play. `dirt` is `{"drive","crush"}`, 0 to 1 each (`fx.drive` and `fx.crush`). A real box never sends it |
+| `{"heard":{"sound","recipe","beat","at","volume","echo","dirt","pad"}}` | Only from the pretend box in the page (`firmware/sim/web.py`): a sound it just played, for the page to play. `dirt` is `{"drive","crush"}`, 0 to 1 each (`fx.drive` and `fx.crush`). `pad` is there when a hold sound plays from a pad press. A real box never sends it |
+| `{"let_go":{"pad" or "sound","at"}}` | Only from the pretend box: held notes end. `{"pad": n}` when pad n comes up; `{"sound": name}` on `sound.stop()`. The page fades them over the sound's `release_ms`. A real box never sends it |
 
 ### Built-in sensors
 
@@ -35,6 +36,12 @@ Code: `firmware/CIRCUITPY/lib/box/link.py` (box) and `app/src/serial/link.ts` (a
 `"hand"` (swipes, hand distance, colour). It is `[]` on a box with neither fitted, and on the pretend box. An older
 box sends no `sensors` field: the app treats that as "not known" and acts as if both are there. With the field, the
 app checks mission 4 without a sensor on a box that has none, and the Moves and Hand sections say the box lacks it.
+
+### Serial number
+
+`serial` is the box's permanent number, `"313-001"` to `"313-999"`, burned into the chip when the box is flashed
+(`docs/flashing.md`). It is `null` on a box with none and on the pretend box. An older box sends no `serial` field, which
+the app treats as `null`. The Box page shows it.
 
 ## App -> box
 

@@ -157,7 +157,9 @@ class Resonance(Survives):
         from box import project as P
         project, errors = P.load('{"sounds": {"kick": {"resonance": 99, "tone_hz": 2000}}, "pads": ["kick"]}')
         self.assertTrue(any("resonance" in e for e in errors))
-        self.assertEqual(project["sounds"]["kick"]["resonance"], 10)
+        self.assertEqual(project["sounds"]["kick"]["resonance"], 2.0)    # a synth wave stops at 2 (it clips above)
+        project, errors = P.load('{"sounds": {"hat": {"wave": "noise", "resonance": 99}}, "pads": ["hat"]}')
+        self.assertEqual(project["sounds"]["hat"]["resonance"], 10)     # noise keeps the wider range
 
 
 class BadCommands(Survives):

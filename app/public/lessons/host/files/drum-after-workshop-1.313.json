@@ -9,145 +9,168 @@
   "sounds": {
    "kick": {
     "wave": "sine",
-    "pitch": 55,
+    "pitch": 49,
     "drop": {
-     "octaves": 2,
-     "ms": 62
+     "octaves": 1.6,
+     "ms": 45
     },
-    "decay_ms": 350,
-    "volume": 0.9
+    "decay_ms": 900,
+    "volume": 0.65
    },
    "snare": {
     "wave": "sine",
     "pitch": 180,
-    "decay_ms": 80,
-    "volume": 0.6,
+    "drop": {
+     "octaves": 0.4,
+     "ms": 20
+    },
+    "decay_ms": 140,
+    "volume": 0.9,
     "layer": {
      "wave": "noise",
-     "pitch": 3000,
-     "decay_ms": 150,
-     "volume": 0.7
+     "pitch": 5000,
+     "decay_ms": 190,
+     "volume": 1.0
     }
    },
    "hat_closed": {
     "wave": "noise",
-    "pitch": 9000,
-    "decay_ms": 40,
-    "volume": 0.5,
+    "pitch": 8000,
+    "decay_ms": 50,
+    "volume": 1.0,
     "choke": "hats"
    },
    "hat_open": {
     "wave": "noise",
-    "pitch": 9000,
-    "decay_ms": 300,
-    "volume": 0.45,
+    "pitch": 8000,
+    "decay_ms": 380,
+    "volume": 0.9,
     "choke": "hats"
    },
    "clap": {
     "wave": "noise",
-    "pitch": 1500,
-    "attack_ms": 4,
-    "decay_ms": 120,
-    "volume": 0.7
+    "pitch": 1200,
+    "resonance": 1.5,
+    "attack_ms": 2,
+    "decay_ms": 200,
+    "volume": 1.0,
+    "layer": {
+     "wave": "noise",
+     "pitch": 2400,
+     "decay_ms": 40,
+     "volume": 0.8
+    }
    },
    "tom_low": {
     "wave": "sine",
-    "pitch": 110,
+    "pitch": 90,
     "drop": {
      "octaves": 0.5,
-     "ms": 125
+     "ms": 80
     },
-    "decay_ms": 250,
-    "volume": 0.9
+    "decay_ms": 380,
+    "volume": 0.75
+   },
+   "tom_mid": {
+    "wave": "sine",
+    "pitch": 130,
+    "drop": {
+     "octaves": 0.5,
+     "ms": 70
+    },
+    "decay_ms": 320,
+    "volume": 0.75
    },
    "tom_high": {
     "wave": "sine",
-    "pitch": 165,
+    "pitch": 175,
     "drop": {
      "octaves": 0.5,
-     "ms": 125
+     "ms": 60
     },
-    "decay_ms": 250,
-    "volume": 0.9
-   },
-   "cowbell": {
-    "wave": "sine",
-    "pitch": 560,
-    "decay_ms": 200,
-    "volume": 0.5,
-    "layer": {
-     "wave": "sine",
-     "pitch": 845,
-     "decay_ms": 200,
-     "volume": 0.5
-    }
+    "decay_ms": 270,
+    "volume": 0.75
    },
    "rim": {
     "wave": "sine",
     "pitch": 1700,
-    "decay_ms": 30,
-    "volume": 0.7,
+    "decay_ms": 25,
+    "volume": 0.55,
     "layer": {
-     "wave": "noise",
-     "pitch": 480,
-     "decay_ms": 20,
-     "volume": 0.4
+     "wave": "sine",
+     "pitch": 455,
+     "decay_ms": 30,
+     "volume": 0.6
     }
    },
    "clave": {
     "wave": "sine",
     "pitch": 2500,
-    "decay_ms": 70,
+    "decay_ms": 60,
     "volume": 0.7
    },
-   "shaker": {
-    "wave": "noise",
-    "pitch": 7000,
-    "attack_ms": 20,
-    "decay_ms": 90,
-    "volume": 0.4
+   "cowbell": {
+    "wave": "square",
+    "pitch": 540,
+    "tone_hz": 2600,
+    "decay_ms": 350,
+    "volume": 0.4,
+    "layer": {
+     "wave": "square",
+     "pitch": 800,
+     "decay_ms": 250,
+     "volume": 0.25
+    }
    },
-   "crash": {
+   "cymbal": {
     "wave": "noise",
-    "pitch": 6000,
-    "decay_ms": 800,
-    "volume": 0.4
+    "pitch": 7500,
+    "resonance": 0.5,
+    "decay_ms": 1500,
+    "volume": 0.8,
+    "layer": {
+     "wave": "noise",
+     "pitch": 4000,
+     "decay_ms": 600,
+     "volume": 0.4
+    }
    },
    "conga_low": {
     "wave": "sine",
-    "pitch": 200,
+    "pitch": 175,
     "drop": {
      "octaves": 0.25,
-     "ms": 83
+     "ms": 40
+    },
+    "decay_ms": 200,
+    "volume": 0.75
+   },
+   "conga_mid": {
+    "wave": "sine",
+    "pitch": 260,
+    "drop": {
+     "octaves": 0.25,
+     "ms": 35
     },
     "decay_ms": 180,
-    "volume": 0.9
+    "volume": 0.75
    },
    "conga_high": {
     "wave": "sine",
-    "pitch": 300,
+    "pitch": 350,
     "drop": {
      "octaves": 0.25,
-     "ms": 83
+     "ms": 30
     },
-    "decay_ms": 180,
-    "volume": 0.9
+    "decay_ms": 160,
+    "volume": 0.75
    },
-   "zap": {
-    "wave": "sine",
-    "pitch": 900,
-    "drop": {
-     "octaves": 3,
-     "ms": 167
-    },
-    "decay_ms": 250,
-    "volume": 0.9
-   },
-   "bass": {
-    "wave": "sine",
-    "pitch": 41,
-    "decay_ms": 600,
-    "volume": 0.9
+   "maracas": {
+    "wave": "noise",
+    "pitch": 9000,
+    "attack_ms": 15,
+    "decay_ms": 50,
+    "volume": 1.0
    },
    "my_sound": {
     "wave": "sine",
@@ -167,16 +190,16 @@
    "hat_open",
    "clap",
    "tom_low",
+   "tom_mid",
    "tom_high",
-   "cowbell",
    "rim",
    "clave",
-   "shaker",
+   "cowbell",
    "my_sound",
    "conga_low",
+   "conga_mid",
    "conga_high",
-   "zap",
-   "bass"
+   "maracas"
   ],
   "beat": {
    "tempo": 120,

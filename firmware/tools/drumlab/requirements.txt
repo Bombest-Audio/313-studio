@@ -1,0 +1,3 @@
+# drumlab runs on the Mac only; nothing here goes to the box.
+numpy>=2.0,<3
+scipy>=1.13,<2

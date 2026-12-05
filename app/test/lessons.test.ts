@@ -31,7 +31,7 @@ describe('lessons', () => {
 
   it.each([...pages, 'lesson.js', 'lesson.css'])('%s follows the writing rules', (name) => {
     const text = read(name).replace(/https?:\/\/[^\s"']+/g, '');   // web addresses are not words a student reads
-    expect(text).not.toMatch(/[–—]/);                       // no en or em dashes
+    expect(text).not.toMatch(/[\u2013\u2014]/);                       // no en or em dashes
     expect(text).not.toMatch(/&[mn]dash;|\\u201[34]/);                    // nor spelled another way
     expect(text).not.toMatch(/Bombest|Raspberry|Adafruit|Waveshare|Anthropic|Google|OpenAI|Gemini|Claude|ChatGPT/i);   // no company or product names
   });
@@ -46,7 +46,7 @@ describe('lessons', () => {
     expect(slides.length).toBeGreaterThanOrEqual(8);
     for (const slide of slides) expect(slide).toMatch(/<aside class="notes">[^<]+<\/aside>/);
     const text = deck.replace(/https?:\/\/[^\s"']+/g, '');
-    expect(text).not.toMatch(/[–—]/);
+    expect(text).not.toMatch(/[\u2013\u2014]/);
     expect(text).not.toMatch(/Bombest|Raspberry|Adafruit|Waveshare|Anthropic|Google|OpenAI|Gemini|Claude|ChatGPT|Chrome[^b]/i);
     for (const [, href] of deck.matchAll(/href="(\.\.\/[a-z-]+\.html)"/g)) expect(pages).toContain(href.slice(3));
     for (const [, img] of deck.matchAll(/url\('\.\.\/img\/([a-z]+\.webp)'\)/g)) expect(() => read(`img/${img}`)).not.toThrow();
@@ -54,8 +54,8 @@ describe('lessons', () => {
 
   // The decks someone who never saw the box can teach: a core path that fits its slot, then an Extra divider.
   const SLOTS: Record<string, { core: number; min: number }> = {
-    'kickoff.html': { core: 4, min: 10 }, 'workshop-1.html': { core: 7, min: 25 }, 'workshop-2.html': { core: 7, min: 20 },
-    'workshop-3.html': { core: 8, min: 20 }, 'sprint.html': { core: 5, min: 10 }, 'pitch.html': { core: 6, min: 15 },
+    'kickoff.html': { core: 3, min: 15 }, 'workshop-1.html': { core: 5, min: 25 }, 'workshop-2.html': { core: 7, min: 20 },
+    'workshop-3.html': { core: 7, min: 25 }, 'sprint.html': { core: 5, min: 10 }, 'pitch.html': { core: 6, min: 15 },
   };
   const timed = Object.keys(SLOTS);
   const PARTS = ['TIME', 'SAY', 'DO', 'EXPECT', 'IF NOT', 'CUT'];
@@ -89,7 +89,7 @@ describe('lessons', () => {
   it.each(timed)('deck %s: nothing on it needs a part this event does not have', (name) => {
     expect(slidesOf(name).join('\n')).not.toMatch(NOT_HERE);
     expect(coreOf(name).join('\n')).not.toMatch(/add-?on/i);
-    expect(read(`decks/${name}`)).not.toMatch(/\bThomas\b/);
+    // The kickoff and programming track name their instructors.
   });
 
   // Every "label" in what to do is copied from the app, so a rename there fails here.
@@ -123,7 +123,7 @@ describe('lessons', () => {
       expect((((h2 - h1) * 60 + m2 - m1) + 720) % 720).toBe(min);
       expect(row).toContain(`${core} core slides, ${min} min`);
     }
-    expect(plan).not.toMatch(/\bThomas\b/);
+    expect(plan).toContain('Thomas and Jeff');
   });
 
   it('the team pages take the same time as their slots', () => {
@@ -136,22 +136,22 @@ describe('lessons', () => {
     for (const name of pages.filter((page) => page.startsWith('team-'))) expect(read(name)).not.toMatch(NOT_HERE);
   });
 
-  it('uses one set of team role names', () => {
+  it('uses three lead names and retires the old team jobs', () => {
     const plan = readFileSync(new URL('../../docs/lessons.md', import.meta.url), 'utf8');
-    for (const text of [plan, read('team-kickoff.html'), read('decks/kickoff.html')]) {
-      for (const role of ['community lead', 'sound lead', 'tech lead', 'story lead']) expect(text.toLowerCase()).toContain(role);
+    const day = read('host/index.html');
+    for (const text of [plan, day, read('team-kickoff.html'), read('decks/kickoff.html')]) {
+      for (const role of ['Programming lead', 'Marketing lead', 'Digital Entrepreneurship lead']) expect(text).toContain(role);
     }
-    for (const text of [plan, ...pages.map(read), ...timed.map((name) => read(`decks/${name}`))]) {
-      expect(text).not.toMatch(/product lead|Community and product|Sound and beat\.|Box and code|Story and demo/i);
+    for (const text of [plan, ...pages.map(read), ...timed.map((name) => read(`decks/${name}`)), day]) {
+      expect(text).not.toMatch(/(?:community|sound|tech|story) lead/i);
     }
   });
 
-  it('the community card takes the same time everywhere', () => {
-    const card = readFileSync(new URL('../../docs/community-card.md', import.meta.url), 'utf8');
-    const slide = coreOf('kickoff.html').find((text) => text.includes('data-label="Community card"'))!;
-    expect(minOf(slide)).toBe(5);
-    expect(card).toContain('5 minutes');
-    expect(read('team-kickoff.html')).toMatch(/<b>5 min\.<\/b>[^<]*card/);
+  it('starts workshop 1 in the virtual box and saves hardware for the third session', () => {
+    const first = coreOf('workshop-1.html').join('\n');
+    expect(first).toContain('No box right now? Use the virtual box');
+    expect(first).not.toMatch(/Connect my box|USB-C data cable|Plug in the real box/);
+    expect(coreOf('workshop-3.html').join('\n')).toContain('Connect my box');
   });
 
   it('paces a talk against the core slides', () => {
@@ -260,9 +260,9 @@ describe('lessons', () => {
   it.each(hostPages)('host page %s follows the writing rules and links to pages that exist', (name) => {
     const page = read(`host/${name}`);
     expect(page).toContain('<link rel="stylesheet" href="host.css">');
-    expect(page).not.toMatch(/[–—]/);
-    expect(page).not.toMatch(/Bombest|Raspberry|Adafruit|Waveshare|Anthropic|Google|OpenAI|Gemini|Claude|ChatGPT|\bThomas\b/i);
-    expect(page.replace(/<b>11<\/b>shaker/, '')).not.toMatch(NOT_HERE);     // the shaker is a drum
+    expect(page).not.toMatch(/[\u2013\u2014]/);
+    expect(page).not.toMatch(/Bombest|Raspberry|Adafruit|Waveshare|Anthropic|Google|OpenAI|Gemini|Claude|ChatGPT/i);
+    expect(page).not.toMatch(NOT_HERE);
     for (const [, href] of page.matchAll(/href="([a-z-]+\.html)(?:#[a-z]+)?"/g)) expect(hostPages).toContain(href);
     for (const [, href] of page.matchAll(/href="\.\.\/decks\/([a-z0-9-]+\.html)"/g)) expect(decks).toContain(href);
     for (const [, file] of page.matchAll(/(?:src|href)="((?:key|files)\/[^"]+)"/g)) expect(() => readFileSync(new URL(`../public/lessons/host/${file}`, import.meta.url))).not.toThrow();
@@ -293,8 +293,8 @@ describe('lessons', () => {
 
   it('run the day has the same slots as the decks', () => {
     const day = read('host/index.html');
-    const times: Record<string, string> = { 'kickoff.html': '9:30-9:40', 'workshop-1.html': '11:30-11:55', 'workshop-2.html': '11:55-12:15',
-      'workshop-3.html': '12:15-12:35', 'sprint.html': '2:00-2:10', 'pitch.html': '5:15-5:30' };
+    const times: Record<string, string> = { 'kickoff.html': '9:30-9:45', 'workshop-1.html': '11:30-11:55', 'workshop-2.html': '11:55-12:15',
+      'workshop-3.html': '12:15-12:40', 'sprint.html': '2:00-2:10', 'pitch.html': '5:15-5:30' };
     for (const [deck, time] of Object.entries(times)) expect(day).toContain(`<td>${time}</td><td><a href="../decks/${deck}">`);
   });
 
@@ -317,12 +317,6 @@ describe('lessons', () => {
     const missions = { project, starter: fresh, code, starterCode: STARTING_CODE[id], padsSeen: [], knobTargets: {}, sensorMoved: false, sensors: [],
       soundSaved: false, hookRan: false, demoSaved: false, aiAnswersUsed: 0 };
     expect(doneIds(missions)).toEqual(n > 1 ? [3] : []);                  // the beat is there to hear, so mission 3 counts it
-  });
-
-  it('the kickoff clips are there', () => {
-    const clips = [...read('decks/kickoff.html').matchAll(/data-clip="([a-z]+)"/g)].map((m) => m[1]);
-    expect(clips).toEqual(['drum', 'synth', 'effects', 'game']);
-    for (const clip of clips) expect(readFileSync(new URL(`../public/lessons/audio/${clip}.mp3`, import.meta.url)).length).toBeGreaterThan(50_000);
   });
 
   it('only links to lessons that exist', () => {

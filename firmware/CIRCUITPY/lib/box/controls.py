@@ -10,9 +10,10 @@
 #   SHIFT + MUTE    un-mute everything           SHIFT + SOUND    reset the selected sound to its saved recipe
 #   SHIFT + TEMPO   reset tempo and swing        SHIFT + LIVE     undo (again = redo)
 #   SHIFT + PLAY    held half a second: save to the box
-#   Demo lock (project.demo_lock): pads and PLAY only, so a demo can't be changed by accident.
-# The knobs have three jobs (knob_layer): the project's own mapping; in TEMPO mode TONE sets the BPM and DECAY the
-# swing; with SHIFT held TONE bends the selected sound's pitch, DECAY sets its level and FX the box volume.
+#   Demo lock (project.demo_lock): pads, PLAY and the volume knob only, so a demo can't be changed by accident.
+# The knobs have three jobs (knob_layer). Knob 3 (FX on the board) is the box volume, except with SHIFT held. Normal:
+# knobs 1 and 2 run the project's own mapping. TEMPO mode: knob 1 sets the BPM and knob 2 the swing. SHIFT held: knob 1
+# bends the selected sound's pitch, knob 2 sets its level and knob 3 runs the project's own knobs.fx mapping.
 # Pad priority: LOCK > SHIFT > LIVE > mode > HOME.
 from . import keymodel
 from .project import PAD_COUNT, MAX_PATTERNS, TEMPO_MIN, TEMPO_MAX, SWING_MAX, clamp
@@ -26,14 +27,17 @@ TAP_KEEP = 5                 # the BPM is the average of the last few taps
 MAX_CHAIN = 16               # the most bars a chain made on the box can hold
 BEND_SEMITONES = 24          # SHIFT + TONE: a full turn of the knob is two octaves of pitch
 KNOB_NAMES = ("tone", "decay", "fx")     # the knobs in order, as project.json names them
+# Knob 3 as the box volume.
+VOLUME_KNOB = {"target": "volume", "min": 0, "max": 1}
 # Fixed knob jobs per layer, in knob order TONE, DECAY, FX. None = use the project's own mapping for that knob.
 KNOB_LAYERS = {
+    "normal": (None, None, VOLUME_KNOB),
     "tempo": ({"target": "beat.tempo", "min": TEMPO_MIN, "max": TEMPO_MAX},
               {"target": "beat.swing", "min": 0, "max": SWING_MAX},
-              None),
+              VOLUME_KNOB),
     "shift": ({"target": "selected.pitch", "bend": BEND_SEMITONES},
               {"target": "selected.volume", "min": 0, "max": 1},
-              {"target": "volume", "min": 0, "max": 1}),
+              None),
 }
 
 

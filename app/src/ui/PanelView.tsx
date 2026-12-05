@@ -32,6 +32,7 @@ export interface PanelViewProps {
   connected: boolean;
   pluggedAddons: string[];
   sensors?: Sensor[] | null;       // built-in sensors the box reported; null when not known
+  serial?: string | null;          // the serial number burned into the connected box; null when there is none
   boxNote: string;
   consoleText: string;
   error: (FriendlyError & { traceback: string }) | null;
@@ -45,6 +46,8 @@ export interface PanelViewProps {
   onClickStep: (click: Click) => void;
   onBrief: (brief: Brief) => void;
   onPlay: (name: string) => void;
+  /** Play here while a button is held: a "hold" sound lets go when it comes up. */
+  onHold?: (name: string, down: boolean) => void;
   onCode: (code: string) => void;
   onRun: () => void;
   onGoBack: () => void;
@@ -80,10 +83,11 @@ export function PanelView(p: PanelViewProps) {
     case 'sounds':
       return (
         <Sounds
-          project={project} onChange={onChange} onPlay={p.onPlay} connected={p.connected} code={p.code}
+          project={project} onChange={onChange} onPlay={p.onPlay} onHold={p.onHold} connected={p.connected} code={p.code}
           boxNote={p.boxNote} busy={p.busy} onBoxProject={p.onBoxProject}
           onRecordOnBox={hasNoSensors(p.sensors ?? null) ? undefined : p.onRecordOnBox} onAddSound={p.onAddSound}
           onClip={p.onClip} onLog={p.onLog} onUsed={p.onUsed} draft={p.soundDraft} onDraft={p.onSoundDraft}
+          flash={p.live.flash}
         />
       );
     case 'beat':
@@ -114,7 +118,7 @@ export function PanelView(p: PanelViewProps) {
         <Box
           project={project} aiCount={p.aiLog.length} onChange={onChange} onBrief={p.onBrief} onExport={p.onExportProject}
           onImport={p.onImportProject} onLoadCode={p.onCode} onExportAiLog={p.onExportAiLog} onLog={p.onLog}
-          earned={p.earned} onStartFrom={p.onStartFrom} sensors={p.sensors} pluggedAddons={p.pluggedAddons}
+          earned={p.earned} onStartFrom={p.onStartFrom} sensors={p.sensors} pluggedAddons={p.pluggedAddons} serial={p.serial}
         />
       );
   }

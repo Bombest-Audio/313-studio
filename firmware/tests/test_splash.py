@@ -1,8 +1,8 @@
 """The boot animation: the Python generator against the design's own JavaScript, and the timeline that plays it.
 
-REFERENCE_SHA256 was made by running animD() from "Boot Screen v2.dc.html" in node and hashing each 1024-byte frame
-(128 x 64, 1 bit per pixel, leftmost pixel in the top bit). The generator in tools/make_splash.py is a port of that
-JavaScript, so every frame it draws has to hash the same.
+REFERENCE_SHA256 hashes each 1024-byte frame (128 x 64, 1 bit per pixel, leftmost pixel in the top bit).
+The hashes were re-baselined for the 313 mark on 2026-11-27. The original "Boot Screen v2" design source is not
+in this repo; the generator and docs/design/box-screens/box-render.js now draw the same mark.
 """
 import hashlib
 import os
@@ -33,20 +33,20 @@ REFERENCE_SHA256 = {
     650: "e877272fee6485aeab9b905406f0bc56df0c97c3208b343839b2b115d7a79db9",
     700: "2fd9bd64bd0d9f14dbb8a1f0936055e2967c8922028aa20397307b68f88d0200",
     750: "87022fb10530db49b6a1d3c26ad00cea3994ba499f037717b8f7c8bdd32b64b3",
-    800: "37d3455ba67938ed2bc23d0048403c8758d19c0190280d82c824df79f65e2c8d",
-    850: "bd960679d0487ec37404cf3adbe16dc9d9d7d1a5763383c50e7db47a7a001f78",
-    900: "a36e5f60b4c8417af804d3f45463ef962b53b005ef7b7579ae58958aad7ca2ed",
-    950: "0d1402e7edd1b0b5c864ec2cc9830637c7084746b01d0e7ee3d0801d951b67c3",
-    1000: "78ceab283eebbb0df7ba551c97dc90b5c1811df124712dc15ab795e91955c6b2",
-    1050: "b1d349145c5cfe071ca1fb5dfa8dd542f2cb126d320408173d9856515720401e",
-    1100: "d57d7cc8b0359da0dd5fdde0b5f3b3874da4dc812191048c3ab50649cec4f9b3",
-    1150: "1a28c99024a9f892742e0ee5260ad6999c5094651d6fe8ca7acdf257542b5518",
-    1200: "b9f64c4b6ff55f7367bfb7ac95d97f59243b8e8d72f211a6b7dbc5f148678bf0",
-    1250: "bd4fa409889f5fa90857780717bc7840cc8d3e218045e459056c568c2f6e4091",
-    1300: "4057154ed3e596638f6b36dbbae55608aab73add95f89fc925aeead8c8cf286b",
-    1350: "a16e5d816f95c263cbc14cc796b9b1ac57d586574bced05e5e05d27595835c63",
-    1400: "26f784a72b05c5cb6c5cc5270871ee8eef3cd8906c3ce20adaf7fd9f4fa8d9ea",
-    1450: "59597314a3eeac786ea6bf8a2acd0f4a73f6e3acc3a326ccd50c848cbd727134",
+    800: "af0f355e670e3f6ab9c4586ac4a1b18b981f716d59a894521f6de89dbe3fdd8f",
+    850: "57d0e17109a12e7710543e61bed40d48027e530d3db9e05519f9a46b3773dcd6",
+    900: "d442fd8ae527081c3bfa53f1b515b31b14230f5ed9ff4a48619ae0cbade91afc",
+    950: "15c1ac4a58d740474daac17f7d87c6756238ec418153da9b26b7acd18bc69085",
+    1000: "69e6f37609a52942be76aef799bea78c75c3981575bee082736df43834b2358e",
+    1050: "6c9e85e1a64b1d84d49d1cf72d360afb5645a5bd930dae7315e5aa0f45bc33e5",
+    1100: "2bd8d015d8acd7b9331cf9424f44eb502b49fcd7da1e91927963249b7bc55f4e",
+    1150: "09b6cc61737e1bfc2dddf0310c0250006149e78a93292270239a5191b87c72fc",
+    1200: "f4ce63c3826f8198a203eee021d93c2a6caf19b6d8ee023069db2eb888b8cda9",
+    1250: "3f8b039205afa90d0a616af822c1134c9bcff47e78ffebffb1a25ca037da0e13",
+    1300: "ebaf4cc77400129252b1b114ebbdeeddd66b2d774ea65164f3d9a14769f60c86",
+    1350: "93e0fafbcf139dc00a7c18703a354229c6afccb3f5c7c31023467b18ae4db4e7",
+    1400: "d9c65cebdfd5c14479095d742f65e461f12d685f8f8a939659abd1beeb3b7baa",
+    1450: "40a1ebff09f7cd4f3e6303464fd425ae45a90871c2bca7a6c2e9009a5d1fb426",
 }
 RNG_SEED_1 = [6.295018829405308e-05, 0.015747428173199296, 0.6164041024167091, 0.07161863497458398, 0.5584883580449969]
 
@@ -60,10 +60,10 @@ class GeneratorTests(unittest.TestCase):
         r = make_splash.rng(1)
         self.assertEqual([r() for _ in range(5)], RNG_SEED_1)
 
-    def test_every_frame_matches_the_design(self):
+    def test_every_frame_matches_the_mark_baseline(self):
         for t, want in REFERENCE_SHA256.items():
             got = hashlib.sha256(make_splash.draw_frame(t).to_bytes()).hexdigest()
-            self.assertEqual(got, want, "frame at %d ms differs from the design" % t)
+            self.assertEqual(got, want, "frame at %d ms differs from the mark baseline" % t)
 
     def test_javascript_rounding_rounds_halves_up(self):
         self.assertEqual(make_splash.js_round(-2.5), -2)
@@ -75,6 +75,13 @@ class GeneratorTests(unittest.TestCase):
         self.assertEqual(pixel(white, 0, 0), 1)
         self.assertEqual(pixel(white, 127, 63), 1)
         self.assertEqual(pixel(white, 13, 5), 0)                # the top-left corner of the first 3 is cut out
+        self.assertEqual(pixel(white, 4, 20), 0)                # the box edge is cut out too
+        self.assertEqual(pixel(white, 12, 20), 1)               # one-pixel gap before the first digit
+        settled = make_splash.draw_frame(1450).to_bytes()
+        self.assertEqual(pixel(settled, 4, 20), 1)              # left box edge
+        self.assertEqual(pixel(settled, 12, 20), 0)             # gap before the digit
+        self.assertEqual(pixel(settled, 44, 12), 1)             # short top edge between digits
+        self.assertEqual(pixel(settled, 43, 12), 0)             # gap beside that edge
         rule = make_splash.draw_frame(1100).to_bytes()          # the steps have squashed into the rule at y = 51
         self.assertTrue(all(pixel(rule, x, 51) for x in range(1, 127)))
         steps = make_splash.draw_frame(300).to_bytes()          # 6 steps have been and gone, the 7th is solid

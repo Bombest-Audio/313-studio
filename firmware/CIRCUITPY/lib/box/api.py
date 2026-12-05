@@ -1,12 +1,14 @@
 # The objects a team's my_box.py talks to: box.sounds, box.pads, box.knobs, box.motion, box.hand, box.screen,
 # box.midi, box.addons, box.effects. Each one forwards to the running engine (set in bind()). Without an engine (tests, the
 # app's code checker) they keep their values and do nothing, so importing my_box.py never needs hardware.
-# Documented for students in docs/box-api.md; keep the two in step (that page is also Gemini's cheat sheet).
+# Documented for students in docs/box-api.md; keep the two in step (that page is also the AI chat's cheat sheet).
 
 from .mapping import ECHO_QUIET
-from .project import PAD_COUNT, WAVES, clamp, need_number
+from .notes import check_moves, hz as note_hz
+from .project import PAD_COUNT, WAVES, clamp, need_number, preset_error
 from .settings import FX_RANGES
 from .validate import is_index
+from . import voicing
 
 _engine = None
 
@@ -55,10 +57,18 @@ def _refused(owner, attr):
 
 
 def _no_sound_setting(attr):
-    _no_setting("a sound", attr, list(_SOUND_ATTRS) + ["wave"])
+    _no_setting("a sound", attr, list(_SOUND_ATTRS) + ["wave", "note"])
 
 
-SYNTH_WAVES = tuple(w for w in WAVES if w != "clip")      # a recording is not a wave the synth can make
+def _moves(moves):
+    """Checks tweak()'s moves the way the engine will, so a typo is caught even with no box attached."""
+    errors = []
+    check_moves(moves, errors, "tweak")
+    if errors:
+        raise ValueError(errors[0])
+
+
+SYNTH_WAVES = tuple(w for w in WAVES if w not in ("clip", "kit"))   # a recording or a kit drum is not a wave to pick
 
 
 class Sound:
@@ -84,6 +94,7 @@ class Sound:
             raise ValueError("%s is a recording, so it has no wave to change" % self.name)
         if _engine:
             _engine.project["sounds"][self.name]["wave"] = value
+            _engine.sounds_changed()
 
     waveform = _refused(_no_sound_setting, "waveform")
     frequency = _refused(_no_sound_setting, "frequency")
@@ -92,12 +103,52 @@ class Sound:
     decay_ms = _refused(_no_sound_setting, "decay_ms")
     attack_ms = _refused(_no_sound_setting, "attack_ms")
 
+    @property
+    def note(self):
+        """The note name it plays, like "C3", or None when its pitch was set in Hz."""
+        return _engine.project["sounds"][self.name].get("note") if _engine else None
+
+    @note.setter
+    def note(self, value):
+        """A note name ("C3", "F#2", "Bb4"; A4 is 440 Hz). A number is Hz, the same as .pitch."""
+        if isinstance(value, (int, float)) and not isinstance(value, bool):
+            self.pitch = value
+            return
+        if value is not None:
+            note_hz(value)                         # a name it can't read raises here, with or without a box
+        if _engine:
+            _engine.set_note(self.name, value)
+
     def __getattr__(self, attr):      # only called for names that don't exist: a friendly typo message
         _no_sound_setting(attr)
 
-    def play(self):
+    def play(self, note=None, up=None):
+        """Play it once. play("E3") (or play(330), in Hz) plays that note and leaves the sound as it is. play(up=3)
+        plays 3 semitones above its own note (down: up=-2). Different notes ring together, up to 4."""
+        if up is not None:
+            need_number("up", up, "3")
+            base = _engine.project["sounds"][self.name]["pitch"] if _engine else 220
+            pitch = base * 2 ** (up / 12.0)
+        elif note is None:
+            if _engine:
+                _engine.play_sound(self.name)
+            return
+        else:
+            pitch = note_hz(note)
         if _engine:
-            _engine.play_sound(self.name)
+            _engine.play_sound(self.name, pitch)
+
+    def stop(self):
+        """Let go of its held notes (a hold sound fades out by its release)."""
+        if _engine:
+            _engine.stop_sound(self.name)
+
+    def tweak(self, **moves):
+        """Word knobs, each a step from -3 to 3: bright, punch, length, space, fat, grit, motion, octave, louder.
+        Changes the sound as it is now."""
+        _moves(moves)
+        if _engine:
+            _engine.tweak_sound(self.name, moves)
 
 
 class Sounds:
@@ -109,8 +160,50 @@ class Sounds:
     def names(self):
         return list(_engine.project["sounds"]) if _engine else []
 
+    def make(self, name, like, note=None, **moves):
+        """Make the sound called name (or remake it) from a preset: box.sounds.make("bass", like="pluck_bass",
+        note="C2"). Moves can follow: bright=1. Put it on a pad with box.pads.assign. Returns the sound."""
+        err = preset_error(like, "like")
+        if err and _engine:
+            raise ValueError(err)
+        if note is not None:
+            note_hz(note)
+        if moves:
+            _moves(moves)
+        if _engine:
+            _engine.make_sound(name, like, note, moves)
+        return Sound(name)
+
     def __contains__(self, name):
         return bool(_engine) and name in _engine.project["sounds"]
+
+
+class Music:
+    """The project's key: box.music.key = "A minor" (or "C major", "D blues", "F# minor pentatonic").
+    box.music.scale(3) is a list of the note names that fit, from the key note in octave 3 up one octave."""
+    _own = dict(voicing.MUSIC_DEFAULT)      # used when no box is running (tests, the code checker)
+
+    def _data(self):
+        return _engine.project.setdefault("music", dict(voicing.MUSIC_DEFAULT)) if _engine else self._own
+
+    @property
+    def key(self):
+        return voicing.key_text(self._data())
+
+    @key.setter
+    def key(self, value):
+        parsed = voicing.parse_key(value)
+        if parsed is None:
+            raise ValueError('key needs a note and a scale, like "A minor" or "C major". It got %r. Scales: %s'
+                             % (value, ", ".join(voicing.SCALE_WORDS)))
+        self._data().update(parsed)
+
+    def scale(self, octave=3):
+        need_number("octave", octave, "3")
+        return voicing.scale_notes(self._data(), int(clamp(octave, 0, 7)))
+
+    def __getattr__(self, attr):
+        _no_setting("box.music", attr, ["key", "scale"])
 
 
 class Pads:

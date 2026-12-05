@@ -327,7 +327,7 @@ class RestingKnobTests(EffectsCase):
         self.box.run(0.05)
 
     def test_a_moving_effect_leaves_the_other_knobs_alone(self):
-        self.engine.project["knobs"]["fx"] = {"target": "fx.echo.mix", "min": 0, "max": 0.5}
+        self.engine.project["knobs"]["tone"] = {"target": "fx.echo.mix", "min": 0, "max": 0.5}   # knob 3 is the volume
         self.engine.project["knobs"]["decay"] = {"target": "all.decay_ms", "min": 80, "max": 1200}
         self.count = 0
 
@@ -339,16 +339,16 @@ class RestingKnobTests(EffectsCase):
             for seconds in (0.2, 0.5, 1.5):
                 with self.subTest(period=period, seconds=seconds):
                     del hooks._timers[:]
-                    for knob in (1, 2):                                 # a slow sweep, so each has its setting
+                    for knob in (0, 1):                                 # a slow sweep, so each has its setting
                         self.sweep(knob, 0.0, 1.0, 0.5)
                         self.sweep(knob, 1.0, 0.0, 0.5)
                     self.assertEqual(self.fx["echo"]["mix"], 0)
                     hooks.every(period)(wobble)
-                    self.sweep(2, 0.0, 1.0, seconds)
+                    self.sweep(0, 0.0, 1.0, seconds)
                     self.assertAlmostEqual(self.fx["echo"]["mix"], 0.5, places=2)
                     self.sweep(1, 0.0, 1.0, seconds)
                     self.assertAlmostEqual(self.engine.project["sounds"]["kick"]["decay_ms"], 1200, delta=6)
-                    self.assertEqual(self.engine.knobs.arrow, [self.engine.knobs.arrow[0], "", ""])
+                    self.assertEqual(self.engine.knobs.arrow, ["", "", self.engine.knobs.arrow[2]])
         self.assertGreater(self.count, 100)
 
     def test_only_the_knob_that_drives_what_changed_must_catch_again(self):
@@ -374,7 +374,7 @@ class KnobNameTests(BoxCase):
 
 class WaveTests(BoxCase):
     def test_wave_reads_and_sets(self):
-        self.assertEqual(box.sounds["kick"].wave, "sine")
+        self.assertEqual(box.sounds["kick"].wave, "kit")             # a drum from the kit reads "kit"
         for wave in ("saw", "triangle", "square", "noise", "sine"):
             box.sounds["kick"].wave = wave
             self.assertEqual(self.engine.project["sounds"]["kick"]["wave"], wave)
@@ -385,7 +385,13 @@ class WaveTests(BoxCase):
                 with self.assertRaises(ValueError) as caught:
                     box.sounds["kick"].wave = bad
                 self.assertIn("sine, triangle, square, saw, noise", str(caught.exception))
-        self.assertEqual(box.sounds["kick"].wave, "sine")
+        self.assertEqual(box.sounds["kick"].wave, "kit")
+
+    def test_kit_is_not_a_wave_team_code_picks(self):
+        """A kit drum needs the drum's name too, which only project.json (the app) sets."""
+        with self.assertRaises(ValueError) as caught:
+            box.sounds["kick"].wave = "kit"
+        self.assertNotIn("kit", str(caught.exception).split("got")[0])
 
     def test_a_recording_has_no_wave_to_change(self):
         self.engine.project["sounds"]["ours"] = dict(self.engine.project["sounds"]["kick"], wave="clip", clip="a.wav")
@@ -416,7 +422,7 @@ class NoEngineTests(unittest.TestCase):
             box.effects.set(drive="loud")
 
     def test_the_engine_version(self):
-        self.assertEqual(box.VERSION, "0.2.0")
+        self.assertEqual(box.VERSION, "0.7.4")
 
 
 if __name__ == "__main__":

@@ -1,0 +1,1349 @@
+[
+ {
+  "before": {
+   "wave": "saw",
+   "pitch": 110,
+   "attack_ms": 1,
+   "decay_ms": 300,
+   "release_ms": 150,
+   "tone_hz": 0,
+   "resonance": 0.7,
+   "volume": 0.8,
+   "fx": 0,
+   "drop": null,
+   "layer": null
+  },
+  "moves": {
+   "bright": 1
+  },
+  "after": {
+   "wave": "saw",
+   "pitch": 110,
+   "attack_ms": 1,
+   "decay_ms": 300,
+   "release_ms": 150,
+   "tone_hz": 0,
+   "resonance": 0.7,
+   "volume": 0.8,
+   "fx": 0,
+   "drop": null,
+   "layer": null
+  }
+ },
+ {
+  "before": {
+   "wave": "saw",
+   "pitch": 110,
+   "attack_ms": 1,
+   "decay_ms": 300,
+   "release_ms": 150,
+   "tone_hz": 4000,
+   "resonance": 0.7,
+   "volume": 0.8,
+   "fx": 0,
+   "drop": null,
+   "layer": null
+  },
+  "moves": {
+   "bright": -2
+  },
+  "after": {
+   "wave": "saw",
+   "pitch": 110,
+   "attack_ms": 1,
+   "decay_ms": 300,
+   "release_ms": 150,
+   "tone_hz": 2000,
+   "resonance": 0.7,
+   "volume": 0.8,
+   "fx": 0,
+   "drop": null,
+   "layer": null
+  }
+ },
+ {
+  "before": {
+   "wave": "saw",
+   "pitch": 110,
+   "attack_ms": 1,
+   "decay_ms": 300,
+   "release_ms": 150,
+   "tone_hz": 8000,
+   "resonance": 0.7,
+   "volume": 0.8,
+   "fx": 0,
+   "drop": null,
+   "layer": null
+  },
+  "moves": {
+   "bright": 3
+  },
+  "after": {
+   "wave": "saw",
+   "pitch": 110,
+   "attack_ms": 1,
+   "decay_ms": 300,
+   "release_ms": 150,
+   "tone_hz": 9700,
+   "resonance": 0.7,
+   "volume": 0.8,
+   "fx": 0,
+   "drop": null,
+   "layer": null
+  }
+ },
+ {
+  "before": {
+   "wave": "square",
+   "pitch": 110,
+   "attack_ms": 1,
+   "decay_ms": 300,
+   "release_ms": 150,
+   "tone_hz": 100,
+   "resonance": 0.7,
+   "volume": 0.8,
+   "fx": 0,
+   "drop": null,
+   "layer": null
+  },
+  "moves": {
+   "bright": -3
+  },
+  "after": {
+   "wave": "square",
+   "pitch": 110,
+   "attack_ms": 1,
+   "decay_ms": 300,
+   "release_ms": 150,
+   "tone_hz": 40,
+   "resonance": 0.7,
+   "volume": 0.8,
+   "fx": 0,
+   "drop": null,
+   "layer": null
+  }
+ },
+ {
+  "before": {
+   "wave": "saw",
+   "pitch": 110,
+   "attack_ms": 1,
+   "decay_ms": 300,
+   "release_ms": 150,
+   "tone_hz": 1200,
+   "resonance": 0.7,
+   "volume": 0.8,
+   "fx": 0,
+   "drop": null,
+   "layer": null,
+   "filter": "high"
+  },
+  "moves": {
+   "bright": 1
+  },
+  "after": {
+   "wave": "saw",
+   "pitch": 110,
+   "attack_ms": 1,
+   "decay_ms": 300,
+   "release_ms": 150,
+   "tone_hz": 1697,
+   "resonance": 0.7,
+   "volume": 0.8,
+   "fx": 0,
+   "drop": null,
+   "layer": null,
+   "filter": "high"
+  }
+ },
+ {
+  "before": {
+   "wave": "sine",
+   "pitch": 55,
+   "attack_ms": 10,
+   "decay_ms": 300,
+   "release_ms": 150,
+   "tone_hz": 0,
+   "resonance": 0.7,
+   "volume": 0.8,
+   "fx": 0,
+   "drop": {
+    "octaves": 2,
+    "ms": 60
+   },
+   "layer": null
+  },
+  "moves": {
+   "punch": 1
+  },
+  "after": {
+   "wave": "sine",
+   "pitch": 55,
+   "attack_ms": 5.0,
+   "decay_ms": 270.0,
+   "release_ms": 150,
+   "tone_hz": 0,
+   "resonance": 0.7,
+   "volume": 0.8,
+   "fx": 0,
+   "drop": {
+    "octaves": 2.25,
+    "ms": 60
+   },
+   "layer": null
+  }
+ },
+ {
+  "before": {
+   "wave": "saw",
+   "pitch": 110,
+   "attack_ms": 0,
+   "decay_ms": 300,
+   "release_ms": 150,
+   "tone_hz": 0,
+   "resonance": 0.7,
+   "volume": 0.8,
+   "fx": 0,
+   "drop": null,
+   "layer": null
+  },
+  "moves": {
+   "punch": -2
+  },
+  "after": {
+   "wave": "saw",
+   "pitch": 110,
+   "attack_ms": 9.0,
+   "decay_ms": 370.4,
+   "release_ms": 150,
+   "tone_hz": 0,
+   "resonance": 0.7,
+   "volume": 0.8,
+   "fx": 0,
+   "drop": null,
+   "layer": null
+  }
+ },
+ {
+  "before": {
+   "wave": "triangle",
+   "pitch": 220,
+   "attack_ms": 1,
+   "decay_ms": 300,
+   "release_ms": 150,
+   "tone_hz": 0,
+   "resonance": 0.7,
+   "volume": 0.8,
+   "fx": 0,
+   "drop": {
+    "octaves": -1,
+    "ms": 300
+   },
+   "layer": null
+  },
+  "moves": {
+   "punch": 3
+  },
+  "after": {
+   "wave": "triangle",
+   "pitch": 220,
+   "attack_ms": 0.1,
+   "decay_ms": 218.7,
+   "release_ms": 150,
+   "tone_hz": 0,
+   "resonance": 0.7,
+   "volume": 0.8,
+   "fx": 0,
+   "drop": {
+    "octaves": -1,
+    "ms": 300
+   },
+   "layer": null
+  }
+ },
+ {
+  "before": {
+   "wave": "saw",
+   "pitch": 110,
+   "attack_ms": 1,
+   "decay_ms": 200,
+   "release_ms": 150,
+   "tone_hz": 0,
+   "resonance": 0.7,
+   "volume": 0.8,
+   "fx": 0,
+   "drop": null,
+   "layer": null
+  },
+  "moves": {
+   "length": 1
+  },
+  "after": {
+   "wave": "saw",
+   "pitch": 110,
+   "attack_ms": 1,
+   "decay_ms": 320.0,
+   "release_ms": 240.0,
+   "tone_hz": 0,
+   "resonance": 0.7,
+   "volume": 0.8,
+   "fx": 0,
+   "drop": null,
+   "layer": null
+  }
+ },
+ {
+  "before": {
+   "wave": "saw",
+   "pitch": 110,
+   "attack_ms": 1,
+   "decay_ms": 20,
+   "release_ms": 10,
+   "tone_hz": 0,
+   "resonance": 0.7,
+   "volume": 0.8,
+   "fx": 0,
+   "drop": null,
+   "layer": null
+  },
+  "moves": {
+   "length": -3
+  },
+  "after": {
+   "wave": "saw",
+   "pitch": 110,
+   "attack_ms": 1,
+   "decay_ms": 5,
+   "release_ms": 5,
+   "tone_hz": 0,
+   "resonance": 0.7,
+   "volume": 0.8,
+   "fx": 0,
+   "drop": null,
+   "layer": null
+  }
+ },
+ {
+  "before": {
+   "wave": "saw",
+   "pitch": 110,
+   "attack_ms": 1,
+   "decay_ms": 4000,
+   "release_ms": 2500,
+   "tone_hz": 0,
+   "resonance": 0.7,
+   "volume": 0.8,
+   "fx": 0,
+   "drop": null,
+   "layer": null
+  },
+  "moves": {
+   "length": 2
+  },
+  "after": {
+   "wave": "saw",
+   "pitch": 110,
+   "attack_ms": 1,
+   "decay_ms": 5000,
+   "release_ms": 3000,
+   "tone_hz": 0,
+   "resonance": 0.7,
+   "volume": 0.8,
+   "fx": 0,
+   "drop": null,
+   "layer": null
+  }
+ },
+ {
+  "before": {
+   "wave": "saw",
+   "pitch": 110,
+   "attack_ms": 1,
+   "decay_ms": 300,
+   "release_ms": 150,
+   "tone_hz": 0,
+   "resonance": 0.7,
+   "volume": 0.8,
+   "fx": 0,
+   "drop": null,
+   "layer": null
+  },
+  "moves": {
+   "space": 2
+  },
+  "after": {
+   "wave": "saw",
+   "pitch": 110,
+   "attack_ms": 1,
+   "decay_ms": 300,
+   "release_ms": 150,
+   "tone_hz": 0,
+   "resonance": 0.7,
+   "volume": 0.8,
+   "fx": 0.3,
+   "drop": null,
+   "layer": null
+  }
+ },
+ {
+  "before": {
+   "wave": "saw",
+   "pitch": 110,
+   "attack_ms": 1,
+   "decay_ms": 300,
+   "release_ms": 150,
+   "tone_hz": 0,
+   "resonance": 0.7,
+   "volume": 0.8,
+   "fx": 0.1,
+   "drop": null,
+   "layer": null
+  },
+  "moves": {
+   "space": -1
+  },
+  "after": {
+   "wave": "saw",
+   "pitch": 110,
+   "attack_ms": 1,
+   "decay_ms": 300,
+   "release_ms": 150,
+   "tone_hz": 0,
+   "resonance": 0.7,
+   "volume": 0.8,
+   "fx": 0,
+   "drop": null,
+   "layer": null
+  }
+ },
+ {
+  "before": {
+   "wave": "saw",
+   "pitch": 110,
+   "attack_ms": 1,
+   "decay_ms": 300,
+   "release_ms": 150,
+   "tone_hz": 0,
+   "resonance": 0.7,
+   "volume": 0.8,
+   "fx": 0,
+   "drop": null,
+   "layer": null
+  },
+  "moves": {
+   "fat": 1
+  },
+  "after": {
+   "wave": "saw",
+   "pitch": 110,
+   "attack_ms": 1,
+   "decay_ms": 300,
+   "release_ms": 150,
+   "tone_hz": 0,
+   "resonance": 0.7,
+   "volume": 0.8,
+   "fx": 0,
+   "drop": null,
+   "layer": {
+    "wave": "saw",
+    "pitch": 55.0,
+    "semis": -12,
+    "decay_ms": 300,
+    "volume": 0.35
+   }
+  }
+ },
+ {
+  "before": {
+   "wave": "saw",
+   "pitch": 110,
+   "attack_ms": 1,
+   "decay_ms": 300,
+   "release_ms": 150,
+   "tone_hz": 0,
+   "resonance": 0.7,
+   "volume": 0.8,
+   "fx": 0,
+   "drop": null,
+   "layer": {
+    "wave": "sine",
+    "pitch": 55,
+    "semis": null,
+    "decay_ms": 300,
+    "volume": 0.5
+   }
+  },
+  "moves": {
+   "fat": 2
+  },
+  "after": {
+   "wave": "saw",
+   "pitch": 110,
+   "attack_ms": 1,
+   "decay_ms": 300,
+   "release_ms": 150,
+   "tone_hz": 0,
+   "resonance": 0.7,
+   "volume": 0.8,
+   "fx": 0,
+   "drop": null,
+   "layer": {
+    "wave": "sine",
+    "pitch": 55,
+    "semis": null,
+    "decay_ms": 300,
+    "volume": 1
+   }
+  }
+ },
+ {
+  "before": {
+   "wave": "saw",
+   "pitch": 110,
+   "attack_ms": 1,
+   "decay_ms": 300,
+   "release_ms": 150,
+   "tone_hz": 0,
+   "resonance": 0.7,
+   "volume": 0.8,
+   "fx": 0,
+   "drop": null,
+   "layer": {
+    "wave": "sine",
+    "pitch": 55,
+    "semis": -12,
+    "decay_ms": 300,
+    "volume": 0.5
+   }
+  },
+  "moves": {
+   "fat": -1
+  },
+  "after": {
+   "wave": "saw",
+   "pitch": 110,
+   "attack_ms": 1,
+   "decay_ms": 300,
+   "release_ms": 150,
+   "tone_hz": 0,
+   "resonance": 0.7,
+   "volume": 0.8,
+   "fx": 0,
+   "drop": null,
+   "layer": null
+  }
+ },
+ {
+  "before": {
+   "wave": "noise",
+   "pitch": 6000,
+   "attack_ms": 1,
+   "decay_ms": 80,
+   "release_ms": 150,
+   "tone_hz": 0,
+   "resonance": 0.7,
+   "volume": 0.8,
+   "fx": 0,
+   "drop": null,
+   "layer": null
+  },
+  "moves": {
+   "fat": 1
+  },
+  "after": {
+   "wave": "noise",
+   "pitch": 6000,
+   "attack_ms": 1,
+   "decay_ms": 80,
+   "release_ms": 150,
+   "tone_hz": 0,
+   "resonance": 0.7,
+   "volume": 0.8,
+   "fx": 0,
+   "drop": null,
+   "layer": {
+    "wave": "sine",
+    "pitch": 3000.0,
+    "semis": -12,
+    "decay_ms": 80,
+    "volume": 0.35
+   }
+  }
+ },
+ {
+  "before": {
+   "wave": "kit",
+   "pitch": 55,
+   "attack_ms": 1,
+   "decay_ms": 400,
+   "release_ms": 150,
+   "tone_hz": 0,
+   "resonance": 0.7,
+   "volume": 0.8,
+   "fx": 0,
+   "drop": null,
+   "layer": null
+  },
+  "moves": {
+   "fat": 2,
+   "bright": 1
+  },
+  "after": {
+   "wave": "kit",
+   "pitch": 55,
+   "attack_ms": 1,
+   "decay_ms": 400,
+   "release_ms": 150,
+   "tone_hz": 0,
+   "resonance": 0.7,
+   "volume": 0.8,
+   "fx": 0,
+   "drop": null,
+   "layer": null
+  }
+ },
+ {
+  "before": {
+   "wave": "square",
+   "pitch": 261.63,
+   "attack_ms": 1,
+   "decay_ms": 300,
+   "release_ms": 150,
+   "tone_hz": 3000,
+   "resonance": 0.7,
+   "volume": 0.8,
+   "fx": 0.2,
+   "drop": null,
+   "layer": null
+  },
+  "moves": {
+   "bright": 1,
+   "punch": 1,
+   "length": -1,
+   "space": 1,
+   "fat": 1
+  },
+  "after": {
+   "wave": "square",
+   "pitch": 261.63,
+   "attack_ms": 0.5,
+   "decay_ms": 168.8,
+   "release_ms": 93.8,
+   "tone_hz": 4243,
+   "resonance": 0.7,
+   "volume": 0.8,
+   "fx": 0.35,
+   "drop": null,
+   "layer": {
+    "wave": "square",
+    "pitch": 130.82,
+    "semis": -12,
+    "decay_ms": 168.8,
+    "volume": 0.35
+   }
+  }
+ },
+ {
+  "before": {
+   "wave": "saw",
+   "pitch": 110,
+   "attack_ms": 1,
+   "decay_ms": 300,
+   "release_ms": 150,
+   "tone_hz": 0,
+   "resonance": 0.7,
+   "volume": 0.8,
+   "fx": 0,
+   "drop": null,
+   "layer": null
+  },
+  "moves": {
+   "bright": 0,
+   "length": 0
+  },
+  "after": {
+   "wave": "saw",
+   "pitch": 110,
+   "attack_ms": 1,
+   "decay_ms": 300,
+   "release_ms": 150,
+   "tone_hz": 0,
+   "resonance": 0.7,
+   "volume": 0.8,
+   "fx": 0,
+   "drop": null,
+   "layer": null
+  }
+ },
+ {
+  "before": {
+   "wave": "sine",
+   "pitch": 55,
+   "note": "A1",
+   "attack_ms": 1,
+   "decay_ms": 300,
+   "release_ms": 150,
+   "tone_hz": 0,
+   "resonance": 0.7,
+   "volume": 0.6,
+   "fx": 0,
+   "drop": null,
+   "layer": null,
+   "filter": "low",
+   "sweep": null,
+   "wobble": null,
+   "vibrato": null
+  },
+  "moves": {
+   "grit": 1
+  },
+  "after": {
+   "wave": "warm",
+   "pitch": 55,
+   "note": "A1",
+   "attack_ms": 1,
+   "decay_ms": 300,
+   "release_ms": 150,
+   "tone_hz": 0,
+   "resonance": 0.7,
+   "volume": 0.6,
+   "fx": 0,
+   "drop": null,
+   "layer": null,
+   "filter": "low",
+   "sweep": null,
+   "wobble": null,
+   "vibrato": null
+  }
+ },
+ {
+  "before": {
+   "wave": "dirty",
+   "pitch": 55,
+   "note": "A1",
+   "attack_ms": 1,
+   "decay_ms": 300,
+   "release_ms": 150,
+   "tone_hz": 2000,
+   "resonance": 0.7,
+   "volume": 0.6,
+   "fx": 0,
+   "drop": null,
+   "layer": null,
+   "filter": "low",
+   "sweep": null,
+   "wobble": null,
+   "vibrato": null
+  },
+  "moves": {
+   "grit": -3
+  },
+  "after": {
+   "wave": "sine",
+   "pitch": 55,
+   "note": "A1",
+   "attack_ms": 1,
+   "decay_ms": 300,
+   "release_ms": 150,
+   "tone_hz": 1157,
+   "resonance": 0.7,
+   "volume": 0.6,
+   "fx": 0,
+   "drop": null,
+   "layer": null,
+   "filter": "low",
+   "sweep": null,
+   "wobble": null,
+   "vibrato": null
+  }
+ },
+ {
+  "before": {
+   "wave": "square",
+   "pitch": 440,
+   "note": "A4",
+   "attack_ms": 1,
+   "decay_ms": 300,
+   "release_ms": 150,
+   "tone_hz": 0,
+   "resonance": 0.7,
+   "volume": 0.6,
+   "fx": 0,
+   "drop": null,
+   "layer": {
+    "wave": "square",
+    "pitch": 880,
+    "semis": 12,
+    "decay_ms": 200,
+    "volume": 0.3
+   },
+   "filter": "low",
+   "sweep": null,
+   "wobble": null,
+   "vibrato": null
+  },
+  "moves": {
+   "grit": 2
+  },
+  "after": {
+   "wave": "pulse12",
+   "pitch": 440,
+   "note": "A4",
+   "attack_ms": 1,
+   "decay_ms": 300,
+   "release_ms": 150,
+   "tone_hz": 0,
+   "resonance": 0.7,
+   "volume": 0.6,
+   "fx": 0,
+   "drop": null,
+   "layer": {
+    "wave": "pulse12",
+    "pitch": 880,
+    "semis": 12,
+    "decay_ms": 200,
+    "volume": 0.3
+   },
+   "filter": "low",
+   "sweep": null,
+   "wobble": null,
+   "vibrato": null
+  }
+ },
+ {
+  "before": {
+   "wave": "saw",
+   "pitch": 110,
+   "note": "A2",
+   "attack_ms": 1,
+   "decay_ms": 300,
+   "release_ms": 150,
+   "tone_hz": 900,
+   "resonance": 0.7,
+   "volume": 0.6,
+   "fx": 0,
+   "drop": null,
+   "layer": null,
+   "filter": "low",
+   "sweep": null,
+   "wobble": null,
+   "vibrato": null
+  },
+  "moves": {
+   "grit": 3
+  },
+  "after": {
+   "wave": "saw",
+   "pitch": 110,
+   "note": "A2",
+   "attack_ms": 1,
+   "decay_ms": 300,
+   "release_ms": 150,
+   "tone_hz": 1555,
+   "resonance": 1.2,
+   "volume": 0.6,
+   "fx": 0,
+   "drop": null,
+   "layer": null,
+   "filter": "low",
+   "sweep": null,
+   "wobble": null,
+   "vibrato": null
+  }
+ },
+ {
+  "before": {
+   "wave": "sine",
+   "pitch": 55,
+   "note": "A1",
+   "attack_ms": 1,
+   "decay_ms": 300,
+   "release_ms": 150,
+   "tone_hz": 0,
+   "resonance": 0.7,
+   "volume": 0.6,
+   "fx": 0,
+   "drop": null,
+   "layer": null,
+   "filter": "low",
+   "sweep": null,
+   "wobble": null,
+   "vibrato": null
+  },
+  "moves": {
+   "motion": 2
+  },
+  "after": {
+   "wave": "sine",
+   "pitch": 55,
+   "note": "A1",
+   "attack_ms": 1,
+   "decay_ms": 300,
+   "release_ms": 150,
+   "tone_hz": 220,
+   "resonance": 0.7,
+   "volume": 0.6,
+   "fx": 0,
+   "drop": null,
+   "layer": null,
+   "filter": "low",
+   "sweep": null,
+   "wobble": {
+    "rate": "1/8",
+    "octaves": 1.2
+   },
+   "vibrato": null
+  }
+ },
+ {
+  "before": {
+   "wave": "noise",
+   "pitch": 800,
+   "note": null,
+   "attack_ms": 1,
+   "decay_ms": 300,
+   "release_ms": 150,
+   "tone_hz": 0,
+   "resonance": 0.7,
+   "volume": 0.6,
+   "fx": 0,
+   "drop": null,
+   "layer": null,
+   "filter": "low",
+   "sweep": null,
+   "wobble": null,
+   "vibrato": null
+  },
+  "moves": {
+   "motion": 1
+  },
+  "after": {
+   "wave": "noise",
+   "pitch": 800,
+   "note": null,
+   "attack_ms": 1,
+   "decay_ms": 300,
+   "release_ms": 150,
+   "tone_hz": 800,
+   "resonance": 0.7,
+   "volume": 0.6,
+   "fx": 0,
+   "drop": null,
+   "layer": null,
+   "filter": "band",
+   "sweep": null,
+   "wobble": {
+    "rate": "1/8",
+    "octaves": 0.6
+   },
+   "vibrato": null
+  }
+ },
+ {
+  "before": {
+   "wave": "saw",
+   "pitch": 130.81,
+   "note": "C3",
+   "attack_ms": 1200,
+   "decay_ms": 300,
+   "release_ms": 150,
+   "tone_hz": 1200,
+   "resonance": 0.7,
+   "volume": 0.6,
+   "fx": 0,
+   "drop": null,
+   "layer": null,
+   "filter": "low",
+   "sweep": {
+    "octaves": 2,
+    "ms": 200
+   },
+   "wobble": null,
+   "vibrato": null
+  },
+  "moves": {
+   "motion": 1
+  },
+  "after": {
+   "wave": "saw",
+   "pitch": 130.81,
+   "note": "C3",
+   "attack_ms": 1200,
+   "decay_ms": 300,
+   "release_ms": 150,
+   "tone_hz": 1200,
+   "resonance": 0.7,
+   "volume": 0.6,
+   "fx": 0,
+   "drop": null,
+   "layer": null,
+   "filter": "low",
+   "sweep": null,
+   "wobble": {
+    "rate": 0.3,
+    "octaves": 0.6
+   },
+   "vibrato": null
+  }
+ },
+ {
+  "before": {
+   "wave": "saw",
+   "pitch": 55,
+   "note": "A1",
+   "attack_ms": 1,
+   "decay_ms": 300,
+   "release_ms": 150,
+   "tone_hz": 300,
+   "resonance": 0.7,
+   "volume": 0.6,
+   "fx": 0,
+   "drop": null,
+   "layer": null,
+   "filter": "low",
+   "sweep": null,
+   "wobble": {
+    "rate": "1/8",
+    "octaves": 2.5
+   },
+   "vibrato": null
+  },
+  "moves": {
+   "motion": -2
+  },
+  "after": {
+   "wave": "saw",
+   "pitch": 55,
+   "note": "A1",
+   "attack_ms": 1,
+   "decay_ms": 300,
+   "release_ms": 150,
+   "tone_hz": 300,
+   "resonance": 0.7,
+   "volume": 0.6,
+   "fx": 0,
+   "drop": null,
+   "layer": null,
+   "filter": "low",
+   "sweep": null,
+   "wobble": {
+    "rate": "1/8",
+    "octaves": 0.625
+   },
+   "vibrato": null
+  }
+ },
+ {
+  "before": {
+   "wave": "square",
+   "pitch": 440,
+   "note": "A4",
+   "attack_ms": 1,
+   "decay_ms": 300,
+   "release_ms": 150,
+   "tone_hz": 0,
+   "resonance": 0.7,
+   "volume": 0.6,
+   "fx": 0,
+   "drop": null,
+   "layer": null,
+   "filter": "low",
+   "sweep": null,
+   "wobble": null,
+   "vibrato": null
+  },
+  "moves": {
+   "motion": 3
+  },
+  "after": {
+   "wave": "square",
+   "pitch": 440,
+   "note": "A4",
+   "attack_ms": 1,
+   "decay_ms": 300,
+   "release_ms": 150,
+   "tone_hz": 0,
+   "resonance": 0.7,
+   "volume": 0.6,
+   "fx": 0,
+   "drop": null,
+   "layer": null,
+   "filter": "low",
+   "sweep": null,
+   "wobble": null,
+   "vibrato": {
+    "rate_hz": 5.5,
+    "cents": 30.0,
+    "delay_ms": 250
+   }
+  }
+ },
+ {
+  "before": {
+   "wave": "square",
+   "pitch": 440,
+   "note": "A4",
+   "attack_ms": 1,
+   "decay_ms": 300,
+   "release_ms": 150,
+   "tone_hz": 0,
+   "resonance": 0.7,
+   "volume": 0.6,
+   "fx": 0,
+   "drop": null,
+   "layer": null,
+   "filter": "low",
+   "sweep": null,
+   "wobble": null,
+   "vibrato": {
+    "rate_hz": 5.5,
+    "cents": 30,
+    "delay_ms": 250
+   }
+  },
+  "moves": {
+   "motion": -1
+  },
+  "after": {
+   "wave": "square",
+   "pitch": 440,
+   "note": "A4",
+   "attack_ms": 1,
+   "decay_ms": 300,
+   "release_ms": 150,
+   "tone_hz": 0,
+   "resonance": 0.7,
+   "volume": 0.6,
+   "fx": 0,
+   "drop": null,
+   "layer": null,
+   "filter": "low",
+   "sweep": null,
+   "wobble": null,
+   "vibrato": {
+    "rate_hz": 5.5,
+    "cents": 15.0,
+    "delay_ms": 250
+   }
+  }
+ },
+ {
+  "before": {
+   "wave": "sine",
+   "pitch": 55,
+   "note": "A1",
+   "attack_ms": 1,
+   "decay_ms": 300,
+   "release_ms": 150,
+   "tone_hz": 0,
+   "resonance": 0.7,
+   "volume": 0.6,
+   "fx": 0,
+   "drop": null,
+   "layer": null,
+   "filter": "low",
+   "sweep": null,
+   "wobble": null,
+   "vibrato": null
+  },
+  "moves": {
+   "octave": 2
+  },
+  "after": {
+   "wave": "sine",
+   "pitch": 220.0,
+   "note": "A3",
+   "attack_ms": 1,
+   "decay_ms": 300,
+   "release_ms": 150,
+   "tone_hz": 0,
+   "resonance": 0.7,
+   "volume": 0.6,
+   "fx": 0,
+   "drop": null,
+   "layer": null,
+   "filter": "low",
+   "sweep": null,
+   "wobble": null,
+   "vibrato": null
+  }
+ },
+ {
+  "before": {
+   "wave": "saw",
+   "pitch": 261.63,
+   "note": "C4",
+   "attack_ms": 1,
+   "decay_ms": 300,
+   "release_ms": 150,
+   "tone_hz": 0,
+   "resonance": 0.7,
+   "volume": 0.6,
+   "fx": 0,
+   "drop": null,
+   "layer": {
+    "wave": "sine",
+    "pitch": 130.81,
+    "semis": null,
+    "decay_ms": 200,
+    "volume": 0.3
+   },
+   "filter": "low",
+   "sweep": null,
+   "wobble": null,
+   "vibrato": null
+  },
+  "moves": {
+   "octave": -1
+  },
+  "after": {
+   "wave": "saw",
+   "pitch": 130.82,
+   "note": "C3",
+   "attack_ms": 1,
+   "decay_ms": 300,
+   "release_ms": 150,
+   "tone_hz": 0,
+   "resonance": 0.7,
+   "volume": 0.6,
+   "fx": 0,
+   "drop": null,
+   "layer": {
+    "wave": "sine",
+    "pitch": 65.41,
+    "semis": null,
+    "decay_ms": 200,
+    "volume": 0.3
+   },
+   "filter": "low",
+   "sweep": null,
+   "wobble": null,
+   "vibrato": null
+  }
+ },
+ {
+  "before": {
+   "wave": "sine",
+   "pitch": 20.6,
+   "note": "E0",
+   "attack_ms": 1,
+   "decay_ms": 300,
+   "release_ms": 150,
+   "tone_hz": 0,
+   "resonance": 0.7,
+   "volume": 0.6,
+   "fx": 0,
+   "drop": null,
+   "layer": null,
+   "filter": "low",
+   "sweep": null,
+   "wobble": null,
+   "vibrato": null
+  },
+  "moves": {
+   "octave": -1
+  },
+  "after": {
+   "wave": "sine",
+   "pitch": 20,
+   "note": null,
+   "attack_ms": 1,
+   "decay_ms": 300,
+   "release_ms": 150,
+   "tone_hz": 0,
+   "resonance": 0.7,
+   "volume": 0.6,
+   "fx": 0,
+   "drop": null,
+   "layer": null,
+   "filter": "low",
+   "sweep": null,
+   "wobble": null,
+   "vibrato": null
+  }
+ },
+ {
+  "before": {
+   "wave": "sine",
+   "pitch": 55,
+   "note": "A1",
+   "attack_ms": 1,
+   "decay_ms": 300,
+   "release_ms": 150,
+   "tone_hz": 0,
+   "resonance": 0.7,
+   "volume": 0.6,
+   "fx": 0,
+   "drop": null,
+   "layer": null,
+   "filter": "low",
+   "sweep": null,
+   "wobble": null,
+   "vibrato": null
+  },
+  "moves": {
+   "louder": 2
+  },
+  "after": {
+   "wave": "sine",
+   "pitch": 55,
+   "note": "A1",
+   "attack_ms": 1,
+   "decay_ms": 300,
+   "release_ms": 150,
+   "tone_hz": 0,
+   "resonance": 0.7,
+   "volume": 0.938,
+   "fx": 0,
+   "drop": null,
+   "layer": null,
+   "filter": "low",
+   "sweep": null,
+   "wobble": null,
+   "vibrato": null
+  }
+ },
+ {
+  "before": {
+   "wave": "sine",
+   "pitch": 55,
+   "note": "A1",
+   "attack_ms": 1,
+   "decay_ms": 300,
+   "release_ms": 150,
+   "tone_hz": 0,
+   "resonance": 0.7,
+   "volume": 0.9,
+   "fx": 0,
+   "drop": null,
+   "layer": null,
+   "filter": "low",
+   "sweep": null,
+   "wobble": null,
+   "vibrato": null
+  },
+  "moves": {
+   "louder": 1,
+   "octave": 1,
+   "grit": 1
+  },
+  "after": {
+   "wave": "warm",
+   "pitch": 110.0,
+   "note": "A2",
+   "attack_ms": 1,
+   "decay_ms": 300,
+   "release_ms": 150,
+   "tone_hz": 0,
+   "resonance": 0.7,
+   "volume": 1,
+   "fx": 0,
+   "drop": null,
+   "layer": null,
+   "filter": "low",
+   "sweep": null,
+   "wobble": null,
+   "vibrato": null
+  }
+ }
+]

@@ -20,13 +20,17 @@ directly. The screen designs are mocked in Claude Design and signed off before t
 
 ### Temporary controls without shoulder switches
 
-On the first board, GP1 SHIFT and GP0 LIVE have no fitted switches. SOUND + PATTERN pressed together toggles
+These chords are for a box without SHIFT (GP1) and LIVE (GP0) switches. The first press of a real SHIFT or LIVE
+switch turns them off for good on that box: the box writes a small file, `/shoulders`, and checks for it at every
+start. From then on SOUND, PATTERN, STEP and MUTE never wait and the chords do nothing. Delete `/shoulders` to bring
+the chords back. If a chord had SHIFT or LIVE on at that first press, it is let go, so nothing stays stuck on.
+
+On a box without switches, SOUND + PATTERN pressed together toggles
 SHIFT; STEP + MUTE pressed together toggles LIVE. Repeat the same chord to leave that layer. While SHIFT is on,
 STEP + MUTE runs undo once instead of latching LIVE. Entering SHIFT ends a LIVE take. The four chord keys wait up
 to 100 ms before doing their normal job, so a chord does not also reset, copy, clear or mute. PLAY, TEMPO and the
 pads do not wait, except while SHIFT is on: then a pad or key that comes while a chord key waits waits with it, so
-SOUND, a pad and PATTERN still make the chord that turns SHIFT off. With a real SHIFT switch held, STEP + MUTE is
-undo, as SHIFT + LIVE is. The physical shoulder switches keep their original jobs when fitted. When a chord changes the
+SOUND, a pad and PATTERN still make the chord that turns SHIFT off. When a chord changes the
 layer, the screen shows it on the next refresh: the S mark for SHIFT, the LIVE label (REC while the beat plays) for LIVE.
 The "SHIFT ON/OFF" and "LIVE ON/OFF" messages still go to the toasts and the log, not to the screen. Locking the box lets a latched layer go, and a LIVE take that was
 open ends there, so it is still one undo after unlocking.
@@ -60,7 +64,7 @@ Pad priority: **LOCK > SHIFT held > LIVE held > mode > HOME.**
 
 | Input | Action | Feedback |
 |---|---|---|
-| Pad, HOME / DEMO | Plays the sound. Fires hooks and MIDI. | Map cell flashes |
+| Pad, HOME / DEMO | Plays the sound. Fires hooks and MIDI. | Map cell flashes; the note line left of the grid shows the name for 1 s (`SNARE`, or `EMPTY`) |
 | Pad, SOUND | Selects and previews. Stays latched. Empty pad: nothing. | Big line shows the name; "PAD 7 EMPTY" (p1) |
 | Pad, PATTERN | n < count: while the beat is stopped, switch now. While it plays, queue the switch for the end of the bar: the header shows P1>3 and the waiting map cell blinks until step 1 comes round (a second pad replaces the queued one). n == count (and fewer than 16): new empty pattern, switch, undoable. n > count: refused. Picking one pattern turns a chain off. | "NEW PAT 4" / "NO PAT 9" / "NO CHN" (p1) |
 | PATTERN held + 2 or more pattern pads | A chain: those patterns play in that order, one bar each, round and round (up to 16 bars, the same pattern may repeat). The first pad is still a plain pick; the chain is set from the second pad on. Stopped: the first pattern shows at once. Playing: the bar that is playing finishes, then the chain starts from its first pattern. If the bar that is playing already is the chain's first pattern, it counts as the first bar and the second pattern comes next. Each hold of PATTERN starts a new chain. With PATTERN latched, taps never chain. The new-pattern pad is never part of a chain. | "CHN 4" (bars in the chain) (p1) |
@@ -91,13 +95,24 @@ Pad priority: **LOCK > SHIFT held > LIVE held > mode > HOME.**
 
 | Layer (priority SHIFT > TEMPO > normal) | TONE | DECAY | FX |
 |---|---|---|---|
-| normal (HOME, SOUND, PATTERN, STEP, MUTE, LIVE) | `knobs.tone` | `knobs.decay` | `knobs.fx` |
-| TEMPO mode | BPM 60-180 | swing 0-0.6 | project FX |
-| SHIFT held | pitch bend +/-24 semitones, relative | selected sound level | box volume |
-| DEMO | nothing (`box.knobs.*` still reads in team code) | nothing | nothing |
+| normal (HOME, SOUND, PATTERN, STEP, MUTE, LIVE) | `knobs.tone` | `knobs.decay` | box volume |
+| TEMPO mode | BPM 60-180 | swing 0-0.6 | box volume |
+| SHIFT held | pitch bend +/-24 semitones, relative | selected sound level | `knobs.fx` |
+| DEMO | nothing (`box.knobs.*` still reads in team code) | nothing | box volume |
 
-Lessons, cards and the app call them knob 1, 2 and 3 from the left: TONE, DECAY and FX on the board. Team code has
-`box.knobs.one`, `.two` and `.three`, and the old names still work.
+Lessons, cards and the app call them knob 1, 2 and 3 from the left: TONE, DECAY and FX on the board. The board label
+does not decide the job: knob 3 is the box volume, and runs the project's `knobs.fx` mapping only while SHIFT is held.
+Team code has `box.knobs.one`, `.two` and `.three` (raw positions, whatever the job), and the old names still work.
+
+- **Volume at power-on:** the first knob reading sets the volume to where knob 3 sits, with no catch and nothing on
+  the screen, so the knob reads as the volume. After that knob 3 catches like the others, so letting go of SHIFT
+  after an FX turn never jumps the volume (`controls.VOLUME_KNOB`, `follow_volume_at_boot`).
+- **Demo lock** leaves knob 3 setting the volume: a demo still needs one.
+- **The volume is linear from quiet to loud.** Half the knob is half the level. The top of the turn is much louder
+  than before (about 4 times the old full volume), and a soft clip at the very end of the sound path rounds off a
+  loud beat instead of letting it crackle (`loudness.py`, `hw._make_loud`).
+- The knob event to the app carries the job the knob did (`t`), so a volume turn is never counted as knob 3's own
+  mapping.
 
 - **Catch pickup** (replaces "move 3% then jump"):
   - Re-arms on: a layer change, a selected-pad change, project load, unlock, SHIFT+SOUND, undo, and `box.effects` in team code, for the knobs that drive an effect it changed (so a resting knob can't undo a preset, and a moving effect leaves the other knobs alone).
@@ -125,7 +140,7 @@ Lessons, cards and the app call them knob 1, 2 and 3 from the left: TONE, DECAY 
 - All 5 mode keys (tap and hold)
 - SHIFT itself, every SHIFT combo, the SHIFT knob layer, SHIFT+pad, the help sheet
 - LIVE recording (LIVE pads still play)
-- All built-in knob mappings
+- All built-in knob mappings except knob 3's box volume
 - Tilt, including "always"
 - Hand distance
 - Swipe and shake actions other than `toggle_play`
@@ -272,8 +287,8 @@ Bayer levels 4, 8 and 12 over the step (the splash's dither), and drops fade fra
 
 - A latched mode label is inverted: a white 36x9 tile at x0, y0 (always six columns wide) with black text. A held mode label is plain text.
   Label glyphs sit at y1, note glyphs at y11, and both start at x0.
-- **Note line:** replies to a pad tap inside a mode do not take over. They show for 1000 ms under the label, 6 characters at most:
-  the sound name on a SOUND pick or SHIFT+pad (`SNARE`), `OFF` / `ON` in MUTE, `TAP 2` in TEMPO, `NEW P4`, `NO P9`, `CHN 4`
+- **Note line:** replies to a pad tap do not take over. They show for 1000 ms under the label, 6 characters at most:
+  the sound name on any pad press or SOUND pick or SHIFT+pad (`SNARE`, left of the grid), `OFF` / `ON` in MUTE, `TAP 2` in TEMPO, `NEW P4`, `NO P9`, `CHN 4`
   in PATTERN, `EMPTY` for an empty pad. Names are upper-cased, underscores become spaces, and long ones are cut.
 - **Marks:** inverted `S` (a white 6x9 tile at x122, y0) while SHIFT is held, and `!` (glyph at x122, y11) while a team hook is paused after an error.
   Nothing else is ever in the right strip.
@@ -294,7 +309,8 @@ An inverted takeover is a white band across the screen from y4 to y43 with black
 
 Shown for:
 - a knob turn: label and value, until 1000 ms after the last move. An uncaught knob shows `<` or `>` beside the value until it catches.
-  SHIFT knobs are labelled `PITCH`, `LEVEL` and `VOL`.
+  SHIFT knobs are labelled `PITCH`, `LEVEL` and the label of knob 3's own mapping (`ECHO` on the starters). Knob 3
+  alone is labelled `VOL`.
 - every message below except the note-line replies above;
 - team text from `box.screen.text` and `box.screen.number`, with no label;
 - the save hold: label `SAVE` and a bar that fills over 500 ms.
@@ -327,7 +343,7 @@ Rules:
 
 | Time (ms) | What |
 |---|---|
-| 0-2000 | The approved animation, unchanged. "313" is F57 at scale 6 (102x42 at x13, y4). |
+| 0-2000 | The boot animation shows an upright "313" in a rectangle too short for it. The numerals break out above and below the box. The F57 mark is scale 6 (102x42 at x13, y5), with a 2 px box from x4 to x123 and y12 to y38. |
 | 2000-2200 | "313" dithers out; the y51 rule and y56 tagline stay. |
 | 2200-2400 | Team card dithers in. With a logo: logo at x48, y0 and text F57B scale 2 centred at y34. No logo: up to 7 characters at scale 3, centred at y15; otherwise scale 2 at y18. |
 | 2400-3600 | Hold |
@@ -338,6 +354,8 @@ Rules:
 - The card is shown only if `boot_text` is not "" or "313 READY", or a logo is set. With no card, the hand-off starts at 2000 and the screen is ready at about 2.7 s.
 - Any pad or key during boot jumps straight to the home screen (one full redraw), and the input is still handled.
 - Queued messages (on_start text, load errors) start their timers when the boot ends.
+- Then the box shows its serial number, like `313-007`, for 1 second, at event priority. Any other message at the end of
+  the boot takes its place. A box with no serial number shows nothing.
 
 ### B10. Screen states to mock
 
@@ -374,11 +392,13 @@ any change to `display.py`, `view.py` or the screen bus.
   (2.3 ms on 2 pages, 4.0 ms on 3). `SEND_PYTHON_MS = 2` is kept out of each send's budget for the Python part of the send.
 - **Budget:** `REFRESH_BUDGET_MS = 12`. `view.plan(old, new, budget)` writes areas in priority order: step row, wipe band and marks, then label and
   note, then grid tiles, then the takeover, then hit fades (dropped first). The rest goes out on the next send.
-- **When sends happen:** while the beat plays, the engine checks the current time after planning. It sends if the estimated cost fits
+- **When sends happen:** while the beat plays, the engine leaves 40 ms for drawing and planning before it starts either job. On box 313-001,
+  each reached 16 ms during a busy synth test. It checks the current time again after planning and sends if the estimated cost fits
   with at least `SCREEN_GAP_MS` (3 ms) to spare. The display adjusts its estimate from recent sends. An area larger than the normal
   budget needs a longer gap and can stay pending until playback stops.
 - **Garbage collection** takes about 15 ms on the box and can land anywhere. While the beat plays, the engine collects early, in a gap between
-  steps, once less than 48 KB is free (`engine._collect_in_gap`).
+  steps, once less than 48 KB is free (`engine._collect_in_gap`). A heap reading reached 29 ms during the synth stress on box 313-001,
+  so the engine also leaves 32 ms plus the 3 ms guard before starting a reading. A pending collection keeps its separate gap check.
 
 | Area | Measured |
 |---|---|
@@ -414,7 +434,7 @@ any change to `display.py`, `view.py` or the screen bus.
 | STEP | The pads become the 16 steps of your sound. Pad 1 is step 1. Tap to turn a step on or off. |
 | MUTE | Tap a pad to silence its sound. Tap it again to bring it back. |
 | PLAY | Starts and stops the beat. It works in every mode. |
-| LIVE | Hold it while the beat plays and hit pads. Each hit lands on the nearest step. Tilt moves work while you hold it. Hold a pad down while you hold LIVE and it repeats on every step. |
+| LIVE | Hold it while the beat plays and hit pads. Each hit lands on the nearest step. On a box with a tilt sensor, tilt moves work while you hold it. Hold a pad down while you hold LIVE and it repeats on every step. |
 | SHIFT | Hold it for the second job of a key, a pad or a knob. The jobs are listed below. |
 | No SHIFT or LIVE key? | Some boxes don't have them yet. Press SOUND and PATTERN together to turn SHIFT on or off. Press STEP and MUTE together to turn LIVE on or off. |
 | SHIFT + PLAY | Hold PLAY for half a second while holding SHIFT to save your work to the box. |
@@ -425,9 +445,9 @@ any change to `display.py`, `view.py` or the screen bus.
 | SHIFT + TEMPO | Put the speed and swing back the way they were saved. |
 | SHIFT + LIVE | Undo the last big change, like a clear or a recording. Press it again to bring it back. |
 | SHIFT + pad | Pick that pad's sound without playing it. |
-| SHIFT + knobs | Knob 1 bends the pitch (PITCH), knob 2 sets how loud the sound is (LEVEL), and knob 3 sets the box volume (VOL). |
-| Knobs | After you pick a new sound, a knob waits until it reaches that sound's setting. The arrow shows which way to turn. With MIDI on, each knob also sends a controller message as you turn it. |
-| Demo lock | Only the pads and PLAY work. Your code keeps running. |
+| SHIFT + knobs | Knob 1 bends the pitch (PITCH), knob 2 sets how loud the sound is (LEVEL), and knob 3 does the job you picked for it in Controls, then Knobs. |
+| Knobs | Knob 3, on the right, is the box volume. After you pick a new sound, a knob waits until it reaches that sound's setting. The arrow shows which way to turn. With MIDI on, each knob also sends a controller message as you turn it. |
+| Demo lock | Only the pads, PLAY and the volume knob work. Your code keeps running. |
 | Your code | on_pad runs when a pad plays a sound. It does not run while a key like STEP is on. |
 
 ## E. Implementation outline
