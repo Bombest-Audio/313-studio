@@ -16,6 +16,10 @@ var Lab = (function () {
     ['hooks.html', 'Run my code'],
     ['make-it-yours.html', 'Make it yours with AI']
   ];
+  var BUILD = [
+    ['rhythm-game.html', 'Make a rhythm game'],
+    ['music-theory.html', 'Teach chords and progressions']
+  ];
   var ADVANCED = [
     ['advanced.html', 'Optional advanced audio'],
     ['path.html', 'Python to speaker'],
@@ -46,7 +50,7 @@ var Lab = (function () {
   // The row of links at the top and the previous / next links at the bottom.
   function nav() {
     var page = here(), top = document.getElementById('topnav'), pager = document.getElementById('pager');
-    var track = [TEAM, TEAM_DEMOS, ADVANCED].find(function (group) {
+    var track = [TEAM, TEAM_DEMOS, BUILD, ADVANCED].find(function (group) {
       return group.some(function (lesson) { return lesson[0] === page; });
     }) || TEAM;
     var at = track.findIndex(function (lesson) { return lesson[0] === page; });
@@ -163,6 +167,6 @@ var Lab = (function () {
   }
 
   document.addEventListener('DOMContentLoaded', nav);
-  return { LESSONS: [HOME].concat(TEAM, TEAM_DEMOS, ADVANCED), C: C, F: F, colors: colors, stage: stage, playButton: playButton, rr: rr, text: text, box: box,
+  return { LESSONS: [HOME].concat(TEAM, TEAM_DEMOS, BUILD, ADVANCED), C: C, F: F, colors: colors, stage: stage, playButton: playButton, rr: rr, text: text, box: box,
            play: play, fade: fade, tick: tick, copy: copy, el: function (id) { return document.getElementById(id); } };
 })();

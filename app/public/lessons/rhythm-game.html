@@ -1,0 +1,208 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Make a rhythm game</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;600&family=Public+Sans:wght@400;600&family=JetBrains+Mono:wght@400;600&display=swap">
+<link rel="stylesheet" href="lesson.css">
+<style>
+  code, pre { font-variant-ligatures: none; }
+  .strip { display: grid; grid-template-columns: repeat(16, minmax(0, 1fr)); gap: 4px; padding: 6px 0; }
+  .strip div { aspect-ratio: 1; border: 1px solid var(--line); border-radius: 4px; background: var(--panel); }
+  .strip div.beat { border-color: var(--amber); }
+  .strip div.now { background: var(--amber); }
+  .verdict { font-family: var(--mono); font-size: 22px; min-height: 1.4em; }
+  .codehead { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <nav class="topnav" id="topnav" aria-label="Lessons"></nav>
+  <header>
+    <div class="eyebrow">Build idea · games</div>
+    <h1>Make a rhythm game</h1>
+    <p class="lede">The box is shaped like a game controller. The pads are your buttons and the beat is your clock. In a rhythm game, the player hits a pad on the beat and the box judges how close they were.</p>
+  </header>
+
+  <section class="stage" aria-label="Try the game here">
+    <p class="note">Press Start, then hit on every amber square. Use the Hit button or the space bar.</p>
+    <div class="strip" id="strip" aria-hidden="true"></div>
+    <p class="verdict" id="verdict" aria-live="polite"></p>
+    <p class="note">Score <b id="score">0</b> · combo <b id="combo">0</b> · <span id="bpmv">90</span> BPM</p>
+  </section>
+
+  <section class="controls" aria-label="Controls">
+    <div class="group">
+      <span>Play</span>
+      <div class="row">
+        <button id="start" class="primary" type="button">Start</button>
+        <button id="hit" type="button">Hit</button>
+      </div>
+    </div>
+  </section>
+
+  <section class="cols">
+    <div>
+      <h2>How the box keeps time</h2>
+      <ol>
+        <li>One bar has 16 steps. The beats land on steps 1, 5, 9 and 13.</li>
+        <li><code>@box.on_step</code> runs your code every time the beat moves one step.</li>
+        <li><code>box.beat.step</code> says which step is playing when a pad is hit. Code counts steps from 0.</li>
+        <li>On the beat is PERFECT. One step early or late is GOOD. Further away is a MISS.</li>
+      </ol>
+    </div>
+    <div>
+      <h2>How the game keeps score</h2>
+      <ol>
+        <li>One step before each beat, a new beat opens. If the last one was never hit, that is a MISS.</li>
+        <li>Each beat counts once, so mashing the pads does not help.</li>
+        <li>Every 8 hits in a row, the tempo goes up by 5 BPM.</li>
+        <li>Press PLAY to stop. The screen shows your score.</li>
+      </ol>
+    </div>
+  </section>
+
+  <section>
+    <div class="codehead">
+      <h2>The code</h2>
+      <button type="button" data-copy="rhythm">Copy the code</button>
+    </div>
+    <p class="note">Start from the Drum machine box. Paste this on the Code page, press Run, then press PLAY on the box.</p>
+    <pre id="rhythm" data-run="rhythm">import box
+
+BEATS = (0, 4, 8, 12)               # the four beats in a bar of 16 steps
+game = {"score": 0, "combo": 0, "done": True}
+
+
+def steps_off(step):
+    """How many steps this press is from the closest beat: 0 is on it."""
+    return min(abs(step - beat) for beat in BEATS + (16,))
+
+
+@box.on_step
+def open_window(n):
+    if n in (3, 7, 11, 15):         # one step before a beat: a new beat to hit
+        if not game["done"]:
+            game["combo"] = 0
+            box.screen.text("MISS", 0.4)
+        game["done"] = False
+
+
+@box.on_pad
+def hit(n):
+    if not box.beat.playing or game["done"]:
+        return
+    game["done"] = True
+    off = steps_off(box.beat.step)
+    if off == 0:
+        game["score"] += 2
+        game["combo"] += 1
+        box.screen.text("PERFECT", 0.4)
+    elif off == 1:
+        game["score"] += 1
+        game["combo"] += 1
+        box.screen.text("GOOD", 0.4)
+    else:
+        game["combo"] = 0
+        box.screen.text("MISS", 0.4)
+    if game["combo"] &gt; 0 and game["combo"] % 8 == 0:
+        box.beat.tempo += 5
+        box.screen.number(box.beat.tempo, "BPM")
+
+
+@box.on_key
+def play_key(name):
+    if name != "PLAY":
+        return
+    if box.beat.playing:            # PLAY started the beat: a new game
+        game["score"], game["combo"], game["done"] = 0, 0, True
+    else:                           # PLAY stopped it: show the score
+        box.screen.number(game["score"], "SCORE", 3)</pre>
+  </section>
+
+  <div class="try">
+    <h3>Make it yours</h3>
+    <ol>
+      <li>Make it harder. Change the GOOD line so only <code>off == 0</code> counts.</li>
+      <li>Put a hit sound on the beat. On the Beat page, add a kick on steps 1, 5, 9 and 13.</li>
+      <li>Two players: pads 1 to 8 are player 1 and pads 9 to 16 are player 2. Keep two scores.</li>
+      <li>Hit the right pad: show <code>box.screen.text("PAD 3")</code> and only count that pad.</li>
+      <li>Want a game where the box plays a tune and you copy it? Pick the Melody game box in Studio.</li>
+    </ol>
+  </div>
+  <nav class="pager" id="pager" aria-label="Previous and next lesson"></nav>
+</div>
+<script src="lesson.js"></script>
+<script>
+// ---------- the model: the same rules as the Python on this page ----------
+var BEATS = [0, 4, 8, 12];
+function stepsOff(step) {                     // how far a press is from the closest beat; 16 is the next bar's first beat
+  return Math.min.apply(null, BEATS.concat(16).map(function (b) { return Math.abs(step - b); }));
+}
+function judge(step) {
+  var off = stepsOff(step);
+  return off === 0 ? 'PERFECT' : off === 1 ? 'GOOD' : 'MISS';
+}
+function newGame() { return { score: 0, combo: 0, done: true, bpm: 90, step: -1 }; }
+function onStep(g, n) {                       // a new beat opens one step before it
+  var said = null;
+  if (n === 3 || n === 7 || n === 11 || n === 15) {
+    if (!g.done) { g.combo = 0; said = 'MISS'; }
+    g.done = false;
+  }
+  g.step = n;
+  return said;
+}
+function onHit(g) {
+  if (g.done || g.step < 0) return null;
+  g.done = true;
+  var v = judge(g.step);
+  if (v === 'MISS') g.combo = 0; else { g.score += v === 'PERFECT' ? 2 : 1; g.combo += 1; }
+  if (g.combo > 0 && g.combo % 8 === 0) g.bpm = Math.min(180, g.bpm + 5);
+  return v;
+}
+
+// ---------- the page ----------
+if (typeof document !== 'undefined') {
+  var el = function (id) { return document.getElementById(id); };
+  var g = newGame(), timer = null, cells = [], actx = null;
+  for (var i = 0; i < 16; i++) {
+    var c = document.createElement('div');
+    if (BEATS.indexOf(i) >= 0) c.className = 'beat';
+    el('strip').appendChild(c); cells.push(c);
+  }
+  function click(high) {
+    if (!actx) return;
+    var o = actx.createOscillator(), v = actx.createGain(), t = actx.currentTime;
+    o.frequency.value = high ? 1600 : 900; v.gain.setValueAtTime(0.25, t); v.gain.exponentialRampToValueAtTime(0.001, t + 0.05);
+    o.connect(v); v.connect(actx.destination); o.start(t); o.stop(t + 0.06);
+  }
+  function say(text) { if (text) el('verdict').textContent = text; }
+  function show() {
+    cells.forEach(function (c, n) { c.classList.toggle('now', n === g.step); });
+    el('score').textContent = g.score; el('combo').textContent = g.combo; el('bpmv').textContent = g.bpm;
+  }
+  function tick() {
+    var n = (g.step + 1) % 16;
+    say(onStep(g, n));
+    if (BEATS.indexOf(n) >= 0) click(n === 0);
+    show();
+    timer = setTimeout(tick, 60000 / g.bpm / 4);
+  }
+  el('start').addEventListener('click', function () {
+    if (timer) { clearTimeout(timer); timer = null; this.textContent = 'Start'; say('Score ' + g.score); return; }
+    try { actx = actx || new (window.AudioContext || window.webkitAudioContext)(); actx.resume(); } catch (e) { actx = null; }
+    g = newGame(); this.textContent = 'Stop'; say('Hit on the amber squares'); tick();
+  });
+  function hit() { if (timer) { say(onHit(g)); show(); } }
+  el('hit').addEventListener('click', hit);
+  document.addEventListener('keydown', function (e) { if (e.code === 'Space' && timer) { e.preventDefault(); hit(); } });
+  document.querySelectorAll('[data-copy]').forEach(function (b) {
+    b.addEventListener('click', function () { Lab.copy(b, el(b.dataset.copy).textContent); });
+  });
+  show();
+}
+</script>
+</body>
+</html>
