@@ -92,6 +92,7 @@ export function Box(props: BoxParts & {
   onExport: () => string | null;
   onImport: (text: string) => string | null;
   onExportAiLog: () => void;
+  onClearAll: () => void;
   onLog: (entry: AiLogEntry) => void;
   onLoadCode: (code: string) => void;
   earned: number[];
@@ -194,6 +195,11 @@ export function Box(props: BoxParts & {
         <button class="btn" onClick={() => picker.current?.click()}>Import project file</button>
         <button class="btn" disabled={props.aiCount === 0} onClick={props.onExportAiLog}>Export AI log ({props.aiCount})</button>
         <input ref={picker} type="file" accept=".json,application/json" hidden onChange={chosen} />
+      </div>
+      <h2>Start over</h2>
+      <div class="row">
+        <button class="btn" onClick={props.onClearAll}>Clear missions and start over</button>
+        <span class="hint">For a new team on this Chromebook. Export your project first if you want to keep it.</span>
       </div>
       <LogEntryForm
         request={logRequest} kept={logKept} onAdd={addLogEntry}
