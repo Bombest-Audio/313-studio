@@ -28,7 +28,8 @@ function base64(bytes: Uint8Array): string {
 
 /** Path -> base64 for every file the pretend box needs, from the firmware folder. */
 export function boxFiles(firmware: string): Record<string, string> {
-  const keep = (path: string) => /\.(py|json|bin)$/.test(path);
+  // The kit's wave tables are WAV files the engine opens by name from kit.json. Without them every kit drum is a blip.
+  const keep = (path: string) => /\.(py|json|bin)$/.test(path) || /^CIRCUITPY\/sounds\/kit\/[^/]+\.wav$/.test(path);
   const names = [...walk(firmware, 'sim', keep), ...walk(firmware, 'CIRCUITPY', keep)];
   return Object.fromEntries(names.sort().map((name) => [name, base64(readFileSync(join(firmware, name)))]));
 }

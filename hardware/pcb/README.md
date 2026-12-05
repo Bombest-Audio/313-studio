@@ -1,7 +1,7 @@
 # 313 Box PCB (`313box_p5`)
 
-The manufacturing files for the 19 new event boxes. Each board takes a Raspberry Pi Pico 2 or Pico 2 W in its U1
-sockets. How to flash those boards: `docs/flashing.md`.
+The manufacturing files for the 20 event boxes. Each board takes a Raspberry Pi Pico 2 or Pico 2 W in its U1
+sockets. Follow the [flashing runbook](../../docs/flashing.md) to load the event release.
 
 ## Board
 

@@ -1,10 +1,11 @@
 # Permanent serial numbers on the boxes
 
-Status: approved by Thomas on Nov 25, 2026. Nothing is burned yet.
+Status as of Nov 25, 2026: approved by Thomas. The fleet count and serial range for the event are in
+[the flashing runbook](../../flashing.md#6-label-each-board).
 
 ## Intent
 
-Each of the 19 event boxes carries its own serial number, `313-001` to `313-019`, matching the number on its label.
+Each event box carries its own serial number, matching the number on its label.
 It is written once, while the box is being flashed, and cannot be erased. The box can show it, on its screen and in
 313 Studio.
 
