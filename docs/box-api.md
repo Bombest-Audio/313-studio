@@ -62,7 +62,12 @@ def bend():
 | `box.hand.distance()`, `.light()`, `.colour()` | Hand near the window 0-1, room light 0-1, (r, g, b). Only on a box with a hand sensor |
 | `box.screen.text("HI")`, `.number(120, "BPM")`, `.clear()` | Show a short message (about 10 characters) |
 | `box.midi.note_on(36)`, `.note_off(36)`, `.cc(74, 64)` | Send MIDI over USB |
-| `box.addons["touch"]` | A plug-in sensor, if plugged in: "touch", "distance", "weather", "nfc", "gamepad" |
+| `box.addons["touch"]` | A plug-in sensor detected at startup. Press Run after connecting it (`if "touch" in box.addons:`). Its reads give None (or `[]`) until it has measured once |
+| `box.addons["touch"].touched()` | Touch pads with a finger on them: a list of numbers 0-11 |
+| `box.addons["distance"].mm()` | Distance in millimetres, or None if there is no recent reading. Requires the VL53L0X library. Press Run after reconnecting |
+| `box.addons["weather"].temp_c()`, `.humidity()` | Temperature in degrees C, humidity in % |
+| `box.addons["gamepad"].buttons()`, `.stick()` | Buttons held ("a", "b", "x", "y", "select", "start"), stick (x, y) -1.0 to 1.0 |
+| `box.addons["heart"].ir()`, `box.addons["nfc"].tag()` | Pulse sensor light (bigger with a finger on it), card id like "04A2B3C4" or None |
 
 ## Notes and presets
 

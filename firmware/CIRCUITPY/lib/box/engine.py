@@ -692,6 +692,8 @@ class Engine:
             self._stream()
         self._report_team_code_errors()
         self._release_cuts(now)
+        # Add-on sensors after the steps that were due, in the time left before the next one (addonbudget.py).
+        self.hw.tick_addons(self.clock, self.beat.next_at)
         if self._work and (not self.beat.playing or self._room_before_step(self.clock(), WAVE_WORK_MS)):
             self._work()                       # a little of a saw, square or pulse table a sound now needs
         if self.display:

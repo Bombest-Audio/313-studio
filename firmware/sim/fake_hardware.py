@@ -1,5 +1,7 @@
 # The same interface as lib/box/hw.py Hardware, but nothing real is touched. Tests and the live bridge use the
 # press_* and turn_* methods the way a person would use the box; everything the engine does to the box is recorded.
+from box import addonread
+from box.addonbudget import AddonBudget
 from box.rolloff import RollOff
 
 from .fake_synthio import Synthesizer
@@ -13,6 +15,8 @@ class FakeHardware:
     def __init__(self):
         self.i2c = None                       # no screen: the engine skips the display
         self.addons = {}
+        self.addon_budget = AddonBudget()
+        self.addon_bus = None                 # a test can give the add-ons a bus (a fake one); none by default
         self.sensors = []                     # built-in sensors hello reports: none, as the app cannot tilt this box
         self.serial = None          # the pretend box has no chip to burn a serial into
         self.synth = Synthesizer()
@@ -79,12 +83,21 @@ class FakeHardware:
         self._proximity = distance
 
     def plug_in(self, addon):
-        self.addons[addon] = 0x00
+        """The real driver, never given the bus: its reads say "no reading yet" (None, or an empty list)."""
+        self.addons[addon] = addonread.make(addon, 0x00, lambda message: None)
 
     # ----- what the engine asks for (same names as hw.py) -----
     def poll(self, now):
         events, self._events = self._events, []
         return events
+
+    def tick_addons(self, clock, next_step_at):
+        """As hw.py: the add-ons' I2C steps that fit before the next beat step. Nothing without a bus."""
+        if self.addon_bus is None:
+            return
+        order = list(self.addons.items())
+        if self.addon_budget.has_work(order, clock()):
+            self.addon_budget.run(order, self.addon_bus, clock, next_step_at)
 
     def built_in_sensors(self):
         return list(self.sensors)

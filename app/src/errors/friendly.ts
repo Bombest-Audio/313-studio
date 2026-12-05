@@ -21,6 +21,13 @@ export const KNOWN: Record<string, string[]> = {
   Effects: ['set', 'drive', 'lofi', 'echo', 'repeats', 'time'],
   Pads: ['sound', 'assign', 'pressed'],
   Midi: ['note_on', 'note_off', 'cc'],
+  Addons: ['names'],
+  Touch: ['touched'],
+  Distance: ['mm'],
+  Weather: ['temp_c', 'humidity'],
+  Gamepad: ['buttons', 'stick'],
+  Heart: ['ir'],
+  Nfc: ['tag'],
   Music: ['key', 'scale'],
   module: ['beat', 'sounds', 'pads', 'knobs', 'effects', 'motion', 'hand', 'screen', 'midi', 'addons', 'music', 'note', 'on_pad', 'on_step',
     'on_release', 'on_key', 'on_swipe', 'on_shake', 'on_tap', 'on_start', 'every'],
@@ -31,7 +38,9 @@ export const KEYWORDS = ['like', 'note', 'up', 'bright', 'punch', 'length', 'spa
 
 const FRIENDLY_OBJECT: Record<string, string> = {
   Beat: 'the beat', Sound: 'a sound', Sounds: 'the sounds', Screen: 'the screen', Motion: 'the motion sensor', Hand: 'the hand sensor',
-  Knobs: 'the knobs', Effects: 'the effects', Pads: 'the pads', Midi: 'MIDI', module: 'box',
+  Knobs: 'the knobs', Effects: 'the effects', Pads: 'the pads', Midi: 'MIDI', module: 'box', Addons: 'box.addons',
+  Touch: 'the touch add-on', Distance: 'the distance add-on', Weather: 'the weather add-on',
+  Gamepad: 'the gamepad add-on', Heart: 'the pulse add-on', Nfc: 'the NFC add-on',
 };
 
 export function editDistance(a: string, b: string): number {

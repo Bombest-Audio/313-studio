@@ -75,6 +75,11 @@ describe('friendly errors', () => {
     expect(e.fix).toEqual({ from: 'tempoo', to: 'tempo' });
   });
 
+  it('suggests an add-on read for a typo', () => {
+    const e = explain('  File "my_box.py", line 4, in look\nAttributeError: \'Distance\' object has no attribute \'mn\'');
+    expect(e.message).toBe('Line 4: The distance add-on has no setting called mn. Did you mean mm?');
+  });
+
   it('handles NameError and SyntaxError', () => {
     expect(explain('  File "my_box.py", line 3\nNameError: name \'bx\' is not defined').message).toContain('Did you mean box?');
     expect(explain('  File "my_box.py", line 7\nSyntaxError: invalid syntax').message).toContain('missing colon');
