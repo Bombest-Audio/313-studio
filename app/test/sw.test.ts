@@ -31,6 +31,10 @@ describe('stamping the service worker', () => {
     const urls = precacheList(['sw.js', 'index.html', 'assets/app-1.js', 'assets/app-1.js.map', 'icon.svg', 'manifest.webmanifest', 'assets/app-1.js']);
     expect(urls).toEqual(['./', './assets/app-1.js', './icon.svg', './index.html', './manifest.webmanifest']);
   });
+  it('never precaches the board firmware for the flash page', () => {
+    const urls = precacheList(['index.html', 'flash.html', 'firmware/index.json', 'firmware/x-full.uf2']);
+    expect(urls).toEqual(['./', './flash.html', './index.html']);
+  });
   it('gives a new cache name when any built file changes, a script or a file from public/', () => {
     const files = { 'index.html': '<html>', 'assets/app-1.js': 'a', 'icon.svg': '<svg>', 'manifest.webmanifest': '{}' };
     expect(buildId(files)).toBe(buildId({ ...files }));

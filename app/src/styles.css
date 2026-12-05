@@ -176,3 +176,24 @@ input[type='text'], input[type='number'], select { min-height: 44px; padding: 0 
 /* The OLED is white pixels on black, like the engine draws it. Units are the screen's own 128 x 64 pixels. */
 .oled-glass { fill: #04060a; }
 .oled-ink { fill: #f4f7fa; }
+
+/* The flash page (flash.html): one column, the same quiet look. */
+.flashpage { max-width: 720px; margin: 0 auto; padding: 32px 20px 64px; display: flex; flex-direction: column; gap: 24px; }
+.flashpage section { display: flex; flex-direction: column; gap: 10px; border-top: 1px solid var(--line); padding-top: 16px; }
+.flashpage .choice { min-height: 44px; min-width: 200px; }
+.flashpage .big { height: 56px; font-size: 18px; align-self: flex-start; }
+.flashpage progress { width: 100%; height: 12px; accent-color: var(--amber); }
+.flashpage .mono { font-family: var(--mono); font-size: 12px; overflow-wrap: anywhere; }
+.flashpage .bad { color: var(--bad); }
+.flashpage details { border-top: 1px solid var(--line); padding-top: 16px; display: flex; flex-direction: column; gap: 10px; }
+.flashpage summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-weight: 600; }
+.flashpage .linkbtn { display: inline-flex; align-items: center; text-decoration: none; color: var(--text); }
+.flashpage input[type='file'] { min-height: 44px; }
+.flashsteps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.flashsteps li { color: var(--dim); padding-left: 18px; position: relative; }
+.flashsteps li::before { content: ''; position: absolute; left: 0; top: 7px; width: 8px; height: 8px; border-radius: 4px; border: 1px solid var(--line-strong); }
+.flashsteps li.past { color: var(--text-2); }
+.flashsteps li.past::before { background: var(--text-2); border-color: var(--text-2); }
+.flashsteps li.now { color: var(--text); font-weight: 600; }
+.flashsteps li.now::before { background: var(--amber); border-color: var(--amber); }
+.donecard { border-left: 2px solid var(--amber); padding: 4px 0 4px 14px; display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
