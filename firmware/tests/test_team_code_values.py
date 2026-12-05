@@ -145,6 +145,25 @@ class BeatValues(BoxCase):
         self.assertGreater(box.beat.step, 0)
 
 
+class MidiValues(BoxCase):
+    def test_a_value_past_127_is_pulled_into_range_not_wrapped_to_0(self):
+        """box.midi.cc(1, box.motion.tilt_x() * 64 + 64) gives 128 at full tilt. Wrapped, that sent 0: the
+        controller jumped to the bottom at the top of the move."""
+        box.midi.cc(1, 128)
+        box.midi.note_on(200, 300)
+        box.midi.cc(7, -5)
+        box.midi.note_on(60, 127.9)
+        self.assertEqual([m[1:3] for m in self.hw.midi], [(1, 127), (127, 127), (7, 0), (60, 127)])
+
+    def test_a_value_that_is_not_a_number_is_refused(self):
+        for bad in ("C4", None, True, float("nan")):
+            with self.subTest(bad=bad):
+                with self.assertRaises(TypeError) as caught:
+                    box.midi.note_on(bad)
+                self.assertIn("needs a number", str(caught.exception))
+        self.assertEqual(self.hw.midi, [])
+
+
 class ScreenText(BoxCase):
     def test_seconds_that_are_not_a_number_are_refused(self):
         with self.assertRaises(TypeError) as caught:

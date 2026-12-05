@@ -61,7 +61,7 @@ def bend():
 | `box.motion.shaking()` | True for a moment after a shake |
 | `box.hand.distance()`, `.light()`, `.colour()` | Hand near the window 0-1, room light 0-1, (r, g, b). Only on a box with a hand sensor |
 | `box.screen.text("HI")`, `.number(120, "BPM")`, `.clear()` | Show a short message (about 10 characters) |
-| `box.midi.note_on(36)`, `.note_off(36)`, `.cc(74, 64)` | Send MIDI over USB |
+| `box.midi.note_on(36)`, `.note_off(36)`, `.cc(74, 64)` | Send MIDI over USB. Numbers are 0-127 |
 | `box.addons["touch"]` | A plug-in sensor, if plugged in: "touch", "distance", "weather", "nfc", "gamepad" |
 
 ## Notes and presets
