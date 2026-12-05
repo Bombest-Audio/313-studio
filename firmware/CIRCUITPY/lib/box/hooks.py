@@ -16,25 +16,33 @@ errors = []        # (hook name, line or None, message), newest last; the engine
 typo_check = None  # set by box/__init__.py: returns a message if team code set a name that is not there, else None
 
 
-def on_pad(fn):
+def _add(lst, fn, again):
+    """Register fn in hooks. AI-written code often puts empty brackets on a hook, @box.on_pad(): then fn is None and
+    the hook itself is handed back, so the def below still gets registered."""
+    if fn is None:
+        return again
+    lst.append(fn)
+    return fn
+
+
+def on_pad(fn=None):
     """@box.on_pad -> fn(n) when pad n (0-15) is hit."""
-    _pad.append(fn)
-    return fn
+    return _add(_pad, fn, on_pad)
 
 
-def on_release(fn):
-    _release.append(fn)
-    return fn
+def on_release(fn=None):
+    return _add(_release, fn, on_release)
 
 
-def on_key(fn):
+def on_key(fn=None):
     """@box.on_key -> fn(name) when a function key is pressed: SOUND, PATTERN, TEMPO, STEP, MUTE, PLAY, SHIFT, LIVE."""
-    _key.append(fn)
-    return fn
+    return _add(_key, fn, on_key)
 
 
 def on_swipe(direction):
     """@box.on_swipe("up") -> fn() on a hand swipe: up, down, left or right."""
+    if not isinstance(direction, str):        # @box.on_swipe with no brackets hands over the def itself
+        raise TypeError('on_swipe needs a direction in brackets, like @box.on_swipe("up")')
     direction = direction.lower()
     if direction not in ("up", "down", "left", "right"):
         raise ValueError("swipe direction must be up, down, left or right")
@@ -45,25 +53,21 @@ def on_swipe(direction):
     return register
 
 
-def on_shake(fn):
-    _shake.append(fn)
-    return fn
+def on_shake(fn=None):
+    return _add(_shake, fn, on_shake)
 
 
-def on_tap(fn):
-    _tap.append(fn)
-    return fn
+def on_tap(fn=None):
+    return _add(_tap, fn, on_tap)
 
 
-def on_start(fn):
-    _start.append(fn)
-    return fn
+def on_start(fn=None):
+    return _add(_start, fn, on_start)
 
 
-def on_step(fn):
+def on_step(fn=None):
     """@box.on_step -> fn(n) on every step of the beat while it plays, n = 0..15. Play a bassline or an arp here."""
-    _step.append(fn)
-    return fn
+    return _add(_step, fn, on_step)
 
 
 def fire_step(n):
@@ -73,6 +77,8 @@ def fire_step(n):
 
 def every(seconds):
     """@box.every(0.05) -> fn() repeatedly. Shortest period is 0.02 s (50 times a second)."""
+    if callable(seconds):                     # @box.every with no brackets hands over the def itself
+        raise TypeError("every needs how often in seconds, in brackets, like @box.every(0.5)")
     period = max(int(round(float(seconds) * 1000)), 20)     # teams write seconds; the engine counts whole ms
 
     def register(fn):
