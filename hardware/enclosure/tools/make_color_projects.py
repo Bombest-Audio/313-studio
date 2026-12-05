@@ -52,6 +52,32 @@ PROJECTS = {
         ("313box_p5_top_shell_keys.stl", 2), ("313box_p5_top_shell_highlight.stl", 3),
         ("313box_p5_top_shell_screen_rest.stl", 2),
     ],
+    # batch plates for the event run: two tops per plate, twelve knobs (four boxes) per plate
+    "313box_p5_top_shell_x2_color_A1_project.3mf": [
+        ("313box_p5_top_shell_x2_shell.stl", 2), ("313box_p5_top_shell_x2_pads.stl", 2),
+        ("313box_p5_top_shell_x2_keys.stl", 2), ("313box_p5_top_shell_x2_highlight.stl", 3),
+        ("313box_p5_top_shell_x2_screen_rest.stl", 2),
+    ],
+    # the same plate with the colours swapped (gray top, black outlines and lettering), for when black runs low;
+    # the spools stay in their slots, only the parts move
+    "313box_p5_top_shell_x2_gray_color_A1_project.3mf": [
+        ("313box_p5_top_shell_x2_shell.stl", 3), ("313box_p5_top_shell_x2_pads.stl", 3),
+        ("313box_p5_top_shell_x2_keys.stl", 3), ("313box_p5_top_shell_x2_highlight.stl", 2),
+        ("313box_p5_top_shell_x2_screen_rest.stl", 3),
+    ],
+    # trial: ONE gray top at 0.28 mm layers. The 0.4 mm print-in-place gaps may fuse at this layer height, so the
+    # trial risks one top, not two: check every cap moves before using 0.28 mm on a two-top plate
+    "313box_p5_top_shell_gray_028_color_A1_project.3mf": [
+        ("313box_p5_top_shell_shell.stl", 3), ("313box_p5_top_shell_pads.stl", 3),
+        ("313box_p5_top_shell_keys.stl", 3), ("313box_p5_top_shell_highlight.stl", 2),
+        ("313box_p5_top_shell_screen_rest.stl", 3),
+    ],
+    "313box_p5_knobs12_color_A1_project.3mf": [
+        ("313box_p5_knobs12_knobs.stl", 3), ("313box_p5_knobs12_pointers.stl", 2),
+    ],
+    "313box_p5_knobs3_color_A1_project.3mf": [
+        ("313box_p5_knobs3_knobs.stl", 3), ("313box_p5_knobs3_pointers.stl", 2),
+    ],
     "313box_p5_small_parts_color_A1_project.3mf": [
         ("313box_p5_small_parts_knobs.stl", 3), ("313box_p5_small_parts_pointers.stl", 2),
         ("313box_p5_small_parts_gauge_rest.stl", 3),
@@ -107,7 +133,7 @@ def object_xml(meshes, half_z, header):
     return "\n".join(lines)
 
 
-def project(parts, out, name):
+def project(parts, out, name, extra=None):
     meshes = []
     for stl, slot in parts:
         m = trimesh.load(COLOR / stl, force="mesh")
@@ -127,6 +153,7 @@ def project(parts, out, name):
         n = len(settings["filament_colour"])
         settings["flush_multiplier"] = ["1.3"]
         settings["initial_layer_speed"] = ["30"]
+        settings.update(extra or {})
         for (a, b), v in FLUSH.items():
             settings["flush_volumes_matrix"][(a - 1) * n + (b - 1)] = str(v)
 
@@ -178,14 +205,20 @@ def main():
     ap.add_argument("--template", type=Path, default=TEMPLATE, help="the 4-colour replica project")
     ap.add_argument("--stock", type=Path, default=STOCK, help="the stock shell project (infill settings)")
     ap.add_argument("--slice", action="store_true")
+    ap.add_argument("--only", help="build only the projects whose file name contains this text")
     args = ap.parse_args()
     TEMPLATE, STOCK = args.template, args.stock
     for p in (TEMPLATE, STOCK):
         if not p.exists():
             sys.exit(f"{p} not found; pass --template / --stock")
     for out_name, parts in PROJECTS.items():
+        if args.only and args.only not in out_name:
+            continue
         out = COLOR.parent / out_name
-        project(parts, out, out_name.replace("_A1_project.3mf", ""))
+        extra = {"wipe_tower_x": ["215"], "wipe_tower_y": ["15"]} if "_x2_" in out_name else None  # clear of both tops
+        if "_028_" in out_name:
+            extra = {**(extra or {}), "layer_height": "0.28"}
+        project(parts, out, out_name.replace("_A1_project.3mf", ""), extra)
         if args.slice:
             sliced = out.with_name(out.stem + ".sliced.3mf")
             r = subprocess.run([str(BAMBU), "--slice", "0", "--export-3mf", str(sliced.resolve()), str(out.resolve())],

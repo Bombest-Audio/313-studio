@@ -68,14 +68,14 @@ listed under [FlashForge single-case plates](#flashforge-single-case-plates), th
 
 | File | Plate | Time |
 |---|---|---|
-| `313box_batch_top_shells_x3_A1.3mf` | 3 top shells (313 mark) + 3 screen rests | about 6 h 5 min, 151 g black, 3 g gray |
+| `313box_batch_top_shells_x3_A1.3mf` | 3 top shells (313 mark, key keeper, raised keys) + 3 screen rests | about 6 h 46 min, 158 g black, 3 g gray |
 | `313box_batch_bottom_shells_x3_A1.3mf` | 3 bottom shells with lip and a plain back (no logo, from `tools/make_plain_bottom.py`) + 3 speaker bars | about 5 h 38 min, 199 g black, no gray |
 | `313box_batch_knobs_x32_A1.3mf` | 32 knobs with pointers (10 cases + 2 spare knobs) | about 2 h 54 min, 1 g black, 44 g gray |
 
 For ten cases on the Bambu A1, run the top shell plate four times (12 tops), the bottom shell plate three times
 (9 bottoms) and the knob plate once. One unit has its SHIFT and LIVE switches under the board and needs its own
 bottom: print [`shoulders-under/313box_p5_shell_deep35_logo_shoulders_under_A1_project.3mf`](shoulders-under/README.md)
-once for it. A plain bottom has no working shoulder buttons on that unit. Allow about 46 hours of printer time.
+once for it. A plain bottom has no working shoulder buttons on that unit. Allow about 49 hours of printer time.
 
 ### FlashForge single-case plates
 

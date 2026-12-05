@@ -19,7 +19,7 @@ The lip:
 - **The collar's foot** wraps 1.5 mm down the outside of the wall with a 45° underside, so it prints without supports.
 
 The box is 2.7 mm wider and longer (136.3 x 112.3 mm) and 2.5 mm taller at the rim than the plain shell. The lip is
-checked against the top shell model. Print one and test the lid, buttons and speaker before printing the batch.
+checked against the top shell model, not printed yet. Print one and test the lid, buttons and speaker before printing the batch.
 
 ## Speaker holder
 
