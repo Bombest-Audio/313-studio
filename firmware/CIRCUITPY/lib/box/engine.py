@@ -92,6 +92,7 @@ class Engine:
         self.beat.load(self.project["beat"])
         self.beat.stop()                   # a restart always begins stopped (matters on a computer, where box.beat lives on)
         self.beat.on_change = self._beat_changed
+        self.beat.known = self._sound_names
         self.controls = Controls()
         self.soft_shoulders = SoftShoulders(self._has_shoulders(), self._shoulders_fitted)
         self.controls.locked = self.project["demo_lock"]
@@ -1167,6 +1168,10 @@ class Engine:
         if self.beat.playing and self.beat.step != self._last_step_sent:
             self._last_step_sent = self.beat.step
             self.link.send({"step": self.beat.step, "pattern": self.beat.current})
+
+    def _sound_names(self):
+        """The project's sounds by name: what box.beat checks a pattern edit's sound against."""
+        return self.project["sounds"]
 
     def _beat_changed(self, field):
         """The beat tells the engine what changed. Whoever stopped it (a key, a gesture, team code, the app), a
