@@ -27,3 +27,18 @@ describe('soundsOnStep', () => {
     expect(soundsOnStep(undefined, 0, 0)).toEqual([]);
   });
 });
+
+import { saveFailureWords } from '../src/app';
+
+describe('saveFailureWords', () => {
+  it('explains a read-only box as recovery mode, in plain words', () => {
+    const words = saveFailureWords('Traceback (most recent call last):\n  File "<stdin>", line 2, in <module>\nOSError: [Errno 30] Read-only filesystem');
+    expect(words).toMatch(/recovery mode/);
+    expect(words).toMatch(/without holding MUTE/);
+    for (const sentence of words.split(/(?<=[.:])\s+/)) expect(sentence.split(/\s+/).length).toBeLessThan(25);
+    expect(words).not.toMatch(/[–—]/);
+  });
+  it('leaves other failures as they are', () => {
+    expect(saveFailureWords('The box disconnected. Connect it and try again.')).toBe('The box disconnected. Connect it and try again.');
+  });
+});

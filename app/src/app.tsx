@@ -61,6 +61,16 @@ export function soundsOnStep(beat: { patterns?: unknown } | undefined, pattern: 
     .map(([name]) => name);
 }
 
+/** Why a save or run did not reach the box, in words a team can act on. A read-only disk means the box started in
+ *  recovery mode (MUTE held at power-on, boot.py), so it cannot write its files. */
+export function saveFailureWords(message: string): string {
+  if (/read-only filesystem|errno 30/i.test(message)) {
+    return 'The box started in recovery mode, so it cannot save. Unplug it, plug it back in without holding MUTE, then try again. '
+      + 'If it happens again, the MUTE key may be stuck: ask a mentor.';
+  }
+  return message;
+}
+
 /** Does a pad press play its sound with the box screen showing this mode label (lib/box/view.py)? "" is the home
  *  screen; SOUND, LIVE and REC play. STEP, "PAT 3", "120BPM", MUTE and MIC use the pads for something else. */
 export function padPlays(label: string): boolean {
@@ -701,7 +711,7 @@ export function App() {
         }
       }, active.simulated ? STUCK_MS + RUN_CHECK_MS : RUN_CHECK_MS);
     } catch (e) {
-      const message = (e as Error).message;
+      const message = saveFailureWords((e as Error).message);
       setWriteError(`${label} failed: ${message}`);
       setConsoleText((t) => t + `\n--- ${label} failed: ${message} ---\n`);
     } finally {
