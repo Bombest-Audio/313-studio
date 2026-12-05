@@ -85,8 +85,8 @@ if the box has been used. The image preserves the NVM sector and the serial in t
 
   Then unplug and plug the board in again. Or use **Copy to the RP2350 drive**.
 - **No Wi-Fi at the table:** keep the flash page open, or open it through an already installed Studio cache.
-  Choose the release’s `-full.uf2` under **Other ways**. Compare its SHA-256 with the accompanying JSON when
-  using a local file and the site has no release index. You can also copy the combined file with your file manager.
+  Choose the release’s `-full.uf2` under **Other ways**. The page knows the release's checksums, so it refuses any
+  other file, even offline. You can also copy the combined file with your file manager.
 
 ## 5. Mac: one command per board
 
@@ -208,11 +208,11 @@ These steps stay on Thomas's Mac. The runbook above does not need them.
   `firmware/cpfork/release.sh -n main` (shows the steps), then `firmware/cpfork/release.sh main`. Check each UF2
   with `shasum -a 256` against the `sha256:` line in its manifest.
 - **Make the one-file images for the flash page:**
-  `python3 firmware/cpfork/full_uf2.py <release-dir> <saved-lib> app/public/firmware`. It writes a
-  `-full.uf2` and a `.json` for each board and `index.json`. Git ignores that folder, so deploy from your own
-  computer: `cd app && npx vercel build --prod && npx vercel deploy --prebuilt --prod`. A plain push to `main` deploys the
-  page without firmware; it then asks for a file (section 4, no Wi-Fi). To prove a new image mounts, see
-  `firmware/cpfork/README.md`.
+  `python3 firmware/cpfork/full_uf2.py <release-dir> <saved-lib> firmware/flash-images`. It writes a
+  `-full.uf2` and a `.json` for each board and `index.json`. Delete the old release's files from that folder and
+  commit the new ones: a push to `main` then deploys the page with them. The page carries `index.json` as its
+  trusted release. The app build (`app/scripts/flashImages.ts`) stops if the index or either board image is missing,
+  or if an image does not match its checksum. To prove a new image mounts, see `firmware/cpfork/README.md`.
 - **Save the libraries** once, with internet: flash one board by hand (section 6, steps 1 to 4), then run
   `pip install circup` and `circup install -r firmware/requirements.txt` with its `CIRCUITPY` drive open. Copy that
   `lib` folder off and delete `box` from the copy. Keep every library, the sensor ones too.

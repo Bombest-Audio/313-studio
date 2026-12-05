@@ -4,7 +4,11 @@ import { describe, expect, it, vi } from 'vitest';
 import { checkBootDrive } from '../src/flash/bootDrive';
 import { parseFacts } from '../src/flash/boxSerial';
 import { flashRanges as flashBoard, VerifyError } from '../src/flash/flash';
-import { checkImage, checkPickedFile, deviceKind, downloadImage, entryFor, FileProblem, imagePages, loadIndex, type FirmwareEntry } from '../src/flash/firmware';
+import { readFileSync } from 'node:fs';
+import { checkFlashImages } from '../scripts/flashImages';
+import {
+  BOARD_FOR, checkImage, checkPickedFile, deviceKind, downloadImage, entryFor, FileProblem, imagePages, parseIndex, RELEASE, type FirmwareEntry,
+} from '../src/flash/firmware';
 import { commandPacket, findInterface, Picoboot, PICOBOOT_MAGIC, PicobootError, type PicobootDevice } from '../src/flash/picoboot';
 import { flashRanges, readUf2, sha256Hex, totalBytes, Uf2Error } from '../src/flash/uf2';
 
@@ -323,28 +327,46 @@ describe('the files and boards', () => {
     await expect(downloadImage({ ...e, file: 'gone.uf2' }, get)).rejects.toBeInstanceOf(FileProblem);
   });
 
-  it('reads the index, or says there is none', async () => {
+  it('checks a release index: both boards, well formed, one commit', async () => {
     const e = await entry();
-    expect(await loadIndex((async () => new Response(JSON.stringify({ boards: [e] }))) as typeof fetch)).toEqual([e]);
-    expect(await loadIndex((async () => new Response('', { status: 404 })) as typeof fetch)).toBeNull();
-    expect(await loadIndex((async () => { throw new Error('offline'); }) as typeof fetch)).toBeNull();
+    const w = { ...e, board: 'raspberry_pi_pico2_w', file: '313box-cccccccccccc-cp10.3.2-raspberry_pi_pico2_w-full.uf2' };
+    expect(parseIndex({ boards: [e, w] })).toEqual([e, w]);
+    expect(() => parseIndex({ boards: [e] })).toThrow(/raspberry_pi_pico2_w/);
+    expect(() => parseIndex({ boards: [e, e, w] })).toThrow(/exactly one/);
+    expect(() => parseIndex({ boards: [{ ...e, file: '../other-file.uf2' }, w] })).toThrow(/malformed/);
+    expect(() => parseIndex({ boards: [null, w] })).toThrow(/malformed/);
+    expect(() => parseIndex({ boards: [e, { ...w, commit: 'd'.repeat(40), file: w.file.replace('cccccccccccc', 'dddddddddddd') }] })).toThrow(/commits/);
+    expect(() => parseIndex(null)).toThrow(/boards/);
   });
 
-  it('only takes a picked file for the chosen board', async () => {
-    const e = await entry();
-    await expect(checkPickedFile(e.file, bytes, 'pico2', null)).resolves.toBe(e.sha256);
-    await expect(checkPickedFile(e.file.replace('waveshare_rp2350_plus', 'raspberry_pi_pico2_w'), bytes, 'pico2', null)).rejects.toThrow(/not for a Pico 2/);
-    await expect(checkPickedFile('a.bin', bytes, 'pico2', null)).rejects.toThrow(/\.uf2/);
-    await expect(checkPickedFile(e.file, new Uint8Array(3), 'pico2', [e])).rejects.toThrow(/not the one/);
+  it('carries the release in the page, so a picked file never depends on the network', () => {
+    expect(RELEASE.map((e) => e.board).sort()).toEqual(Object.values(BOARD_FOR).sort());
+    expect(entryFor(RELEASE, 'pico2')?.file).toMatch(/-waveshare_rp2350_plus-full\.uf2$/);
+    expect(entryFor(RELEASE, 'pico2w')?.file).toMatch(/-raspberry_pi_pico2_w-full\.uf2$/);
   });
 
-  it('rejects a malformed release index before offering a download', async () => {
-    const e = await entry();
-    const getIndex = (boards: unknown[]) =>
-      loadIndex((async () => new Response(JSON.stringify({ boards }))) as typeof fetch);
-    await expect(getIndex([e, e])).resolves.toBeNull();
-    await expect(getIndex([{ ...e, file: '../other-file.uf2' }])).resolves.toBeNull();
-    await expect(getIndex([null])).resolves.toBeNull();
+  it('only takes a picked file that is the release image for the chosen board', async () => {
+    const plus = combinedImage(1024 * 1024);
+    const w = combinedImage(1540 * 1024);
+    const release: FirmwareEntry[] = [
+      { board: 'waveshare_rp2350_plus', label: 'Pico 2', file: '313box-cccccccccccc-cp10.3.2-waveshare_rp2350_plus-full.uf2', sha256: await sha256Hex(plus), bytes: plus.length, commit: 'c'.repeat(40) },
+      { board: 'raspberry_pi_pico2_w', label: 'Pico 2 W', file: '313box-cccccccccccc-cp10.3.2-raspberry_pi_pico2_w-full.uf2', sha256: await sha256Hex(w), bytes: w.length, commit: 'c'.repeat(40) },
+    ];
+    await expect(checkPickedFile('anything.uf2', plus, 'pico2', release)).resolves.toBe(release[0].sha256);
+    await expect(checkPickedFile('a.bin', plus, 'pico2', release)).rejects.toThrow(/\.uf2/);
+    await expect(checkPickedFile(release[0].file, w, 'pico2', release)).rejects.toThrow(/for a Pico 2 W/);
+    // Incomplete but self-consistent: a firmware start and a whole first drive sector, nothing else. It passes the
+    // structure check and carries the right name, so only the release checksum can stop it.
+    const consistent = combinedImage(1024 * 1024, [[BASE + 256, 7]]);
+    expect(() => imagePages(consistent, 'pico2')).not.toThrow();
+    // Cut short partway through, and firmware with no drive at all.
+    const cut = plus.subarray(0, 512 * 3);
+    const short = uf2([[BASE, 1]]);
+    for (const bad of [consistent, cut, short]) {
+      await expect(checkPickedFile(release[0].file, bad, 'pico2', release)).rejects.toThrow(/not the release file/);
+    }
+    // The same name with no release for the board at all is refused too.
+    await expect(checkPickedFile(release[0].file, plus, 'pico2', [release[1]])).rejects.toThrow(/not the release file/);
   });
 
   it('requires the RP2350 drive label and boot marker for a browser copy', async () => {
@@ -362,5 +384,65 @@ describe('the files and boards', () => {
       board: 'waveshare_rp2350_plus', engine: '0.7.4', circuitpython: '10.3.2-dirty on 2026-11-29',
     });
     expect(parseFacts('Traceback')).toBeNull();
+  });
+});
+
+describe('the flash page images in the build', () => {
+  async function release() {
+    const plus = combinedImage(1024 * 1024);
+    const w = combinedImage(1540 * 1024);
+    const entries: FirmwareEntry[] = [
+      { board: 'waveshare_rp2350_plus', label: 'Pico 2', file: '313box-cccccccccccc-cp10.3.2-waveshare_rp2350_plus-full.uf2', sha256: await sha256Hex(plus), bytes: plus.length, commit: 'c'.repeat(40) },
+      { board: 'raspberry_pi_pico2_w', label: 'Pico 2 W', file: '313box-cccccccccccc-cp10.3.2-raspberry_pi_pico2_w-full.uf2', sha256: await sha256Hex(w), bytes: w.length, commit: 'c'.repeat(40) },
+    ];
+    const files = new Map<string, Uint8Array>([
+      ['index.json', new TextEncoder().encode(JSON.stringify({ boards: entries }))],
+      [entries[0].file, plus],
+      [entries[1].file, w],
+    ]);
+    return { entries, files, read: (name: string) => files.get(name) };
+  }
+
+  it('passes when the index and both images match', async () => {
+    const { entries, read } = await release();
+    expect(checkFlashImages(read).map((i) => i.entry)).toEqual(entries);
+  });
+
+  it('fails without the index or without either board image', async () => {
+    const r = await release();
+    r.files.delete('index.json');
+    expect(() => checkFlashImages(r.read)).toThrow(/index\.json is missing/);
+    for (const n of [0, 1]) {
+      const { entries, files, read } = await release();
+      files.delete(entries[n].file);
+      expect(() => checkFlashImages(read)).toThrow(new RegExp(`${entries[n].board} image .* is missing`));
+    }
+    const one = await release();
+    one.files.set('index.json', new TextEncoder().encode(JSON.stringify({ boards: [one.entries[0]] })));
+    expect(() => checkFlashImages(one.read)).toThrow(/raspberry_pi_pico2_w/);
+  });
+
+  it('fails when an image is not the one the index describes, or not a whole image', async () => {
+    const { entries, files, read } = await release();
+    files.set(entries[0].file, combinedImage(1024 * 1024, [[BASE + 256, 7]]));
+    expect(() => checkFlashImages(read)).toThrow(/sha256|bytes/);
+    const cut = await release();
+    const short = uf2([[BASE, 1]]);
+    cut.entries[1] = { ...cut.entries[1], sha256: await sha256Hex(short), bytes: short.length };
+    cut.files.set('index.json', new TextEncoder().encode(JSON.stringify({ boards: cut.entries })));
+    cut.files.set(cut.entries[1].file, short);
+    expect(() => checkFlashImages(cut.read)).toThrow(/not a whole firmware \+ drive image/);
+  });
+
+  it('passes on the images kept in the repo, which the page carries as its release', () => {
+    const dir = new URL('../../firmware/flash-images/', import.meta.url);
+    const read = (name: string) => {
+      try {
+        return readFileSync(new URL(name, dir));
+      } catch {
+        return undefined;
+      }
+    };
+    expect(checkFlashImages(read).map((i) => i.entry)).toEqual(RELEASE);
   });
 });

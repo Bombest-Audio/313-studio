@@ -1,0 +1,25 @@
+{
+  "file": "313box-5380009b9fd0-cp10.3.2-waveshare_rp2350_plus-full.uf2",
+  "board": "waveshare_rp2350_plus",
+  "label": "Pico 2 (or RP2350-Plus)",
+  "sha256": "0a3dbeea15aeb7e5445970f5ea86f4b172a2ff443cc8f1d024175a46d5d4f88a",
+  "bytes": 2402816,
+  "commit": "5380009b9fd00dba84d5fe70620fbb3f5761fe33",
+  "circuitpython": "10.3.2",
+  "firmware": "313box-5380009b9fd0-cp10.3.2-waveshare_rp2350_plus.uf2",
+  "firmware_sha256": "19708e132d3a8f3e7fb3d719989e9bfa44eea4a3618bcaa0a4a1dc09fe14f1d2",
+  "drive_offset": 1048576,
+  "drive_bytes": 3145728,
+  "drive_used_bytes": 294400,
+  "drive_files": 70,
+  "flash_ranges": [
+    [
+      268435456,
+      906496
+    ],
+    [
+      269484032,
+      294912
+    ]
+  ]
+}

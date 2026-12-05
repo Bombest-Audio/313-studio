@@ -1,5 +1,8 @@
 // Which image goes on which board, where the page gets it, and the checks before any byte reaches a board.
-// The images and firmware/index.json come from firmware/cpfork/full_uf2.py, copied into public/firmware at deploy.
+// The images and their index.json come from firmware/cpfork/full_uf2.py and are kept in firmware/flash-images. The index
+// is built into the page: it is the release this page trusts, for its own downloads and for any file the person picks.
+// The build (scripts/flashImages.ts) refuses to finish unless both board images are there and match it.
+import releaseIndex from '../../../firmware/flash-images/index.json';
 import { RASPBERRY_PI_VID, RP2040_BOOT_PID, RP2350_BOOT_PID } from './picoboot';
 import { FLASH_END, FLASH_SECTOR, PAGE, XIP_BASE, readUf2, sha256Hex } from './uf2';
 
@@ -60,29 +63,31 @@ export interface FirmwareEntry {
   commit: string;
 }
 
-export const INDEX_URL = 'firmware/index.json';
-
-/** The images this site serves, or null when it serves none (then the person picks a file). */
-export async function loadIndex(get: typeof fetch = fetch): Promise<FirmwareEntry[] | null> {
-  try {
-    const res = await get(INDEX_URL, { cache: 'no-store' });
-    if (!res.ok) return null;
-    const index = (await res.json()) as { boards?: unknown[] } | null;
-    if (!Array.isArray(index?.boards)) return null;
-    const entries = index.boards.filter((value): value is FirmwareEntry => {
-      const e = value as Partial<FirmwareEntry> | null;
-      return !!e && typeof e.board === 'string' && Object.values(BOARD_FOR).includes(e.board) &&
-        typeof e.label === 'string' && typeof e.file === 'string' && imageName(e.file, e.board) &&
-        typeof e.sha256 === 'string' && /^[0-9a-f]{64}$/.test(e.sha256) &&
-        typeof e.bytes === 'number' && Number.isSafeInteger(e.bytes) && e.bytes > 0 && e.bytes <= MAX_UF2_BYTES && e.bytes % 512 === 0 &&
-        typeof e.commit === 'string' && /^[0-9a-f]{40}$/.test(e.commit) && e.file.startsWith(`313box-${e.commit.slice(0, 12)}-`);
-    });
-    return entries.length && entries.length === index.boards.length && new Set(entries.map((e) => e.board)).size === entries.length &&
-      new Set(entries.map((e) => e.commit)).size === 1 ? entries : null;
-  } catch {
-    return null;
+/** Check a release index: one entry per board, every field well formed, all from one commit. Throws if anything is off. */
+export function parseIndex(raw: unknown): FirmwareEntry[] {
+  const boards = (raw as { boards?: unknown } | null)?.boards;
+  if (!Array.isArray(boards)) throw new Error('The firmware index has no boards list.');
+  const entries = boards.map((value, n): FirmwareEntry => {
+    const e = value as Partial<FirmwareEntry> | null;
+    const ok = !!e && typeof e.board === 'string' && Object.values(BOARD_FOR).includes(e.board) &&
+      typeof e.label === 'string' && typeof e.file === 'string' && imageName(e.file, e.board) &&
+      typeof e.sha256 === 'string' && /^[0-9a-f]{64}$/.test(e.sha256) &&
+      typeof e.bytes === 'number' && Number.isSafeInteger(e.bytes) && e.bytes > 0 && e.bytes <= MAX_UF2_BYTES && e.bytes % 512 === 0 &&
+      typeof e.commit === 'string' && /^[0-9a-f]{40}$/.test(e.commit) && e.file.startsWith(`313box-${e.commit.slice(0, 12)}-`);
+    if (!ok) throw new Error(`Firmware index entry ${n + 1} is malformed.`);
+    return { board: e.board!, label: e.label!, file: e.file!, sha256: e.sha256!, bytes: e.bytes!, commit: e.commit! };
+  });
+  for (const board of Object.values(BOARD_FOR)) {
+    const count = entries.filter((e) => e.board === board).length;
+    if (count !== 1) throw new Error(`The firmware index must have exactly one image for ${board}, it has ${count}.`);
   }
+  if (entries.length !== Object.values(BOARD_FOR).length) throw new Error('The firmware index lists a board this page does not know.');
+  if (new Set(entries.map((e) => e.commit)).size !== 1) throw new Error('The firmware index mixes images from different commits.');
+  return entries;
 }
+
+/** The release this page flashes, checked when the module loads. A bad index stops the build and the page. */
+export const RELEASE: FirmwareEntry[] = parseIndex(releaseIndex);
 
 export function entryFor(index: FirmwareEntry[], model: Model): FirmwareEntry | null {
   return index.find((e) => e.board === BOARD_FOR[model]) ?? null;
@@ -112,20 +117,19 @@ export async function checkImage(bytes: Uint8Array, entry: Pick<FirmwareEntry, '
   if (got !== entry.sha256) throw new FileProblem('The firmware file does not match its checksum. It is broken: download it again.');
 }
 
-/** A file the person picked from their computer: it must be the image for the chosen board. When the site has an
- *  index, the file must also be one of its images, byte for byte. */
-export async function checkPickedFile(name: string, bytes: Uint8Array, model: Model, index: FirmwareEntry[] | null): Promise<string> {
-  const board = BOARD_FOR[model];
+/** A file the person picked from their computer. It must be, byte for byte, the release image for the chosen board.
+ *  A file that only looks right (good name, readable UF2) can still be cut short or hold the wrong drive, so the name
+ *  and the file's own structure are never enough. The release checksums are built into the page, so this works with
+ *  no Wi-Fi too. Returns the file's sha256. */
+export async function checkPickedFile(name: string, bytes: Uint8Array, model: Model, release: FirmwareEntry[] = RELEASE): Promise<string> {
   if (!name.endsWith('.uf2')) throw new FileProblem('Pick the .uf2 file from the release.');
-  if (!imageName(name, board)) {
-    throw new FileProblem(`This file is not for a ${model === 'pico2w' ? 'Pico 2 W' : 'Pico 2'}. Pick the file with "${board}" in its name.`);
-  }
   const sha = await sha256Hex(bytes);
-  if (index) {
-    const entry = index.find((e) => e.board === board);
-    if (entry && entry.sha256 !== sha) throw new FileProblem('This file is not the one this site has for this board. Use the site\'s file, or check the release.');
-  }
-  return sha;
+  const entry = release.find((e) => e.board === BOARD_FOR[model]);
+  if (entry && entry.sha256 === sha && entry.bytes === bytes.length) return sha;
+  const other = release.find((e) => e.sha256 === sha && e.bytes === bytes.length);
+  if (other) throw new FileProblem(`This file is for a ${other.label}, not a ${model === 'pico2w' ? 'Pico 2 W' : 'Pico 2'}. Pick the other file.`);
+  const code = release[0]?.commit.slice(0, 12) ?? '';
+  throw new FileProblem(`This file is not the release file for this board. Use the file with "${BOARD_FOR[model]}" from release ${code}.`);
 }
 
 export type DeviceKind = 'rp2350-boot' | 'rp2040-boot' | 'other';

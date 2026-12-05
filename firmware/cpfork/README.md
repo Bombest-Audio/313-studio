@@ -46,6 +46,8 @@ network beyond what `build.sh` needs. Flashing the boxes: [docs/flashing.md](../
 `313box-<sha>-cp10.3.2-<board>-full.uf2`: the firmware blocks unchanged, then a ready CIRCUITPY drive with the drive
 files, the saved `lib` and the marker files CircuitPython puts on a new drive. One copy (or one press on the flash
 page, `app/flash.html`) then flashes a whole box. It also writes a `.json` per board and `index.json` for the page.
+Write them into `firmware/flash-images/` and commit them: the app build checks them against `index.json` and ships
+them, and the page trusts only the files that index lists.
 It runs the same release checks as `flash_box.py` first.
 
 The drive starts at `CIRCUITPY_FIRMWARE_SIZE + 4 KiB` (1 MiB on the Plus build, 1540 KiB on the Pico 2 W build) and

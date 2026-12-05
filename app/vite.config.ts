@@ -6,6 +6,7 @@ import { defineConfig, transformWithEsbuild, type Plugin } from 'vite';
 import preact from '@preact/preset-vite';
 import { buildId, precacheList, readBuild, stampSw } from './scripts/stampSw';
 import { BOX_FILES, BOX_WORKER, boxFiles, PYODIDE_FILES, pyodideFolder } from './scripts/pretendBox';
+import { flashImages } from './scripts/flashImages';
 
 // Fills in the cache name and the precache list in dist/sw.js (see scripts/stampSw.ts). It reads the finished output
 // folder, not just the emitted bundle, so files copied from public/ are in the hash and the list too.
@@ -25,6 +26,7 @@ function stampServiceWorker(): Plugin {
 const PYODIDE = fileURLToPath(new URL('./node_modules/pyodide/', import.meta.url));
 const WORKER_SOURCE = fileURLToPath(new URL('./src/sim/boxWorker.ts', import.meta.url));
 const FIRMWARE = fileURLToPath(new URL('../firmware', import.meta.url));
+const FLASH_IMAGES = join(FIRMWARE, 'flash-images');      // the flash page's board images (scripts/flashImages.ts)
 const PYODIDE_VERSION = (JSON.parse(readFileSync(join(PYODIDE, 'package.json'), 'utf8')) as { version: string }).version;
 const TYPES: Record<string, string> = { mjs: 'text/javascript', js: 'text/javascript', wasm: 'application/wasm', json: 'application/json' };
 
@@ -63,7 +65,7 @@ function pretendBox(): Plugin {
 // directly, so there is one source of truth for each. fs.allow lets the dev server read outside app/.
 export default defineConfig({
   base: './',       // every address is relative: the same build works at the top of a site and under /313-studio/
-  plugins: [preact(), pretendBox(), stampServiceWorker()],
+  plugins: [preact(), pretendBox(), flashImages(FLASH_IMAGES), stampServiceWorker()],
   define: { __PYODIDE_VERSION__: JSON.stringify(PYODIDE_VERSION) },
   server: { fs: { allow: ['..'] } },
   build: {

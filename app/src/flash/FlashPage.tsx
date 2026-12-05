@@ -1,14 +1,14 @@
 // The "Flash a box" page (flash.html): puts the event firmware and the box files on one board with one button.
 // For the person preparing the boxes, not for teams, so the student app does not link to it.
 // Primary path: PICOBOOT over WebUSB (picoboot.ts, flash.ts). Fallback: copy the UF2 onto the RP2350 drive.
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useRef, useState } from 'preact/hooks';
 import { BoxConnection, serialSupported } from '../serial/connection';
 import { readFacts, restartIntoFlashMode, type BoxFacts } from './boxSerial';
 import { checkBootDrive } from './bootDrive';
 import { flashRanges as flashBoard, VerifyError, type FlashStep } from './flash';
 import {
-  BOARD_FOR, checkPickedFile, deviceKind, downloadImage, entryFor, FileProblem, imagePages, loadIndex, MAX_UF2_BYTES,
-  type FirmwareEntry, type Model,
+  BOARD_FOR, checkPickedFile, deviceKind, downloadImage, entryFor, FileProblem, imagePages, MAX_UF2_BYTES, RELEASE,
+  type Model,
 } from './firmware';
 import { Picoboot, PicobootError, RASPBERRY_PI_VID } from './picoboot';
 import { flashRanges, Uf2Error, type FlashRange } from './uf2';
@@ -52,7 +52,6 @@ export function FlashPage() {
   const [note, setNote] = useState('');
   const [boardName, setBoardName] = useState('');
   const [facts, setFacts] = useState<BoxFacts | null>(null);
-  const [index, setIndex] = useState<FirmwareEntry[] | null | undefined>(undefined);
   const [picked, setPicked] = useState<{ bytes: Uint8Array; sha: string } | null>(null);
   const [count, setCount] = useState(0);
   const [active, setActive] = useState(false);
@@ -60,12 +59,8 @@ export function FlashPage() {
   const images = useRef(new Map<string, Uint8Array>());
   const busy = active;
 
-  useEffect(() => {
-    void loadIndex().then(setIndex);
-  }, []);
-
-  const entry = model && index ? entryFor(index, model) : null;
-  const ready = !!model && index !== undefined && (!!entry || !!picked);
+  const entry = model ? entryFor(RELEASE, model) : null;
+  const ready = !!model && (!!entry || !!picked);
 
   async function run(action: () => Promise<void>) {
     if (activeRef.current) return;
@@ -275,9 +270,9 @@ export function FlashPage() {
       if (file.size > MAX_UF2_BYTES) throw new FileProblem('This file is too large for a 313 Box.');
       const bytes = new Uint8Array(await file.arrayBuffer());
       imagePages(bytes, model);
-      const sha = await checkPickedFile(file.name, bytes, model, index ?? null);
+      const sha = await checkPickedFile(file.name, bytes, model);
       setPicked({ bytes, sha });
-      setNote(`Using ${file.name}, sha256 ${sha.slice(0, 16)}... Check it against the release manifest.`);
+      setNote(`Using ${file.name}. It matches the release file for this board.`);
     } catch (error) {
       setPicked(null);
       setNote(error instanceof Error ? error.message : String(error));
@@ -325,10 +320,7 @@ export function FlashPage() {
           {phase === 'done' ? 'Flash the next board' : 'Flash this board'}
         </button>
         {!model && <p class="hint">Pick the board first.</p>}
-        {model && index === null && !picked && (
-          <p class="hint">This site has no firmware files yet. Pick the .uf2 file from the release under "Other ways".</p>
-        )}
-        {model && index && !entry && <p class="hint">This site has no firmware for this board.</p>}
+        {model && !entry && !picked && <p class="hint">This site has no firmware for this board.</p>}
         <p class="hint">Chrome shows a list: pick <b>RP2350 Boot</b>, then <b>Connect</b>.</p>
 
         <ol class="flashsteps" aria-label="Progress">
@@ -379,7 +371,7 @@ export function FlashPage() {
         </div>
         <label class="hint">
           Use a combined -full.uf2 file from this computer:{' '}
-          <input type="file" accept=".uf2" disabled={busy || !model || index === undefined} onChange={(e) => {
+          <input type="file" accept=".uf2" disabled={busy || !model} onChange={(e) => {
             const file = e.currentTarget.files?.[0];
             e.currentTarget.value = '';
             if (file) void run(() => pickFile(file));
