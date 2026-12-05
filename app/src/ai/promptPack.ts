@@ -4,7 +4,7 @@ import cheatSheet from '../../../docs/box-api.md?raw';
 import presetsJson from '../../../docs/presets.json';
 import soundWords from '../../../docs/sound-words.md?raw';
 import { KIT } from '../project/soundRecipe';
-import { buildPackText, type AskInput } from './packText';
+import { apiSection, buildStudentData, INTRO, kindRules, buildPackText, type AskInput } from './packText';
 import { bookFrom, type SoundBook } from './soundWords';
 
 /** The presets, moves and word table every Sounds prompt and answer use (docs/presets.json, docs/sound-words.md). */
@@ -15,6 +15,17 @@ export const KIT_ROOTS: Record<string, number> = Object.fromEntries(KIT.names.ma
 
 export function buildPack(input: AskInput): string {
   return buildPackText(input, cheatSheet, KIT.names, SOUND_BOOK);
+}
+
+/** "Copy the box API": the code rules, the team's project and my_box.py, and the whole API, with no request. The
+ *  team pastes it into any AI chat once, then asks in their own words. The answer still pastes back as a diff. */
+export const API_PACK_ASK =
+  'The team will type what they want in their next message. Reply now with one word: Ready. ' +
+  'Then answer every message after it by the rules above.';
+
+export function buildApiPack(input: Omit<AskInput, 'kind' | 'request'>): string {
+  const data = buildStudentData({ ...input, kind: 'code', request: '(they will ask in their next message)' });
+  return [INTRO, kindRules('code', KIT.names, SOUND_BOOK), data, apiSection(cheatSheet), API_PACK_ASK].join('\n\n');
 }
 
 export { extractBlock, findBlock, proseOf, type FoundBlock } from './replyBlocks';
