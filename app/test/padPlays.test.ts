@@ -10,3 +10,20 @@ describe('padPlays', () => {
     for (const label of ['STEP', 'PAT 1', 'PAT 12', '120BPM', '90BPM', 'MUTE', 'MIC']) expect(padPlays(label), label).toBe(false);
   });
 });
+
+import { soundsOnStep } from '../src/app';
+
+describe('soundsOnStep', () => {
+  const beat = { patterns: [{ kick: 'x...x...x..x....', snare: '....x.......x...', hat: 'x.x.x.x.x.x.x.x.' }, { bass: '..x.............' }] };
+  it('lists the sounds hit on that step of that pattern', () => {
+    expect(soundsOnStep(beat, 0, 0)).toEqual(['kick', 'hat']);
+    expect(soundsOnStep(beat, 0, 4)).toEqual(['kick', 'snare', 'hat']);
+    expect(soundsOnStep(beat, 0, 1)).toEqual([]);
+    expect(soundsOnStep(beat, 1, 2)).toEqual(['bass']);
+  });
+  it('is empty for a pattern or step that is not there', () => {
+    expect(soundsOnStep(beat, 5, 0)).toEqual([]);
+    expect(soundsOnStep(beat, 0, 16)).toEqual([]);
+    expect(soundsOnStep(undefined, 0, 0)).toEqual([]);
+  });
+});
