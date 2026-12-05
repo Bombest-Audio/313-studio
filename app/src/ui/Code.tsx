@@ -2,7 +2,7 @@ import { useState } from 'preact/hooks';
 import type { Project } from '../project/types';
 import type { Sensor } from '../project/sensors';
 import type { FriendlyError } from '../errors/friendly';
-import { buildPack, type AiLogEntry } from '../ai/promptPack';
+import { buildApiPack, buildPack, type AiLogEntry } from '../ai/promptPack';
 import { LIMITS, projectFacts, type AskInput } from '../ai/packText';
 import { answerView, copyChatPrompt, type CodeChatDraft, type PatchDraft, type CodeMode } from '../ai/chatDraft';
 import { Editor } from './Editor';
@@ -64,6 +64,18 @@ export function Code(props: {
   }
 
   const copyPrompt = () => copyChatPrompt(prompt, draft, onDraft, props.onLog, mode, asked());
+
+  // The whole API plus this team's project, for an AI chat they then talk to in their own words.
+  const [apiCopy, setApiCopy] = useState<{ text: string; copied: boolean } | null>(null);
+  async function copyApi() {
+    const text = buildApiPack({ code: props.code, facts: projectFacts(props.project, props.sensors) });
+    try {
+      await navigator.clipboard.writeText(text);
+      setApiCopy({ text, copied: true });
+    } catch {
+      setApiCopy({ text, copied: false });
+    }
+  }
 
   function pickMode(next: CodeMode) {
     onDraft({ mode: next, shownAgainst: null });
@@ -140,6 +152,17 @@ export function Code(props: {
           <button id={COPY_ID} class="btn primary" disabled={!ready || copied?.copied === null} onClick={copyPrompt}>Copy prompt for your team's AI chat</button>
           {!ready && why && <span class="hint">{why}</span>}
           <PromptCopy copy={copied} />
+          <div class="row">
+            <button class="btn" onClick={copyApi}>Copy the box API for any AI chat</button>
+          </div>
+          <span class="hint">Paste it once at the start of a chat. Then ask in your own words. Paste its code back below.</span>
+          {apiCopy?.copied && <span class="hint" role="status">Copied the box API and your code. Paste it into your AI chat (Ctrl+V).</span>}
+          {apiCopy && !apiCopy.copied && (
+            <label class="slider">
+              <span>Select the text and press Ctrl+C</span>
+              <textarea rows={6} readOnly value={apiCopy.text} onFocus={(e) => (e.target as HTMLTextAreaElement).select()} />
+            </label>
+          )}
           <label class="slider">
             <span>Paste the answer here</span>
             <textarea rows={4} value={pasted}
