@@ -1,5 +1,6 @@
 // 313 Studio shell: connection, project state, and the panels. Panels live in src/ui/.
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { holdReload } from './updateBar';
 import { BoxConnection, serialSupported } from './serial/connection';
 import { simUrl } from './serial/simUrl';
 import { helloSensors, helloSerial, type BoxMessage, type Hand } from './serial/link';
@@ -95,6 +96,11 @@ export function App() {
   const [consoleText, setConsoleText] = useState('');
   const [error, setError] = useState<FriendlyError & { traceback: string } | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  useEffect(() => {          // a new deploy never reloads the tab in the middle of a box save or run
+    if (!busy) return;
+    holdReload(true);
+    return () => holdReload(false);
+  }, [busy]);
   const writing = useRef(false);
   const [writeError, setWriteError] = useState<string | null>(null);
   const [wroteNote, setWroteNote] = useState('');
