@@ -285,20 +285,26 @@ class Screen:
             _engine.screen_text("", 0)
 
 
+def _midi_value(what, value, example):
+    """A MIDI number from team code: 0-127. Past either end it is pulled into range, like every other setting. Sent
+    as it was, 128 went out as 0 (MIDI keeps only 7 bits), so a CC from a full knob or tilt jumped to the bottom."""
+    return int(clamp(need_number(what, value, example), 0, 127))
+
+
 class Midi:
     """Sends on the channel set in the app under Controls, then MIDI (project.json midi.channel)."""
     def _send(self, status, a, b):
         if _engine:
-            _engine.send_midi(status, int(a), int(b))
+            _engine.send_midi(status, a, b)
 
     def note_on(self, note, velocity=100):
-        self._send(0x90, note, velocity)
+        self._send(0x90, _midi_value("note", note, "60"), _midi_value("velocity", velocity, "100"))
 
     def note_off(self, note):
-        self._send(0x80, note, 0)
+        self._send(0x80, _midi_value("note", note, "60"), 0)
 
     def cc(self, number, value):
-        self._send(0xB0, number, value)
+        self._send(0xB0, _midi_value("cc number", number, "74"), _midi_value("cc value", value, "64"))
 
 
 class Addons:
