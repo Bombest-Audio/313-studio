@@ -48,6 +48,12 @@ const CLICK_WAIT_MS = 1500;    // a click on the Beat page waits this long at mo
 
 const virtualBox = new VirtualBox();
 
+/** Does a pad press play its sound with the box screen showing this mode label (lib/box/view.py)? "" is the home
+ *  screen; SOUND, LIVE and REC play. STEP, "PAT 3", "120BPM", MUTE and MIC use the pads for something else. */
+export function padPlays(label: string): boolean {
+  return !/^(STEP|PAT|MUTE|MIC)|BPM$/.test(label.trim());
+}
+
 export function App() {
   const [conn, setConn] = useState<BoxConnection | null>(null);
   const [virtual, setVirtual] = useState(false);           // the simple virtual box, for when the pretend one can't load
@@ -107,6 +113,8 @@ export function App() {
   clipsRef.current = clips;
   const projectRef = useRef(project);
   projectRef.current = project;
+  const liveRef = useRef(live);
+  liveRef.current = live;
   const errorCount = useRef(0);
   const running = useRef<{ code: string; box: string } | null>(null);      // the code the box was last given from here
   const connRef = useRef<BoxConnection | null>(null);      // box messages arrive through a handler made at connect time, so it reads the connection here
@@ -142,6 +150,10 @@ export function App() {
     if (message.on) setSeen((seen) => (seen.pads.includes(message.n) ? seen : { ...seen, pads: [...seen.pads, message.n] }));
     const sound = projectRef.current.pads[message.n];
     setLive((live) => withPad(live, message.n, message.on, sound));
+    // A real box's pad also plays through this computer, so a room hears it. Not while a mode key uses the pads
+    // (STEP, PATTERN, TEMPO, MUTE): there a press edits, it does not play. The virtual box already plays here.
+    const real = connRef.current && !connRef.current.simulated;
+    if (real && message.on && sound && padPlays(liveRef.current.screen?.label[0] ?? '')) playSound(sound, 'here');
   }
 
   function onKnob(knob: keyof Project['knobs'], target?: string, mapped?: boolean) {
