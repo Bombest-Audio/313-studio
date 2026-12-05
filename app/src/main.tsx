@@ -2,6 +2,7 @@ import { render } from 'preact';
 import { App } from './app';
 import { keepPyodide } from './sim/pyodideFiles';
 import { CLEAR_QUESTION, clearAll } from './storage';
+import { watchForUpdates } from './updateBar';
 import './styles.css';
 
 /** Under a path, the scope also covers the address typed without its last slash. The site has to allow that (the
@@ -9,7 +10,8 @@ import './styles.css';
 function keepOffline() {
   const workers = navigator.serviceWorker;
   const scope = new URL('.', document.baseURI).pathname.replace(/(.)\/$/, '$1');
-  workers.register('sw.js', { scope }).catch(() => workers.register('sw.js')).catch(() => undefined);
+  const registered = workers.register('sw.js', { scope }).catch(() => workers.register('sw.js')).catch(() => undefined);
+  watchForUpdates(workers, document, registered);
 }
 
 /** A mentor opens the address with ?reset to clear one Chromebook before the next team. It asks first. */
