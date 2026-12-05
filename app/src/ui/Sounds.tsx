@@ -26,8 +26,13 @@ export function halfSteps(pitch: number, root: number): number {
 export const pitchOf = (steps: number, root: number) => Math.round(root * 2 ** (steps / 12) * 100) / 100;
 export const halfStepWords = (st: number) => (st === 0 ? 'as made' : `${st > 0 ? '+' : ''}${st} (${st > 0 ? 'higher' : 'lower'})`);
 
+/** How long a kit drum plays, in ms. A drum that gives no decay_ms (the starter kit's do not) plays in full. */
+export const kitLength = (s: Pick<SoundRecipe, 'decay_ms'>, voice: KitVoice) =>
+  Number.isFinite(s.decay_ms) ? Math.min(s.decay_ms, voice.length_ms) : voice.length_ms;
+
 /** What switching a sound to another wave or drum gives. A kit drum starts as it was made, at the sound's volume; a
- *  wave keeps the sound's numbers but drops what only a kit drum has. Pure, tested in test/kit.test.ts. */
+ *  wave keeps the sound's numbers but drops what only a kit drum has. A drum that gives no pitch or decay_ms (the
+ *  starter kit's do not) passes on its own. Pure, tested in test/kit.test.ts. */
 export function switchedSound(s: SoundRecipe, to: Wave, drum: string | null, kit: Kit = KIT): SoundRecipe {
   if (to === 'kit') {
     const pick = drum && kit.voices[drum] ? drum : s.kit && kit.voices[s.kit] ? s.kit : kit.names[0];
@@ -37,8 +42,11 @@ export function switchedSound(s: SoundRecipe, to: Wave, drum: string | null, kit
     return made;
   }
   const { kit: _drum, like: _like, ...rest } = s;
-  const fromKit = s.wave === 'kit';
-  return { ...rest, wave: to, ...(fromKit ? { tone_hz: 0, decay_ms: Math.min(s.decay_ms, 1500) } : {}) };
+  if (s.wave !== 'kit') return { ...rest, wave: to };
+  const voice = s.kit ? kit.voices[s.kit] : undefined;
+  const pitch = Number.isFinite(s.pitch) ? s.pitch : voice?.root_hz ?? 220;   // a drum the kit lacks: A3
+  const length = voice ? kitLength(s, voice) : Number.isFinite(s.decay_ms) ? s.decay_ms : 1500;
+  return { ...rest, wave: to, pitch, tone_hz: 0, decay_ms: Math.min(length, 1500) };
 }
 
 // ---------- notes and presets on the Sounds page. Pure, tested in test/soundsPage.test.ts ----------
@@ -360,7 +368,7 @@ function KitControls(props: { s: SoundRecipe; voice: KitVoice | undefined; set: 
       </label>
       {voice && (() => {
         const steps = halfSteps(s.pitch, voice.root_hz);
-        const length = Math.min(s.decay_ms, voice.length_ms);
+        const length = kitLength(s, voice);
         const tone = s.tone_hz ?? 0;
         return (
           <>
