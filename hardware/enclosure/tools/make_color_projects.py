@@ -65,12 +65,12 @@ PROJECTS = {
         ("313box_p5_top_shell_x2_keys.stl", 3), ("313box_p5_top_shell_x2_highlight.stl", 2),
         ("313box_p5_top_shell_x2_screen_rest.stl", 3),
     ],
-    # trial: the gray plate at 0.28 mm layers, 45 min faster a plate. The 0.4 mm print-in-place gaps
-    # may fuse at this layer height, so check every cap moves before printing more than one
-    "313box_p5_top_shell_x2_gray_028_color_A1_project.3mf": [
-        ("313box_p5_top_shell_x2_shell.stl", 3), ("313box_p5_top_shell_x2_pads.stl", 3),
-        ("313box_p5_top_shell_x2_keys.stl", 3), ("313box_p5_top_shell_x2_highlight.stl", 2),
-        ("313box_p5_top_shell_x2_screen_rest.stl", 3),
+    # trial: ONE gray top at 0.28 mm layers. The 0.4 mm print-in-place gaps may fuse at this layer height, so the
+    # trial risks one top, not two: check every cap moves before using 0.28 mm on a two-top plate
+    "313box_p5_top_shell_gray_028_color_A1_project.3mf": [
+        ("313box_p5_top_shell_shell.stl", 3), ("313box_p5_top_shell_pads.stl", 3),
+        ("313box_p5_top_shell_keys.stl", 3), ("313box_p5_top_shell_highlight.stl", 2),
+        ("313box_p5_top_shell_screen_rest.stl", 3),
     ],
     "313box_p5_knobs12_color_A1_project.3mf": [
         ("313box_p5_knobs12_knobs.stl", 3), ("313box_p5_knobs12_pointers.stl", 2),
