@@ -309,8 +309,8 @@ export function Sounds(props: {
       <div class="grid2">
         <Recorder boxNote={props.boxNote} playsDry={effectsBox}
           onRecordOnBox={props.connected && onRecordOnBox ? () => onRecordOnBox(freshName(names, 'box_recording')) : undefined}
-          onClip={(wav) => {
-          const name = freshName(latestSoundNames(), 'my_recording');       // two seconds on, `names` can be old
+          onClip={(wav, fromFile) => {
+          const name = freshName(latestSoundNames(), fromFile ?? 'my_recording');       // two seconds on, `names` can be old
           const clipId = `mic_${crypto.randomUUID().replaceAll('-', '')}`;
           props.onClip(clipId, wav);
           addSound(name, { wave: 'clip', pitch: 220, decay_ms: 1000, volume: 0.8, clip: `${clipId}.wav` });
