@@ -8,6 +8,10 @@ import { textIn } from './helpers';
 vi.mock('../src/ui/BoxModel', () => ({ BoxModel: () => null }));   // the picture keeps state, which needs a browser
 
 describe('liveBoxHint', () => {
+  it('with a real box, says the pads here play on this computer', () => {
+    expect(liveBoxHint(true, true, true)).toMatch(/hear it on this computer/);
+    for (const sentence of liveBoxHint(true, true, true).split(/(?<=\.)\s+/)) expect(sentence.split(/\s+/).length).toBeLessThan(25);
+  });
   it('tells a team with no box that the screen needs the box', () => {
     expect(liveBoxHint(false, true)).toMatch(/Plug in your box to see its screen change/);
   });

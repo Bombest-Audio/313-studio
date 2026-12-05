@@ -6,7 +6,8 @@ import { KNOB_IDS, knobLabel } from './knobLabel';
 import type { Live } from './live';
 
 /** The line above the picture, short enough for one line at 125 percent zoom on a Chromebook. With no box nothing drives the picture's screen, so it stays still: say so. */
-export function liveBoxHint(connected: boolean, pressable: boolean): string {
+export function liveBoxHint(connected: boolean, pressable: boolean, realBox = false): string {
+  if (realBox) return 'Press a pad here, or use the letter keys, to hear it on this computer. The real box plays its own pads.';
   if (!connected) return `${pressable ? 'Press the pads, or use the letter keys.' : 'Press the pads here.'} Plug in your box to see its screen change.`;
   if (pressable) return 'Press the pads and keys, drag the knobs, or use the letter keys.';
   return 'Press anything on the box and watch it light up here.';
@@ -20,13 +21,14 @@ export function LiveBox(props: {
   sensors: Sensor[] | null;         // what the box says it has, null when it has not said
   onPad: (n: number) => void;
   onHand?: (hand: Hand) => void;
+  realBox?: boolean;                 // a real box is plugged in: pads here play on this computer
 }) {
   const { project, live } = props;
   return (
     <>
       <div class="row" style={{ justifyContent: 'space-between' }}>
         <h1>Your box, live</h1>
-        <span class="hint" role="status" aria-live="polite">{liveBoxHint(props.connected, !!props.onHand)}</span>
+        <span class="hint" role="status" aria-live="polite">{liveBoxHint(props.connected, !!props.onHand, props.realBox)}</span>
       </div>
       <div class="row" style={{ alignItems: 'flex-start', gap: '28px' }}>
         <BoxModel project={project} live={live} onPad={props.onPad} onHand={props.onHand} />

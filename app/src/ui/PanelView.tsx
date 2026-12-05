@@ -30,6 +30,7 @@ export interface PanelViewProps {
   boxPattern: number | null;       // the pattern the box says it is on; null until it says
   code: string;
   connected: boolean;
+  realBox?: boolean;               // a real box is plugged in (not the virtual one)
   pluggedAddons: string[];
   sensors?: Sensor[] | null;       // built-in sensors the box reported; null when not known
   serial?: string | null;          // the serial number burned into the connected box; null when there is none
@@ -45,7 +46,7 @@ export interface PanelViewProps {
   /** One square clicked on the Beat page. */
   onClickStep: (click: Click) => void;
   onBrief: (brief: Brief) => void;
-  onPlay: (name: string) => void;
+  onPlay: (name: string, where?: 'box' | 'here') => void;
   /** Play here while a button is held: a "hold" sound lets go when it comes up. */
   onHold?: (name: string, down: boolean) => void;
   onCode: (code: string) => void;
@@ -78,8 +79,8 @@ export function PanelView(p: PanelViewProps) {
   switch (p.panel) {
     case 'play':
       return <LiveBox
-          project={project} live={p.live} connected={p.connected} sensors={p.sensors ?? null} onHand={p.onHand}
-          onPad={(n) => project.pads[n] && p.onPlay(project.pads[n]!)}
+          project={project} live={p.live} connected={p.connected} realBox={p.realBox} sensors={p.sensors ?? null} onHand={p.onHand}
+          onPad={(n) => project.pads[n] && p.onPlay(project.pads[n]!, 'here')}
         />;
     case 'sounds':
       return (

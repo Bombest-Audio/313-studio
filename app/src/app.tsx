@@ -169,6 +169,15 @@ export function App() {
     else setLive((live) => withKnob(live, hand.knob, hand.v));
   }
 
+  /** A real box is plugged in: the picture's pads (and the letter keys) play through this computer's speakers, so a
+   *  team can try sounds out loud here. Its keys and knobs change nothing: the real box's own controls do that. */
+  function hereHand(hand: Hand) {
+    if (!('pad' in hand)) return;
+    const sound = projectRef.current.pads[hand.pad];
+    setLive((live) => withPad(live, hand.pad, hand.on, sound));
+    if (hand.on && sound) playSound(sound, 'here');
+  }
+
   function onRecorded(message: Extract<BoxMessage, { recorded: unknown }>) {
     if (message.ok && message.recorded) {
       const clip = `${message.recorded}.wav`;
@@ -372,6 +381,7 @@ export function App() {
   const simulatorUrl = simUrl(location.search);
 
   async function connect(open: () => Promise<BoxConnection> = BoxConnection.request, onFail = (e: Error) => alert(e.message)) {
+    virtualBox.unlock();                                  // the click that connects also lets the pads here make sound
     try {
       const c = await open();
       const old = connRef.current;
@@ -830,7 +840,8 @@ export function App() {
             onBoxProject={conn && !appWins() && !busy ? () => requestBoxProject(conn) : undefined}
             onUsed={markAnswerUsed}
             onBeatTransport={(action) => conn?.send({ cmd: 'beat', action })}
-            onHand={conn ? (conn.simulated ? (hand) => conn.send({ hand }) : undefined) : virtualHand}
+            onHand={conn ? (conn.simulated ? (hand) => conn.send({ hand }) : hereHand) : virtualHand}
+            realBox={!!conn && !conn.simulated}
             onExportProject={exportFile}
             onImportProject={importFile}
             onExportAiLog={() => downloadText('ai-log.txt', exportAiLog(shownName(project), aiLog), 'text/plain')}
