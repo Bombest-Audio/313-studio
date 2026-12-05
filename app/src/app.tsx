@@ -48,6 +48,19 @@ const CLICK_WAIT_MS = 1500;    // a click on the Beat page waits this long at mo
 
 const virtualBox = new VirtualBox();
 
+/** How long after a box says hello to ask for its project again: its boot screen and the team's on_start are done. */
+const AFTER_START_MS = 3500;
+
+/** The sounds on one step of one pattern ("x" marks a hit in a sound's 16-step string). */
+export function soundsOnStep(beat: { patterns?: unknown } | undefined, pattern: number, step: number): string[] {
+  const patterns = Array.isArray(beat?.patterns) ? beat!.patterns : [];
+  const row = patterns[pattern];
+  if (!row || typeof row !== 'object' || !Number.isInteger(step)) return [];
+  return Object.entries(row as Record<string, unknown>)
+    .filter(([, steps]) => typeof steps === 'string' && steps[step] !== undefined && steps[step] !== '.' && steps[step] !== ' ')
+    .map(([name]) => name);
+}
+
 /** Does a pad press play its sound with the box screen showing this mode label (lib/box/view.py)? "" is the home
  *  screen; SOUND, LIVE and REC play. STEP, "PAT 3", "120BPM", MUTE and MIC use the pads for something else. */
 export function padPlays(label: string): boolean {
@@ -80,6 +93,10 @@ export function App() {
   const [holds, setHolds] = useState<BoxWork>('ours');           // whose work the connected box holds
   const holdsRef = useRef<BoxWork>('ours');
   const boxSaid = useRef<unknown>(null);                         // the project this connection's box sent, once it did
+  // What the computer plays for a real box (its pads and its beat) follows the box: its code may have changed a sound
+  // (box.sounds.make in on_start) that this page never changed. Until the next dump, a sound or beat this page changes
+  // live is newer than the dump, so those are taken from the page instead.
+  const editedSinceDump = useRef(new Set<string>());
   const stepTimer = useRef<ReturnType<typeof setTimeout>>();     // takes the playhead away when the steps stop coming
   const wantPattern = useRef(false);                             // the box was asked which pattern it is on
   const patternTimer = useRef<ReturnType<typeof setTimeout>>();
@@ -153,7 +170,7 @@ export function App() {
     // A real box's pad also plays through this computer, so a room hears it. Not while a mode key uses the pads
     // (STEP, PATTERN, TEMPO, MUTE): there a press edits, it does not play. The virtual box already plays here.
     const real = connRef.current && !connRef.current.simulated;
-    if (real && message.on && sound && padPlays(liveRef.current.screen?.label[0] ?? '')) playSound(sound, 'here');
+    if (real && message.on && sound && padPlays(liveRef.current.screen?.label[0] ?? '')) playLikeBox(sound);
   }
 
   function onKnob(knob: keyof Project['knobs'], target?: string, mapped?: boolean) {
@@ -231,6 +248,7 @@ export function App() {
     if (!isBoxProject(boxProject)) return;       // it says nothing: whoever waits for it gives up on time
     const first = boxSaid.current === null;
     boxSaid.current = boxProject;
+    editedSinceDump.current.clear();
     markHolds(workOn(projectRef.current, boxProject));
     if (first && !appWins()) meetBeat(boxProject);
     if (!writing.current) sendHeld();            // a save under way puts them in itself
@@ -346,6 +364,8 @@ export function App() {
   /** The beat played a step. A pattern made on the box is fetched once, so the Beat page can show it. */
   function onStep(message: { step: number; pattern: number }) {
     setLive((live) => ({ ...live, step: message.step }));
+    const real = connRef.current && !connRef.current.simulated;
+    if (real) for (const name of soundsOnStep(beatLikeBox(), message.pattern, message.step)) playLikeBox(name);
     steppedAt.current = performance.now();
     clearTimeout(stepTimer.current);
     stepTimer.current = setTimeout(() => setLive((live) => ({ ...live, step: -1 })), STEPPING_MS);
@@ -368,6 +388,10 @@ export function App() {
       if (boxSaid.current === null) {
         askedAt.current = performance.now();
         void connRef.current?.send({ cmd: 'dump' });
+      }
+      const started = connRef.current;
+      if (started && !started.simulated) {
+        setTimeout(() => { if (connRef.current === started && !writing.current) void started.send({ cmd: 'dump' }); }, AFTER_START_MS);
       }
     }
     else if ('ev' in m && m.ev === 'pad') onPad(m);
@@ -557,6 +581,7 @@ export function App() {
     if (appWins() || waitsForSave(path, value, boxSounds.current)) return;
     const box = connRef.current;                           // not conn: clicks that waited come through the box's message handler
     if (box) sentSets.current[path] = (sentSets.current[path] ?? 0) + 1;
+    editedSinceDump.current.add(path.startsWith('sounds.') ? `sounds.${path.split('.')[1]}` : path.startsWith('beat.') ? 'beat' : path);
     void box?.send({ set: path, v: value });
   }
 
@@ -609,6 +634,26 @@ export function App() {
     mark({ soundSaved: false, knobTargets: {} });
     setLastSavedDemo(null);
     forgetPattern();
+  }
+
+  /** A sound as the real box has it: its own copy (from its last dump) unless this page changed it since. */
+  function recipeLikeBox(name: string): Project['sounds'][string] | undefined {
+    const box = boxSaid.current as Project | null;
+    const fromBox = !editedSinceDump.current.has(`sounds.${name}`) ? box?.sounds?.[name] : undefined;
+    return fromBox ?? projectRef.current.sounds[name];
+  }
+
+  /** The beat as the real box plays it: its own copy unless this page changed the beat since its last dump. */
+  function beatLikeBox(): Project['beat'] {
+    const box = boxSaid.current as Project | null;
+    return !editedSinceDump.current.has('beat') && box?.beat?.patterns ? box.beat : projectRef.current.beat;
+  }
+
+  /** Play through this computer what the real box just played (a pad or a beat step). */
+  function playLikeBox(name: string) {
+    const recipe = recipeLikeBox(name);
+    if (!recipe) return;
+    virtualBox.play(recipe, { name, clip: clipsRef.current[recipe.clip?.replace(/\.wav$/, '') ?? ''] });
   }
 
   function playSound(name: string, where: 'box' | 'here' = conn ? 'box' : 'here') {
