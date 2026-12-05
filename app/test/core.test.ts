@@ -103,6 +103,16 @@ describe('friendly errors', () => {
     expect(far.fix).toBeUndefined();
   });
 
+  it('explains a setting name the box refuses to store (__slots__ on the pretend box)', () => {
+    const said = (text: string) => explain(`  File "my_box.py", line 4, in hit\nAttributeError: ${text}`);
+    expect(said("'Sound' object has no attribute 'cutoff' and no __dict__ for setting new attributes").message)
+      .toBe('Line 4: A sound has no setting called cutoff.');
+    expect(said("'Beat' object has no attribute 'bpm' and no __dict__ for setting new attributes").message)
+      .toBe('Line 4: The beat has no setting called bpm.');
+    expect(said("'Music' object has no attribute 'kee' and no __dict__ for setting new attributes").message)
+      .toBe('Line 4: The music has no setting called kee. Did you mean key?');
+  });
+
   it('does not guess wildly', () => {
     expect(closest('zzzzzz', ['tempo', 'swing'])).toBeNull();
   });

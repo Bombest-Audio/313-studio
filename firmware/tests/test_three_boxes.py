@@ -169,7 +169,7 @@ class SameClicks:
         b = self.boot()
         words = []
         b.engine.screen_text = lambda text, seconds: words.append(text)
-        with mock.patch.object(b.engine.beat, "next_pattern") as next_pattern:
+        with mock.patch.object(type(b.engine.beat), "next_pattern") as next_pattern:     # the class: Beat has slots
             tap(b, 15)
         self.assertEqual(words, ["DROP!"])
         self.assertEqual(next_pattern.call_count, 1)

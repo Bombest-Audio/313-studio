@@ -68,10 +68,18 @@ def _moves(moves):
         raise ValueError(errors[0])
 
 
+# A name that is not a setting must not be stored quietly: box.sounds["kick"].cutoff = 800 used to do nothing and say
+# nothing. __slots__ makes that line an AttributeError on a computer (the pretend box). CircuitPython ignores
+# __slots__, so on a real box it stays as it was. Effects keeps a __dict__ for its own check (Effects.typo).
+SLOTS = ()
+
+
 SYNTH_WAVES = tuple(w for w in WAVES if w not in ("clip", "kit"))   # a recording or a kit drum is not a wave to pick
 
 
 class Sound:
+    __slots__ = ("name",)
+
     def __init__(self, name):
         self.name = name
 
@@ -152,6 +160,8 @@ class Sound:
 
 
 class Sounds:
+    __slots__ = SLOTS
+
     def __getitem__(self, name):
         if _engine and name not in _engine.project["sounds"]:
             raise KeyError("no sound called %r. Your sounds: %s" % (name, ", ".join(_engine.project["sounds"])))
@@ -181,6 +191,8 @@ class Sounds:
 class Music:
     """The project's key: box.music.key = "A minor" (or "C major", "D blues", "F# minor pentatonic").
     box.music.scale(3) is a list of the note names that fit, from the key note in octave 3 up one octave."""
+    __slots__ = SLOTS
+
     _own = dict(voicing.MUSIC_DEFAULT)      # used when no box is running (tests, the code checker)
 
     def _data(self):
@@ -207,6 +219,8 @@ class Music:
 
 
 class Pads:
+    __slots__ = SLOTS
+
     def sound(self, n):
         """Name of the sound pad n (0-15) plays, or None."""
         return _engine.project["pads"][n] if _engine else None
@@ -224,6 +238,8 @@ class Pads:
 class Knobs:
     """Knob 1, 2 and 3 from the left (TONE, DECAY and FX on the board) as 0.0-1.0."""
 
+    __slots__ = SLOTS
+
     @property
     def tone(self):
         return _engine.hw.knob(0) if _engine else 0.0
@@ -240,6 +256,8 @@ class Knobs:
 
 
 class Motion:
+    __slots__ = SLOTS
+
     def tilt_x(self):
         """-1.0 (tilted left) to 1.0 (tilted right)."""
         return _engine.hw.tilt()[0] if _engine else 0.0
@@ -253,6 +271,8 @@ class Motion:
 
 
 class Hand:
+    __slots__ = SLOTS
+
     def distance(self):
         """0.0 (nothing there) to 1.0 (hand right on the window)."""
         return _engine.hw.proximity() if _engine else 0.0
@@ -269,6 +289,8 @@ class Hand:
 
 
 class Screen:
+    __slots__ = SLOTS
+
     def text(self, message, seconds=1.5):
         """Show a short message (about 10 characters fit in big type) for a moment."""
         seconds = max(0, need_number("seconds", seconds, "1.5"))
@@ -287,6 +309,8 @@ class Screen:
 
 class Midi:
     """Sends on the channel set in the app under Controls, then MIDI (project.json midi.channel)."""
+    __slots__ = SLOTS
+
     def _send(self, status, a, b):
         if _engine:
             _engine.send_midi(status, int(a), int(b))
@@ -302,6 +326,8 @@ class Midi:
 
 
 class Addons:
+    __slots__ = SLOTS
+
     """Plug-in sensors found on the STEMMA QT port, by name: box.addons["touch"], ["distance"], ["weather"], ["nfc"]."""
 
     def __getitem__(self, name):

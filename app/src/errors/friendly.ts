@@ -22,6 +22,7 @@ export const KNOWN: Record<string, string[]> = {
   Pads: ['sound', 'assign', 'pressed'],
   Midi: ['note_on', 'note_off', 'cc'],
   Music: ['key', 'scale'],
+  Addons: ['names'],
   module: ['beat', 'sounds', 'pads', 'knobs', 'effects', 'motion', 'hand', 'screen', 'midi', 'addons', 'music', 'note', 'on_pad', 'on_step',
     'on_release', 'on_key', 'on_swipe', 'on_shake', 'on_tap', 'on_start', 'every'],
 };
@@ -31,7 +32,8 @@ export const KEYWORDS = ['like', 'note', 'up', 'bright', 'punch', 'length', 'spa
 
 const FRIENDLY_OBJECT: Record<string, string> = {
   Beat: 'the beat', Sound: 'a sound', Sounds: 'the sounds', Screen: 'the screen', Motion: 'the motion sensor', Hand: 'the hand sensor',
-  Knobs: 'the knobs', Effects: 'the effects', Pads: 'the pads', Midi: 'MIDI', module: 'box',
+  Knobs: 'the knobs', Effects: 'the effects', Pads: 'the pads', Midi: 'MIDI', Music: 'the music', Addons: 'the add-ons',
+  module: 'box',
 };
 
 export function editDistance(a: string, b: string): number {

@@ -10,6 +10,10 @@ LATE_STEPS = 2           # the most late steps played in one pass of the loop: a
 
 
 class Beat:
+    # Only these names: box.beat.bpm = 140 is an AttributeError on a computer instead of doing nothing (api.SLOTS)
+    __slots__ = ("patterns", "current", "chain", "_tempo", "_swing", "playing", "step", "_next_at", "_last_at", "_carry",
+                 "_chain_pos", "_bars", "_queued", "due_patterns", "due_times", "on_change", "known")
+
     def __init__(self):
         self.patterns = [{}]
         self.current = 0
