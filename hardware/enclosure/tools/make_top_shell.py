@@ -14,7 +14,8 @@ How the shell goes together:
     the boss and the board, into the bottom shell's boss (2.49 mm pilot, 9 mm deep).
   - Pads and face keys are caps printed in place inside guide sleeves under the lid. Each cap has
     capture tabs below its sleeve, so it cannot fall out, and a square post the size of the switch that rests on its
-    plunger. At rest the cap top is flush with the lid.
+    plunger. The caps print flush with the lid; on the box the plunger lifts each one KEY_LIFT, so the
+    keys stand up from the face.
   - The OLED module sits in a cradle (4 walls round its PCB) under a framed window. Its socket holds
     its top edge; a separate screen rest standing on the board carries its bottom edge.
   - Knob caps are separate; they press onto the bare D shafts.
@@ -60,7 +61,10 @@ FACE_CAP_D = 9.0
 SLEEVE_WALL = 1.2
 SLEEVE_DEPTH = 4.0  # guide below the lid underside: cap guided over LID + SLEEVE_DEPTH = 6 mm
 CAP_CHAMFER = 0.4  # cap top edge and hole top edge: a V groove round each cap (leaves 0.2 mm of lid between pads)
-TAB_GAP = 0.4  # sleeve bottom to the top of the tab at the cap wall
+TAB_GAP = 0.4  # sleeve bottom to the top of the tab at the cap wall, on the box (cap resting on its switch)
+KEY_LIFT = 1.2  # how far the keys stand up from the face on the box. They print flush; the post is this much
+                # longer, so the plunger lifts the cap when the top goes on. In the print the tab sits
+                # TAB_GAP + KEY_LIFT under the sleeve.
 TAB_OUT = 0.8  # tab reach past the cap wall (0.5 mm past the sleeve hole)
 TAB_H = 1.6  # tab height (45 degree top + vertical edge)
 POST = 6.0  # square post, the size of the 6 x 6 mm switch body. Only the 3.5 mm plunger (5.0 mm tall) touches it:
@@ -191,6 +195,53 @@ def oled_frame():
     return mod_c, act_c
 
 
+# Keeper: the caps' tabs only stop a cap going up, so with the top off the box a cap could drop out underneath.
+# A thin grid under the pads, and a ring under each side key, hung from the guides on small legs, catches the
+# tabs from below. Each cap still moves on its own; the keeper sits KEEPER_GAP under the tabs as printed, and
+# KEEPER_GAP + KEY_LIFT on a box that's together (the switch holds the cap up), so it never touches a cap there.
+KEEPER_GAP = 0.8  # tab bottom to keeper (also what the first keeper layer bridges over in the print)
+KEEPER_T = 1.0
+KEEPER_LEG = 1.6  # leg diameter
+POST_CLEAR = 0.5  # post to keeper opening, each side
+
+
+def keeper():
+    zs = sleeve_bottom()
+    z_tab_bot = zs - TAB_GAP - KEY_LIFT - TAB_H  # as printed (cap flush)
+    z1 = z_tab_bot - KEEPER_GAP
+    z0 = z1 - KEEPER_T
+    w, h, r = PAD_CAP
+    reach = CLEAR + SLEEVE_WALL
+    xs = sorted(B.PAD_X)
+    ys = sorted(B.PAD_Y)
+    x0, x1 = xs[0] - w / 2 - reach, xs[-1] + w / 2 + reach
+    y0, y1 = ys[0] - h / 2 - reach, ys[-1] + h / 2 + reach
+    hole = POST + 2 * POST_CLEAR
+    grid = rrect(x1 - x0, y1 - y0, 1.0, (x0 + x1) / 2, (y0 + y1) / 2)
+    for x, y in B.PADS:
+        grid = grid - rrect(hole, hole, 0.5, x, y)
+    parts = [prism(grid, z0, z1)]
+    # legs at every corner where four pads meet, and along the edges, inside the guides' footprint
+    gx = [xs[0] - 5.0] + [(a + b) / 2 for a, b in zip(xs, xs[1:])] + [xs[-1] + 5.0]
+    gy = [ys[0] - 4.4] + [(a + b) / 2 for a, b in zip(ys, ys[1:])] + [ys[-1] + 4.4]
+    for x in gx:
+        for y in gy:
+            # 1.2 x 0.8 mm: fits the 1 mm web between post openings without touching them, and stays clear of
+            # the caps' corners and tabs and of the notch wall
+            parts.append(box(x - 0.6, x + 0.6, y - 0.4, y + 0.4, z0 + 0.3, zs + 0.01))
+    # side keys: a ring under each, four legs on the diagonals, clear of the cap's tab ring and of the
+    # neighbouring key's
+    r_leg = FACE_CAP_D / 2 + TAB_OUT + 0.4 + KEEPER_LEG / 2
+    r_out = r_leg + KEEPER_LEG / 2
+    r_in = POST * 0.7071 + POST_CLEAR  # clears the square post's corners
+    d = r_leg * 0.7071
+    for x, y in B.FACE_KEYS.values():
+        parts.append(prism(circle(2 * r_out, x, y) - circle(2 * r_in, x, y), z0, z1))
+        for dx, dy in ((d, d), (-d, d), (d, -d), (-d, -d)):
+            parts.append(cyl(KEEPER_LEG, z0 + 0.3, zs + 0.01, x + dx, y + dy))
+    return union(parts)
+
+
 def shell_body():
     out = outline()
     under = LID_TOP - LID
@@ -215,6 +266,7 @@ def shell_body():
     if rib > 0:
         for x in B.SHOULDERS.values():
             parts.append(box(x - 2.5, x + 2.5, y_in - rib, y_in + 0.01, *SHOULDER_CONTACT_Z))
+    parts.append(keeper())
     # OLED cradle
     (mx, my), _ = oled_frame()
     inner = rrect(B.OLED_PCB[0] + 2 * CRADLE_CLEAR, B.OLED_PCB[1] + 2 * CRADLE_CLEAR, 0.5, mx, my)
@@ -270,29 +322,30 @@ def shell_cuts():
     return union(cuts)
 
 
-def cap(shape_cs, tab_parts, top_z=None):
-    """One key cap: chamfered top (flush with the lid unless top_z says otherwise), body through the sleeve,
-    tabs, post."""
+def cap(shape_cs, tab_parts, top_z=None, lift=None):
+    """One key cap as printed: chamfered top (flush with the lid unless top_z says otherwise), body through the
+    sleeve, tabs, and a post that reaches `lift` below the plunger top, so the switch lifts the cap that much."""
     zt = LID_TOP if top_z is None else top_z
+    lift = KEY_LIFT if lift is None else lift
     zs = sleeve_bottom()
-    z_tab_bot = zs - TAB_GAP - TAB_H
+    z_tab_bot = zs - TAB_GAP - lift - TAB_H
     top = Manifold.batch_hull([prism(shape_cs, zt - CAP_CHAMFER - 0.01, zt - CAP_CHAMFER),
                                prism(off(shape_cs, -CAP_CHAMFER), zt - 0.001, zt)])
     body = prism(shape_cs, z_tab_bot, zt - CAP_CHAMFER + 0.001)
     (x0, y0), (x1, y1) = shape_cs.bounds()[:2], shape_cs.bounds()[2:]
     cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
-    post = prism(rrect(POST, POST, 0.5, cx, cy), B.SWITCH_TOP, z_tab_bot + 0.01)
+    post = prism(rrect(POST, POST, 0.5, cx, cy), B.SWITCH_TOP - lift, z_tab_bot + 0.01)
     return union([top, body, post] + tab_parts(z_tab_bot))
 
 
 def tab_hull(inner_cs, outer_cs, z_tab_bot):
-    """45 degree capture tab: starts at the cap wall TAB_GAP under the sleeve, reaches TAB_OUT out."""
-    zs = sleeve_bottom()
-    return Manifold.batch_hull([prism(inner_cs, zs - TAB_GAP - 0.001, zs - TAB_GAP),
-                               prism(outer_cs, z_tab_bot, zs - TAB_GAP - TAB_OUT)])
+    """45 degree capture tab: TAB_H tall at the cap wall, reaches TAB_OUT out."""
+    z_top = z_tab_bot + TAB_H
+    return Manifold.batch_hull([prism(inner_cs, z_top - 0.001, z_top),
+                               prism(outer_cs, z_tab_bot, z_top - TAB_OUT)])
 
 
-def pad_cap(x, y, top_z=None):
+def pad_cap(x, y, top_z=None, lift=None):
     w, h, r = PAD_CAP
 
     def tabs(zb):
@@ -305,14 +358,14 @@ def pad_cap(x, y, top_z=None):
             out.append(tab_hull(inner, outer, zb))
         return out
 
-    return cap(rrect(w, h, r, x, y), tabs, top_z)
+    return cap(rrect(w, h, r, x, y), tabs, top_z, lift)
 
 
-def face_cap(x, y, top_z=None):
+def face_cap(x, y, top_z=None, lift=None):
     def tabs(zb):
         return [tab_hull(circle(FACE_CAP_D, x, y), circle(FACE_CAP_D + 2 * TAB_OUT, x, y), zb)]
 
-    return cap(circle(FACE_CAP_D, x, y), tabs, top_z)
+    return cap(circle(FACE_CAP_D, x, y), tabs, top_z, lift)
 
 
 def caps(keep=lambda x, y: True):
@@ -382,10 +435,10 @@ def shaft_gauge():
 
 
 # ---- raised caps (separate) -------------------------------------------------------------------
-# For keys that stand up from the face: the same caps, KEY_RAISE taller, printed on their own and fitted from
-# below. The print-in-place caps only stop a cap going up, so with the shell off the box each one pushes down
-# through its hole and drops out underneath; a raised cap goes in from underneath the same way and its tabs
-# catch under the guide. The switch below holds it up, as before.
+# Only for tops printed before the keeper (commit dfff542 or earlier), whose caps sit flush: the same caps,
+# KEY_RAISE taller, printed on their own and fitted from below. Newer tops raise their own caps (KEY_LIFT).
+# On those old tops a flush cap pushes down through its hole and drops out underneath; a raised cap goes in
+# from underneath the same way and its tabs catch under the guide. The switch below holds it up, as before.
 KEY_RAISE = 1.2  # how far the keys stand up from the face
 CAP_SPARES = (2, 1)  # extra pad and round caps
 
@@ -394,8 +447,8 @@ def raised_caps():
     """16 + 2 pad caps and 6 + 1 round caps, KEY_RAISE taller, top down for printing (on the plate's grain)."""
     zt = LID_TOP + KEY_RAISE
     flip = lambda m: m.rotate((180, 0, 0))  # noqa: E731 (top onto the plate)
-    pads = [flip(pad_cap(0, 0, zt)) for _ in range(16 + CAP_SPARES[0])]
-    keys = [flip(face_cap(0, 0, zt)) for _ in range(6 + CAP_SPARES[1])]
+    pads = [flip(pad_cap(0, 0, zt, lift=0)) for _ in range(16 + CAP_SPARES[0])]  # tops before the keeper: no lift
+    keys = [flip(face_cap(0, 0, zt, lift=0)) for _ in range(6 + CAP_SPARES[1])]
     out = []
     for i, c in enumerate(pads):
         out.append(c.translate(((i % 6) * 13.0, (i // 6) * 11.0, 0)))
@@ -440,7 +493,7 @@ RING_EXTRA = 0.7  # highlight ring: how far it reaches past the outer edge of ea
 ENGRAVE = 0.4  # one-colour print: the highlight is engraved this deep instead
 COLORS = {  # part: (AMS lite slot, filament, approximate colour)
     # Two spools, in the same AMS lite slots as the PETG bottom shell with the back logo (2 black, 3 gray).
-    # Black case, pads and side keys; gray rings round every key, gray knob numbers, bars and wordmark.
+    # Black case, pads and side keys; gray rings round every key, gray knob numbers, bars and the 313 mark.
     "shell": (2, "Bambu PETG Basic Black", "#1B1B1B"),
     "pads": (2, "Bambu PETG Basic Black", "#1B1B1B"),
     "keys": (2, "Bambu PETG Basic Black", "#1B1B1B"),
@@ -448,33 +501,41 @@ COLORS = {  # part: (AMS lite slot, filament, approximate colour)
 }
 
 
-WORDMARK_C = (115.0, -88.9)  # between the screen window and the pad grid, on the box's centre line
-WORDMARK_CAP = 10.5  # "313" cap height
-WORDMARK_SUB = 3.2  # "BOX" cap height, letter-spaced, with rules out to the width of "313"
-WORDMARK_SLANT = 0.18  # forward lean (about 10 degrees)
+# The 313 mark (hardware/enclosure/mark-spec.md): upright 313 in a box too short for it, so the numerals
+# break out of the top and bottom. Sizes below are fractions of the cap height, as in the spec.
+MARK_C = (115.0, -89.5)  # between the screen window and the pad grid, on the box's centre line
+MARK_CAP = 13.0  # "313" cap height, mm
+MARK_TRACK = 0.40  # ink-to-ink space between digits
+MARK_BOX_H = 0.65  # box height (outside of the line): the digits stick out 0.175 above and below
+MARK_SIDE = 0.22  # ink to outside of the box line, left and right
+MARK_STROKE = 0.7  # box line, mm (0.054 x cap): wide enough to print
+MARK_GAP = 0.6  # line stops this far from each digit's convex hull, mm (0.046 x cap)
 
 
-def wordmark_cs():
-    """The 313 BOX wordmark: a big condensed 313 over a letter-spaced BOX flanked by two short rules."""
-    cx, cy = WORDMARK_C
-    top = text_cs("313", WORDMARK_CAP, cx, cy + 2.4)
-    (x0, _), (x1, _) = top.bounds()[:2], top.bounds()[2:]
-    y_sub = cy + 2.4 - WORDMARK_CAP / 2 - 1.6 - WORDMARK_SUB / 2
-    letters = [text_cs(ch, WORDMARK_SUB, 0, y_sub) for ch in "BOX"]
-    widths = [b.bounds()[2] - b.bounds()[0] for b in letters]
-    gap = 1.2
-    span = sum(widths) + 2 * gap
-    x = cx - span / 2
-    out = top
-    for b, w in zip(letters, widths):
-        out = out + b.translate((x + w / 2, 0))
-        x += w + gap
-    rule_w = (x1 - x0 - span) / 2 - 1.2  # rules fill the rest of 313's width
-    if rule_w > 1.0:
-        for sx in (x0, cx + span / 2 + 1.2):
-            out = out + rrect(rule_w, 0.7, 0.34, sx + rule_w / 2, y_sub)
-    # lean it forward about the wordmark's centre
-    return out.translate((-cx, -cy)).transform([[1, WORDMARK_SLANT, 0], [0, 1, 0]]).translate((cx, cy))
+def mark_cs():
+    """The 313 mark: three spaced digits over a thin box that is too short for them.
+
+    The box line is cut back from each digit's convex hull by MARK_GAP, so it never shows inside the
+    open side of a 3; pieces shorter than about 1.5 mm are dropped. What is left are the box's two
+    side edges and short pieces of its top and bottom edges in the spaces between the digits."""
+    cx, cy = MARK_C
+    digits = [text_cs(ch, MARK_CAP, 0, cy) for ch in "313"]
+    widths = [d.bounds()[2] - d.bounds()[0] for d in digits]
+    x = cx - (sum(widths) + 2 * MARK_TRACK * MARK_CAP) / 2
+    placed = []
+    for d, w in zip(digits, widths):
+        placed.append(d.translate((x + w / 2, 0)))
+        x += w + MARK_TRACK * MARK_CAP
+    ink = placed[0] + placed[1] + placed[2]
+    x0, _, x1, _ = ink.bounds()
+    bw = x1 - x0 + 2 * MARK_SIDE * MARK_CAP
+    bh = MARK_BOX_H * MARK_CAP
+    frame = rrect(bw, bh, 0.0, cx, cy) - rrect(bw - 2 * MARK_STROKE, bh - 2 * MARK_STROKE, 0.0, cx, cy)
+    frame = frame - off(placed[0].hull() + placed[1].hull() + placed[2].hull(), MARK_GAP)
+    for piece in frame.decompose():
+        if piece.area() > MARK_STROKE * 1.5:
+            ink = ink + piece
+    return ink
 
 
 def numbers_cs():
@@ -524,7 +585,7 @@ def color_parts():
     band = box(30, 200, -180, -30, LID_TOP - COLOR_DEPTH, LID_TOP + 1)
     # one cutter for both sides: the shell is the body minus it and the highlight is the body inside it
     # (subtracting the highlight itself again leaves knife-edge contacts at the pad corners)
-    cutter = prism(rings_cs() + numbers_cs() + shoulder_marks_cs() + wordmark_cs(), LID_TOP - COLOR_DEPTH, LID_TOP + 1)
+    cutter = prism(rings_cs() + numbers_cs() + shoulder_marks_cs() + mark_cs(), LID_TOP - COLOR_DEPTH, LID_TOP + 1)
     highlight = cutter ^ body
     pad_caps = [pad_cap(x, y) for x, y in B.PADS]
     key_caps = [face_cap(x, y) for x, y in B.FACE_KEYS.values()]
@@ -538,8 +599,8 @@ def color_parts():
 
 
 def one_color_shell():
-    """The same shell for a printer without an AMS: knob numbers and wordmark engraved; the grooves stay plain."""
-    body = shell_body() - shell_cuts() - prism(numbers_cs() + wordmark_cs(), LID_TOP - ENGRAVE, LID_TOP + 1)
+    """The same shell for a printer without an AMS: knob numbers and the 313 mark engraved; the grooves stay plain."""
+    body = shell_body() - shell_cuts() - prism(numbers_cs() + mark_cs(), LID_TOP - ENGRAVE, LID_TOP + 1)
     return union([body] + caps())
 
 
@@ -646,6 +707,23 @@ def main():
         "pointers": union([kp.translate(p) for p in spots]),
         "gauge_rest": union([shaft_gauge().translate((0, -12, 0)), rest.translate((0, -27 - (lo[1] + lo[4]) / 2, -lo[2]))]),
     }
+    # batch plates: two tops per plate (one 56 mm up, one 56 mm down; screen rests beside each), 12 knobs
+    names2 = names + ["screen_rest"]
+    singles = [trimesh.load(color_dir / f"313box_p5_top_shell_{n}.stl") for n in names2]
+    for n, t in zip(names2, singles):
+        pair = [t.copy(), t.copy()]
+        pair[0].apply_translation((0, 56.0, 0))
+        pair[1].apply_translation((0, -56.0, 0))
+        save(trimesh.util.concatenate(pair), color_dir / f"313box_p5_top_shell_x2_{n}.stl")
+    twelve = [(-20 + (i % 3) * 20, -30 + (i // 3) * 20, 0) for i in range(12)]
+    k12 = [to_trimesh(union([kb.translate(p) for p in twelve])), to_trimesh(union([kp.translate(p) for p in twelve]))]
+    for n, t in zip(("knobs", "pointers"), for_print_set(k12, flip=False)):
+        save(t, color_dir / f"313box_p5_knobs12_{n}.stl")
+    # just the three knobs, for a quick print
+    three = [(-20 + i * 20, 0, 0) for i in range(3)]
+    knobs3 = [to_trimesh(union([kb.translate(p) for p in three])), to_trimesh(union([kp.translate(p) for p in three]))]
+    for n, t in zip(("knobs", "pointers"), for_print_set(knobs3, flip=False)):
+        save(t, color_dir / f"313box_p5_knobs3_{n}.stl")
     small = [to_trimesh(m) for m in plate.values()]
     for n, t in zip(plate, for_print_set(small, flip=False)):
         save(t, color_dir / f"313box_p5_small_parts_{n}.stl")
@@ -653,6 +731,10 @@ def main():
          args.out / "313box_p5_knob_caps.stl")
     k = knob_single()
     save(to_trimesh(k), args.out / "313box_p5_knob_cap_single.stl")
+    # 30 one-colour knobs centred on a 150 mm bed (FlashForge / FlashPrint); print it twice for 60
+    thirty = [(-50 + (i % 6) * 20, -40 + (i // 6) * 20, 0) for i in range(30)]
+    save(for_print(to_trimesh(union([k.translate(p) for p in thirty])), flip=False, bed=75.0),
+         args.out / "313box_p5_knobs_x30_flashforge.stl")
     save(for_print(to_trimesh(raised_caps()), flip=False), args.out / "313box_p5_raised_caps.stl")
 
 

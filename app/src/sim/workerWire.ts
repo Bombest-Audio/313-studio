@@ -4,7 +4,10 @@ import type { Wire } from '../serial/wire';
 import { encode, TAG } from '../serial/link';
 import type { BoxDisk, FromWorker, ToWorker } from './messages';
 
-export const START_TIMEOUT_MS = 60_000;      // a slow Chromebook on slow Wi-Fi still makes it
+// Two clocks. The runtime is about 13 MB, and on event Wi-Fi it took over a minute to download, so the download
+// gets its own long limit. Python itself has START_TIMEOUT_MS once its files have arrived.
+export const DOWNLOAD_TIMEOUT_MS = 300_000;
+export const START_TIMEOUT_MS = 60_000;      // a slow Chromebook still makes it
 const CHECK_MS = 1000;
 const SLEPT_MS = 2500;                // a check this late means the page itself was asleep, not the box
 export const STUCK_MS = 4000;
@@ -56,12 +59,18 @@ export class WorkerWire implements Wire {
         reject(error);
       };
       const fail = (message: string) => finish(new Error(message));
-      const timeout = setTimeout(() => fail('it took too long to start'), START_TIMEOUT_MS);
+      let timeout = setTimeout(() => fail('its files took too long to download. Check the Wi-Fi and try again'), DOWNLOAD_TIMEOUT_MS);
       this.cancelStart = () => fail('the virtual box was closed');
       worker.onerror = (e) => fail(e.message || 'it could not load');
       worker.onmessage = ({ data }) => {
         if (this.worker !== worker) return;
         this.lastSeen = this.now();
+        if ('loaded' in data) {
+          if (!this.cancelStart) return;
+          clearTimeout(timeout);
+          timeout = setTimeout(() => fail('it took too long to start'), START_TIMEOUT_MS);
+          return;
+        }
         if ('data' in data) this.onData(data.data);
         else if ('failed' in data && this.cancelStart) fail(data.failed);
         else if ('failed' in data) void this.restart();

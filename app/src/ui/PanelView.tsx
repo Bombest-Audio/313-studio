@@ -67,6 +67,7 @@ export interface PanelViewProps {
   onExportProject: () => string | null;
   onImportProject: (text: string) => string | null;
   onExportAiLog: () => void;
+  onClearAll: () => void;
   earned: number[];
   /** Load a starting point's project and code, after the team says yes. */
   onStartFrom: (id: string) => void;
@@ -117,7 +118,7 @@ export function PanelView(p: PanelViewProps) {
       return (
         <Box
           project={project} aiCount={p.aiLog.length} onChange={onChange} onBrief={p.onBrief} onExport={p.onExportProject}
-          onImport={p.onImportProject} onLoadCode={p.onCode} onExportAiLog={p.onExportAiLog} onLog={p.onLog}
+          onImport={p.onImportProject} onLoadCode={p.onCode} onExportAiLog={p.onExportAiLog} onClearAll={p.onClearAll} onLog={p.onLog}
           earned={p.earned} onStartFrom={p.onStartFrom} sensors={p.sensors} pluggedAddons={p.pluggedAddons} serial={p.serial}
         />
       );

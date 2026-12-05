@@ -5,7 +5,7 @@ import { precacheList } from '../scripts/stampSw';
 import { BEAT_DELAY_MS, hitOf } from '../src/sim/heard';
 import { keepPyodide, PYODIDE_CACHE, PYODIDE_URLS } from '../src/sim/pyodideFiles';
 import type { FromWorker, ToWorker } from '../src/sim/messages';
-import { START_TIMEOUT_MS, STUCK_MS, STUCK_TEXT, WorkerWire, type BoxWorker } from '../src/sim/workerWire';
+import { DOWNLOAD_TIMEOUT_MS, START_TIMEOUT_MS, STUCK_MS, STUCK_TEXT, WorkerWire, type BoxWorker } from '../src/sim/workerWire';
 import { explain } from '../src/errors/friendly';
 import { adoptFromBox, keepNewRows, waitsForSave } from '../src/project/adopt';
 import { starter } from '../src/project/starter';
@@ -58,10 +58,22 @@ describe('the cable to the pretend box', () => {
     const opened = wire().open();
     made[0].say({ failed: 'no memory' });
     await expect(opened).rejects.toThrow('no memory');
-    const slow = expect(wire().open()).rejects.toThrow('too long');
+    const slow = expect(wire().open()).rejects.toThrow('too long to start');
+    made[1].say({ loaded: true });
     await vi.advanceTimersByTimeAsync(START_TIMEOUT_MS + 1);
     await slow;
     expect(made.every((m) => m.dead)).toBe(true);
+  });
+  it('gives a slow download its own long clock, then starts the start clock', async () => {
+    const opened = wire().open();
+    await vi.advanceTimersByTimeAsync(START_TIMEOUT_MS * 2);         // event Wi-Fi: two minutes and still downloading
+    made[0].say({ loaded: true });
+    await vi.advanceTimersByTimeAsync(START_TIMEOUT_MS - 1000);
+    made[0].say({ ready: true });
+    await expect(opened).resolves.toBeUndefined();
+    const stuck = expect(wire().open()).rejects.toThrow('took too long to download');
+    await vi.advanceTimersByTimeAsync(DOWNLOAD_TIMEOUT_MS + 1);
+    await stuck;
   });
   it('starts again without the team code when that gets stuck, and says so', async () => {
     const w = wire();
@@ -140,8 +152,13 @@ describe('chords on the pretend box', () => {
 
 describe('the files the pretend box needs', () => {
   it('holds the engine, the simulator and the starter files, and no caches', () => {
-    const names = Object.keys(boxFiles(FIRMWARE));
+    const files = boxFiles(FIRMWARE);
+    const names = Object.keys(files);
     for (const name of ['sim/web.py', 'CIRCUITPY/lib/box/engine.py', 'CIRCUITPY/project.json', 'CIRCUITPY/my_box.py', 'CIRCUITPY/splash.bin']) expect(names).toContain(name);
+    const kit = JSON.stringify(JSON.parse(atob(files['CIRCUITPY/sounds/kit/kit.json'])));
+    const tables = [...new Set([...kit.matchAll(/"([\w.-]+\.wav)"/g)].map((m) => m[1]))];
+    expect(tables.length).toBeGreaterThan(5);
+    for (const table of tables) expect(names, table).toContain(`CIRCUITPY/sounds/kit/${table}`);   // else kit drums play a blip
     expect(names.some((n) => n.includes('__pycache__'))).toBe(false);
   });
   it('are precached with the app, but Pyodide is not', () => {
