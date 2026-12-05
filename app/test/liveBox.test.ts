@@ -9,7 +9,7 @@ vi.mock('../src/ui/BoxModel', () => ({ BoxModel: () => null }));   // the pictur
 
 describe('liveBoxHint', () => {
   it('with a real box, says the pads here play on this computer', () => {
-    expect(liveBoxHint(true, true, true)).toMatch(/hear it on this computer/);
+    expect(liveBoxHint(true, true, true)).toMatch(/plays on this computer and on the box/);
     for (const sentence of liveBoxHint(true, true, true).split(/(?<=\.)\s+/)) expect(sentence.split(/\s+/).length).toBeLessThan(25);
   });
   it('tells a team with no box that the screen needs the box', () => {
