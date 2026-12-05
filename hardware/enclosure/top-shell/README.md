@@ -28,7 +28,7 @@ but no fit has been tried on a real box. Print the fit coupon first.
 | AMS lite slot | Filament | Where |
 |---|---|---|
 | 2 | Bambu PETG Basic Black | Case, pads and side keys (matches the PETG bottom shell); the knob pointers |
-| 3 | Bambu PETG Basic Gray | A ring in the groove round every pad and side key, the knob numbers, a bar over each shoulder button, the 313 BOX wordmark; the knobs, gauge and screen rest |
+| 3 | Bambu PETG Basic Gray | A ring in the groove round every pad and side key, the knob numbers, a bar over each shoulder button, the 313 mark; the knobs, gauge and screen rest |
 
 Same slots as the PETG bottom shell's back-logo project, so the AMS lite needs no reloading. Every key is black with a gray
 ring round it; the pad rings join into one grid.
@@ -145,8 +145,9 @@ the tolerances above). The coupon is still there if you want an hour-long check 
 
 - The hand-sensor window (`SENSE` on the board) and the mic are closed over: the event boxes have neither. Set
   `SENSE_WINDOW = True` to cut the window.
-- A 313 BOX wordmark sits between the screen and the pads: a slanted 313 over a letter-spaced BOX, gray on the color
-  shell and engraved 0.4 mm on the one-color shell. Size and place are `WORDMARK_*` in `tools/make_top_shell.py`.
+- The 313 mark sits between the screen and the pads: an upright 313 (13 mm tall) over a thin box that is too
+  short for it, so the numerals break out of its top and bottom. Gray on the color shell, engraved 0.4 mm on the
+  one-color shell. Geometry is in `../mark-spec.md`; size and place are `MARK_*` in `tools/make_top_shell.py`.
 - No key names on the lid, and the knobs are numbered 1, 2, 3 from the left, the same as `box.knobs.one`, `.two` and
   `.three`. Code can give any knob or key a new job, so the lid doesn't name one.
 
@@ -163,7 +164,8 @@ python3 tools/render_top_shell.py               # renders/; needs Blender and a 
 
 `tools/p5_board.py` has every board position (from the P5 Gerbers, the placement file and the front silkscreen) and every
 part height (from datasheets), with where each came from. `tools/make_top_shell.py` has the shell's own sizes at the top.
-Needs Python with `manifold3d`, `trimesh`, `numpy`, `matplotlib`.
+Install the Python dependencies with `python3 -m pip install manifold3d trimesh numpy matplotlib networkx`.
+Bambu Studio is needed for `--slice`. The lid generator uses the DIN font described in the [enclosure notes](../README.md#fonts-macos-only).
 
 ![exploded](renders/exploded.jpg)
 ![top](renders/top_view.jpg)

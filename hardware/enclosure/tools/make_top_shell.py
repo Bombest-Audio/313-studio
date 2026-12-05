@@ -440,7 +440,7 @@ RING_EXTRA = 0.7  # highlight ring: how far it reaches past the outer edge of ea
 ENGRAVE = 0.4  # one-colour print: the highlight is engraved this deep instead
 COLORS = {  # part: (AMS lite slot, filament, approximate colour)
     # Two spools, in the same AMS lite slots as the PETG bottom shell with the back logo (2 black, 3 gray).
-    # Black case, pads and side keys; gray rings round every key, gray knob numbers, bars and wordmark.
+    # Black case, pads and side keys; gray rings round every key, gray knob numbers, bars and the 313 mark.
     "shell": (2, "Bambu PETG Basic Black", "#1B1B1B"),
     "pads": (2, "Bambu PETG Basic Black", "#1B1B1B"),
     "keys": (2, "Bambu PETG Basic Black", "#1B1B1B"),
@@ -448,33 +448,41 @@ COLORS = {  # part: (AMS lite slot, filament, approximate colour)
 }
 
 
-WORDMARK_C = (115.0, -88.9)  # between the screen window and the pad grid, on the box's centre line
-WORDMARK_CAP = 10.5  # "313" cap height
-WORDMARK_SUB = 3.2  # "BOX" cap height, letter-spaced, with rules out to the width of "313"
-WORDMARK_SLANT = 0.18  # forward lean (about 10 degrees)
+# The 313 mark (hardware/enclosure/mark-spec.md): upright 313 in a box too short for it, so the numerals
+# break out of the top and bottom. Sizes below are fractions of the cap height, as in the spec.
+MARK_C = (115.0, -89.5)  # between the screen window and the pad grid, on the box's centre line
+MARK_CAP = 13.0  # "313" cap height, mm
+MARK_TRACK = 0.40  # ink-to-ink space between digits
+MARK_BOX_H = 0.65  # box height (outside of the line): the digits stick out 0.175 above and below
+MARK_SIDE = 0.22  # ink to outside of the box line, left and right
+MARK_STROKE = 0.7  # box line, mm (0.054 x cap): wide enough to print
+MARK_GAP = 0.6  # line stops this far from each digit's convex hull, mm (0.046 x cap)
 
 
-def wordmark_cs():
-    """The 313 BOX wordmark: a big condensed 313 over a letter-spaced BOX flanked by two short rules."""
-    cx, cy = WORDMARK_C
-    top = text_cs("313", WORDMARK_CAP, cx, cy + 2.4)
-    (x0, _), (x1, _) = top.bounds()[:2], top.bounds()[2:]
-    y_sub = cy + 2.4 - WORDMARK_CAP / 2 - 1.6 - WORDMARK_SUB / 2
-    letters = [text_cs(ch, WORDMARK_SUB, 0, y_sub) for ch in "BOX"]
-    widths = [b.bounds()[2] - b.bounds()[0] for b in letters]
-    gap = 1.2
-    span = sum(widths) + 2 * gap
-    x = cx - span / 2
-    out = top
-    for b, w in zip(letters, widths):
-        out = out + b.translate((x + w / 2, 0))
-        x += w + gap
-    rule_w = (x1 - x0 - span) / 2 - 1.2  # rules fill the rest of 313's width
-    if rule_w > 1.0:
-        for sx in (x0, cx + span / 2 + 1.2):
-            out = out + rrect(rule_w, 0.7, 0.34, sx + rule_w / 2, y_sub)
-    # lean it forward about the wordmark's centre
-    return out.translate((-cx, -cy)).transform([[1, WORDMARK_SLANT, 0], [0, 1, 0]]).translate((cx, cy))
+def mark_cs():
+    """The 313 mark: three spaced digits over a thin box that is too short for them.
+
+    The box line is cut back from each digit's convex hull by MARK_GAP, so it never shows inside the
+    open side of a 3; pieces shorter than about 1.5 mm are dropped. What is left are the box's two
+    side edges and short pieces of its top and bottom edges in the spaces between the digits."""
+    cx, cy = MARK_C
+    digits = [text_cs(ch, MARK_CAP, 0, cy) for ch in "313"]
+    widths = [d.bounds()[2] - d.bounds()[0] for d in digits]
+    x = cx - (sum(widths) + 2 * MARK_TRACK * MARK_CAP) / 2
+    placed = []
+    for d, w in zip(digits, widths):
+        placed.append(d.translate((x + w / 2, 0)))
+        x += w + MARK_TRACK * MARK_CAP
+    ink = placed[0] + placed[1] + placed[2]
+    x0, _, x1, _ = ink.bounds()
+    bw = x1 - x0 + 2 * MARK_SIDE * MARK_CAP
+    bh = MARK_BOX_H * MARK_CAP
+    frame = rrect(bw, bh, 0.0, cx, cy) - rrect(bw - 2 * MARK_STROKE, bh - 2 * MARK_STROKE, 0.0, cx, cy)
+    frame = frame - off(placed[0].hull() + placed[1].hull() + placed[2].hull(), MARK_GAP)
+    for piece in frame.decompose():
+        if piece.area() > MARK_STROKE * 1.5:
+            ink = ink + piece
+    return ink
 
 
 def numbers_cs():
@@ -524,7 +532,7 @@ def color_parts():
     band = box(30, 200, -180, -30, LID_TOP - COLOR_DEPTH, LID_TOP + 1)
     # one cutter for both sides: the shell is the body minus it and the highlight is the body inside it
     # (subtracting the highlight itself again leaves knife-edge contacts at the pad corners)
-    cutter = prism(rings_cs() + numbers_cs() + shoulder_marks_cs() + wordmark_cs(), LID_TOP - COLOR_DEPTH, LID_TOP + 1)
+    cutter = prism(rings_cs() + numbers_cs() + shoulder_marks_cs() + mark_cs(), LID_TOP - COLOR_DEPTH, LID_TOP + 1)
     highlight = cutter ^ body
     pad_caps = [pad_cap(x, y) for x, y in B.PADS]
     key_caps = [face_cap(x, y) for x, y in B.FACE_KEYS.values()]
@@ -538,8 +546,8 @@ def color_parts():
 
 
 def one_color_shell():
-    """The same shell for a printer without an AMS: knob numbers and wordmark engraved; the grooves stay plain."""
-    body = shell_body() - shell_cuts() - prism(numbers_cs() + wordmark_cs(), LID_TOP - ENGRAVE, LID_TOP + 1)
+    """The same shell for a printer without an AMS: knob numbers and the 313 mark engraved; the grooves stay plain."""
+    body = shell_body() - shell_cuts() - prism(numbers_cs() + mark_cs(), LID_TOP - ENGRAVE, LID_TOP + 1)
     return union([body] + caps())
 
 
