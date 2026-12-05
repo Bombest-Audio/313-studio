@@ -140,8 +140,13 @@ describe('chords on the pretend box', () => {
 
 describe('the files the pretend box needs', () => {
   it('holds the engine, the simulator and the starter files, and no caches', () => {
-    const names = Object.keys(boxFiles(FIRMWARE));
+    const files = boxFiles(FIRMWARE);
+    const names = Object.keys(files);
     for (const name of ['sim/web.py', 'CIRCUITPY/lib/box/engine.py', 'CIRCUITPY/project.json', 'CIRCUITPY/my_box.py', 'CIRCUITPY/splash.bin']) expect(names).toContain(name);
+    const kit = JSON.stringify(JSON.parse(atob(files['CIRCUITPY/sounds/kit/kit.json'])));
+    const tables = [...new Set([...kit.matchAll(/"([\w.-]+\.wav)"/g)].map((m) => m[1]))];
+    expect(tables.length).toBeGreaterThan(5);
+    for (const table of tables) expect(names, table).toContain(`CIRCUITPY/sounds/kit/${table}`);   // else kit drums play a blip
     expect(names.some((n) => n.includes('__pycache__'))).toBe(false);
   });
   it('are precached with the app, but Pyodide is not', () => {
