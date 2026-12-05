@@ -12,6 +12,7 @@ import keypad
 import supervisor
 import synthio
 from . import audiobudget
+from .addonbudget import AddonBudget
 from . import loudness
 from . import pins as P
 from . import power
@@ -54,6 +55,8 @@ class Hardware:
     def __init__(self, log):
         self.log = log
         self.addons = {}
+        self._addon_order = []                # (name, add-on) in a fixed order, for addonbudget.py
+        self.addon_budget = AddonBudget(log)
         self.serial = self._read_serial()   # "313-007", or None on a box with no serial burned in
         self._knobs = [0.0, 0.0, 0.0]
         self._knob_state = [(None, None)] * 3     # (smoothed, shown) per knob, for mapping.steady
@@ -370,6 +373,7 @@ class Hardware:
             self.addons[name] = addonread.make(name, addr, self.log)
         if self.addons:
             self._bus = _Bus(self.i2c)
+            self._addon_order = list(self.addons.items())
             self.log("add-ons: " + ", ".join(self.addons))
 
     def _start_distance(self, addr):
@@ -383,15 +387,17 @@ class Hardware:
             return False
         return True
 
-    def _tick_addons(self, now):
-        """Give each add-on a team has read one short step (addonread.py). If the screen has the bus right now,
-        skip this time rather than wait for it.
+    def tick_addons(self, clock, next_step_at):
+        """Give the add-ons teams read their next short I2C steps, as many as fit before the next beat step
+        (addonbudget.py). The engine calls this after the steps that were due have played. clock(): the engine's ms.
+        next_step_at: when the next step plays, or None with no beat. If the screen has the bus, skip this pass.
         UNTESTED ON HARDWARE: no add-on has been plugged into a box yet."""
-        if not self.addons or not self.i2c.try_lock():
+        if not self._addon_order or not self.addon_budget.has_work(self._addon_order, clock()):
+            return
+        if not self.i2c.try_lock():
             return
         try:
-            for addon in self.addons.values():
-                addon.tick(now, self._bus)
+            self.addon_budget.run(self._addon_order, self._bus, clock, next_step_at)
         finally:
             self.i2c.unlock()
 
@@ -468,7 +474,6 @@ class Hardware:
                     self._colour = (r / total, gr / total, b / total)
             except OSError:
                 pass
-        self._tick_addons(now)
 
     # ---------- polling ----------
     def poll(self, now):
@@ -537,7 +542,7 @@ class Hardware:
 
 
 class _Bus:
-    """The I2C transfers addonread.py's drivers use. The caller (_tick_addons) holds the bus lock. A chip that does
+    """The I2C transfers addonread.py's drivers use. The caller (tick_addons) holds the bus lock. A chip that does
     not answer raises OSError, which the driver catches."""
 
     def __init__(self, i2c):

@@ -1,10 +1,11 @@
 # Small drivers for the plug-in sensors on the STEMMA QT port: box.addons["touch"], ["distance"], ["weather"],
 # ["gamepad"], ["heart"], ["nfc"]. Pure: the bytes to send and how to read the bytes that come back. The I2C bus
-# itself is hw.py's (Hardware._tick_addons hands each driver a small bus object), so this file runs on CPython.
+# itself is hw.py's (Hardware.tick_addons hands each driver a small bus object), so this file runs on CPython.
 #
 # How a read works: a team's call (touched(), mm(), ...) never touches the bus. It returns the last value and marks
-# the add-on as wanted. hw.py then gives each wanted add-on one tick per sensor tick (20 ms), and a tick does at most three
-# short I2C transfers, with no software wait loops. A chip that needs setting up gets one
+# the add-on as wanted. After the beat steps that are due have played, the engine has hw.py give wanted add-ons a tick
+# each, as many as fit before the next beat step (addonbudget.py). A tick does at most three short I2C transfers,
+# with no software wait loops, and comes no sooner than the add-on's INTERVAL. A chip that needs setting up gets one
 # setup write per tick first. Until the first reading arrives, a read gives None (or an empty list).
 # If the chip stops answering, the value goes back to None, one line is logged, and setup starts again a second
 # later. Reconnecting the distance sensor requires pressing Run to repeat calibration.
@@ -38,6 +39,10 @@ class Addon:
         self._setup = 0
         self._next = 0
         self._told = False
+
+    def ready(self, now):
+        """True if a tick now would use the bus: a team has read it and its next step is due."""
+        return self.wanted and now >= self._next
 
     def tick(self, now, bus):
         """One short step: a setup write, or a read. Never raises: a fault here would stop the whole box."""
