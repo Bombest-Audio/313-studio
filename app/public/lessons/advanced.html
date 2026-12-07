@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Advanced audio | 313 Box Lab</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;600&family=Public+Sans:wght@400;600&family=JetBrains+Mono:wght@400;600&display=swap">
+<link rel="stylesheet" href="lesson.css">
+</head>
+<body>
+<div class="wrap">
+  <nav class="topnav" id="topnav" aria-label="Lessons"></nav>
+  <header>
+    <div class="eyebrow">Optional advanced audio · 25 minutes</div>
+    <h1>From pad to speaker</h1>
+    <p class="lede">For sound leads, tech leads, and anyone who wants to know why a beat can pop. Find the flat spot, then watch the wave jump as the sound returns.</p>
+    <p class="note">Check with your team before joining. Bring back one idea that makes your demo easier to play or test.</p>
+  </header>
+
+  <section class="stage" aria-label="A wave with a pop in it, then fixed">
+    <canvas id="cv" role="img" aria-label="A sound wave scrolls past. With the fix off, it sticks and jumps now and then. With the fix on, it runs smooth."></canvas>
+    <div class="row" style="padding:8px 4px 2px">
+      <button id="fix" class="primary" type="button">Turn the fix on</button>
+      <span class="note" id="state">The fix is off: watch for the flat spots, then the jump. That jump is the pop.</span>
+    </div>
+  </section>
+
+  <section>
+    <h2>The 25-minute session</h2>
+    <ol>
+      <li><b>3 min.</b> Watch the wave above. Find the flat spot and the jump back to sound.</li>
+      <li><b>6 min.</b> Open <a href="path.html">From Python to the speaker</a>. Play the kick with Pitch drop at 2, then at 0. Listen to what changes at the start.</li>
+      <li><b>7 min.</b> Open <a href="pops.html">Why the beat popped</a>. Turn off repeats. Fire the 27 ms cleanup several times at 23 ms, then at 46 ms. Compare the pop counts.</li>
+      <li><b>6 min.</b> Open <a href="timing.html">On the beat</a>. Compare 23 ms and 46 ms. Which sounds steadier? Use the pop test to explain why a live box might use the larger block.</li>
+      <li><b>3 min.</b> Tell a partner which setting you would keep, what you observed, and what you would test next.</li>
+    </ol>
+  </section>
+
+  <section>
+    <h2>Audio lessons and extra practice</h2>
+    <div class="cards">
+      <a class="card" href="path.html"><span class="k">1 · the whole trip</span><h3>From Python to the speaker</h3><p>Follow one pad hit through seven stops. Then change the kick drum's recipe and hear it.</p></a>
+      <a class="card" href="pops.html"><span class="k">2 · a real bug</span><h3>Why the beat popped</h3><p>Two blocks of sound, one busy processor. Watch the sound run dry in slow motion.</p></a>
+      <a class="card" href="memory.html"><span class="k">3 · memory</span><h3>Taking out the trash</h3><p>Why Python stops everything to clean up, and what decides how long and how often.</p></a>
+      <a class="card" href="shorter-cleanup.html"><span class="k">4 · firmware</span><h3>A shorter cleanup</h3><p>Two ways to make the cleanup shorter, measured on the real box. Then see why a short test is not proof.</p></a>
+      <a class="card" href="timing.html"><span class="k">5 · a trade-off</span><h3>On the beat</h3><p>The fix for the pops made the beat loose. See why, hear it, and find the balance.</p></a>
+      <a class="card" href="four-ways.html"><span class="k">6 · hardware</span><h3>Four ways to make sound</h3><p>From one pin switching on and off to a real sound chip. Listen to each.</p></a>
+      <a class="card" href="detective.html"><span class="k">7 · how to debug</span><h3>How we found it</h3><p>Six steps, two wrong guesses, and the habits that found the answer.</p></a>
+      <a class="card" href="make-it-yours.html"><span class="k">8 · your turn</span><h3>Make it yours with AI</h3><p>How to work with an AI helper, and twenty things to build with it.</p></a>
+    </div>
+  </section>
+
+  <section class="cols">
+    <div>
+      <h2>Three layers, one box</h2>
+      <div class="scroll"><table>
+        <tr><th>Layer</th><th>What it is</th><th>Can you change it?</th></tr>
+        <tr><td>Hardware</td><td>The chips, pads, knobs, screen and speaker.</td><td>Add-ons plug in. The board itself is fixed.</td></tr>
+        <tr><td>Firmware</td><td>The program built into the box: the Python engine, and the fast parts written in C.</td><td>The Python part, yes. The C part needs special tools.</td></tr>
+        <tr><td>Your code</td><td><code>my_box.py</code>: what makes your team's box different.</td><td>Yes. That is the point.</td></tr>
+      </table></div>
+    </div>
+    <div>
+      <h2>How to use these</h2>
+      <ol>
+        <li>Each lesson has something that moves. Press the buttons before you read.</li>
+        <li>Each one ends with "Try this". Do those with a teammate and argue about the answers.</li>
+        <li>Stuck on a piece of code? Select it on the Code page and press "Explain the selected lines". Then check the answer against the lesson.</li>
+      </ol>
+    </div>
+  </section>
+  <nav class="pager" id="pager" aria-label="Previous and next lesson"></nav>
+</div>
+<script src="lesson.js"></script>
+<script>
+if (typeof document !== 'undefined') (function () {
+  var el = Lab.el, fixed = false, t = 0, stall = null, nextStall = 600, hist = [];
+  // a wave that sticks now and then when the fix is off: sample(t) remembers flat spots so the scroll stays true
+  function value(x) { return 0.55 * Math.sin(x / 26) + 0.3 * Math.sin(x / 9.5); }
+  Lab.stage(el('cv'), {
+    prewarm: 220,
+    height: function () { return 150; },
+    draw: function (ctx, W, H, C, dt) {
+      var step = dt * 1000;
+      t += step;
+      if (!fixed && !stall && t > nextStall) stall = { until: t + 90 + Math.random() * 60, v: value(t) };
+      var v = stall ? stall.v : value(t), pop = false;
+      if (stall && t > stall.until) { stall = null; nextStall = t + 500 + Math.random() * 900; pop = true; }
+      if (step) hist.push({ v: v, flat: !!stall, pop: pop });
+      while (hist.length > W / 2) hist.shift();
+      var mid = H / 2, amp = H * 0.4;
+      ctx.strokeStyle = C.line; ctx.beginPath(); ctx.moveTo(0, mid); ctx.lineTo(W, mid); ctx.stroke();
+      for (var i = 1; i < hist.length; i++) {
+        var x0 = W - (hist.length - i + 1) * 2, x1 = x0 + 2;
+        ctx.strokeStyle = hist[i].flat ? C.red : C.teal; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(x0, mid - amp * hist[i - 1].v); ctx.lineTo(x1, mid - amp * hist[i].v); ctx.stroke();
+        if (hist[i].pop) Lab.text(ctx, 'pop', x1 + 4, 14, C.red, Lab.F.label);
+      }
+    }
+  });
+  el('fix').addEventListener('click', function () {
+    fixed = !fixed; stall = null;
+    this.textContent = fixed ? 'Turn the fix off' : 'Turn the fix on';
+    el('state').textContent = fixed ? 'With the fix on, this model keeps the wave moving.' : 'The fix is off: watch for the flat spots, then the jump. That jump is the pop.';
+  });
+})();
+</script>
+</body>
+</html>

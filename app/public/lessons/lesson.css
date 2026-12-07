@@ -62,7 +62,7 @@ input[type=range] { width: 100%; min-height: 44px; accent-color: var(--amber); }
 .num { font-family: var(--mono); font-variant-numeric: tabular-nums; color: var(--fg); }
 .big { font-family: var(--mono); font-variant-numeric: tabular-nums; font-size: 15px; }
 .big b { color: var(--red); font-size: 22px; }
-.cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 26px 34px; }
+.cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr)); gap: 26px 34px; }
 ol, ul { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 8px; max-width: 62ch; }
 table { border-collapse: collapse; width: 100%; font-size: 15px; }
 td, th { padding: 7px 8px 7px 0; border-bottom: 1px solid var(--line); vertical-align: top; text-align: left; }

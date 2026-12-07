@@ -1,16 +1,55 @@
 // The lessons in app/public/lessons are plain pages with no build step, so nothing else checks them. These tests keep
 // the list of lessons, the files and the writing rules (CLAUDE.md) in step.
 import { readFileSync } from 'node:fs';
+import { runInNewContext } from 'node:vm';
 import { describe, expect, it } from 'vitest';
 
 const read = (name: string) => new TextDecoder().decode(readFileSync(new URL(`../public/lessons/${name}`, import.meta.url)));
 const kit = read('lesson.js');
-const pages = [...kit.matchAll(/\['([a-z-]+\.html)', '([^']+)'\]/g)].map((m) => m[1]);
+const team = ['team-kickoff.html', 'team-idea.html', 'team-sound.html', 'team-beat.html', 'team-code.html', 'team-demo.html'];
+const advanced = ['advanced.html', 'path.html', 'pops.html', 'memory.html', 'shorter-cleanup.html', 'timing.html',
+  'four-ways.html', 'detective.html', 'make-it-yours.html'];
+const pages = ['index.html', ...team, ...advanced];
+
+function renderNav(page: string) {
+  const top = { innerHTML: '' };
+  const pager = { innerHTML: '' };
+  const document = {
+    addEventListener: (_event: string, callback: () => void) => callback(),
+    getElementById: (id: string) => id === 'topnav' ? top : pager,
+  };
+  const lab = runInNewContext(kit + '\nLab', { location: { pathname: '/lessons/' + page }, document });
+  return { lab, top: top.innerHTML, pager: pager.innerHTML };
+}
 
 describe('lessons', () => {
-  it('lists the nine pages', () => {
-    expect(pages).toEqual(['index.html', 'path.html', 'pops.html', 'memory.html', 'shorter-cleanup.html', 'timing.html', 'four-ways.html',
-      'detective.html', 'make-it-yours.html']);
+  it('lists the hub and every page in the two tracks', () => {
+    const { lab } = renderNav('index.html');
+    expect(lab.LESSONS.map(([name]: [string, string]) => name)).toEqual(pages);
+  });
+
+  it('lets everyone finish the team track without opening advanced audio', () => {
+    const hub = read('index.html');
+    const everyone = hub.match(/<section aria-labelledby="everyone">([\s\S]*?)<\/section>/)?.[1] ?? '';
+    expect([...everyone.matchAll(/href="([^"]+)"/g)].map((match) => match[1])).toEqual(team);
+    let current = team[0];
+    for (const name of team) {
+      expect(current).toBe(name);
+      const { pager } = renderNav(name);
+      expect(pager).not.toContain('advanced.html');
+      current = pager.match(/href="([^"]+)">Next:/)?.[1] ?? '';
+    }
+    expect(current).toBe('');
+    expect(renderNav('path.html').pager).toContain('href="advanced.html"');
+    expect(renderNav('path.html').pager).toContain('href="pops.html"');
+  });
+
+  it.each([
+    ['team-kickoff.html', 10], ['team-idea.html', 25], ['team-sound.html', 25],
+    ['team-beat.html', 20], ['team-code.html', 20], ['team-demo.html', 25], ['advanced.html', 25],
+  ] as const)('%s allocates %i minutes to guided exercises', (name, budget) => {
+    const minutes = [...read(name).matchAll(/<li><b>(\d+) min\.<\/b>/g)].map((match) => Number(match[1]));
+    expect(minutes.reduce((sum, value) => sum + value, 0)).toBe(budget);
   });
 
   it.each(pages)('%s exists, has a title, the shared look and the nav', (name) => {
@@ -29,7 +68,7 @@ describe('lessons', () => {
     expect(text).not.toMatch(/Bombest|Raspberry|Adafruit|Waveshare|Anthropic|Google|OpenAI|Gemini|Claude|ChatGPT/i);   // no company or product names
   });
 
-  it.each(pages)('%s: the script loads and its model runs without a page', (name) => {
+  it.each(advanced)('%s: the script loads and its model runs without a page', (name) => {
     // Each page keeps its model apart from its page code, which is skipped when there is no document.
     const scripts = [...read(name).matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
     expect(scripts.length).toBe(1);
@@ -58,7 +97,8 @@ describe('lessons', () => {
     const link = menu?.match(/<a\b[^>]*href="\/lessons\/index\.html"[^>]*>/)?.[0];
     expect(link).toContain('target="_blank"');
     expect(link).toMatch(/\brel="[^"]*\bnoopener\b/);
-    expect(pages).toContain('index.html');
+    const connect = readFileSync(new URL('../src/ui/Connect.tsx', import.meta.url), 'utf8');
+    expect(connect).toContain('href="/lessons/index.html" target="_blank" rel="noopener"');
   });
 
   it('every idea on the menu starts from an ask the helper can take', () => {

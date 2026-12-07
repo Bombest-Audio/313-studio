@@ -21,13 +21,15 @@ theme M.I.C.: Music Impact Community) build a music product for a community they
 
 ## Missions (the app walks teams through these)
 
+See the [lesson plan](lessons.md) for the all-team track, the order of the two technical workshops, and the optional audio lab.
+
 | # | Mission | Done when | Day block |
 | --- | --- | --- | --- |
-| 1 | Plug in and play | All 16 pads seen over the live link | 11:00 workshop 1 |
-| 2 | Your sound | A pad holds a team-made sound, saved to the box | Workshop 1 |
-| 3 | Your beat | A pattern with 8+ steps plays on the box | Workshop 2 |
-| 4 | Make it move | A knob and a sensor change a sound | Workshop 2 |
-| 5 | Build with AI | Their hook runs; AI log has an entry | Workshop 3 |
+| 1 | Plug in and play | All 16 pads seen over the live link | Hardware workshop: connect and sound |
+| 2 | Your sound | A pad holds a team-made sound, saved to the box | Hardware workshop: connect and sound |
+| 3 | Your beat | A pattern with 8+ steps plays on the box | Hardware workshop: beat and moves |
+| 4 | Make it move | A knob and a sensor change a sound | Hardware workshop: beat and moves |
+| 5 | Build with AI | Their hook runs; AI log has an entry | Hardware workshop: code |
 | 6 | Your product | Community card filled in (who it's for, one person, what they need) and a starting point clicked, even the beat machine | 2:00 sprint |
 | 7 | Brand and pitch | Brand name + pixel logo on boot screen, demo lock, three pitch lines, saved to the box | 5:30 freeze |
 

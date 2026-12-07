@@ -1,8 +1,17 @@
 // Shared helpers for the 313 Box lessons: the list of lessons, a canvas stage that redraws every frame, and a way
 // to play a sound the page worked out. No libraries. Each lesson page adds its own model and drawing.
 var Lab = (function () {
-  var LESSONS = [
-    ['index.html', 'Start here'],
+  var HOME = ['index.html', '313 Box Lab'];
+  var TEAM = [
+    ['team-kickoff.html', 'Pick your roles'],
+    ['team-idea.html', 'Turn an idea into a test'],
+    ['team-sound.html', 'Connect and make a sound'],
+    ['team-beat.html', 'Make a beat and a move'],
+    ['team-code.html', 'Try one change in code'],
+    ['team-demo.html', 'Build, rehearse, and pitch']
+  ];
+  var ADVANCED = [
+    ['advanced.html', 'Optional advanced audio'],
     ['path.html', 'Python to speaker'],
     ['pops.html', 'Why it popped'],
     ['memory.html', 'Taking out the trash'],
@@ -31,18 +40,23 @@ var Lab = (function () {
 
   // The row of links at the top and the previous / next links at the bottom.
   function nav() {
-    var page = here(), at = 0, top = document.getElementById('topnav'), pager = document.getElementById('pager');
-    LESSONS.forEach(function (l, i) { if (l[0] === page) at = i; });
+    var page = here(), top = document.getElementById('topnav'), pager = document.getElementById('pager');
+    var inAdvanced = ADVANCED.some(function (lesson) { return lesson[0] === page; });
+    var track = inAdvanced ? ADVANCED : TEAM;
+    var at = track.findIndex(function (lesson) { return lesson[0] === page; });
     if (top) {
-      top.innerHTML = LESSONS.map(function (l, i) {
-        return '<a href="' + l[0] + '"' + (i === 0 ? ' class="home"' : '') + (i === at ? ' aria-current="page"' : '') + '>' +
-          (i === 0 ? '313 Box Lab' : l[1]) + '</a>';
+      var links = [HOME, ['index.html#everyone', 'Everyone'], ADVANCED[0]];
+      if (at >= 0 && track[at] !== ADVANCED[0]) links.push(track[at]);
+      top.innerHTML = links.map(function (lesson, i) {
+        return '<a href="' + lesson[0] + '"' + (i === 0 ? ' class="home"' : '') +
+          (lesson[0] === page ? ' aria-current="page"' : '') + '>' + lesson[1] + '</a>';
       }).join('');
     }
-    if (pager) {
-      var prev = LESSONS[at - 1], next = LESSONS[at + 1];
-      pager.innerHTML = (prev ? '<a href="' + prev[0] + '">Back: ' + prev[1] + '</a>' : '<span></span>') +
-        (next ? '<a href="' + next[0] + '">Next: ' + next[1] + '</a>' : '<span></span>');
+    if (pager && at >= 0) {
+      var prev = track[at - 1], next = track[at + 1];
+      pager.innerHTML = (prev ? '<a href="' + prev[0] + '">Back: ' + prev[1] + '</a>' :
+        '<a href="index.html">Back to the lesson plan</a>') +
+        (next ? '<a href="' + next[0] + '">Next: ' + next[1] + '</a>' : '');
     }
   }
 
@@ -143,6 +157,6 @@ var Lab = (function () {
   }
 
   document.addEventListener('DOMContentLoaded', nav);
-  return { LESSONS: LESSONS, C: C, F: F, colors: colors, stage: stage, playButton: playButton, rr: rr, text: text, box: box,
+  return { LESSONS: [HOME].concat(TEAM, ADVANCED), C: C, F: F, colors: colors, stage: stage, playButton: playButton, rr: rr, text: text, box: box,
            play: play, fade: fade, tick: tick, copy: copy, el: function (id) { return document.getElementById(id); } };
 })();
