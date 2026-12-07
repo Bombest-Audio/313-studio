@@ -123,6 +123,8 @@ try {
   await page.locator('.shell').waitFor({ timeout: 60_000 });
   console.log(`virtual box ready in ${((Date.now() - t) / 1000).toFixed(1)} s`);
   await page.waitForTimeout(3500);
+  // The engine says so when a kit table is missing from the build (scripts/pretendBox.ts): no team should see that.
+  check(!(await heard()).some((m) => /blip|mentor/i.test(m.log ?? '')), 'the virtual box loaded the drum kit: no "short blip" message');
 
   for (let n = 1; n <= 16; n++) await pad(n);
   await ticked(1);
