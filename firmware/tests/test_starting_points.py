@@ -279,8 +279,8 @@ class AddonModTest(unittest.TestCase):
         tap(box, 15)
         self.assertEqual(shown(box), "WEATHER")
 
-    def test_promises_no_readings(self):
-        self.assertIn("needs its driver", read("addon_mod.py"))
+    def test_points_teams_to_sensor_read_examples(self):
+        self.assertIn("See Add-ons in 313 Studio", read("addon_mod.py"))
 
 
 class MidiControllerTest(unittest.TestCase):

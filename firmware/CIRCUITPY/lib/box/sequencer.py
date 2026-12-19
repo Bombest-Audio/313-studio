@@ -80,7 +80,7 @@ class Beat:
 
     @property
     def next_at(self):
-        """When the next step is due (ms), or None while stopped."""
+        """When the next step is due (ms), or None if stopped or just started without a timestamp."""
         return self._next_at if self.playing else None
 
     # transport

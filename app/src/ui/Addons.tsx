@@ -1,12 +1,14 @@
 import { ShowCode } from './ShowCode';
 
-/** Plug-in sensors the box can find on its STEMMA QT port. Names match box.addons in docs/box-api.md. */
-export const ADDONS: [string, string, string][] = [
-  ['touch', 'Touch pads', 'Sense a finger on a metal pad.'],
-  ['distance', 'Distance sensor', 'How far away something is.'],
-  ['weather', 'Weather sensor', 'Temperature and humidity.'],
-  ['nfc', 'NFC reader', 'Read a tag or card.'],
-  ['gamepad', 'Gamepad', 'Buttons and a stick.'],
+/** Plug-in sensors the box can find on its STEMMA QT port, and the read each one has. Names and reads match
+ * box.addons in docs/box-api.md (firmware/CIRCUITPY/lib/box/addonread.py). Untested on real sensors so far. */
+export const ADDONS: [string, string, string, string][] = [
+  ['touch', 'Touch pads', 'Sense a finger on a metal pad.', 'touched()   # e.g. [0, 3]'],
+  ['distance', 'Distance sensor', 'How far away something is.', 'mm()   # None if nothing is near'],
+  ['weather', 'Weather sensor', 'Temperature and humidity.', 'temp_c()   # also .humidity()'],
+  ['nfc', 'NFC reader', 'Read the id of a tag or card.', 'tag()   # None if no card'],
+  ['gamepad', 'Gamepad', 'Buttons and a stick.', 'buttons()   # also .stick()'],
+  ['heart', 'Pulse sensor', 'Light through your finger rises and falls with each beat.', 'ir()'],
 ];
 
 /** The box finds plugged-in sensors by itself; this page shows which. */
@@ -14,10 +16,10 @@ export function Addons(props: { plugged: string[]; connected: boolean }) {
   return (
     <>
       <h1>Add-ons</h1>
-      <p class="hint">Plug a sensor into the box. It shows up here by itself.</p>
+      <p class="hint">Plug a sensor into the box, then press Run to detect it.</p>
       {!props.connected && <p class="hint" role="status">Connect a box to see which add-ons are plugged in.</p>}
       <div class="grid2">
-        {ADDONS.map(([id, title, text]) => {
+        {ADDONS.map(([id, title, text, read]) => {
           const on = props.plugged.includes(id);
           return (
             <div class="card" key={id}>
@@ -27,12 +29,12 @@ export function Addons(props: { plugged: string[]; connected: boolean }) {
                 <span class={'pill ' + (on ? 'ok' : 'off')}>{on ? 'Plugged in' : 'Not found'}</span>
               </div>
               <span class="hint">{text}</span>
-              <pre class="code">{`if "${id}" in box.addons:\n    sensor = box.addons["${id}"]`}</pre>
+              <pre class="code">{`if "${id}" in box.addons:\n    value = box.addons["${id}"].${read}`}</pre>
             </div>
           );
         })}
       </div>
-      <ShowCode lines={['box.addons["touch"]   # only there if it is plugged in']} />
+      <ShowCode lines={['box.addons["touch"].touched()   # only there if detected at startup', '# None (or []) until the sensor has measured once']} />
     </>
   );
 }

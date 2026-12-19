@@ -12,6 +12,7 @@ import keypad
 import supervisor
 import synthio
 from . import audiobudget
+from .addonbudget import AddonBudget
 from . import loudness
 from . import pins as P
 from . import power
@@ -54,6 +55,8 @@ class Hardware:
     def __init__(self, log):
         self.log = log
         self.addons = {}
+        self._addon_order = []                # (name, add-on) in a fixed order, for addonbudget.py
+        self.addon_budget = AddonBudget(log)
         self.serial = self._read_serial()   # "313-007", or None on a box with no serial burned in
         self._knobs = [0.0, 0.0, 0.0]
         self._knob_state = [(None, None)] * 3     # (smoothed, shown) per knob, for mapping.steady
@@ -360,11 +363,43 @@ class Hardware:
             self.gesture.enable_color = True
         except Exception as e:  # noqa: BLE001
             self.log("gesture sensor missing: %s" % e)
-        for name, addr in P.I2C_ADDONS.items():
-            if addr in found:
-                self.addons[ADDON_NAMES.get(name, name.lower())] = addr   # a team's code opens the driver
+        for chip, addr in P.I2C_ADDONS.items():
+            if addr not in found:
+                continue
+            name = ADDON_NAMES.get(chip, chip.lower())
+            if name == "distance" and not self._start_distance(addr):
+                continue
+            from . import addonread
+            self.addons[name] = addonread.make(name, addr, self.log)
         if self.addons:
+            self._bus = _Bus(self.i2c)
+            self._addon_order = list(self.addons.items())
             self.log("add-ons: " + ", ".join(self.addons))
+
+    def _start_distance(self, addr):
+        # Calibrate during boot. Once the engine starts, poll the ready bit without waiting.
+        try:
+            from adafruit_vl53l0x import VL53L0X
+            sensor = VL53L0X(self.i2c, address=addr, io_timeout_s=0.1)
+            sensor.start_continuous()
+        except (ImportError, OSError, RuntimeError, ValueError) as e:
+            self.log("distance add-on could not start (%s); check the library and press Run" % e)
+            return False
+        return True
+
+    def tick_addons(self, clock, next_step_at):
+        """Give the add-ons teams read their next short I2C steps, as many as fit before the next beat step
+        (addonbudget.py). The engine calls this after the steps that were due have played. clock(): the engine's ms.
+        next_step_at: when the next step plays, or None with no beat. If the screen has the bus, skip this pass.
+        UNTESTED ON HARDWARE: no add-on has been plugged into a box yet."""
+        if not self._addon_order or not self.addon_budget.has_work(self._addon_order, clock()):
+            return
+        if not self.i2c.try_lock():
+            return
+        try:
+            self.addon_budget.run(self._addon_order, self._bus, clock, next_step_at)
+        finally:
+            self.i2c.unlock()
 
     def _read_serial(self):
         """The serial in the chip's one-time memory. CircuitPython 10.3.2's memorymap lets this address through only
@@ -504,3 +539,25 @@ class Hardware:
         data = bytes([status | ((channel - 1) & 0x0F), a & 0x7F, b & 0x7F])
         if not wrote_all(self._midi_out.write(data), len(data)):       # write() returns a count, it does not raise
             raise OSError("the computer is not taking MIDI")
+
+
+class _Bus:
+    """The I2C transfers addonread.py's drivers use. The caller (tick_addons) holds the bus lock. A chip that does
+    not answer raises OSError, which the driver catches."""
+
+    def __init__(self, i2c):
+        self.i2c = i2c
+
+    def write(self, addr, data):
+        self.i2c.writeto(addr, data)
+
+    def read(self, addr, n):
+        buf = bytearray(n)
+        self.i2c.readfrom_into(addr, buf)
+        return buf
+
+    def write_read(self, addr, data, n):
+        """Write a register number, then read n bytes from there (a repeated start, no stop in between)."""
+        buf = bytearray(n)
+        self.i2c.writeto_then_readfrom(addr, data, buf)
+        return buf
