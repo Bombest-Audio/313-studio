@@ -250,6 +250,17 @@ describe('a cut-off reply is never offered as code', () => {
     expect(findBlock('no code here')).toEqual({ code: null, cutOff: false });
   });
 
+  // A team that pastes the box API into any AI chat gets answers in its own style. ```py was refused as "no Python code
+  // block", and ```python my_box.py read as a fence that never closed, so the page said the answer was cut off.
+  it('takes a block tagged py or python3, or one that names its file', () => {
+    const code = 'import box\n\n@box.on_shake\ndef s():\n    box.beat.stop()\n';
+    for (const open of ['```py', '```Py', '```python3', '```python my_box.py', '```python:my_box.py', '```python title="my_box.py"']) {
+      expect(findBlock(`Here you go.\n${open}\n${code}\`\`\`\nDone.`)).toEqual({ code, cutOff: false });
+    }
+    expect(extractBlock('```jsonc\n{"sound": "kick"}\n```', 'json')).toBe('{"sound": "kick"}\n');
+    expect(findBlock('```js\nlet a = 1\n```')).toEqual({ code: null, cutOff: false });   // another language is still not python
+  });
+
   it('gives the sound reader nothing from a cut-off JSON block', () => {
     const r = parseRecipe('```json\n{"wave":"sine","pitch":60,"decay_');
     expect(r.ok).toBe(false);

@@ -107,6 +107,34 @@ class BeatValues(BoxCase):
         box.beat.swing = -1
         self.assertEqual(box.beat.swing, 0)
 
+    def test_a_pattern_edit_with_a_sound_that_is_not_there_is_refused(self):
+        """Gemini writes "hihat" for the starter's hat_closed. Stored, it sat in the pattern and was never heard."""
+        before = dict(box.beat.pattern())
+        for edit in (lambda: box.beat.set_step("hihat", 2, True), lambda: box.beat.toggle("hihat", 2),
+                     lambda: box.beat.set_step(0, 2, True)):
+            with self.assertRaises(KeyError) as caught:
+                edit()
+            self.assertIn("no sound called", str(caught.exception))
+            self.assertIn("hat_closed", str(caught.exception))
+        self.assertEqual(box.beat.pattern(), before)
+        box.beat.set_step("hat_closed", 3, True)
+        self.assertTrue(box.beat.is_on("hat_closed", 3))
+
+    def test_a_step_outside_0_to_15_is_refused_with_its_range(self):
+        before = dict(box.beat.pattern())
+        for step in (16, -1, 2.5, "4"):
+            with self.subTest(step=step):
+                with self.assertRaises(ValueError) as caught:
+                    box.beat.set_step("kick", step, True)
+                self.assertIn("0 to 15", str(caught.exception))
+                with self.assertRaises(ValueError):
+                    box.beat.toggle("kick", step)
+        with self.assertRaises(ValueError):
+            box.beat.sounds_at(16)
+        self.assertEqual(box.beat.pattern(), before)
+        self.assertEqual(box.beat.sounds_at(-1), [])          # box.beat.step just after PLAY
+        self.assertFalse(box.beat.is_on("kick", -1))
+
     def test_a_beat_with_bad_swing_asked_for_still_plays(self):
         try:
             box.beat.swing = "lots"
@@ -115,6 +143,25 @@ class BeatValues(BoxCase):
         self.key("PLAY")
         self.box.run(0.6)
         self.assertGreater(box.beat.step, 0)
+
+
+class MidiValues(BoxCase):
+    def test_a_value_past_127_is_pulled_into_range_not_wrapped_to_0(self):
+        """box.midi.cc(1, box.motion.tilt_x() * 64 + 64) gives 128 at full tilt. Wrapped, that sent 0: the
+        controller jumped to the bottom at the top of the move."""
+        box.midi.cc(1, 128)
+        box.midi.note_on(200, 300)
+        box.midi.cc(7, -5)
+        box.midi.note_on(60, 127.9)
+        self.assertEqual([m[1:3] for m in self.hw.midi], [(1, 127), (127, 127), (7, 0), (60, 127)])
+
+    def test_a_value_that_is_not_a_number_is_refused(self):
+        for bad in ("C4", None, True, float("nan")):
+            with self.subTest(bad=bad):
+                with self.assertRaises(TypeError) as caught:
+                    box.midi.note_on(bad)
+                self.assertIn("needs a number", str(caught.exception))
+        self.assertEqual(self.hw.midi, [])
 
 
 class ScreenText(BoxCase):

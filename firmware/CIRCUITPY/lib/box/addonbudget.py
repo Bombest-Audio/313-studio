@@ -1,4 +1,4 @@
-"""Which plug-in add-ons get their next short I2C step on this pass of the loop, so that no beat step is late.
+"""Schedule short add-on I2C steps between beat deadlines.
 Pure logic, tested on CPython (firmware/tests/test_addonbudget.py).
 
 An add-on step (addonread.Addon.tick) is up to three I2C transfers. At 400 kHz each is well under a millisecond when
@@ -8,8 +8,8 @@ or a slow chip is slower. So the engine asks for add-on steps after the steps of
 
 - An add-on steps only if the time it is expected to take, plus GUARD_MS, ends before the next beat step. The
   expected time is the longest it took lately: a longer step replaces it, a shorter one brings it down halfway.
-- One pass spends at most PASS_MS on add-ons, so a pad or key pressed meanwhile waits no longer than that. The
-  rest wait for the next pass. The first step of a pass may go over PASS_MS (it still has to fit before the beat).
+- After the first step, the plan defers further work when its estimated total would exceed PASS_MS. Each
+  blocking transfer can take longer than estimated. The first step also requires enough time before the beat.
 - A pass starts with the first add-on the last pass left waiting, so a slow add-on is not passed over forever:
   right after a beat step the whole gap is free, and it goes first.
 - An add-on that has found no room for FORGET_MS halves its expected time and tries again. One slow step (a chip
@@ -20,7 +20,7 @@ The clock counts whole ms, so a step that read 0 ms is counted as MIN_COST_MS.
 """
 
 GUARD_MS = 3          # leave this much before the next beat step (the same as engine.SCREEN_GAP_MS)
-PASS_MS = 4           # the most one pass spends on add-ons after its first step
+PASS_MS = 4           # estimated pass budget after its first step
 FIRST_GUESS_MS = 2    # expected time of an add-on not measured yet
 MIN_COST_MS = 1
 FORGET_MS = 2000      # no room for this long: halve the expected time

@@ -6,7 +6,7 @@ import { ShowCode } from './ShowCode';
 export function Pads(props: {
   project: Project;
   onChange: (path: string, value: unknown) => void;
-  onPlay: (name: string) => void;
+  onPlay: (name: string, where?: 'box' | 'here') => void;
 }) {
   const [sel, setSel] = useState(0);
   const names = Object.keys(props.project.sounds);
@@ -37,7 +37,7 @@ export function Pads(props: {
               </button>
             ))}
           </div>
-          <button class="btn" disabled={!current} onClick={() => current && props.onPlay(current)}>Hear it</button>
+          <button class="btn" disabled={!current} onClick={() => current && props.onPlay(current, 'here')}>Hear it</button>
         </div>
       </div>
       <ShowCode lines={[`box.pads.assign(${sel}, ${current ? `"${current}"` : 'None'})`]} />

@@ -1,0 +1,20 @@
+{
+  "boards": [
+    {
+      "board": "raspberry_pi_pico2_w",
+      "label": "Pico 2 W",
+      "file": "313box-5380009b9fd0-cp10.3.2-raspberry_pi_pico2_w-full.uf2",
+      "sha256": "7280f932d24ba6f9a72c30c27df6c9f379f01cb5b7555dee61fb519ca7d201bf",
+      "bytes": 3248128,
+      "commit": "5380009b9fd00dba84d5fe70620fbb3f5761fe33"
+    },
+    {
+      "board": "waveshare_rp2350_plus",
+      "label": "Pico 2 (or RP2350-Plus)",
+      "file": "313box-5380009b9fd0-cp10.3.2-waveshare_rp2350_plus-full.uf2",
+      "sha256": "0a3dbeea15aeb7e5445970f5ea86f4b172a2ff443cc8f1d024175a46d5d4f88a",
+      "bytes": 2402816,
+      "commit": "5380009b9fd00dba84d5fe70620fbb3f5761fe33"
+    }
+  ]
+}

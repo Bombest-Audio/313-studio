@@ -92,6 +92,7 @@ class Engine:
         self.beat.load(self.project["beat"])
         self.beat.stop()                   # a restart always begins stopped (matters on a computer, where box.beat lives on)
         self.beat.on_change = self._beat_changed
+        self.beat.known = self._sound_names
         self.controls = Controls()
         self.soft_shoulders = SoftShoulders(self._has_shoulders(), self._shoulders_fitted)
         self.controls.locked = self.project["demo_lock"]
@@ -693,7 +694,10 @@ class Engine:
         self._report_team_code_errors()
         self._release_cuts(now)
         # Add-on sensors after the steps that were due, in the time left before the next one (addonbudget.py).
-        self.hw.tick_addons(self.clock, self.beat.next_at)
+        next_step_at = self.beat.next_at
+        # A timer can start the beat after the due steps ran. Let the first step play before reading add-ons.
+        if next_step_at is not None or not self.beat.playing:
+            self.hw.tick_addons(self.clock, next_step_at)
         if self._work and (not self.beat.playing or self._room_before_step(self.clock(), WAVE_WORK_MS)):
             self._work()                       # a little of a saw, square or pulse table a sound now needs
         if self.display:
@@ -1169,6 +1173,10 @@ class Engine:
         if self.beat.playing and self.beat.step != self._last_step_sent:
             self._last_step_sent = self.beat.step
             self.link.send({"step": self.beat.step, "pattern": self.beat.current})
+
+    def _sound_names(self):
+        """The project's sounds by name: what box.beat checks a pattern edit's sound against."""
+        return self.project["sounds"]
 
     def _beat_changed(self, field):
         """The beat tells the engine what changed. Whoever stopped it (a key, a gesture, team code, the app), a

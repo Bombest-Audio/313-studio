@@ -7,6 +7,10 @@ interface FencedBlock {
   closed: boolean;
 }
 
+/** Other names AI chats give the languages a team pastes back: ```py and ```python3 are Python, ```jsonc is JSON. */
+const LANG_NAMES: Record<string, string> = { py: 'python', py3: 'python', python3: 'python', jsonc: 'json', json5: 'json' };
+const langOf = (tag: string) => LANG_NAMES[tag.toLowerCase()] ?? tag.toLowerCase();
+
 /**
  * Walk a reply line by line and collect its fenced blocks. A fence closes only on a line of at least as many backticks
  * as it opened with, so a block whose code mentions ``` stays whole. A fence that never closes comes back with
@@ -25,8 +29,10 @@ function fencedBlocks(reply: string): { blocks: FencedBlock[]; prose: string } {
       } else open.lines.push(line);
       continue;
     }
-    const start = line.match(/^\s*(`{3,})\s*([A-Za-z0-9_+-]*)\s*$/);
-    if (start) open = { mark: start[1].length, lang: start[2].toLowerCase(), lines: [] };
+    // An opening fence may name a file after its language (```python my_box.py, ```python:my_box.py): only the first
+    // word is the language.
+    const start = line.match(/^\s*(`{3,})\s*([A-Za-z0-9_+.-]*)(?:[\s:][^`]*)?$/);
+    if (start) open = { mark: start[1].length, lang: langOf(start[2]), lines: [] };
     else prose.push(line);
   }
   if (open) blocks.push({ lang: open.lang, body: open.lines.join('\n'), closed: false });

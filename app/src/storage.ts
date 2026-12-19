@@ -107,3 +107,22 @@ export async function loadBig<T>(key: string, fallback: T): Promise<T> {
 export async function storeBig(key: string, value: unknown): Promise<void> {
   await writeBig(key, value);   /* not remembered: nothing else depends on it */
 }
+
+/** What Studio asks before it clears a Chromebook (the Start over button and the ?reset address). */
+export const CLEAR_QUESTION =
+  'Clear every mission and all work on this Chromebook? The project, code and AI log here are deleted. Work saved on the box stays there.';
+
+/** Forget everything Studio keeps on this Chromebook: every setting here and the IndexedDB table (run history, clips).
+ *  Missions come back as not done, because they are worked out from the project, code and AI log this clears. */
+export async function clearAll(): Promise<void> {
+  try {
+    for (const key of Object.keys(localStorage)) if (key.startsWith(PREFIX)) localStorage.removeItem(key);
+  } catch {
+    /* storage unavailable: nothing was kept */
+  }
+  try {
+    await run('readwrite', (table) => table.clear());
+  } catch {
+    /* no IndexedDB: nothing was kept there */
+  }
+}

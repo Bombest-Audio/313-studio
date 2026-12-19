@@ -1,14 +1,15 @@
-"""Add-on reads fit around the beat (lib/box/addonbudget.py): a slow add-on never makes a due step late.
+"""Check how the add-on scheduler leaves room for beat steps when a simulated bus runs slowly.
 Run from the repo root: python3 -m unittest discover -s firmware/tests -v"""
 import os
 import sys
 import unittest
+from unittest.mock import patch
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from boxcase import BoxCase  # noqa: E402
 from box import addonbudget as B  # noqa: E402
-from box import addonread  # noqa: E402
+from box import addonread, hooks  # noqa: E402
 
 
 class Clock:
@@ -198,6 +199,19 @@ class SlowAddonOnTheBox(BoxCase):
         self.assertLessEqual(max(late), 10)
         self.assertGreater(self.bus.reads, 10)                  # and the add-on still got read, between steps
         self.assertEqual(self.box.hw.addons["touch"].touched(), [0])
+
+    def test_a_timer_that_starts_the_beat_gets_the_first_step_before_addon_work(self):
+        with patch.object(hooks, "run_timers", side_effect=lambda now: self.engine.beat.play()):
+            with patch.object(self.hw, "tick_addons", wraps=self.hw.tick_addons) as tick_addons:
+                now = self.box.now_ms()
+                self.engine.tick(now)
+                self.assertTrue(self.engine.beat.playing)
+                self.assertEqual(self.engine.beat.step, -1)
+                tick_addons.assert_not_called()
+
+                self.engine.tick(now + 10)
+                self.assertEqual(self.engine.beat.step, 0)
+                tick_addons.assert_called_once_with(self.engine.clock, self.engine.beat.next_at)
 
     def test_without_the_beat_deadline_the_same_add_on_makes_steps_late(self):
         """The check above has teeth: ignore when the next step is due and the slow reads push steps late."""

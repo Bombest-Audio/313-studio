@@ -14,8 +14,8 @@ one could make steps late, or make the loop drop them.
   - An add-on steps only if the time it is expected to take, plus a 3 ms guard, ends before the next beat step.
     The expected time is learned from the last steps: a longer one replaces it, a shorter one brings it down
     halfway.
-  - One pass spends at most 4 ms on add-ons after its first step. The rest wait for the next pass, so a pad
-    pressed meanwhile waits no longer than that.
+  - After the first add-on step, the scheduler defers further reads if it estimates they would take the pass
+    beyond 4 ms. A blocking transfer can delay pad input if it runs longer than expected.
   - A pass starts with the first add-on the last pass left waiting, so a slow add-on is not passed over forever.
   - An add-on that finds no room for 2 s halves its expected time and tries again, so one slow read does not
     park it for the rest of the song.

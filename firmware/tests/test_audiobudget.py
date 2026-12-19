@@ -1,6 +1,7 @@
 """audiobudget.py decides how long a block of sound must be so a garbage collection cannot make it drop out, and the
 engine acts on it. The numbers come from the first box (issue #23)."""
 import unittest
+from unittest import mock
 
 from boxcase import BoxCase
 from box import audiobudget
@@ -118,10 +119,11 @@ class EngineTimesItsCollectionsTests(BoxCase):
 
     def test_a_pass_with_no_step_due_never_asks_the_sequencer(self):
         calls = []
-        real = self.engine.beat.tick
-        self.engine.beat.tick = lambda *a, **k: calls.append(a) or real(*a, **k)
-        self.key("PLAY")
-        self.box.run(1.0)                            # 100 passes, 8 steps
+        beat = type(self.engine.beat)                # patched on the class: Beat has slots
+        real = beat.tick
+        with mock.patch.object(beat, "tick", lambda *a, **k: calls.append(a) or real(*a, **k)):
+            self.key("PLAY")
+            self.box.run(1.0)                        # 100 passes, 8 steps
         self.assertLessEqual(len(calls), 10)
 
 

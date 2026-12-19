@@ -16,7 +16,7 @@ describe('lessons', () => {
   it('lists both tracks and their demos', () => {
     expect(pages).toEqual(['index.html', 'team-kickoff.html', 'team-idea.html', 'team-sound.html', 'team-beat.html',
       'team-code.html', 'team-demo.html', 'beat-grid.html', 'mapping.html', 'hooks.html', 'make-it-yours.html',
-      'advanced.html', 'path.html', 'pops.html', 'memory.html', 'shorter-cleanup.html', 'timing.html', 'four-ways.html',
+      'rhythm-game.html', 'music-theory.html', 'advanced.html', 'path.html', 'pops.html', 'memory.html', 'shorter-cleanup.html', 'timing.html', 'four-ways.html',
       'detective.html']);
   });
 

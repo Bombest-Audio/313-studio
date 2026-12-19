@@ -5,7 +5,7 @@ import {
   clampKit, closestKit, KIT, kitProblem, kitRecipe, parseRecipe, readKit,
 } from '../src/project/soundRecipe';
 import { starter, STARTER_MY_BOX } from '../src/project/starter';
-import { halfSteps, halfStepWords, pitchOf, switchedSound } from '../src/ui/Sounds';
+import { halfSteps, halfStepWords, kitLength, pitchOf, switchedSound } from '../src/ui/Sounds';
 import { CONTRACT_DRUMS, KIT_JSON } from './kitFixture';
 
 const kit = readKit(KIT_JSON);
@@ -119,5 +119,17 @@ describe('the Sounds page kit controls', () => {
     const back = switchedSound({ ...k, tone_hz: 2000 }, 'square', null, kit);
     expect(back).toEqual({ wave: 'square', pitch: 50, decay_ms: 500, tone_hz: 0, volume: 0.5, fx: 0.2 });
     expect('kit' in back).toBe(false);
+  });
+
+  // The starter kit's drums give only their kit and volume (firmware/CIRCUITPY/project.json). Its Length read NaN ms,
+  // and switching one to a wave made a sound with no pitch and a NaN decay, which the box refused.
+  it('reads a starter drum that gives no pitch or decay_ms as the drum as made', () => {
+    const kick = starter().sounds.kick;
+    expect(kick.decay_ms).toBeUndefined();
+    expect(kitLength(kick, kit.voices.kick)).toBe(500);
+    expect(kitLength({ decay_ms: 200 }, kit.voices.kick)).toBe(200);
+    expect(kitLength({ decay_ms: 9000 }, kit.voices.kick)).toBe(500);
+    const sine = switchedSound(kick, 'sine', null, kit);
+    expect(sine).toEqual({ wave: 'sine', pitch: 50, decay_ms: 500, tone_hz: 0, volume: kick.volume });
   });
 });

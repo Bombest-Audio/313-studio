@@ -1,5 +1,6 @@
 // 313 Studio shell: connection, project state, and the panels. Panels live in src/ui/.
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { holdReload } from './updateBar';
 import { BoxConnection, serialSupported } from './serial/connection';
 import { simUrl } from './serial/simUrl';
 import { helloSensors, helloSerial, type BoxMessage, type Hand } from './serial/link';
@@ -31,7 +32,7 @@ import { downloadText } from './download';
 import { useBootSplash } from './state/useBootSplash';
 import { useStored, useStoredBig } from './state/useStored';
 import { useClips } from './state/useClips';
-import { load, store } from './storage';
+import { CLEAR_QUESTION, clearAll, load, store } from './storage';
 import { hitOf } from './sim/heard';
 import type { BoxDisk } from './sim/messages';
 import { openPretendBox, PRETEND_WORKS } from './sim/pretendBox';
@@ -48,6 +49,40 @@ const CLICK_WAIT_MS = 1500;    // a click on the Beat page waits this long at mo
 
 const virtualBox = new VirtualBox();
 
+/** How long after a box says hello to ask for its project again: its boot screen and the team's on_start are done. */
+const AFTER_START_MS = 3500;
+
+/** The sounds on one step of one pattern ("x" marks a hit in a sound's 16-step string). */
+export function soundsOnStep(beat: { patterns?: unknown } | undefined, pattern: number, step: number): string[] {
+  const patterns = Array.isArray(beat?.patterns) ? beat!.patterns : [];
+  const row = patterns[pattern];
+  if (!row || typeof row !== 'object' || !Number.isInteger(step)) return [];
+  return Object.entries(row as Record<string, unknown>)
+    .filter(([, steps]) => typeof steps === 'string' && steps[step] !== undefined && steps[step] !== '.' && steps[step] !== ' ')
+    .map(([name]) => name);
+}
+
+/** Why a save or run did not reach the box, in words a team can act on. A read-only disk means the box started in
+ *  recovery mode (MUTE held at power-on, boot.py), so it cannot write its files. */
+export function saveFailureWords(message: string): string {
+  if (/read-only filesystem|errno 30/i.test(message)) {
+    return 'The box started in recovery mode, so it cannot save. Unplug it, plug it back in without holding MUTE, then try again. '
+      + 'If it happens again, the MUTE key may be stuck: ask a mentor.';
+  }
+  return message;
+}
+
+/** Does the box have this sound yet? null: it has not said, so try. A sound made here plays here until Save to box. */
+export function boxHasSound(boxSounds: string[] | null, name: string): boolean {
+  return !boxSounds || boxSounds.includes(name);
+}
+
+/** Does a pad press play its sound with the box screen showing this mode label (lib/box/view.py)? "" is the home
+ *  screen; SOUND, LIVE and REC play. STEP, "PAT 3", "120BPM", MUTE and MIC use the pads for something else. */
+export function padPlays(label: string): boolean {
+  return !/^(STEP|PAT|MUTE|MIC)|BPM$/.test(label.trim());
+}
+
 export function App() {
   const [conn, setConn] = useState<BoxConnection | null>(null);
   const [virtual, setVirtual] = useState(false);           // the simple virtual box, for when the pretend one can't load
@@ -61,6 +96,11 @@ export function App() {
   const [consoleText, setConsoleText] = useState('');
   const [error, setError] = useState<FriendlyError & { traceback: string } | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  useEffect(() => {          // a new deploy never reloads the tab in the middle of a box save or run
+    if (!busy) return;
+    holdReload(true);
+    return () => holdReload(false);
+  }, [busy]);
   const writing = useRef(false);
   const [writeError, setWriteError] = useState<string | null>(null);
   const [wroteNote, setWroteNote] = useState('');
@@ -74,6 +114,10 @@ export function App() {
   const [holds, setHolds] = useState<BoxWork>('ours');           // whose work the connected box holds
   const holdsRef = useRef<BoxWork>('ours');
   const boxSaid = useRef<unknown>(null);                         // the project this connection's box sent, once it did
+  // What the computer plays for a real box (its pads and its beat) follows the box: its code may have changed a sound
+  // (box.sounds.make in on_start) that this page never changed. Until the next dump, a sound or beat this page changes
+  // live is newer than the dump, so those are taken from the page instead.
+  const editedSinceDump = useRef(new Set<string>());
   const stepTimer = useRef<ReturnType<typeof setTimeout>>();     // takes the playhead away when the steps stop coming
   const wantPattern = useRef(false);                             // the box was asked which pattern it is on
   const patternTimer = useRef<ReturnType<typeof setTimeout>>();
@@ -107,6 +151,8 @@ export function App() {
   clipsRef.current = clips;
   const projectRef = useRef(project);
   projectRef.current = project;
+  const liveRef = useRef(live);
+  liveRef.current = live;
   const errorCount = useRef(0);
   const running = useRef<{ code: string; box: string } | null>(null);      // the code the box was last given from here
   const connRef = useRef<BoxConnection | null>(null);      // box messages arrive through a handler made at connect time, so it reads the connection here
@@ -142,6 +188,10 @@ export function App() {
     if (message.on) setSeen((seen) => (seen.pads.includes(message.n) ? seen : { ...seen, pads: [...seen.pads, message.n] }));
     const sound = projectRef.current.pads[message.n];
     setLive((live) => withPad(live, message.n, message.on, sound));
+    // A real box's pad also plays through this computer, so a room hears it. Not while a mode key uses the pads
+    // (STEP, PATTERN, TEMPO, MUTE): there a press edits, it does not play. The virtual box already plays here.
+    const real = connRef.current && !connRef.current.simulated;
+    if (real && message.on && sound && padPlays(liveRef.current.screen?.label[0] ?? '')) playLikeBox(sound);
   }
 
   function onKnob(knob: keyof Project['knobs'], target?: string, mapped?: boolean) {
@@ -167,6 +217,20 @@ export function App() {
       if (hand.on && sound) playSound(sound);
     } else if ('key' in hand) onKey({ name: hand.key, on: hand.on });
     else setLive((live) => withKnob(live, hand.knob, hand.v));
+  }
+
+  /** A real box is plugged in: the picture's pads (and the letter keys) play through this computer's speakers, so a
+   *  team can try sounds out loud here. Its keys and knobs change nothing: the real box's own controls do that. */
+  function hereHand(hand: Hand) {
+    if (!('pad' in hand)) return;
+    const sound = projectRef.current.pads[hand.pad];
+    setLive((live) => withPad(live, hand.pad, hand.on, sound));
+    if (!hand.on || !sound) return;
+    playSound(sound, 'here');
+    // The real box plays it too, so a pad pressed on the screen sounds on both. A play command is not a pad press, so
+    // the box does not send it back and the computer does not play it twice.
+    const box = connRef.current;
+    if (box && !box.simulated && boxHasSound(boxSounds.current, sound)) void box.send({ cmd: 'play', sound }).catch(() => undefined);
   }
 
   function onRecorded(message: Extract<BoxMessage, { recorded: unknown }>) {
@@ -210,6 +274,7 @@ export function App() {
     if (!isBoxProject(boxProject)) return;       // it says nothing: whoever waits for it gives up on time
     const first = boxSaid.current === null;
     boxSaid.current = boxProject;
+    editedSinceDump.current.clear();
     markHolds(workOn(projectRef.current, boxProject));
     if (first && !appWins()) meetBeat(boxProject);
     if (!writing.current) sendHeld();            // a save under way puts them in itself
@@ -325,6 +390,8 @@ export function App() {
   /** The beat played a step. A pattern made on the box is fetched once, so the Beat page can show it. */
   function onStep(message: { step: number; pattern: number }) {
     setLive((live) => ({ ...live, step: message.step }));
+    const real = connRef.current && !connRef.current.simulated;
+    if (real) for (const name of soundsOnStep(beatLikeBox(), message.pattern, message.step)) playLikeBox(name);
     steppedAt.current = performance.now();
     clearTimeout(stepTimer.current);
     stepTimer.current = setTimeout(() => setLive((live) => ({ ...live, step: -1 })), STEPPING_MS);
@@ -347,6 +414,10 @@ export function App() {
       if (boxSaid.current === null) {
         askedAt.current = performance.now();
         void connRef.current?.send({ cmd: 'dump' });
+      }
+      const started = connRef.current;
+      if (started && !started.simulated) {
+        setTimeout(() => { if (connRef.current === started && !writing.current) void started.send({ cmd: 'dump' }); }, AFTER_START_MS);
       }
     }
     else if ('ev' in m && m.ev === 'pad') onPad(m);
@@ -372,6 +443,7 @@ export function App() {
   const simulatorUrl = simUrl(location.search);
 
   async function connect(open: () => Promise<BoxConnection> = BoxConnection.request, onFail = (e: Error) => alert(e.message)) {
+    virtualBox.unlock();                                  // the click that connects also lets the pads here make sound
     try {
       const c = await open();
       const old = connRef.current;
@@ -492,7 +564,7 @@ export function App() {
   async function startVirtual() {
     if (starting) return;
     const simple = (error?: Error) => {
-      setVirtualNote(error ? `The full virtual box could not start: ${error.message}` : 'The full virtual box needs WebAssembly and workers.');
+      setVirtualNote(error ? `The full virtual box could not start: ${error.message}.` : 'The full virtual box needs WebAssembly and workers.');
       setVirtual(true);
       setLive((live) => ({ ...live, knobs: [0.5, 0.5, 0.5] }));
     };
@@ -535,6 +607,7 @@ export function App() {
     if (appWins() || waitsForSave(path, value, boxSounds.current)) return;
     const box = connRef.current;                           // not conn: clicks that waited come through the box's message handler
     if (box) sentSets.current[path] = (sentSets.current[path] ?? 0) + 1;
+    editedSinceDump.current.add(path.startsWith('sounds.') ? `sounds.${path.split('.')[1]}` : path.startsWith('beat.') ? 'beat' : path);
     void box?.send({ set: path, v: value });
   }
 
@@ -572,11 +645,41 @@ export function App() {
     startOver();
   }
 
+  /** Start over for a new team: clear what this Chromebook keeps, then load Studio fresh. */
+  function clearEverything() {
+    if (writing.current) {
+      alert('Wait for the box to finish saving before you start over.');
+      return;
+    }
+    if (!confirm(CLEAR_QUESTION)) return;
+    void clearAll().then(() => location.reload());
+  }
+
   /** What missions 2, 4 and 7 remember is about the project that was just replaced. */
   function startOver() {
     mark({ soundSaved: false, knobTargets: {} });
     setLastSavedDemo(null);
     forgetPattern();
+  }
+
+  /** A sound as the real box has it: its own copy (from its last dump) unless this page changed it since. */
+  function recipeLikeBox(name: string): Project['sounds'][string] | undefined {
+    const box = boxSaid.current as Project | null;
+    const fromBox = !editedSinceDump.current.has(`sounds.${name}`) ? box?.sounds?.[name] : undefined;
+    return fromBox ?? projectRef.current.sounds[name];
+  }
+
+  /** The beat as the real box plays it: its own copy unless this page changed the beat since its last dump. */
+  function beatLikeBox(): Project['beat'] {
+    const box = boxSaid.current as Project | null;
+    return !editedSinceDump.current.has('beat') && box?.beat?.patterns ? box.beat : projectRef.current.beat;
+  }
+
+  /** Play through this computer what the real box just played (a pad or a beat step). */
+  function playLikeBox(name: string) {
+    const recipe = recipeLikeBox(name);
+    if (!recipe) return;
+    virtualBox.play(recipe, { name, clip: clipsRef.current[recipe.clip?.replace(/\.wav$/, '') ?? ''] });
   }
 
   function playSound(name: string, where: 'box' | 'here' = conn ? 'box' : 'here') {
@@ -624,7 +727,7 @@ export function App() {
         }
       }, active.simulated ? STUCK_MS + RUN_CHECK_MS : RUN_CHECK_MS);
     } catch (e) {
-      const message = (e as Error).message;
+      const message = saveFailureWords((e as Error).message);
       setWriteError(`${label} failed: ${message}`);
       setConsoleText((t) => t + `\n--- ${label} failed: ${message} ---\n`);
     } finally {
@@ -820,10 +923,12 @@ export function App() {
             onBoxProject={conn && !appWins() && !busy ? () => requestBoxProject(conn) : undefined}
             onUsed={markAnswerUsed}
             onBeatTransport={(action) => conn?.send({ cmd: 'beat', action })}
-            onHand={conn ? (conn.simulated ? (hand) => conn.send({ hand }) : undefined) : virtualHand}
+            onHand={conn ? (conn.simulated ? (hand) => conn.send({ hand }) : hereHand) : virtualHand}
+            realBox={!!conn && !conn.simulated}
             onExportProject={exportFile}
             onImportProject={importFile}
             onExportAiLog={() => downloadText('ai-log.txt', exportAiLog(shownName(project), aiLog), 'text/plain')}
+            onClearAll={clearEverything}
           />
         </main>
       </div>

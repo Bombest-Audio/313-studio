@@ -61,6 +61,7 @@ export function sandboxWorkerFactory(): () => BoxWorker {
       frame.contentWindow!.postMessage({ source, runtime }, '*', [port2]);
       ready = true;
       for (const message of pending.splice(0)) port1.postMessage(message);
+      worker.onmessage?.({ data: { loaded: true } });   // the download is over: the start clock begins now
     }).catch((error: Error) => {
       if (!closed) worker.onerror?.({ message: error.message });
     });

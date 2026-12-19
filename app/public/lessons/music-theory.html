@@ -1,0 +1,293 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Teach chords and progressions</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;600&family=Public+Sans:wght@400;600&family=JetBrains+Mono:wght@400;600&display=swap">
+<link rel="stylesheet" href="lesson.css">
+<style>
+  code, pre { font-variant-ligatures: none; }
+  .keys { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
+  .keys button { min-height: 56px; font-family: var(--mono); }
+  .readout { font-family: var(--mono); font-size: 18px; line-height: 1.6; min-height: 3.2em; }
+  .codehead { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <nav class="topnav" id="topnav" aria-label="Lessons"></nav>
+  <header>
+    <div class="eyebrow">Build idea · teaching tools</div>
+    <h1>Teach chords and progressions</h1>
+    <p class="lede">Most songs are built from a few chords played in an order. That order is a progression. Turn the box into a tool that plays chords, shows their names, and quizzes your ear.</p>
+  </header>
+
+  <section class="stage" aria-label="Build a chord">
+    <div class="group">
+      <span>Key</span>
+      <div class="seg" id="keyseg"></div>
+    </div>
+    <p class="note">Each button is one chord in the key. These are pads 1 to 7 in the code below.</p>
+    <div class="keys" id="degrees"></div>
+    <p class="readout" id="readout" aria-live="polite">Pick a chord.</p>
+    <div class="row">
+      <button id="prog" type="button">Play I V vi IV</button>
+    </div>
+  </section>
+
+  <section class="cols">
+    <div>
+      <h2>How a chord is built</h2>
+      <ol>
+        <li>A key is a set of 7 notes. C major is C D E F G A B.</li>
+        <li>A chord stacks three of them, skipping one each time. Start on C and you get C E G.</li>
+        <li>Start on each of the 7 notes and you get the 7 chords of the key.</li>
+        <li>They are named with Roman numerals: I is built on the first note, V on the fifth.</li>
+      </ol>
+    </div>
+    <div>
+      <h2>Major or minor</h2>
+      <ol>
+        <li>Count the half steps from the bottom note to the middle note.</li>
+        <li>4 half steps sounds bright: major. 3 half steps sounds darker: minor.</li>
+        <li>Big numerals are major (IV), small ones are minor (vi). The box screen shows MAJ or MIN.</li>
+        <li>vii sounds tense. Its top note is only 6 half steps up: diminished.</li>
+      </ol>
+    </div>
+  </section>
+
+  <section>
+    <div class="codehead">
+      <h2>1. Chord pads</h2>
+      <button type="button" data-copy="chords">Copy the code</button>
+    </div>
+    <p class="note">Pads 1 to 7 play the 7 chords. The screen shows the numeral and MAJ, MIN or DIM. Change the key on line 4.</p>
+    <pre id="chords" data-run="chords">import box
+import math
+
+box.music.key = "C major"           # try "G major" or "A minor"
+NAMES = ["I", "II", "III", "IV", "V", "VI", "VII"]
+
+
+@box.on_start
+def setup():
+    box.sounds.make("keys", like="ep_keys")
+    for n in range(7):
+        box.pads.assign(n, None)    # pads 1 to 7 play chords now, not drums
+
+
+def chord(degree):
+    """Stack three notes from the scale, skipping one each time: 1-3-5."""
+    notes = box.music.scale(3)[:-1] + box.music.scale(4)
+    return [notes[degree], notes[degree + 2], notes[degree + 4]]
+
+
+def quality(notes):
+    """Major or minor comes from the gap between the first two notes, in half steps."""
+    low, mid, top = [box.note(name) for name in notes]
+    third = round(12 * math.log(mid / low, 2))
+    fifth = round(12 * math.log(top / low, 2))
+    if fifth == 6:
+        return "DIM"
+    return "MAJ" if third == 4 else "MIN"
+
+
+@box.on_pad
+def play_chord(n):
+    if n &lt; 7:
+        notes = chord(n)
+        for name in notes:
+            box.sounds["keys"].play(name)
+        box.screen.text("%s %s" % (NAMES[n], quality(notes)))</pre>
+  </section>
+
+  <section>
+    <div class="codehead">
+      <h2>2. A progression on the beat</h2>
+      <button type="button" data-copy="progression">Copy the code</button>
+    </div>
+    <p class="note">Press PLAY. The box plays one chord at the start of every bar. I V vi IV is in thousands of songs. Try 5, 3, 0, 4 too.</p>
+    <pre id="progression" data-run="progression">import box
+
+box.music.key = "C major"
+PROGRESSION = [0, 4, 5, 3]          # I V vi IV: numbers count from 0, so I is 0
+NAMES = ["I", "II", "III", "IV", "V", "VI", "VII"]
+song = {"bar": 0}
+
+
+@box.on_start
+def setup():
+    box.sounds.make("keys", like="ep_keys")
+
+
+def chord(degree):
+    notes = box.music.scale(3)[:-1] + box.music.scale(4)
+    return [notes[degree], notes[degree + 2], notes[degree + 4]]
+
+
+@box.on_step
+def next_chord(n):
+    if n == 0:                      # the first step of every bar
+        degree = PROGRESSION[song["bar"] % len(PROGRESSION)]
+        for name in chord(degree):
+            box.sounds["keys"].play(name)
+        box.screen.text("CHORD " + NAMES[degree], 1)
+        song["bar"] += 1
+
+
+@box.on_key
+def start_over(name):
+    if name == "PLAY":
+        song["bar"] = 0</pre>
+  </section>
+
+  <section>
+    <div class="codehead">
+      <h2>3. Ear quiz</h2>
+      <button type="button" data-copy="quiz">Copy the code</button>
+    </div>
+    <p class="note">Pad 8 asks a question. The box plays chord I, then a mystery chord. Guess it on pads 1 to 7. Pad 9 plays it again.</p>
+    <pre id="quiz" data-run="quiz">import box
+import random
+
+box.music.key = "C major"
+NAMES = ["I", "II", "III", "IV", "V", "VI", "VII"]
+CHOICES = [3, 4, 5]                 # the quiz picks IV, V or VI. Add more as you get better
+quiz = {"answer": None, "wait": 0, "right": 0}
+
+
+@box.on_start
+def setup():
+    box.sounds.make("keys", like="ep_keys")
+    for n in range(9):
+        box.pads.assign(n, None)    # pads 1 to 7 answer, pad 8 asks, pad 9 plays it again
+
+
+def chord(degree):
+    notes = box.music.scale(3)[:-1] + box.music.scale(4)
+    return [notes[degree], notes[degree + 2], notes[degree + 4]]
+
+
+def play(degree):
+    for name in chord(degree):
+        box.sounds["keys"].play(name)
+
+
+def ask():
+    play(0)                         # the home chord first, so your ear knows the key
+    quiz["wait"] = 12               # then the mystery chord, 12 x 0.05 = 0.6 seconds later
+
+
+@box.every(0.05)
+def mystery_chord():
+    if quiz["wait"] &gt; 0:
+        quiz["wait"] -= 1
+        if quiz["wait"] == 0:
+            play(quiz["answer"])
+            box.screen.text("WHICH ONE?", 2)
+
+
+@box.on_pad
+def answer(n):
+    if n == 7:                      # pad 8: a new question
+        quiz["answer"] = random.choice(CHOICES)
+        ask()
+    elif n == 8 and quiz["answer"] is not None:
+        ask()                       # pad 9: hear it again
+    elif n &lt; 7 and quiz["answer"] is not None:
+        play(n)
+        if n == quiz["answer"]:
+            quiz["right"] += 1
+            quiz["answer"] = None
+            box.screen.text("YES! " + NAMES[n])
+        else:
+            box.screen.text("NOT " + NAMES[n])</pre>
+  </section>
+
+  <div class="try">
+    <h3>Make it yours</h3>
+    <ol>
+      <li>Change the sound. Swap <code>ep_keys</code> for <code>organ</code>, <code>soft_pad</code> or <code>marimba</code>.</li>
+      <li>Change the key to <code>"A minor"</code>. Which chords are major now?</li>
+      <li>Add a bass note: make a <code>sub_bass</code> sound and play the chord's bottom note an octave lower.</li>
+      <li>Keep score in the quiz. Show <code>quiz["right"]</code> with <code>box.screen.number</code>.</li>
+      <li>Who is it for? A younger sibling, a choir, a beginner guitar class. Pick the chords they need.</li>
+    </ol>
+  </div>
+  <nav class="pager" id="pager" aria-label="Previous and next lesson"></nav>
+</div>
+<script src="lesson.js"></script>
+<script>
+// ---------- the model: the same chord rules as the Python on this page (voicing.py scales) ----------
+var NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+var SCALES = { major: [0, 2, 4, 5, 7, 9, 11], minor: [0, 2, 3, 5, 7, 8, 10] };
+var KEYS = [['C', 'major'], ['G', 'major'], ['D', 'major'], ['A', 'minor'], ['E', 'minor']];
+var ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII'];
+function scaleOf(root, kind) {                 // two octaves of the key, as half steps above C3
+  var start = NAMES.indexOf(root), out = [];
+  for (var oct = 0; oct < 2; oct++) SCALES[kind].forEach(function (s) { out.push(start + s + 12 * oct); });
+  return out;
+}
+function chordOf(scale, degree) { return [scale[degree], scale[degree + 2], scale[degree + 4]]; }
+function qualityOf(chord) {
+  if (chord[2] - chord[0] === 6) return 'diminished';
+  return chord[1] - chord[0] === 4 ? 'major' : 'minor';
+}
+function numeralOf(degree, quality) {
+  var r = ROMAN[degree];
+  return quality === 'major' ? r : quality === 'minor' ? r.toLowerCase() : r.toLowerCase() + '°';
+}
+function nameOf(n) { return NAMES[n % 12]; }
+function hzOf(n) { return 130.81 * Math.pow(2, n / 12); }   // n half steps above C3
+
+// ---------- the page ----------
+if (typeof document !== 'undefined') {
+  var el = function (id) { return document.getElementById(id); };
+  var key = KEYS[0], actx = null;
+  function chordSound(chord, at) {
+    try { actx = actx || new (window.AudioContext || window.webkitAudioContext)(); actx.resume(); } catch (e) { return; }
+    var t = actx.currentTime + (at || 0);
+    chord.forEach(function (n) {
+      var o = actx.createOscillator(), v = actx.createGain();
+      o.type = 'triangle'; o.frequency.value = hzOf(n);
+      v.gain.setValueAtTime(0.0001, t); v.gain.exponentialRampToValueAtTime(0.18, t + 0.02);
+      v.gain.exponentialRampToValueAtTime(0.0001, t + 1.2);
+      o.connect(v); v.connect(actx.destination); o.start(t); o.stop(t + 1.3);
+    });
+  }
+  function describe(degree) {
+    var chord = chordOf(scaleOf(key[0], key[1]), degree), q = qualityOf(chord);
+    var gaps = (chord[1] - chord[0]) + ' and ' + (chord[2] - chord[0]) + ' half steps up';
+    el('readout').innerHTML = '<b>' + numeralOf(degree, q) + '</b> · ' + chord.map(nameOf).join(' ') + ' · ' + q +
+      '<br><span class="note">Middle and top notes: ' + gaps + '</span>';
+    chordSound(chord);
+  }
+  function drawDegrees() {
+    var scale = scaleOf(key[0], key[1]);
+    el('degrees').innerHTML = '';
+    ROMAN.forEach(function (r, d) {
+      var b = document.createElement('button'); b.type = 'button';
+      b.textContent = numeralOf(d, qualityOf(chordOf(scale, d))) + ' ' + nameOf(scale[d]);
+      b.addEventListener('click', function () { describe(d); });
+      el('degrees').appendChild(b);
+    });
+  }
+  KEYS.forEach(function (k, i) {
+    var id = 'key' + i;
+    el('keyseg').insertAdjacentHTML('beforeend', '<input autocomplete="off" type="radio" name="key" id="' + id + '"' +
+      (i === 0 ? ' checked' : '') + '><label for="' + id + '">' + k[0] + ' ' + k[1] + '</label>');
+    el(id).addEventListener('change', function () { key = k; drawDegrees(); el('readout').textContent = 'Pick a chord.'; });
+  });
+  el('prog').addEventListener('click', function () {
+    var scale = scaleOf(key[0], key[1]);
+    [0, 4, 5, 3].forEach(function (d, i) { chordSound(chordOf(scale, d), i * 0.9); });
+  });
+  document.querySelectorAll('[data-copy]').forEach(function (b) {
+    b.addEventListener('click', function () { Lab.copy(b, el(b.dataset.copy).textContent); });
+  });
+  drawDegrees();
+}
+</script>
+</body>
+</html>
