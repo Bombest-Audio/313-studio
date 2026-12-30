@@ -80,6 +80,11 @@ describe('friendly errors', () => {
     expect(e.message).toBe('Line 4: The distance add-on has no setting called mn. Did you mean mm?');
   });
 
+  it('names the add-ons in an unknown setting error', () => {
+    expect(explain("AttributeError: 'Addons' object has no attribute 'touch'").message)
+      .toBe('The add-ons have no setting called touch.');
+  });
+
   it('handles NameError and SyntaxError', () => {
     expect(explain('  File "my_box.py", line 3\nNameError: name \'bx\' is not defined').message).toContain('Did you mean box?');
     expect(explain('  File "my_box.py", line 7\nSyntaxError: invalid syntax').message).toContain('missing colon');

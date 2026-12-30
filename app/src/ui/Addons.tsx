@@ -34,7 +34,7 @@ export function Addons(props: { plugged: string[]; connected: boolean }) {
           );
         })}
       </div>
-      <ShowCode lines={['box.addons["touch"].touched()   # only there if detected at startup', '# None (or []) until the sensor has measured once']} />
+      <ShowCode lines={['box.addons["touch"].touched()   # only there if detected at startup', '# Before the first reading: None or []; stick() gives (0.0, 0.0)']} />
     </>
   );
 }

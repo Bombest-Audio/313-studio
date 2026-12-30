@@ -6,8 +6,8 @@
 # the add-on as wanted. After the beat steps that are due have played, the engine has hw.py give wanted add-ons a tick
 # each, as many as fit before the next beat step (addonbudget.py). A tick does at most three short I2C transfers,
 # with no software wait loops, and comes no sooner than the add-on's INTERVAL. A chip that needs setting up gets one
-# setup write per tick first. Until the first reading arrives, a read gives None (or an empty list).
-# If the chip stops answering, the value goes back to None, one line is logged, and setup starts again a second
+# setup write per tick first. Until the first reading arrives, a read gives None, an empty list, or (0.0, 0.0).
+# If the chip stops answering, the value is cleared, one line is logged, and setup starts again a second
 # later. Reconnecting the distance sensor requires pressing Run to repeat calibration.
 #
 # UNTESTED ON HARDWARE: none of these parts has been on the bench yet. The register maths is checked against the
@@ -50,14 +50,17 @@ class Addon:
             return
         try:
             if self._setup < len(self.SETUP):
-                self._configure(bus)
+                if self._configure(bus) is False:
+                    self._next = now + self.INTERVAL
+                    return
                 self._setup += 1
                 if self._setup == 1:
+                    self._reset_at = now
                     self._next = now + self.RESET_MS
                 return
             self._next = now + self.INTERVAL
-            self.read(bus, now)
-            self._told = False
+            if self.read(bus, now) is not False:
+                self._told = False
         except Exception as e:  # noqa: BLE001 (a sensor that stops answering raises OSError; anything else is a bug)
             self.forget()
             self._setup = 0
@@ -133,7 +136,7 @@ class Distance(Addon):
         if not bus.write_read(self.addr, b"\x13", 1)[0] & 0x07:
             if now - self._last_ready >= self.DATA_TIMEOUT_MS:
                 raise OSError("no fresh range; press Run to initialize the sensor again")
-            return
+            return False
         mm = mm_from(bus.write_read(self.addr, b"\x1E", 2))
         bus.write(self.addr, b"\x0B\x01")
         self._mm = mm
@@ -191,7 +194,7 @@ class Weather(Addon):
             b = bus.write_read(self.addr, b"\xE1", 7) if self._has_humidity else None
             self._cal = bme280_calibration(a, b)
             self._next = 0                     # the first measurement at the next tick, not a second from now
-            return
+            return False
         self._temp, self._hum = bme280_values(self._cal, bus.write_read(self.addr, b"\xF7", 8 if self._has_humidity else 6))
 
     def forget(self):
@@ -277,6 +280,7 @@ class Gamepad(Addon):
         return self._stick
 
     def read(self, bus, now):
+        measured = self._waiting is not None
         if self._waiting is not None:
             got = bus.read(self.addr, 4 if self._waiting == _GPIO_BULK else 2)
             if self._waiting == _GPIO_BULK:
@@ -288,6 +292,7 @@ class Gamepad(Addon):
         self._waiting = self.ASK[self._ask]
         self._ask = (self._ask + 1) % len(self.ASK)
         bus.write(self.addr, self._waiting)
+        return measured
 
     def forget(self):
         self._buttons = []
@@ -312,6 +317,8 @@ class Heart(Addon):
     """MAX30102 pulse sensor. ir() -> the newest raw infrared reading (0-262143); bigger with a finger on it.
     Raw light only: no heart rate or oxygen maths. A team can find beats by watching it rise and fall."""
     NAME = "heart"
+    DATA_TIMEOUT_MS = 1000
+    RESET_TIMEOUT_MS = 100
     SETUP = (bytes((0x09, 0x40)),                    # reset
              bytes((0x08, 0x5F)),                    # FIFO: average 4 samples, roll over when full
              bytes((0x0A, 0x27)),                    # ADC range 4096 nA, 100 samples a second, 411 us pulses
@@ -322,6 +329,7 @@ class Heart(Addon):
     def __init__(self, addr, log):
         Addon.__init__(self, addr, log)
         self._ir = None
+        self._last_ready = None
 
     def ir(self):
         """The newest infrared light reading, or None before the first one."""
@@ -329,15 +337,28 @@ class Heart(Addon):
         return self._ir
 
     def read(self, bus, now):
+        if self._last_ready is None:
+            self._last_ready = now
         ptr = bus.write_read(self.addr, b"\x04", 3)       # write pointer, overflow count, read pointer
         newest = newest_slot(ptr)
         if newest is None:
-            return
+            if now - self._last_ready >= self.DATA_TIMEOUT_MS:
+                raise OSError("timed out waiting for a fresh pulse sample")
+            return False
         bus.write(self.addr, bytes((0x06, newest)))      # move the read pointer to the newest sample: skip the rest
         self._ir = ir_from(bus.write_read(self.addr, b"\x07", 6))
+        self._last_ready = now
+
+    def _configure(self, bus):
+        if self._setup == 1 and bus.write_read(self.addr, b"\x09", 1)[0] & 0x40:
+            if self._next - self._reset_at >= self.RESET_TIMEOUT_MS:
+                raise OSError("timed out waiting for pulse sensor reset")
+            return False
+        Addon._configure(self, bus)
 
     def forget(self):
         self._ir = None
+        self._last_ready = None
 
 
 def newest_slot(ptr):
@@ -356,7 +377,8 @@ def ir_from(sample):
 # PN532 commands, without the 0xD4 in front: set it up, try once to find a card (so it does not wait for one),
 # then ask for a type A card (most stickers, key fobs and bank cards) again and again.
 PN532_SETUP = (b"\x14\x01\x14\x01",          # SAMConfiguration: normal mode
-               b"\x32\x05\xFF\x01\x01")      # RFConfiguration: one try per InListPassiveTarget
+               b"\x12\x04",                  # SetParameters: turn off automatic RATS and its long ATS reply
+               b"\x32\x05\xFF\x01\x00")     # RFConfiguration: one passive activation try
 PN532_LIST = b"\x4A\x01\x00"                 # InListPassiveTarget: 1 card, 106 kbps type A
 
 
@@ -381,25 +403,25 @@ class Nfc(Addon):
         if self._phase == "send":
             bus.write(self.addr, pn532_frame(cmd))
             self._phase, self._sent = "ack", now
-            return
+            return False
         got = bus.read(self.addr, 7 if self._phase == "ack" else 32)
         if got[0] != 0x01:                           # first byte: 1 = ready. Not yet: look again next tick
             if now - self._sent >= self.WAIT_MS:
                 raise OSError("timed out waiting for a PN532 response")
-            return
+            return False
         reply = pn532_reply(got[1:])
         if self._phase == "ack":
             if reply != b"":
                 raise OSError("invalid PN532 acknowledgement")
             self._phase, self._sent = "reply", now
-            return
+            return False
         if not reply or reply[0] != cmd[0] + 1:
             raise OSError("unexpected PN532 response")
-        if self._cmd >= len(PN532_SETUP):
-            self._tag = tag_from(reply)
-        else:
-            self._cmd += 1
         self._phase = "send"
+        if self._cmd < len(PN532_SETUP):
+            self._cmd += 1
+            return False
+        self._tag = tag_from(reply)                  # "no card" is a reading too: the reader answered
 
     def forget(self):
         self._tag = None
@@ -428,7 +450,7 @@ def pn532_reply(data):
         return None
     n, check = data[i + 2], data[i + 3]
     if n == 0 and check == 0xFF:
-        return b""                              # the ACK frame: 00 00 FF 00 FF 00
+        return b"" if i >= 1 and data[i - 1] == 0 and i + 4 < len(data) and data[i + 4] == 0 else None
     if n == 0 or (n + check) & 0xFF:
         return None
     body = data[i + 4:i + 4 + n]

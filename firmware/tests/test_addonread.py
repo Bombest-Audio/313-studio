@@ -249,12 +249,45 @@ class HeartTests(unittest.TestCase):
 
     def test_jumps_to_the_newest_sample(self):
         heart = A.Heart(0x57, Quiet())
-        bus = FakeBus({0x04: bytes((3, 0, 0)), 0x07: bytes((0, 0, 0, 0x00, 0xC3, 0x50))})
+        bus = FakeBus({0x09: b"\x00", 0x04: bytes((3, 0, 0)), 0x07: bytes((0, 0, 0, 0x00, 0xC3, 0x50))})
         heart.ir()
         now = run_setup(heart, bus)
         heart.tick(now, bus)
         self.assertEqual(bus.writes[-1], bytes((0x06, 2)))
         self.assertEqual(heart.ir(), 50000)
+
+    def test_reset_must_finish_before_the_next_write(self):
+        heart, bus = A.Heart(0x57, Quiet()), FakeBus({0x09: b"\x40"})
+        heart.ir()
+        heart.tick(0, bus)
+        heart.tick(20, bus)
+        self.assertEqual(bus.writes, [b"\x09\x40"])
+        bus.regs[0x09] = b"\x00"
+        heart.tick(40, bus)
+        self.assertEqual(bus.writes[-1], b"\x08\x5F")
+
+    def test_reset_timeout_uses_normal_retry(self):
+        log = Quiet()
+        heart, bus = A.Heart(0x57, log), FakeBus({0x09: b"\x40"})
+        heart.ir()
+        for now in range(0, 200, 20):
+            heart.tick(now, bus)
+        self.assertEqual(len(log.lines), 1)
+        self.assertEqual(bus.writes, [b"\x09\x40"])
+
+    def test_stale_ir_times_out(self):
+        log = Quiet()
+        heart = A.Heart(0x57, log)
+        bus = FakeBus({0x09: b"\x00", 0x04: b"\x01\x00\x00", 0x07: b"\x00\x00\x00\x00\xC3\x50"})
+        heart.ir()
+        now = run_setup(heart, bus)
+        heart.tick(now, bus)
+        self.assertEqual(heart.ir(), 50000)
+        bus.regs[0x04] = b"\x01\x00\x01"
+        for t in range(now + 20, now + 1100, 20):
+            heart.tick(t, bus)
+        self.assertIsNone(heart.ir())
+        self.assertEqual(len(log.lines), 1)
 
 
 def pn532_reply_frame(body):
@@ -274,6 +307,8 @@ class NfcTests(unittest.TestCase):
 
     def test_reply_parsing(self):
         self.assertEqual(A.pn532_reply(ACK[1:]), b"")
+        self.assertIsNone(A.pn532_reply(ACK[1:-1]))
+        self.assertIsNone(A.pn532_reply(b"\x00\x00\xFF\x00\xFF\x01"))
         card = bytes.fromhex("D54B010100040804DEADBEEF")
         self.assertEqual(A.pn532_reply(pn532_reply_frame(card)[1:]), card[1:])
         bad = bytearray(pn532_reply_frame(card))
@@ -289,16 +324,19 @@ class NfcTests(unittest.TestCase):
     def test_sets_up_then_finds_a_card_without_waiting(self):
         nfc = A.Nfc(0x24, Quiet())
         bus = FakeBus(reads=[NOT_READY, ACK, pn532_reply_frame(b"\xD5\x15"),          # SAMConfiguration
+                             ACK, pn532_reply_frame(b"\xD5\x13"),                     # SetParameters
                              ACK, pn532_reply_frame(b"\xD5\x33"),                     # RFConfiguration
                              ACK, pn532_reply_frame(bytes.fromhex("D54B0101004400070488AABBCCDDEE"))])
         self.assertIsNone(nfc.tag())
         now = 0
-        for _ in range(11):
+        for _ in range(14):
             nfc.tick(now, bus)
             now += 20
         self.assertEqual(nfc.tag(), "0488AABBCCDDEE")
         self.assertEqual(bus.writes[0][5:7], b"\xD4\x14")
-        self.assertEqual(bus.writes[2][5:7], b"\xD4\x4A")      # asking for a card from then on
+        self.assertEqual([w[5:7] for w in bus.writes[:4]], [b"\xD4\x14", b"\xD4\x12", b"\xD4\x32", b"\xD4\x4A"])
+        self.assertEqual(A.PN532_SETUP[1], b"\x12\x04")
+        self.assertEqual(A.PN532_SETUP[2], b"\x32\x05\xFF\x01\x00")
 
     def test_sends_again_if_the_reader_never_answers(self):
         nfc = A.Nfc(0x24, Quiet())
@@ -320,6 +358,42 @@ class NfcTests(unittest.TestCase):
 
 
 class FaultTests(unittest.TestCase):
+    def test_empty_distance_retries_log_once_until_a_measurement(self):
+        log = Quiet()
+        dist, bus = A.Distance(0x29, log), FakeBus({0x13: b"\x00"})
+        dist.mm()
+        for now in range(0, 6500, 40):
+            dist.tick(now, bus)
+        self.assertEqual(len(log.lines), 1)
+        bus.regs.update({0x13: b"\x04", 0x1E: b"\x00\x96"})
+        for now in range(6500, 8000, 40):
+            dist.tick(now, bus)
+        self.assertEqual(dist.mm(), 150)
+        bus.broken = OSError(19)
+        dist.tick(8040, bus)
+        self.assertEqual(len(log.lines), 2)
+
+    def test_a_reader_with_no_card_on_it_has_answered(self):
+        log = Quiet()
+        nfc = A.Nfc(0x24, log)
+        nfc.tag()
+        setup = [f for body in (b"\xD5\x15", b"\xD5\x13", b"\xD5\x33") for f in (ACK, pn532_reply_frame(body))]
+        bus = FakeBus(reads=[NOT_READY] * 60 + setup + [ACK, pn532_reply_frame(b"\xD5\x4B\x00")] + [NOT_READY] * 60)
+        for now in range(0, 6000, 20):
+            nfc.tick(now, bus)
+            if not bus.reads:
+                break
+        self.assertEqual(len(log.lines), 2)             # one line for each time it went quiet
+
+    def test_unready_nfc_retries_log_once(self):
+        log = Quiet()
+        nfc = A.Nfc(0x24, log)
+        nfc.tag()
+        bus = FakeBus(reads=[NOT_READY] * 500)
+        for now in range(0, 6500, 20):
+            nfc.tick(now, bus)
+        self.assertEqual(len(log.lines), 1)
+
     def test_a_sensor_that_stops_answering(self):
         log = Quiet()
         dist, bus = A.Distance(0x29, log), FakeBus({0x13: b"\x04", 0x1E: bytes((0x00, 0x96))})

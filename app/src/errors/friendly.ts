@@ -38,7 +38,7 @@ export const KEYWORDS = ['like', 'note', 'up', 'bright', 'punch', 'length', 'spa
 
 const FRIENDLY_OBJECT: Record<string, string> = {
   Beat: 'the beat', Sound: 'a sound', Sounds: 'the sounds', Screen: 'the screen', Motion: 'the motion sensor', Hand: 'the hand sensor',
-  Knobs: 'the knobs', Effects: 'the effects', Pads: 'the pads', Midi: 'MIDI', Music: 'the music', Addons: 'box.addons',
+  Knobs: 'the knobs', Effects: 'the effects', Pads: 'the pads', Midi: 'MIDI', Music: 'the music', Addons: 'the add-ons',
   Touch: 'the touch add-on', Distance: 'the distance add-on', Weather: 'the weather add-on',
   Gamepad: 'the gamepad add-on', Heart: 'the pulse add-on', Nfc: 'the NFC add-on', module: 'box',
 };
