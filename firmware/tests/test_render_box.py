@@ -2,6 +2,8 @@
 skipped where numpy and scipy are missing, since nothing else in the firmware needs them.
 Run from the repo root: python3 -m unittest discover -s firmware/tests -v"""
 import os
+import json
+import math
 import sys
 import tempfile
 import unittest
@@ -36,6 +38,110 @@ class RenderBoxTest(unittest.TestCase):
                 render_box.read_moves(text)
         with self.assertRaisesRegex(ValueError, "no end"):
             render_box.read_moves("repeat 2\nwait 1")
+
+    def test_move_ranges_name_the_line(self):
+        bad = ("tap 0", "down 17", "up 1.5", "knob 4 0 1 1", "key UNKNOWN", "wait -1",
+               "wait nan", "tap 1 inf", "step 0", "step 17", "repeat 0\nwait 1\nend")
+        for move in bad:
+            with self.subTest(move=move), self.assertRaisesRegex(ValueError, "line 2"):
+                render_box.read_moves("wait 0\n" + move)
+
+    def test_step_waits_for_next_visit(self):
+        class Beat:
+            step = 3
+
+        class Engine:
+            beat = Beat()
+
+        class Box:
+            engine = Engine()
+            hw = None
+            ticks = 0
+
+            def run(self, seconds):
+                self.ticks += 1
+                self.engine.beat.step = (3 + self.ticks // 4) % 16
+
+        box = Box()
+        render_box.play(box, [("step", [4.0])])
+        self.assertGreaterEqual(box.ticks, 64)
+
+    def test_squeeze_matches_c_scale_above_knee(self):
+        scale = (0xfffffff // (32768 * 24 - 28000))
+        self.assertEqual(render_box.SQUEEZE, scale / 65536)
+        for value in (28001, 40000, 24 * 30000, -40000):
+            expected = (28000 + ((value - 28000) * scale // 65536) if value > 28000 else
+                        -28000 + ((value + 28000) * scale // 65536) if value < -28000 else value)
+            self.assertAlmostEqual(float(render_box.squeeze(value)), expected, delta=1)
+
+    def test_choke_cuts_a_releasing_hold(self):
+        project = json.loads(starter("project.json"))
+        project["sounds"]["held"] = {"wave": "sine", "hold": True, "release_ms": 3000, "choke": "g"}
+        project["sounds"]["cut"] = {"wave": "sine", "decay_ms": 50, "choke": "g"}
+        project["pads"][:2] = ["held", "cut"]
+        out = render_box.render(json.dumps(project), "import box\n", "down 1\nwait 0.5\ntap 2\nwait 1")
+        audio = out["audio"]
+        self.assertGreater(float(abs(audio[int(0.3 * render_box.RATE):int(0.4 * render_box.RATE)]).max()), 100)
+        self.assertLess(float(abs(audio[int(1.2 * render_box.RATE):int(1.4 * render_box.RATE)]).max()), 10)
+
+    def test_a_quiet_note_is_let_go_as_fast_as_a_loud_one(self):
+        """release_step in synthio/__init__.c does not look at the level, so half way down takes half the time."""
+        class Envelope:
+            settings = {"attack_time": 1.0, "decay_time": 0.001, "sustain_level": 1.0, "release_time": 0.4}
+
+        note = {"waveform": [32000] * 64, "amplitude": 1.0, "envelope": Envelope}
+        entry = {"start": 0, "end": 0.5, "hz": 100, "on": note, "off": note}         # let go half way up the attack
+        seconds = len(render_box.note_audio(entry, 3 * render_box.RATE)) / render_box.RATE
+        self.assertAlmostEqual(seconds, 0.5 + 0.2, delta=0.03)
+
+    def test_channel_limit_and_send_count(self):
+        from sim.simbox import SimBox
+        box = SimBox(project_text=starter("project.json"), my_box_text="import box\n")
+        try:
+            box.run(render_box.BOOT)
+            recorder = render_box.Recorder(box)
+            box.hw.press_pad(0)
+            box.run(0.05)
+            self.assertTrue(recorder.notes)
+            entry = recorder.notes[0]
+            notes = [dict(entry, start=entry["start"] + i * 0.001, send=False) for i in range(26)]
+            notes += [dict(entry, start=entry["start"] + i * 0.001, send=True) for i in range(26)]
+            problems = []
+            accepted = render_box.limit_notes(notes, box.now + 1, problems)
+            self.assertEqual((sum(not n["send"] for n in accepted), sum(n["send"] for n in accepted)), (24, 24))
+            self.assertEqual(len(problems), 4)
+            audio, peak, channels = render_box.mix(accepted, box.now + 1, {"time_ms": 100, "feedback": 0})
+            self.assertEqual(channels, 24)
+        finally:
+            box.close()
+
+    def test_project_error_and_cli_files(self):
+        out = render_box.render("not json", "import box\n", "wait 0.1")
+        self.assertTrue(any("project.json" in p for p in out["problems"]))
+        with tempfile.TemporaryDirectory() as folder:
+            code = os.path.join(folder, "my_box.py")
+            project = os.path.join(folder, "project.json")
+            target = os.path.join(folder, "out.wav")
+            with open(code, "w") as f:
+                f.write("import box\n")
+            with open(project, "w") as f:
+                f.write("not json")
+            self.assertEqual(render_box.main([project, code, target]), 1)
+            self.assertFalse(os.path.exists(target))
+            self.assertEqual(render_box.main([project + "-missing", code, target]), 1)
+            with open(project, "w") as f:
+                f.write(starter("project.json"))
+            self.assertEqual(render_box.main([project, code, folder]), 1)
+
+    def test_wav_turns_down_overflow(self):
+        import numpy as np
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, "out.wav")
+            render_box.write_wav(path, np.array([0.0, 60000.0, -60000.0]))
+            with wave.open(path) as f:
+                samples = np.frombuffer(f.readframes(3), dtype="<i2")
+            self.assertEqual(int(samples[1]), 29000)
+            self.assertEqual(int(samples[2]), -29000)
 
     def test_the_starter_beat_makes_sound_and_is_not_too_loud(self):
         out = render_box.render(starter("project.json"), starter("my_box.py"), "key PLAY\nwait 3\nkey PLAY")
