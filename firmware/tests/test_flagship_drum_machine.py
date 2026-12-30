@@ -1,6 +1,7 @@
 """The finished drum machine in firmware/examples/flagships: a verse and a hook, with a fill and a break to perform.
 Run from the repo root: python3 -m unittest discover -s firmware/tests -v"""
 import os
+import json
 import random
 import sys
 import unittest
@@ -79,6 +80,61 @@ class ProjectTest(DrumMachineCase):
 
 
 class FillTest(DrumMachineCase):
+    def test_stop_during_fill_returns_home_but_a_picked_fill_loops(self):
+        self.key("PLAY")
+        self.pad(FILL_PAD)
+        self.next_bar()
+        self.assertEqual(self.beat.current, FILL)
+        self.key("PLAY")
+        self.key("PLAY")
+        self.assertEqual(self.beat.current, VERSE)
+        self.down("PATTERN")
+        self.pad(FILL)
+        self.up("PATTERN")
+        self.next_bar()
+        self.next_bar()
+        self.assertEqual(self.beat.current, FILL)
+
+    def test_stop_forgets_waiting_fill(self):
+        self.key("PLAY")
+        self.pad(FILL_PAD)
+        self.key("PLAY")
+        self.key("PLAY")
+        self.pad(NEXT_PAD)
+        self.next_bar()
+        self.assertEqual(self.beat.current, HOOK)
+
+    def test_pattern_pick_cancels_waiting_fill(self):
+        self.key("PLAY")
+        self.pad(FILL_PAD)
+        self.down("PATTERN")
+        self.pad(HOOK)
+        self.up("PATTERN")
+        self.next_bar()
+        self.assertEqual(self.beat.current, HOOK)
+        self.next_bar()
+        self.assertEqual(self.beat.current, HOOK)
+
+    def test_picking_current_pattern_cancels_waiting_fill(self):
+        self.key("PLAY")
+        self.pad(FILL_PAD)
+        self.down("PATTERN")
+        self.pad(VERSE)
+        self.up("PATTERN")
+        self.pad(NEXT_PAD)
+        self.next_bar()
+        self.assertEqual(self.beat.current, HOOK)
+
+    def test_picking_fill_on_purpose_overrides_waiting_fill(self):
+        self.key("PLAY")
+        self.pad(FILL_PAD)
+        self.down("PATTERN")
+        self.pad(FILL)
+        self.up("PATTERN")
+        self.next_bar()
+        self.next_bar()
+        self.assertEqual(self.beat.current, FILL)
+
     def test_starts_on_the_next_bar_and_lasts_one_bar_from_any_step(self):
         self.key("PLAY")
         for step in range(16):
@@ -164,10 +220,22 @@ class BreakTest(DrumMachineCase):
         self.hold(BREAK_PAD)
         self.pad(FILL_PAD)
         self.next_bar()
-        self.assertEqual(self.beat.current, FILL)
+        self.assertEqual(self.beat.current, BREAK)
         self.let_go(BREAK_PAD)
         self.next_bar()
+        self.assertEqual(self.beat.current, FILL)
+        self.next_bar()
         self.assertEqual(self.beat.current, VERSE)
+
+    def test_a_shake_waits_for_break_release(self):
+        self.key("PLAY")
+        self.hold(BREAK_PAD)
+        self.hw.shake()
+        self.next_bar()
+        self.assertEqual(self.beat.current, BREAK)
+        self.let_go(BREAK_PAD)
+        self.next_bar()
+        self.assertEqual(self.beat.current, FILL)
 
     def test_letting_go_with_a_fill_waiting(self):
         self.key("PLAY")
@@ -181,6 +249,44 @@ class BreakTest(DrumMachineCase):
 
 
 class NextTest(DrumMachineCase):
+    def test_next_after_picking_break(self):
+        self.down("PATTERN")
+        self.pad(BREAK)
+        self.up("PATTERN")
+        self.pad(NEXT_PAD)
+        self.assertEqual(self.beat.current, HOOK)
+
+    def test_pick_is_home_before_queued_bar(self):
+        self.key("PLAY")
+        self.down("PATTERN")
+        self.pad(HOOK)
+        self.up("PATTERN")
+        self.pad(NEXT_PAD)
+        self.next_bar()
+        self.assertEqual(self.beat.current, VERSE)
+        self.down("PATTERN")
+        self.pad(HOOK)
+        self.up("PATTERN")
+        self.pad(FILL_PAD)
+        self.next_bar()
+        self.assertEqual(self.beat.current, FILL)
+        self.next_bar()
+        self.assertEqual(self.beat.current, HOOK)
+
+    def test_boot_pattern_is_home(self):
+        project = json.loads(self.PROJECT)
+        project["beat"]["current"] = HOOK
+        self.box.close()
+        from sim.simbox import SimBox
+        self.box = SimBox(project_text=json.dumps(project), my_box_text=self.MY_BOX)
+        self.hw = self.box.hw
+        self.engine = self.box.engine
+        self.beat = self.engine.beat
+        self.box.run(1.7)
+        self.pad(FILL_PAD)
+        self.next_bar()
+        self.assertEqual(self.beat.current, HOOK)
+
     def test_pressing_it_twice_stays_in_the_verse(self):
         self.key("PLAY")
         self.to_step(4)
@@ -207,6 +313,36 @@ class NextTest(DrumMachineCase):
 
 
 class LongRunTest(DrumMachineCase):
+    def test_random_transport_pattern_and_performance_presses_settle(self):
+        rng = random.Random(17)
+        self.key("PLAY")
+        held_break = False
+        for _ in range(180):
+            move = rng.randrange(5)
+            if move == 0:
+                self.pad(FILL_PAD)
+            elif move == 1:
+                if held_break:
+                    self.let_go(BREAK_PAD)
+                else:
+                    self.hold(BREAK_PAD)
+                held_break = not held_break
+            elif move == 2:
+                self.pad(NEXT_PAD)
+            elif move == 3:
+                self.key("PLAY")
+            else:
+                self.down("PATTERN")
+                self.pad(rng.choice((VERSE, HOOK)))
+                self.up("PATTERN")
+            self.box.run(rng.random() * 0.4)
+        if held_break:
+            self.let_go(BREAK_PAD)
+        if not self.beat.playing:
+            self.key("PLAY")
+        self.box.run(8)
+        self.assertIn(self.beat.current, (VERSE, HOOK))
+
     def test_a_song_chain_plays_through(self):
         song = [VERSE, VERSE, HOOK, FILL, HOOK, BREAK]
         self.beat.set_chain(song)
