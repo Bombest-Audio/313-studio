@@ -33,16 +33,21 @@ class ClipVoices:
         return self.players[0]
 
     def play(self, path):
-        """Play a WAV. Raises what opening or playing it raises, with the player empty again."""
+        """Play a WAV. Raises what opening it raises, and then nothing is cut off. Raises what playing it raises,
+        with the player empty again."""
         p = self._pick(path)
+        if p.path != path:
+            file = open(path, "rb")           # before let_go: a file that is not there must not cut a sound
+            try:
+                wave = self.open_wave(file)
+            except Exception:
+                file.close()
+                raise
+            p.let_go()
+            p.path, p.file, p.wave = path, file, wave
         self.players.remove(p)
         self.players.append(p)
         try:
-            if p.path != path:
-                p.let_go()
-                p.file = open(path, "rb")
-                p.wave = self.open_wave(p.file)
-                p.path = path
             p.voice.play(p.wave)
         except Exception:
             p.let_go()

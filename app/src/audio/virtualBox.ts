@@ -812,9 +812,14 @@ export class VirtualBox {
       if (clip.start <= t) cutClip(clip, t);
       else cutClip(mine, clip.start);
     }
-    const ringing = this.clips.filter((c) => c.start <= t && c.end > t).sort((a, b) => a.start - b.start);
-    if (ringing.length >= CLIP_PLAYERS) cutClip(ringing[0], t);
     this.clips.push(mine);
+    // Hand out the players again in the order the recordings start: this one can move a waiting step to another player.
+    this.clips.sort((a, b) => a.start - b.start);
+    this.clips.forEach((clip, i) => {
+      if (clip.start < t) return;
+      const ringing = this.clips.slice(0, i).filter((c) => c.end > clip.start);
+      if (ringing.length >= CLIP_PLAYERS) cutClip(ringing[0], clip.start);
+    });
   }
 
   private bufferOf(wav: Uint8Array): AudioBuffer | null {

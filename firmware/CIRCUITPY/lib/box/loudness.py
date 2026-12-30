@@ -2,8 +2,9 @@
 # The path ends mixer -> loud -> I2S. The loud stage (hw._make_loud) is an audiofilters.Distortion that only boosts
 # (pre_gain) and soft clips peaks before they reach the sound card.
 # The mixer's voices sit at MIX_HEADROOM so the synth, the echo, a clip and the send can add up without the
-# mixer clipping them first. Four clips at their loudest at the same moment can still clip there, but at any volume
-# above a tenth the loud stage has rounded them off by then. The volume then lives in the loud stage's boost.
+# mixer clipping them first. Four clips at their loudest at the same moment can still hard clip there. The loud stage
+# comes after the mixer, so it can't undo that. More headroom would make every other sound quieter in the mixer, so
+# this rare case is left as it is. The volume then lives in the loud stage's boost.
 # Knob 3 is linear: half the knob is half the level (-6 dB), the whole knob is MAX_GAIN times the old full volume.
 import math
 
