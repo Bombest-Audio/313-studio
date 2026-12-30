@@ -58,7 +58,7 @@ class PlayingTest(SynthCase):
         self.box.run(0.03)
         self.assertEqual(chord - self.let_go(), set())
 
-    def test_knobs_shape_the_notes_and_leave_the_drums_alone(self):
+    def test_knobs_shape_notes_and_drums_reset_afterward(self):
         for value in (0.0, 0.5, 1.0, 0.1):
             self.hw.turn_knob(0, value)
             self.hw.turn_knob(1, value)
@@ -76,6 +76,39 @@ class PlayingTest(SynthCase):
         self.box.run(0.2)
         self.assertEqual(self.sounds["n1"]["tone_hz"], 6500)
         self.assertEqual(self.sounds["kick"]["tone_hz"], 0)
+
+    def test_hand_leaves_each_voice_at_its_own_tone_once(self):
+        self.sounds["n1"]["tone_hz"] = 1200
+        self.sounds["chord2"]["tone_hz"] = 3400
+        self.hw.hand_at(0.6)
+        self.box.run(0.2)
+        self.assertEqual(self.sounds["n1"]["tone_hz"], 4100)
+        self.assertEqual(self.sounds["chord2"]["tone_hz"], 4100)
+        self.hw.hand_at(0.05)
+        self.box.run(0.2)
+        self.assertEqual(self.sounds["n1"]["tone_hz"], 1200)
+        self.assertEqual(self.sounds["chord2"]["tone_hz"], 3400)
+        self.sounds["n1"]["tone_hz"] = 1800
+        self.box.run(0.2)
+        self.assertEqual(self.sounds["n1"]["tone_hz"], 1800)
+
+    def test_knob_tone_returns_after_each_hand_visit(self):
+        self.turn(0, 0.2)
+        self.turn(0, 0.4)
+        first = self.sounds["n1"]["tone_hz"]
+        self.hw.hand_at(0.8)
+        self.box.run(0.2)
+        self.hw.hand_at(0)
+        self.box.run(0.2)
+        self.assertEqual(self.sounds["n1"]["tone_hz"], first)
+        self.turn(0, 0.5)
+        second = self.sounds["n1"]["tone_hz"]
+        self.assertGreater(second, first)
+        self.hw.hand_at(0.8)
+        self.box.run(0.2)
+        self.hw.hand_at(0)
+        self.box.run(0.2)
+        self.assertEqual(self.sounds["n1"]["tone_hz"], second)
 
     def test_live_records_a_melody_over_the_beat(self):
         self.key("PLAY")
