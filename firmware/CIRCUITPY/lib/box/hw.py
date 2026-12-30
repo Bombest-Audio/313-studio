@@ -257,10 +257,12 @@ class Hardware:
             self.log("microphone unavailable (%s)" % e)
             return None
         finally:
-            if pdm:
-                pdm.deinit()
-            if paused:
-                self.out.resume()
+            try:
+                if pdm:
+                    pdm.deinit()
+            finally:
+                if paused:
+                    self.out.resume()
 
     def on_usb_power(self):
         """True on USB power, False on batteries (power.py says how the two readings are weighed)."""

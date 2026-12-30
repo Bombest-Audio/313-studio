@@ -103,23 +103,32 @@ def has_clip(root, name):
 
 
 def erase_clip(root, name):
-    try:
+    """Raises OSError if there is a clip and the disk will not let it go."""
+    if has_clip(root, name):
         os.remove(clip_path(root, name))
-    except OSError:
-        pass                            # it was never there
 
 
 def write_clip(root, name, clip):
-    """Write a clip to <root>/sounds/<name>.wav, making the folder first. Raises OSError if the disk says no, and then
-    leaves no half a file behind."""
+    """Write a clip to <root>/sounds/<name>.wav, making the folder first. Raises OSError if the disk says no. It goes to
+    a .tmp file first, so a disk with no room for both leaves the recording that was there alone."""
     try:
         os.mkdir(root + "/sounds")
     except OSError:
         pass                            # already there
+    path = clip_path(root, name)
     try:
-        with open(clip_path(root, name), "wb") as f:
+        with open(path + ".tmp", "wb") as f:
             f.write(wav_header(len(clip)))
             f.write(clip)
     except OSError:
-        erase_clip(root, name)
+        _remove(path + ".tmp")
         raise
+    _remove(path)                       # FAT can't rename over an existing file
+    os.rename(path + ".tmp", path)
+
+
+def _remove(path):
+    try:
+        os.remove(path)
+    except OSError:
+        pass                            # it was never there

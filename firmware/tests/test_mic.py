@@ -169,6 +169,13 @@ class RecordTest(unittest.TestCase):
                 self.out.resume.assert_called_once()
                 self.assertIn("microphone unavailable", self.log[-1])
 
+    def test_the_sound_comes_back_when_the_mic_will_not_close(self):
+        pdm = StallingMic()
+        pdm.deinit = Mock(side_effect=RuntimeError("busy"))
+        with self.assertRaises(RuntimeError):
+            self.take(pdm)
+        self.out.resume.assert_called_once()
+
     def test_a_box_with_no_sound_card_still_records(self):
         self.box.out = None
         self.assertEqual(len(self.take(StallingMic())), mic.SAMPLES)
@@ -215,7 +222,25 @@ class BoxTest(BoxCase):
     def test_a_full_disk_leaves_no_half_a_file(self):
         with patch.object(mic, "wav_header", side_effect=OSError(28, "No space left on device")):
             self.assertFalse(self.record("full")["ok"])
-        self.assertFalse(os.path.exists(os.path.join(self.box.root, "sounds", "full.wav")))
+        self.assertEqual([f for f in os.listdir(os.path.join(self.box.root, "sounds")) if f.startswith("full")], [])
+
+    def test_a_full_disk_keeps_the_recording_that_was_there(self):
+        path = os.path.join(self.box.root, "sounds", "clap2.wav")
+        self.record()
+        with open(path, "rb") as f:
+            before = f.read()
+        with patch.object(mic, "wav_header", side_effect=OSError(28, "No space left on device")):
+            self.assertFalse(self.record()["ok"])
+        with open(path, "rb") as f:
+            self.assertEqual(f.read(), before)
+
+    def test_a_second_recording_replaces_the_first(self):
+        path = os.path.join(self.box.root, "sounds", "clap2.wav")
+        self.record()
+        first = os.path.getsize(path)
+        self.assertTrue(self.record(samples=heard(tone=6000, at=0.2, length=1.0))["ok"])
+        self.assertGreater(os.path.getsize(path), first)
+        self.assertEqual([f for f in os.listdir(os.path.dirname(path)) if f.endswith(".tmp")], [])
 
     def test_a_recorded_clip_plays_through_the_clip_path(self):
         self.record()
