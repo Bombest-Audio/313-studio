@@ -1,13 +1,25 @@
 # Recording from the box's own microphone into a WAV file. Pure Python: the pieces that decide what goes in the file
-# are tested on CPython. Hardware.record_clip (hw.py) fills the sample buffer from the PDM mic.
+# are tested on CPython. Hardware.record_samples (hw.py) opens the mic and hands it to record().
+# Two seconds is 88 KB in one piece, so everything here works inside the one buffer the mic filled: no copies, no
+# lists of samples.
+import gc
 import os
 import struct
 from array import array
 
-RATE = 16000
+RATE = 22050             # the mixer plays only this rate (hw.RATE), so record at it
 SECONDS = 2
 SAMPLES = RATE * SECONDS
+SETTLE = RATE // 10      # the mic's first tenth of a second drifts: recorded, then recorded over
+MAX_PARTS = 50           # a take in more pieces than this is a mic that is not working
 MAX_NAME = 24
+
+BLOCK = 126              # samples looked at in one go (6 ms). Their sum stays a small int on the box
+SILENT = 120             # no peak above this is only hiss: the mic's own reaches about 75
+QUIET = 24               # the take starts and ends where it is louder than its peak / QUIET
+TAIL = 8                 # blocks kept after the last loud one, so a sound can die away
+PEAK = 29490             # a take is levelled to 90% of full volume...
+MAX_GAIN = 64            # ...but never made louder than this many times, or a quiet room is a roar
 
 
 def clean_name(name):
@@ -24,34 +36,73 @@ def wav_header(sample_count, rate=RATE):
             + b"data" + struct.pack("<I", data))
 
 
+def room():
+    """An empty take: two seconds, or one when the box has no 88 KB in one piece. MemoryError when it has neither."""
+    gc.collect()
+    try:
+        return array("H", [0]) * SAMPLES
+    except MemoryError:
+        gc.collect()
+        return array("H", [0]) * (SAMPLES // 2)
+
+
+def record(pdm):
+    """Fill a take from the mic. PDMIn.record() stops early if anything holds it up for 90 millionths of a second, and
+    says how many samples it got, so carry on from there. Returns (samples, how many times it was held up)."""
+    take = memoryview(room())
+    pdm.record(take, SETTLE)
+    got = parts = 0
+    while got < len(take) and parts < MAX_PARTS:
+        got += pdm.record(take[got:], len(take) - got)
+        parts += 1
+    return take[:got], parts - 1
+
+
 def to_clip(raw):
-    """PDM mics give unsigned samples around the middle. Make them signed, remove the offset, and level the peak
-    to 90% of full volume so quiet rooms still make an audible clip. Returns an array('h') (or None if silent)."""
-    n = len(raw)
-    if n == 0:
+    """Turn a take into a clip, in place. The mic gives unsigned samples around the middle: take the middle off, cut
+    the quiet at both ends (so a clap lands on the beat), level it, and fade the end. raw is an array('H') or a
+    memoryview of one. Returns the part to keep, as the bytes of signed samples, or None if nothing was heard."""
+    view = memoryview(raw)
+    blocks = len(view) // BLOCK
+    if not blocks:
         return None
-    middle = sum(raw) // n
-    centred = [s - middle for s in raw]
-    peak = max(max(centred), -min(centred))
-    if peak < 200:                      # nothing but hiss
+    middle = sum([sum(view[i * BLOCK:(i + 1) * BLOCK]) // BLOCK for i in range(blocks)]) // blocks
+    peaks = []
+    for i in range(blocks):
+        block = view[i * BLOCK:(i + 1) * BLOCK]
+        peaks.append(max(max(block) - middle, middle - min(block)))
+    peak = max(peaks)
+    if peak < SILENT:
         return None
-    gain = 0.9 * 32767 / peak
-    return array("h", [int(s * gain) for s in centred])
+    gate = max(SILENT, peak // QUIET)
+    loud = [i for i in range(blocks) if peaks[i] >= gate]
+    start = max(0, loud[0] - 1) * BLOCK              # one block early, for the front edge of the sound
+    end = min(blocks, loud[-1] + 1 + TAIL) * BLOCK
+    gain = min(PEAK * 256 // peak, MAX_GAIN * 256)   # in 256ths: whole numbers are quick and make no garbage
+    for i in range(start, end):
+        view[i] = ((view[i] - middle) * gain >> 8) & 0xFFFF
+    for i in range(BLOCK):                           # the last block fades out, so the end does not click
+        at = end - 1 - i
+        value = view[at]
+        view[at] = ((value - 65536 if value > 32767 else value) * i // BLOCK) & 0xFFFF
+    return view[start:end]
 
 
-def clip_bytes(raw):
-    """The finished WAV file as bytes, or None if the recording was silent."""
-    clip = to_clip(raw)
-    if clip is None:
-        return None
-    return wav_header(len(clip)) + clip.tobytes()
-
-
-def write_clip(root, name, data):
-    """Write a finished clip to <root>/sounds/<name>.wav, making the folder first. Raises OSError if the disk says no."""
+def write_clip(root, name, clip):
+    """Write a clip to <root>/sounds/<name>.wav, making the folder first. Raises OSError if the disk says no, and then
+    leaves no half a file behind."""
     try:
         os.mkdir(root + "/sounds")
     except OSError:
         pass                            # already there
-    with open("%s/sounds/%s.wav" % (root, name), "wb") as f:
-        f.write(data)
+    path = "%s/sounds/%s.wav" % (root, name)
+    try:
+        with open(path, "wb") as f:
+            f.write(wav_header(len(clip)))
+            f.write(clip)
+    except OSError:
+        try:
+            os.remove(path)
+        except OSError:
+            pass                        # it was never made
+        raise

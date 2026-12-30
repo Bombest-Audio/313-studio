@@ -614,5 +614,5 @@ left for the controls work to update.
 - Gating `on_pad` changes behaviour for existing team code. Document it, and check `firmware/examples/`.
 - Moving `moves.when` from "shift" to "live" means the app and saved projects have to move together.
 - About 45 extra TileGrids plus the undo copy: check `gc.mem_free()`.
-- The 2 s mic record still freezes the screen.
+- The 2 s mic record still freezes the screen, and it pauses the speaker: the mic cannot wait while the sound card's buffer is filled.
 - 18 days to the freeze, so cut in this order: help-sheet wipe, then map beat flashes, then the boot rule drop.

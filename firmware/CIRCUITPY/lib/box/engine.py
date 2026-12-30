@@ -1281,13 +1281,14 @@ class Engine:
         if name is None:
             self._recorded(None, "use a short name with letters, numbers and _")
             return
-        data = self._record_from_mic()
-        if data is None:
+        clip = self._record_from_mic()
+        if clip is None:
             self._error("NO SOUND")
             self._recorded(name, "no sound came in from the box mic")
             return
         try:
-            mic.write_clip(self.root, name, data)
+            self.hw.stop_clips()                       # the file may be playing
+            mic.write_clip(self.root, name, clip)
         except OSError as e:
             self._error("NO SAVE")
             self._recorded(name, "could not save: %s (is the USB drive showing?)" % e)
@@ -1296,7 +1297,7 @@ class Engine:
         self._recorded(name, None)
 
     def _record_from_mic(self):
-        """The recording stops the loop for 2 s, so the screen goes up first. Returns the WAV bytes, or None for silence."""
+        """The recording stops the loop for 2 s, so the screen goes up first. Returns the clip, or None for silence."""
         now = self.clock()
         self._now = now
         self._mic = True
@@ -1308,8 +1309,9 @@ class Engine:
             raw = self.hw.record_samples()
         finally:
             self._mic = False
+        clip = mic.to_clip(raw) if raw else None
         self._now = self.clock()
-        return mic.clip_bytes(raw) if raw else None
+        return clip
 
     def _recorded(self, name, error):
         self.link.send({"recorded": name, "ok": error is None, "error": error})
