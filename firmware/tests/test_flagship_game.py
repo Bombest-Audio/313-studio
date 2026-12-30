@@ -110,10 +110,12 @@ class TuneTest(GameCase):
             self.assertTrue(all(4 <= step <= 14 for step in steps))
             self.assertTrue(all(0 <= pad <= 15 for _, pad in self.game.tune))
             now = (len(steps), self.beat.tempo)
-            if last and level <= 16:
-                self.assertEqual((now[0] - last[0], now[1] - last[1]), (1, 0) if level % 2 == 0 else (0, 5))
+            if last:
+                change = (1, 0) if level <= 16 and level % 2 == 0 else (0, min(5, 180 - last[1]))
+                self.assertEqual((now[0] - last[0], now[1] - last[1]), change)
             last = now
         self.assertEqual(last[0], 11)
+        self.assertEqual(self.beat.tempo, 180)
 
     def test_the_box_plays_the_tune_and_shows_the_pads(self):
         self.start()
@@ -133,6 +135,70 @@ class TuneTest(GameCase):
 
 
 class TimingTest(GameCase):
+    def test_last_note_can_finish_across_the_bar_at_fast_tempos(self):
+        for tempo in (125, 180):
+            self.start()
+            self.game.tune = [(4, 0), (8, 1), (14, 2)]
+            self.beat.tempo = tempo
+            self.next_bar()
+            start = self.box.now
+            for step, pad in self.game.tune:
+                wait = start + step * self.beat.step_ms() / 1000 + 0.22 - self.box.now
+                self.box.run(wait)
+                self.pad(pad)
+            self.box.run(0.12)
+            self.assertEqual((self.game.score, self.game.lives, self.game.level), ([3], [3], 2))
+            self.key("PLAY")
+            self.box.run(8)
+
+    def test_last_notes_window_survives_step_zero_for_two_players(self):
+        self.start(players=2)
+        self.game.tune = [(4, 0), (8, 1), (14, 2)]
+        self.beat.tempo = 180
+        self.next_bar()
+        self.to_step(4)
+        self.pad(0)
+        self.to_step(8)
+        self.pad(1)
+        self.to_step(0)
+        self.assertEqual((self.game.lives, self.game.player), ([3, 3], 0))
+        self.box.run(0.04)
+        self.pad(2)
+        self.assertEqual((self.game.score, self.game.lives, self.game.player), ([3, 0], [3, 3], 1))
+
+    def test_last_note_times_out_after_its_window_across_the_bar(self):
+        self.start(players=2)
+        self.game.tune = [(4, 0), (8, 1), (14, 2)]
+        self.beat.tempo = 180
+        self.next_bar()
+        self.to_step(4)
+        self.pad(0)
+        self.to_step(8)
+        self.pad(1)
+        self.to_step(0)
+        self.assertEqual(self.game.lives, [3, 3])
+        self.box.run(0.12)
+        self.assertEqual((self.game.lives, self.game.player), ([2, 3], 1))
+
+    def test_close_notes_must_be_played_in_order(self):
+        self.start()
+        self.game.tune = [(4, 0), (5, 1), (14, 2)]
+        self.beat.tempo = 125
+        self.next_bar()
+        self.to_step(4)
+        self.box.run(0.03)
+        self.pad(1)
+        self.assertEqual((self.game.score, self.game.lives), ([0], [2]))
+
+    def test_close_notes_can_be_played_a_little_late_in_order(self):
+        self.start()
+        self.game.tune = [(4, 0), (5, 1), (14, 2)]
+        self.beat.tempo = 125
+        self.next_bar()
+        self.play(late=0.08)
+        self.to_step(0)
+        self.assertEqual((self.game.score, self.game.lives), ([3], [3]))
+
     def test_a_right_turn_goes_up_a_level(self):
         self.start()
         first = list(self.game.tune)
@@ -279,9 +345,51 @@ class SwipeTest(GameCase):
             self.assertEqual(self.game.lives, [3] * players)
             self.assertEqual(self.game.player, 0)
             self.swipe()                                            # a second one does nothing
+            self.play(skip=(0,))
+            self.to_step(0)
+            self.swipe()                                            # a lost turn does not restore the replay
+            self.assertFalse(self.game.again)
+            if players == 1:
+                self.next_bar()
+            else:
+                self.play(skip=(0,))
+                self.to_step(0)
+                self.next_bar()
             self.play()
             self.to_step(0)
             self.assertEqual(self.game.score[0], 3)
+            self.key("PLAY")
+            self.box.run(8)
+
+    def test_swipe_refunds_an_interrupted_turn_for_each_player(self):
+        for players in (1, 2):
+            self.start(players)
+            self.next_bar()
+            self.to_step(4)
+            self.pad(self.game.tune[0][1])
+            self.assertEqual(self.game.score[0], 1)
+            self.swipe()
+            self.assertEqual(self.game.score[0], 0)
+            self.next_bar()
+            self.next_bar()
+            self.play()
+            self.to_step(0)
+            self.assertEqual(self.game.score[0], 3)
+            self.key("PLAY")
+            self.box.run(8)
+
+    def test_stopped_swipe_and_pending_replay_do_not_change_new_game(self):
+        for stop_pending in (False, True):
+            self.start()
+            old = list(self.game.tune)
+            if stop_pending:
+                self.swipe()
+            self.key("PLAY")
+            self.box.run(8)
+            self.swipe()
+            self.start()
+            self.assertEqual(self.game.level, 1)
+            self.assertNotEqual(self.game.tune, old)
             self.key("PLAY")
             self.box.run(8)
 
