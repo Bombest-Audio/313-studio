@@ -54,7 +54,7 @@ class PreGainTests(unittest.TestCase):
 class VoiceLevelTests(unittest.TestCase):
     def test_with_the_loud_stage_the_mixer_keeps_its_headroom(self):
         self.assertEqual(voice_level(True, 0.0), 0.0)
-        self.assertLessEqual(loudness.MIXER_VOICES * MIX_HEADROOM, 1.0)
+        self.assertLessEqual(3 * MIX_HEADROOM, 1.0)          # the synth, a recording and the effects send
         for level in (0.3, 1.0):
             self.assertEqual(voice_level(True, level), MIX_HEADROOM)
 

@@ -38,7 +38,7 @@ are `app/src/project/types.ts`. Change all three together.
 | `volume`, `fx` | 0.8, 0 | Level, and effect send: how much of this sound goes into the echo (0 to 1), on top of the echo `fx.echo.mix` puts on everything. Recorded clips have no send |
 | `layer` | null | A second voice: `{"wave", "pitch", "decay_ms", "volume"}` (snare = sine body + noise). A noise layer gets its own band at its pitch. With `"semis"` (-24 to 24, may have decimals: 0.1 is a slight detune) the layer follows the main note at that interval instead of `pitch`, so changing the note keeps it in tune |
 | `choke` | null | Sounds sharing a choke group cut each other off (closed hat stops open hat) |
-| `clip` | null | File in `/sounds/` for wave `clip` (22,050 Hz mono 16-bit WAV, about 88 KB per 2 s). The mixer refuses any other rate: the box logs it and plays on |
+| `clip` | null | File in `/sounds/` for wave `clip` (22,050 Hz mono 16-bit WAV, about 88 KB per 2 s). The mixer refuses any other rate: the box logs it and plays on. Four recordings can ring at once (`clipvoices.py`): one that is hit again starts again, and a fifth takes the place of the one that started first |
 | `kit` | null | The drum for wave `kit`: one of the voices in `/sounds/kit/kit.json` (below) |
 | `sweep` | null | `{"octaves": 2, "ms": 200}`: the cutoff starts `octaves` (-4 to 4) above `tone_hz` and reaches it in `ms` (20 to 4000), fast then slow (acid, pluck). Needs a tone; the cutoff stays 30 to 9700 Hz |
 | `wobble` | null | `{"rate": "1/8", "octaves": 2}`: the cutoff moves up and down `octaves` (0 to 4) around `tone_hz`. `rate` is part of a bar (1/1, 1/2, 1/4, 1/8, 1/8t, 1/16, in time with the beat) or Hz (0.05 to 12). With both, the wobble wins and the sweep is dropped |
