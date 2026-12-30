@@ -1,5 +1,6 @@
 # my_box.py: the finished effects box. Pads 1 to 8 play sounds. Pads 9 to 12 start a beat, and PLAY stops it.
 # Pads 13 to 16 are effects. Hold one and everything changes. Let go and your own knob settings come back.
+# Let go of the effects before saving with SHIFT + PLAY.
 import box
 
 DUB = 13                                    # pads count from 0 in code, so this is pad 14 on the box
@@ -12,6 +13,7 @@ EFFECTS = {                                 # pad: the name on the screen, and t
 
 held = []                                   # the effect pads you are holding, oldest first
 yours = {}                                  # your own settings, kept safe while an effect covers them
+last = {}                                   # the values this script last put under the held effects
 
 
 def dub():                                  # DUB's echo fits the beat, so its settings are worked out each time
@@ -22,11 +24,17 @@ def dub():                                  # DUB's echo fits the beat, so its s
 
 
 def set_effects():
+    for setting in last:
+        value = getattr(box.effects, setting)
+        if value != last[setting]:          # a knob changed it since this script last looked
+            yours[setting] = value
     wanted = dict(yours)
     for pad in held:                        # two at once? They add up, and the newest wins where they clash
         wanted.update(dub() if pad == DUB else EFFECTS[pad][1])
     for setting in wanted:
         setattr(box.effects, setting, wanted[setting])      # the same as box.effects.echo = 0.4
+        if any(setting in EFFECTS[pad][1] for pad in held):
+            last[setting] = getattr(box.effects, setting)   # the engine may round or limit the value
 
 
 @box.on_pad
@@ -50,6 +58,7 @@ def effect_off(n):
     for setting in list(yours):             # forget the ones that are back under your knobs
         if not any(setting in EFFECTS[pad][1] for pad in held):
             del yours[setting]
+            last.pop(setting, None)
     if held:
         box.screen.text(EFFECTS[held[-1]][0], 60)
     else:
@@ -57,8 +66,8 @@ def effect_off(n):
 
 
 @box.every(0.1)
-def follow_the_beat():                      # DUB stays in time when the tempo changes
-    if DUB in held:
+def follow_the_beat():                      # keep held effects on, and DUB in time with the beat
+    if held:
         set_effects()
 
 

@@ -119,6 +119,67 @@ class HoldTest(EffectsBoxCase):
         self.let_go(DUB)
         self.assertEqual(now()["drive"], drive)
 
+    def test_changes_under_each_held_effect_return_on_release(self):
+        for pad, setting, value in ((CRUNCH, "drive", 0.22), (DUB, "echo", 0.24),
+                                    (SLAP, "time", 0.22), (LOFI, "lofi", 0.32)):
+            old = getattr(box.effects, setting)
+            self.hold(pad)
+            setattr(box.effects, setting, value)
+            self.box.run(0.25)
+            self.assertNotAlmostEqual(getattr(box.effects, setting), value, msg=(pad, setting))
+            self.let_go(pad)
+            self.assertAlmostEqual(getattr(box.effects, setting), value, msg=(pad, setting))
+            setattr(box.effects, setting, old)
+
+    def test_changes_under_overlapping_effects_return_in_either_order(self):
+        for release in ((CRUNCH, LOFI), (LOFI, CRUNCH)):
+            self.hold(CRUNCH)
+            self.hold(LOFI)
+            box.effects.lofi = 0.27
+            self.box.run(0.25)
+            self.assertAlmostEqual(box.effects.lofi, 0.8)
+            self.let_go(release[0])
+            self.assertNotAlmostEqual(box.effects.lofi, 0.27)
+            self.let_go(release[1])
+            self.assertAlmostEqual(box.effects.lofi, 0.27)
+
+    def test_release_catches_a_change_before_the_next_timer(self):
+        self.hold(DUB)
+        box.effects.echo = 0.21
+        self.let_go(DUB)
+        self.assertAlmostEqual(box.effects.echo, 0.21)
+
+    def test_newer_effect_keeps_sounding_after_older_is_released(self):
+        for release in ((DUB, SLAP), (SLAP, DUB)):
+            self.hold(DUB)
+            self.hold(SLAP)
+            box.effects.echo = 0.2
+            self.box.run(0.2)
+            self.let_go(release[0])
+            self.assertNotAlmostEqual(box.effects.echo, 0.2)
+            self.let_go(release[1])
+            self.assertAlmostEqual(box.effects.echo, 0.2)
+
+    def test_real_knob_turn_during_crunch_returns_on_release(self):
+        self.hold(CRUNCH)
+        self.turn(0, 0.67)                # catch CRUNCH's drive setting through pickup
+        self.turn(0, 0.2)
+        self.box.run(0.25)
+        self.assertAlmostEqual(box.effects.drive, 0.4)
+        self.let_go(CRUNCH)
+        self.assertAlmostEqual(box.effects.drive, 0.12, delta=0.02)
+
+    def test_real_knob_turn_during_dub_returns_on_release(self):
+        self.hold(DUB)
+        self.down("SHIFT")               # SHIFT gives knob 3 its project effect mapping
+        self.turn(2, 0.8)
+        self.turn(2, 0.2)
+        self.box.run(0.25)
+        self.assertAlmostEqual(box.effects.echo, 0.4)
+        self.up("SHIFT")
+        self.let_go(DUB)
+        self.assertAlmostEqual(box.effects.echo, 0.1, delta=0.02)
+
     def test_works_with_the_demo_lock_on(self):
         self.box.send(set="demo_lock", v=True)
         before = now()
