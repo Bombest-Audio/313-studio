@@ -310,7 +310,9 @@ export function noteToReplace<R extends Ring>(rings: R[], time: number): R | nul
   return best;
 }
 
-interface LiveClip { start: number; end: number; src: AudioBufferSourceNode; gain: GainNode }
+/** Recordings that can ring at once (loudness.CLIP_VOICES). */
+const CLIP_PLAYERS = 4;
+interface LiveClip { wav: Uint8Array; start: number; end: number; src: AudioBufferSourceNode; gain: GainNode }
 
 interface LiveRing extends Ring {
   name: string; pad: number | null; choke: string | null; env: GainNode; stop: (at: number) => void;
@@ -370,7 +372,7 @@ export class VirtualBox {
   private kits: LiveKit[] = [];
   private dirt: { key: string; fade: GainNode; shaper: WaveShaperNode } | null = null;
   private echo: EchoSetting = { mix: 0, seconds: 0.25, feedback: 0 };
-  private clips: LiveClip[] = [];      // the recording that plays, and a beat step's that waits its turn
+  private clips: LiveClip[] = [];      // the recordings that play, and a beat step's that waits its turn
   private page: VirtualBox | null = null;
   private buffers = new WeakMap<Uint8Array, AudioBuffer>();
   private waves = new Map<string, PeriodicWave>();
@@ -788,15 +790,15 @@ export class VirtualBox {
     });
   }
 
-  /** A recording plays dry: no drive, lo-fi or echo, only the box volume. The box has one player for recordings, so a
-   *  new one cuts the last one. */
+  /** A recording plays dry: no drive, lo-fi or echo, only the box volume. The box has four players for recordings
+   *  (clipvoices.py). One that is hit again starts again; a fifth takes the place of the one that started first. */
   private playClip(wav: Uint8Array, volume: number, t: number) {
     const { ctx, volume: boxVolume } = this.parts!;
     const buffer = this.bufferOf(wav);
     if (!buffer) return;               // not a WAV the box can play
     const src = ctx.createBufferSource();
     const gain = ctx.createGain();
-    const mine: LiveClip = { start: t, end: Infinity, src, gain };
+    const mine: LiveClip = { wav, start: t, end: Infinity, src, gain };
     gain.gain.value = volume;
     src.buffer = buffer;
     src.connect(gain).connect(boxVolume);
@@ -806,10 +808,12 @@ export class VirtualBox {
     };
     src.start(t);
     // A beat step comes early and waits its turn. A pad hit in that time plays until the step does, as on the box.
-    for (const clip of this.clips) {
+    for (const clip of this.clips.filter((c) => c.wav === wav)) {
       if (clip.start <= t) cutClip(clip, t);
       else cutClip(mine, clip.start);
     }
+    const ringing = this.clips.filter((c) => c.start <= t && c.end > t).sort((a, b) => a.start - b.start);
+    if (ringing.length >= CLIP_PLAYERS) cutClip(ringing[0], t);
     this.clips.push(mine);
   }
 

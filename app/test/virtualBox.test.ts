@@ -228,7 +228,7 @@ describe('the virtual box', () => {
     expect(shapers).toHaveLength(1);
     expect(shapers[0].curve).toEqual(loudCurve());
   });
-  it('cuts the last recording when another one plays', () => {
+  it('starts a recording again when it is hit again', () => {
     const { box, sources, context } = fakeContext();
     box.play(clipSound, { name: 'a', clip: wav });
     context.currentTime = 0.5;
@@ -236,6 +236,17 @@ describe('the virtual box', () => {
     expect(sources[0].stopped[0]).toBeLessThan(0.53);
     expect(sources[1].started).toBeCloseTo(0.505, 6);
     expect(sources[1].stopped).toEqual([]);
+  });
+  it('plays four recordings at once, and a fifth takes the place of the first', () => {
+    const { box, sources, context } = fakeContext();
+    const wavs = [0, 1, 2, 3, 4].map(() => wav.slice());
+    wavs.forEach((clip, i) => {
+      context.currentTime = i * 0.1;
+      box.play(clipSound, { name: `slot${i}`, clip });
+    });
+    expect(sources).toHaveLength(5);
+    expect(sources[0].stopped[0]).toBeLessThan(0.43);
+    expect(sources.slice(1).map((s) => s.stopped)).toEqual([[], [], [], []]);
   });
   it('lets a beat step take over from a pad, when the pad comes while the step waits its turn', () => {
     const { box, sources, context } = fakeContext();

@@ -17,6 +17,7 @@ from . import pins as P
 from . import power
 from . import serialno
 from .clock import edge_time
+from .clipvoices import ClipVoices
 from .mapping import dirt_settings, steady
 from .midiout import wrote_all
 from .padmap import pad_from_key
@@ -77,7 +78,6 @@ class Hardware:
 
     # ---------- audio ----------
     def _setup_audio(self):
-        self._clip_file = None              # the recording being played
         self.vbus = None
         try:
             self.vbus = digitalio.DigitalInOut(P.VBUS_SENSE)
@@ -101,6 +101,8 @@ class Hardware:
             self.log("echo effect unavailable (%s); playing dry" % e)
             self.mixer.voice[0].play(source)
         self._make_send()
+        self.clip_voices = ClipVoices([self.mixer.voice[i] for i in loudness.CLIP_VOICES if i < len(self.mixer.voice)],
+                                      self._open_wave)
         self.loud = self._make_loud()
         self._start_output()
         self.set_volume(0.6)
@@ -124,7 +126,7 @@ class Hardware:
             self.out = None
 
     def _setup_mixer(self, preferred):
-        # Mixer voices: 0 = synth through effects, 1 = recorded clips, 2 = the optional effect send.
+        # Mixer voices: 0 = synth through effects, 2 = the optional effect send, loudness.CLIP_VOICES = recordings.
         # preferred: the normal buffer size for the selected firmware.
         self.mixer_bytes = preferred
         try:
@@ -317,21 +319,20 @@ class Hardware:
     def release_send(self, notes):
         self.send_synth.release(notes)
 
+    @staticmethod
+    def _open_wave(file):
+        import audiocore
+        return audiocore.WaveFile(file)
+
     def play_clip(self, path):
         try:
-            import audiocore
-            self.stop_clips()
-            self._clip_file = open(path, "rb")
-            self.mixer.voice[1].play(audiocore.WaveFile(self._clip_file))
+            self.clip_voices.play(path)
         except (OSError, ValueError, RuntimeError, MemoryError) as e:    # ValueError: not a WAV, or not the mixer's rate
             self.log("clip %s: %s" % (path, e))
 
     def stop_clips(self):
         """Stop the recordings and let go of their files, before one of them is written over."""
-        self.mixer.voice[1].stop()
-        if self._clip_file:
-            self._clip_file.close()
-            self._clip_file = None
+        self.clip_voices.stop()
 
     # ---------- pads, keys, knobs ----------
     def _setup_inputs(self):

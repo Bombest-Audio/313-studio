@@ -3,6 +3,8 @@ Run from the repo root: python3 -m unittest discover -s firmware/tests -v"""
 import importlib.util
 import os
 import sys
+import tempfile
+import unittest
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
@@ -10,6 +12,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from boxcase import BoxCase  # noqa: E402
 import box  # noqa: E402
+from box.clipvoices import ClipVoices  # noqa: E402
 
 
 def real_hw():
@@ -23,22 +26,112 @@ def real_hw():
     return module.Hardware
 
 
+class Voice:
+    """A mixer voice: it plays until the test says the recording is over."""
+
+    def __init__(self):
+        self.playing = False
+        self.played = []
+
+    def play(self, wave):
+        self.played.append(wave)
+        self.playing = True
+
+    def stop(self):
+        self.playing = False
+
+
+class ClipVoicesTest(unittest.TestCase):
+    """Which player a recording gets, with real files so an open one can be told from a closed one."""
+
+    def setUp(self):
+        self.voices = [Voice() for _ in range(4)]
+        self.opened = []
+        self.clips = ClipVoices(self.voices, lambda file: self.opened.append(file) or file)
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.addCleanup(self.clips.stop)
+        self.paths = [os.path.join(folder.name, "%d.wav" % i) for i in range(6)]
+        for path in self.paths:
+            with open(path, "wb"):
+                pass
+
+    def play(self, *numbers):
+        for n in numbers:
+            self.clips.play(self.paths[n])
+
+    def playing(self):
+        return sorted(os.path.basename(v.played[-1].name)[0] for v in self.voices if v.playing)
+
+    def test_four_recordings_ring_together(self):
+        self.play(0, 1, 2, 3)
+        self.assertEqual(self.playing(), ["0", "1", "2", "3"])
+
+    def test_a_fifth_takes_the_place_of_the_oldest(self):
+        self.play(0, 1, 2, 3, 0, 4)                  # 0 was hit again, so 1 is the oldest
+        self.assertEqual(self.playing(), ["0", "2", "3", "4"])
+
+    def test_the_same_recording_starts_again_and_is_not_opened_again(self):
+        self.play(0, 0, 0)
+        self.assertEqual(self.playing(), ["0"])
+        self.assertEqual(len(self.opened), 1)
+
+    def test_a_quiet_player_is_used_before_one_that_rings(self):
+        self.play(0, 1, 2, 3)
+        self.voices[2].playing = False
+        self.play(4)
+        self.assertEqual(self.playing(), ["0", "1", "3", "4"])
+
+    def test_no_more_files_are_open_than_there_are_players(self):
+        self.play(0, 1, 2, 3, 4, 5, 0, 1)
+        self.assertEqual(sum(not f.closed for f in self.opened), 4)
+
+    def test_a_voice_is_stopped_before_its_file_is_closed(self):
+        voice = self.voices[0]
+        self.play(0)
+        file = self.opened[0]
+        closed_at_stop = []
+        voice.stop = lambda: closed_at_stop.append(file.closed)
+        self.clips.stop()
+        self.assertEqual((closed_at_stop, file.closed), ([False], True))
+
+    def test_stop_lets_go_of_every_file_and_the_next_hit_opens_it_new(self):
+        self.play(0, 1)
+        self.clips.stop()
+        self.assertEqual(self.playing(), [])
+        self.assertTrue(all(f.closed for f in self.opened))
+        self.play(0)
+        self.assertEqual(len(self.opened), 3)
+
+    def test_a_file_that_will_not_play_leaves_its_player_free(self):
+        self.voices[0].play = Mock(side_effect=ValueError("sample rate"))
+        with self.assertRaises(ValueError):
+            self.play(0)
+        self.assertTrue(self.opened[0].closed)
+        self.play(1, 2, 3)
+        self.assertEqual(self.playing(), ["1", "2", "3"])
+
+    def test_one_player_still_works_on_a_box_short_of_memory(self):
+        clips = ClipVoices(self.voices[:1], lambda file: file)
+        self.addCleanup(clips.stop)
+        clips.play(self.paths[0])
+        clips.play(self.paths[1])
+        self.assertEqual(self.playing(), ["1"])
+
+
 class PlayClipTest(BoxCase):
     def setUp(self):
         super().setUp()
-        self.voice = Mock()
-        self.clip_hw = SimpleNamespace(mixer=SimpleNamespace(voice=[None, self.voice]), log=self.engine.log,
-                                       _clip_file=None)
+        self.voice = Mock(playing=False)
         hardware = real_hw()
-        self.clip_hw.stop_clips = lambda: hardware.stop_clips(self.clip_hw)
-        play_clip = hardware.play_clip
-        self.hw.play_clip = lambda path: play_clip(self.clip_hw, path)
+        self.clip_hw = SimpleNamespace(clip_voices=ClipVoices([self.voice], hardware._open_wave), log=self.engine.log)
+        self.hw.play_clip = lambda path: hardware.play_clip(self.clip_hw, path)
         self.box.disk("not really a WAV", "take.wav")
         os.makedirs(os.path.join(self.box.root, "sounds"), exist_ok=True)   # the kit may already be in /sounds
         os.rename(os.path.join(self.box.root, "take.wav"), os.path.join(self.box.root, "sounds", "take.wav"))
         sound = dict(self.engine.project["sounds"]["kick"], wave="clip", clip="take.wav")
         self.engine.project["sounds"]["kick"] = sound
-        self.addCleanup(self.clip_hw.stop_clips)
+        self.addCleanup(self.clip_hw.clip_voices.stop)
 
     def hit(self, wave_file):
         with patch.dict(sys.modules, audiocore=SimpleNamespace(WaveFile=wave_file)):
@@ -74,5 +167,4 @@ class PlayClipTest(BoxCase):
 
 
 if __name__ == "__main__":
-    import unittest
     unittest.main()
