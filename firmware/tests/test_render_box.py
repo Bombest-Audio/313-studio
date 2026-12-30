@@ -67,12 +67,12 @@ class RenderBoxTest(unittest.TestCase):
         self.assertGreaterEqual(box.ticks, 64)
 
     def test_squeeze_matches_c_scale_above_knee(self):
-        scale = (0xfffffff // (32768 * 24 - 28000))
-        self.assertEqual(render_box.SQUEEZE, scale / 65536)
-        for value in (28001, 40000, 24 * 30000, -40000):
-            expected = (28000 + ((value - 28000) * scale // 65536) if value > 28000 else
-                        -28000 + ((value + 28000) * scale // 65536) if value < -28000 else value)
-            self.assertAlmostEqual(float(render_box.squeeze(value)), expected, delta=1)
+        for voices in (24, 2):                          # the synth's sum, and the echo's
+            scale = (0xfffffff // (32768 * voices - 28000))
+            for value in (28001, 40000, voices * 30000, -40000):
+                expected = (28000 + ((value - 28000) * scale // 65536) if value > 28000 else
+                            -28000 + ((value + 28000) * scale // 65536))
+                self.assertAlmostEqual(float(render_box.squeeze(value, voices)), expected, delta=1)
 
     def test_choke_cuts_a_releasing_hold(self):
         project = json.loads(starter("project.json"))
@@ -110,8 +110,9 @@ class RenderBoxTest(unittest.TestCase):
             accepted = render_box.limit_notes(notes, box.now + 1, problems)
             self.assertEqual((sum(not n["send"] for n in accepted), sum(n["send"] for n in accepted)), (24, 24))
             self.assertEqual(len(problems), 4)
-            audio, peak, channels = render_box.mix(accepted, box.now + 1, {"time_ms": 100, "feedback": 0})
+            audio, peak, channels = render_box.mix(accepted, box.now + 1, recorder.effects)
             self.assertEqual(channels, 24)
+            self.assertGreater(peak, 30000)                 # the sum itself, not what the limiter made of it
         finally:
             box.close()
 
