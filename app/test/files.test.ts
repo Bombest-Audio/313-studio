@@ -414,6 +414,26 @@ describe('autocomplete', () => {
     expect(suggest('box.sounds["kick"].')?.names).toContain('pitch');
   });
 
+  it('suggests the reads of each add-on', async () => {
+    const { suggest } = await import('../src/errors/completions');
+    expect(suggest('d = box.addons["distance"].')?.names).toEqual(['mm']);
+    expect(suggest("box.addons['weather'].h")).toEqual({ typed: 'h', names: ['humidity'] });
+    expect(suggest('box.addons["toaster"].')).toBeNull();
+    expect(suggest('box.addons["constructor"].')).toBeNull();
+    expect(suggest('box.toString.')).toBeNull();
+  });
+
+  it('lists the same add-ons and reads in the panel, the cheat sheet and the autocomplete', async () => {
+    const { ADDONS } = await import('../src/ui/Addons');
+    const { KNOWN } = await import('../src/errors/friendly');
+    const sheet = (await import('../../docs/box-api.md?raw')).default;
+    for (const [id, , , read] of ADDONS) {
+      const method = read.split('(')[0];
+      expect(sheet).toContain(`box.addons["${id}"].${method}()`);
+      expect(Object.values(KNOWN).some((names) => names.includes(method))).toBe(true);
+    }
+  });
+
   it('says nothing for other code', async () => {
     const { suggest } = await import('../src/errors/completions');
     expect(suggest('print(')).toBeNull();

@@ -27,7 +27,7 @@ BOX_PORT = Port("/dev/cu.usbmodem1", "313 Box", 0x2E8A, UID)
 DRIVE_FILES = {"boot.py": b"boot", "code.py": b"code", "my_box.py": b"mine", "sounds/kick.wav": b"k" * 900}
 LIB_FILES = {name + ".mpy": name.encode() for name in (
     "adafruit_lsm6ds", "adafruit_apds9960", "adafruit_register", "adafruit_bus_device",
-    "adafruit_displayio_sh1106", "adafruit_displayio_ssd1306")}
+    "adafruit_displayio_sh1106", "adafruit_displayio_ssd1306", "adafruit_vl53l0x")}
 LIB_FILES["adafruit_display_text/label.mpy"] = b"label"
 FACTS = ("FACT version 10.3.2-dirty on 2026-11-27\r\nFACT frozen True\r\nFACT box box/__init__.py\r\n"
          "FACT mixer 2048\r\nFACT recoveries True\r\nFACT serial 313-007\r\nDONE 1\r\n")

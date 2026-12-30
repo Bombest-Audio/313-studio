@@ -3,11 +3,10 @@
 # The box looks for add-ons when it starts. Plug one in, then press Run so the box looks again.
 # Pad 16 (top right) shows the next add-on, if more than one is plugged in.
 #
-# Reading a sensor's values needs its driver. Today your code can only see that a sensor is there.
-# Ask a mentor to help you read it.
+# This example uses the names of the sensors. See Add-ons in 313 Studio for how to read their values.
 import box
 
-ADDONS = ["touch", "distance", "weather", "nfc", "gamepad"]
+ADDONS = ["touch", "distance", "weather", "nfc", "gamepad", "heart"]
 found = []                                    # the add-ons the box found
 shown = [0]                                   # which one the screen showed last
 
