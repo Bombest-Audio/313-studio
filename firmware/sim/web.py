@@ -53,12 +53,16 @@ class WebSimBox(SimBox):
         self.hw.turn_knob(2, engine.project["volume"])
         play_sound, play_beat = engine.play_sound, engine._play_beat_sounds
         hold_pad, let_go_pad, stop_sound = engine.hold_pad, engine.let_go_pad, engine.stop_sound
+        erase_sound = engine.erase_sound
+        erased = set()                               # recordings code threw away: the page still has its own copy
         on_the_beat = [False]
         held_pads = set()                            # pads the page was told hold a note, until they come up
 
         def tell(name, pitch=None, pad=None):
             recipe = engine.project["sounds"].get(name)
             if recipe is None:
+                return
+            if recipe["wave"] == "clip" and recipe["clip"] in erased and not engine.sound_recorded(name):
                 return
             recipe = dict(recipe)
             if pitch is not None:                    # play("E3") from code: this note, the project unchanged
@@ -96,6 +100,13 @@ class WebSimBox(SimBox):
             stop_sound(name)
             self.link.send({"let_go": {"sound": name, "at": self.epoch + self.now * 1000}})
 
+        def erase(name):
+            erase_sound(name)
+            erased.add(engine.project["sounds"][name]["clip"])
+            for other, recipe in engine.project["sounds"].items():
+                if recipe["wave"] == "clip":         # the box stops every recording before it erases one
+                    self.link.send({"let_go": {"sound": other, "at": self.epoch + self.now * 1000}})
+
         def beat_sounds(now):
             on_the_beat[0] = True
             try:
@@ -107,6 +118,7 @@ class WebSimBox(SimBox):
         engine.hold_pad = held
         engine.let_go_pad = released
         engine.stop_sound = stopped
+        engine.erase_sound = erase
         engine._play_beat_sounds = beat_sounds
 
 

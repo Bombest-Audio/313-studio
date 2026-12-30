@@ -79,6 +79,20 @@ class WebBoxTest(unittest.TestCase):
         heard = [m["heard"] for m in self.run_for(50) if "heard" in m]
         self.assertIn(220.0, [h["recipe"]["pitch"] for h in heard])
 
+    def test_an_erased_recording_stops_and_is_not_heard_again(self):
+        project = {"sounds": {"slot1": {"wave": "clip", "clip": "slot1.wav"}}, "pads": ["slot1"]}
+        code = (b"import box\n\n\n@box.on_pad\ndef hit(n):\n    if n == 5:\n        box.sounds['slot1'].erase()\n")
+        self.start({"/project.json": json.dumps(project).encode(), "/my_box.py": code, "/sounds/slot1.wav": b"RIFF"})
+
+        def hit(pad):
+            self.send(hand={"pad": pad, "on": True})
+            out = self.run_for(50)
+            self.send(hand={"pad": pad, "on": False})
+            return out + self.run_for(200)
+        self.assertEqual([m["heard"]["sound"] for m in hit(0) if "heard" in m], ["slot1"])
+        self.assertEqual([m["let_go"]["sound"] for m in hit(5) if "let_go" in m and "sound" in m["let_go"]], ["slot1"])
+        self.assertEqual([m for m in hit(0) if "heard" in m], [])
+
     def test_virtual_knob_starts_at_the_saved_volume(self):
         self.start()
         project = self.web.box.engine.project
