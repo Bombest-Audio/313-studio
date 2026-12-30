@@ -693,7 +693,7 @@ export function App() {
     const recipe = project.sounds[name];
     if (!recipe) return;
     if (down) virtualBox.play(recipe, { name, held: true, clip: clipsRef.current[recipe.clip?.replace(/\.wav$/, '') ?? ''] });
-    else virtualBox.stop(name);
+    else if (recipe.wave !== 'clip') virtualBox.stop(name);          // a recording plays to its end
   }
 
   async function writeToBox(label: string, prepare: (active: BoxConnection) => Promise<BoxFile[]> | BoxFile[], onSaved?: () => void) {

@@ -685,7 +685,7 @@ class Engine:
         if commands:                       # after the steps that were already due: a save or a stop includes them
             self._run_commands(commands)
             now = self._now = self.clock()     # a command can take seconds (the mic record): go on with the real time
-        hooks.run_timers(now)
+        hooks.run_timers(now, self.clock)
         now = self._now                    # so can a timer
         if now >= self._next_map:
             self._next_map = now + MAP_MS
@@ -1323,7 +1323,11 @@ class Engine:
         """box.sounds[sound].erase(): throw its recording away. The sound stays, with nothing to play."""
         name = self._clip_name(sound)
         self.hw.stop_clips()
-        mic.erase_clip(self.root, name)
+        try:
+            mic.erase_clip(self.root, name)
+        except OSError as e:
+            self._error("NO SAVE")
+            self.log("%s: could not erase: %s (is the USB drive showing?)" % (sound, e))
 
     def sound_recorded(self, sound):
         """box.sounds[sound].recorded: is there a recording to play?"""

@@ -111,6 +111,24 @@ class ClipVoicesTest(unittest.TestCase):
         self.play(1, 2, 3)
         self.assertEqual(self.playing(), ["1", "2", "3"])
 
+    def test_a_recording_that_is_not_there_cuts_nothing(self):
+        self.play(0, 1, 2, 3)
+        with self.assertRaises(OSError):
+            self.clips.play(self.paths[4] + ".gone")
+        self.assertEqual(self.playing(), ["0", "1", "2", "3"])
+        self.play(4)                                 # and 0 is still the oldest
+        self.assertEqual(self.playing(), ["1", "2", "3", "4"])
+
+    def test_a_file_that_is_not_a_wav_cuts_nothing_and_is_closed(self):
+        self.play(0, 1, 2, 3)
+        good, bad = self.clips.open_wave, []
+        self.clips.open_wave = lambda file: bad.append(file) or int("not a wav")
+        with self.assertRaises(ValueError):
+            self.play(4)
+        self.clips.open_wave = good
+        self.assertTrue(bad[0].closed)
+        self.assertEqual(self.playing(), ["0", "1", "2", "3"])
+
     def test_one_player_still_works_on_a_box_short_of_memory(self):
         clips = ClipVoices(self.voices[:1], lambda file: file)
         self.addCleanup(clips.stop)

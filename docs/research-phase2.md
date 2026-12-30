@@ -39,7 +39,8 @@ loudness halves them. Before the loud stage, the volume was the mixer's voice le
 another 6 dB off (`pins.BATTERY_VOLUME_CAP`).
 
 The box now ends `mixer -> loud -> I2S`. The mixer gives each voice one third of full scale (`loudness.MIX_HEADROOM`). That lets the synth with echo,
-recorded clips, and the effects send add up without clipping in the mixer. At zero volume the mixer mutes every voice.
+one recorded clip, and the effects send add up without clipping in the mixer. Up to four clips can ring at once, and
+four at their loudest at the same moment can hard clip in the mixer, before the loud stage. At zero volume the mixer mutes every voice.
 The loud stage is
 one `audiofilters.Distortion` in WAVESHAPE mode with drive 0 (it passes the sound as it is), `soft_clip=True` and the
 volume as its `pre_gain`. Knob 3 is linear: half the knob is half the level, and the whole knob is 4 times

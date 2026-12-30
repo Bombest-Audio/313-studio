@@ -16,7 +16,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from boxcase import BoxCase  # noqa: E402
 from test_play_clip import real_hw  # noqa: E402
-from box import mic  # noqa: E402
+from box import hooks, mic  # noqa: E402
 
 MIDDLE = 32751          # where the box's filter puts silence
 HISS = 18               # its own noise, worked out from CircuitPython's filter: loud enough to matter
@@ -169,6 +169,13 @@ class RecordTest(unittest.TestCase):
                 self.out.resume.assert_called_once()
                 self.assertIn("microphone unavailable", self.log[-1])
 
+    def test_the_sound_comes_back_when_the_mic_will_not_close(self):
+        pdm = StallingMic()
+        pdm.deinit = Mock(side_effect=RuntimeError("busy"))
+        with self.assertRaises(RuntimeError):
+            self.take(pdm)
+        self.out.resume.assert_called_once()
+
     def test_a_box_with_no_sound_card_still_records(self):
         self.box.out = None
         self.assertEqual(len(self.take(StallingMic())), mic.SAMPLES)
@@ -215,7 +222,25 @@ class BoxTest(BoxCase):
     def test_a_full_disk_leaves_no_half_a_file(self):
         with patch.object(mic, "wav_header", side_effect=OSError(28, "No space left on device")):
             self.assertFalse(self.record("full")["ok"])
-        self.assertFalse(os.path.exists(os.path.join(self.box.root, "sounds", "full.wav")))
+        self.assertEqual([f for f in os.listdir(os.path.join(self.box.root, "sounds")) if f.startswith("full")], [])
+
+    def test_a_full_disk_keeps_the_recording_that_was_there(self):
+        path = os.path.join(self.box.root, "sounds", "clap2.wav")
+        self.record()
+        with open(path, "rb") as f:
+            before = f.read()
+        with patch.object(mic, "wav_header", side_effect=OSError(28, "No space left on device")):
+            self.assertFalse(self.record()["ok"])
+        with open(path, "rb") as f:
+            self.assertEqual(f.read(), before)
+
+    def test_a_second_recording_replaces_the_first(self):
+        path = os.path.join(self.box.root, "sounds", "clap2.wav")
+        self.record()
+        first = os.path.getsize(path)
+        self.assertTrue(self.record(samples=heard(tone=6000, at=0.2, length=1.0))["ok"])
+        self.assertGreater(os.path.getsize(path), first)
+        self.assertEqual([f for f in os.listdir(os.path.dirname(path)) if f.endswith(".tmp")], [])
 
     def test_a_recorded_clip_plays_through_the_clip_path(self):
         self.record()
@@ -297,6 +322,23 @@ class TeamCodeTest(BoxCase):
         self.assertEqual(self.said(), "False")
         self.assertEqual(self.box.link.messages("err"), [])
 
+    def test_an_erase_the_disk_refuses_says_so(self):
+        self.pad(1)
+        with patch.object(os, "remove", side_effect=OSError(30, "Read-only file system")):
+            self.pad(2)
+        self.assertEqual(self.said(), "NO SAVE")
+        self.assertIn("could not erase", str(self.box.link.messages("log")))
+        self.assertTrue(os.path.exists(self.file))
+        self.assertEqual(self.box.link.messages("err"), [])
+
+    def test_the_rest_of_the_pass_uses_the_time_after_a_pad_recorded(self):
+        seen = []
+        real = hooks.run_timers
+        with patch.object(hooks, "run_timers", lambda now, *more: seen.append(now) or real(now, *more)):
+            self.hw.press_pad(1)
+            self.box.run(0.01)
+        self.assertEqual(seen, [self.box.now_ms()])
+
     def test_stop_stops_a_recording(self):
         self.pad(4)
         self.assertEqual(self.hw.clips_cut, [self.engine.root + "/sounds/slot1.wav"])
@@ -322,6 +364,32 @@ class TeamCodeTest(BoxCase):
         self.engine.project["sounds"]["slot1"]["clip"] = "../evil.wav"
         self.pad(1)
         self.assertIn("is not a recording", self.box.link.messages("err")[-1]["err"]["text"])
+
+
+class TimerRecordsTest(BoxCase):
+    """A recording takes longer than the timer that makes it."""
+    MY_BOX = ("import box\n\n\n@box.every(1)\ndef again():\n    if 'slot1' in box.sounds:\n"
+              "        box.sounds['slot1'].record()\n")
+
+    def test_a_timer_waits_its_time_after_a_long_recording(self):
+        kick = self.engine.project["sounds"]["kick"]
+        self.engine.project["sounds"]["slot1"] = dict(kick, wave="clip", clip="slot1.wav")
+        self.hw.mic_samples = heard(tone=6000, at=0.4, length=0.3)
+        real, began, passes = self.hw.record_samples, [], []
+
+        def takes_two_seconds():
+            began.append(self.box.now)
+            self.box.now += 2.2
+            return real()
+        self.hw.record_samples = takes_two_seconds
+        cuts = self.engine._release_cuts
+        self.engine._release_cuts = lambda now: passes.append((now, self.box.now_ms())) or cuts(now)
+        for _ in range(1000):
+            if len(began) < 3:
+                self.box.run(0.01)
+        self.assertEqual(self.box.link.messages("err"), [])
+        self.assertGreaterEqual(began[2] - began[1], 2.2 + 0.95)        # 2.2 s recording, then the timer's second
+        self.assertEqual([now for now, _ in passes], [real_now for _, real_now in passes])
 
 
 if __name__ == "__main__":
