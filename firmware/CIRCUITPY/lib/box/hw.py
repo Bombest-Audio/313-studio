@@ -47,6 +47,7 @@ ROLL_OFF_MS = int(P.ROLL_OFF_S * 1000)    # pins.py is shared with the PCB repo,
 SENSOR_MS = 20                             # knobs and motion, 50 times a second
 GESTURE_MS = 50
 SHAKE_MS = 600                             # one shake, then quiet for this long
+NO_FILE = 2                                # the errno of a file that is not there (ENOENT)
 POWER_MS = 1000                            # look at the power source again this often
 
 
@@ -101,6 +102,7 @@ class Hardware:
             self.log("echo effect unavailable (%s); playing dry" % e)
             self.mixer.voice[0].play(source)
         self._make_send()
+        self._no_clip = set()                # clips that were not there when they were played
         self.clip_voices = ClipVoices([self.mixer.voice[i] for i in loudness.CLIP_VOICES if i < len(self.mixer.voice)],
                                       self._open_wave)
         self.loud = self._make_loud()
@@ -329,12 +331,20 @@ class Hardware:
     def play_clip(self, path):
         try:
             self.clip_voices.play(path)
-        except (OSError, ValueError, RuntimeError, MemoryError) as e:    # ValueError: not a WAV, or not the mixer's rate
+        except (OSError, ValueError, RuntimeError, MemoryError) as e:   # ValueError: not a WAV, or the wrong rate
+            if isinstance(e, OSError) and e.args and e.args[0] == NO_FILE:
+                if path in self._no_clip:
+                    return                 # nothing recorded there yet: say so once, not on every step of a beat
+                self._no_clip.add(path)
             self.log("clip %s: %s" % (path, e))
+
+    def stop_clip(self, path):
+        self.clip_voices.stop_one(path)
 
     def stop_clips(self):
         """Stop the recordings and let go of their files, before one of them is written over."""
         self.clip_voices.stop()
+        self._no_clip.clear()
 
     # ---------- pads, keys, knobs ----------
     def _setup_inputs(self):

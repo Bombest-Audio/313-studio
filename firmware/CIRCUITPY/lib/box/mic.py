@@ -58,10 +58,11 @@ def record(pdm):
     return take[:got], parts - 1
 
 
-def to_clip(raw):
+def to_clip(raw, volume=1):
     """Turn a take into a clip, in place. The mic gives unsigned samples around the middle: take the middle off, cut
     the quiet at both ends (so a clap lands on the beat), level it, and fade the end. raw is an array('H') or a
-    memoryview of one. Returns the part to keep, as the bytes of signed samples, or None if nothing was heard."""
+    memoryview of one. volume (0..1) goes into the clip, because the box plays a clip as loud as its file is.
+    Returns the part to keep, as the bytes of signed samples, or None if nothing was heard."""
     view = memoryview(raw)
     blocks = len(view) // BLOCK
     if not blocks:
@@ -78,7 +79,8 @@ def to_clip(raw):
     loud = [i for i in range(blocks) if peaks[i] >= gate]
     start = max(0, loud[0] - 1) * BLOCK              # one block early, for the front edge of the sound
     end = min(blocks, loud[-1] + 1 + TAIL) * BLOCK
-    gain = min(PEAK * 256 // peak, MAX_GAIN * 256)   # in 256ths: whole numbers are quick and make no garbage
+    # In 256ths: whole numbers are quick and make no garbage
+    gain = min(int(PEAK * volume) * 256 // peak, MAX_GAIN * 256)
     for i in range(start, end):
         view[i] = ((view[i] - middle) * gain >> 8) & 0xFFFF
     for i in range(BLOCK):                           # the last block fades out, so the end does not click
@@ -88,6 +90,24 @@ def to_clip(raw):
     return view[start:end]
 
 
+def clip_path(root, name):
+    return "%s/sounds/%s.wav" % (root, name)
+
+
+def has_clip(root, name):
+    try:
+        os.stat(clip_path(root, name))
+        return True
+    except OSError:
+        return False
+
+
+def erase_clip(root, name):
+    """Raises OSError if there is a clip and the disk will not let it go."""
+    if has_clip(root, name):
+        os.remove(clip_path(root, name))
+
+
 def write_clip(root, name, clip):
     """Write a clip to <root>/sounds/<name>.wav, making the folder first. Raises OSError if the disk says no. It goes to
     a .tmp file first, so a disk with no room for both leaves the recording that was there alone."""
@@ -95,7 +115,7 @@ def write_clip(root, name, clip):
         os.mkdir(root + "/sounds")
     except OSError:
         pass                            # already there
-    path = "%s/sounds/%s.wav" % (root, name)
+    path = clip_path(root, name)
     try:
         with open(path + ".tmp", "wb") as f:
             f.write(wav_header(len(clip)))

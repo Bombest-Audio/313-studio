@@ -147,9 +147,28 @@ class Sound:
             _engine.play_sound(self.name, pitch)
 
     def stop(self):
-        """Let go of its held notes (a hold sound fades out by its release)."""
+        """Let go of its held notes (a hold sound fades out by its release), or stop a recording."""
         if _engine:
             _engine.stop_sound(self.name)
+
+    def record(self):
+        """Record 2 seconds from the box's mic into this sound, which has to be a recording. Everything on the box
+        waits about 3 seconds. True if it heard something and saved it."""
+        return _engine.record_sound(self.name) if _engine else False
+
+    def erase(self):
+        """Throw this sound's recording away."""
+        if _engine:
+            _engine.erase_sound(self.name)
+
+    @property
+    def recorded(self):
+        """True if this sound has a recording to play."""
+        return _engine.sound_recorded(self.name) if _engine else False
+
+    @recorded.setter
+    def recorded(self, value):
+        raise AttributeError("recorded can only be read. Use .record() to record, or .erase() to empty it")
 
     def tweak(self, **moves):
         """Word knobs, each a step from -3 to 3: bright, punch, length, space, fat, grit, motion, octave, louder.

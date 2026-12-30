@@ -53,6 +53,12 @@ class ClipVoices:
             p.let_go()
             raise
 
+    def stop_one(self, path):
+        """Stop this recording if it plays. Its file stays open for the next hit."""
+        for p in self.players:
+            if p.path == path:
+                p.voice.stop()
+
     def stop(self):
         """Stop them all and let go of every file, before one is written over."""
         for p in self.players:

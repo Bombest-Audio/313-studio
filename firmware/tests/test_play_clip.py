@@ -142,7 +142,8 @@ class PlayClipTest(BoxCase):
         super().setUp()
         self.voice = Mock(playing=False)
         hardware = real_hw()
-        self.clip_hw = SimpleNamespace(clip_voices=ClipVoices([self.voice], hardware._open_wave), log=self.engine.log)
+        self.clip_hw = SimpleNamespace(clip_voices=ClipVoices([self.voice], hardware._open_wave), log=self.engine.log,
+                                       _no_clip=set())
         self.hw.play_clip = lambda path: hardware.play_clip(self.clip_hw, path)
         self.box.disk("not really a WAV", "take.wav")
         os.makedirs(os.path.join(self.box.root, "sounds"), exist_ok=True)   # the kit may already be in /sounds
@@ -178,9 +179,11 @@ class PlayClipTest(BoxCase):
         self.hit(Mock(side_effect=ValueError("Invalid format chunk size")))
         self.assertEqual(len(self.logs()), 1)
 
-    def test_a_missing_file_is_logged(self):
+    def test_a_missing_file_is_logged_once(self):
+        """An empty sampler slot in a beat is asked for on every bar."""
         self.engine.project["sounds"]["kick"]["clip"] = "gone.wav"
-        self.hit(Mock())
+        for _ in range(3):
+            self.hit(Mock())
         self.assertEqual(len(self.logs()), 1)
 
 

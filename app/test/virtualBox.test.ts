@@ -248,6 +248,18 @@ describe('the virtual box', () => {
     expect(sources[0].stopped[0]).toBeLessThan(0.43);
     expect(sources.slice(1).map((s) => s.stopped)).toEqual([[], [], [], []]);
   });
+  it('stops a recording by its name, and leaves the others and a waiting beat step', () => {
+    const { box, sources, context } = fakeContext();
+    box.play(clipSound, { name: 'slot1', clip: wav });
+    box.play(clipSound, { name: 'slot2', clip: wav.slice() });
+    context.currentTime = 0.1;
+    box.play(clipSound, { name: 'slot3', clip: wav.slice(), at: 40 });
+    box.stop('slot1');
+    box.stop('slot3');
+    expect(sources[0].stopped[0]).toBeLessThan(0.13);
+    expect(sources[1].stopped).toEqual([]);
+    expect(sources[2].stopped).toEqual([]);
+  });
   it('never lets five ring, when a pad is hit while a beat step waits its turn', () => {
     const { box, sources, context } = fakeContext();
     const wavs = [0, 1, 2, 3, 4, 5].map(() => wav.slice());

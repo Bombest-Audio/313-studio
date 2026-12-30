@@ -29,6 +29,7 @@ class FakeHardware:
         self.played = []                      # lists of notes the engine played
         self.released = []
         self.clips = []
+        self.clips_cut = []
         self.clips_stopped = 0                # times the engine let go of the recordings' files
         self.midi = []                        # (status, note, velocity, channel)
         self.mic_samples = None               # what the mic hears: unsigned samples, or None for no mic
@@ -118,6 +119,9 @@ class FakeHardware:
 
     def play_clip(self, path):
         self.clips.append(path)
+
+    def stop_clip(self, path):
+        self.clips_cut.append(path)
 
     def stop_clips(self):
         self.clips_stopped += 1
