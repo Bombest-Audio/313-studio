@@ -35,6 +35,7 @@ describe('friendly errors for the sound words', () => {
 
   it('suggests the new names while typing', () => {
     expect(suggest('box.sounds["bass"].tw')?.names).toEqual(['tweak']);
+    expect(suggest('box.sounds["slot1"].re')?.names).toEqual(['record', 'recorded']);
     expect(suggest('box.sounds.ma')?.names).toEqual(['make']);
     expect(suggest('box.no')?.names).toEqual(['note']);
   });

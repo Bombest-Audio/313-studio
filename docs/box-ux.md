@@ -177,7 +177,7 @@ Team code has `box.knobs.one`, `.two` and `.three` (raw positions, whatever the 
 |---|---|
 | Pick message overwritten by the mode-exit blank | Modes never toast; picks are the big line's resting text |
 | on_start text overwritten by boot text | Boot is its own phase; toasts posted before the play screen are queued |
-| RECORD never shows | Forced draw and refresh before `record_samples()` (chip MIC, "RECORD 2S"), then "GOT CLIP" or "NO SOUND" (p3) |
+| RECORD never shows | Forced draw and refresh before `record_samples()` (chip MIC, "RECORD 2S"), then "GOT CLIP" or "NO SOUND" (p3). The same when team code records (`box.sounds["slot1"].record()`) |
 | Playhead invisible on a lit step | Cap at rows 0-1 |
 | Status line shows only one of mode/SHIFT/LIVE | Chip, SHIFT badge and transport/REC glyph are separate |
 | Underscores | One `display_name(name, room)` |

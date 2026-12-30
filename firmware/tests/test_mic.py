@@ -89,6 +89,10 @@ class ClipTest(unittest.TestCase):
         self.assertLess(first / mic.RATE, 0.013)                # two blocks at most
         self.assertLess(len(clip) / mic.RATE, 0.2)              # and the quiet after it is gone too
 
+    def test_the_volume_goes_into_the_clip(self):
+        clip = signed(mic.to_clip(array("H", heard(tone=8000)), 0.5))
+        self.assertAlmostEqual(max(clip), mic.PEAK / 2, delta=200)
+
     def test_the_end_fades_out(self):
         clip = self.clip(heard(tone=9000))                      # still sounding when the two seconds are up
         self.assertEqual(clip[-1], 0)
@@ -219,6 +223,105 @@ class BoxTest(BoxCase):
         self.box.send(**{"set": "sounds.kick.clip", "v": "clap2.wav"})
         self.box.send(cmd="play", sound="kick")
         self.assertTrue(self.hw.clips[-1].endswith("/sounds/clap2.wav"))
+
+
+RECORDER = """import box
+
+@box.on_pad
+def hit(n):
+    slot = box.sounds["slot1"]
+    if n == 1:
+        box.screen.text("YES" if slot.record() else "NO", 5)
+    if n == 2:
+        slot.erase()
+    if n == 3:
+        box.screen.text(str(slot.recorded), 5)
+    if n == 4:
+        slot.stop()
+    if n == 5:
+        box.sounds["kick"].record()
+    if n == 6:
+        slot.recorded = True
+
+@box.every(0.5)
+def tick():
+    box.beat.tempo += 1
+"""
+
+
+class TeamCodeTest(BoxCase):
+    """box.sounds["slot1"].record(), .erase(), .recorded and .stop(), with no app connected."""
+    MY_BOX = RECORDER
+
+    def setUp(self):
+        super().setUp()
+        kick = self.engine.project["sounds"]["kick"]
+        self.engine.project["sounds"]["slot1"] = dict(kick, wave="clip", clip="slot1.wav", volume=0.6)
+        self.engine.project["pads"][0] = "slot1"
+        self.file = os.path.join(self.box.root, "sounds", "slot1.wav")
+        self.hw.mic_samples = heard(tone=6000, at=0.4, length=0.3)
+        real = self.hw.record_samples
+
+        def takes_two_seconds():
+            self.box.now += 2.2
+            return real()
+        self.hw.record_samples = takes_two_seconds
+
+    def said(self):
+        return self.engine.toasts.current(self.box.now_ms())[0]
+
+    def test_it_records_at_the_sounds_volume_and_plays(self):
+        self.pad(1)
+        loudest = max(signed(self.box.read_disk("sounds/slot1.wav")[44:]))
+        self.assertAlmostEqual(loudest, 0.6 * mic.PEAK, delta=300)          # the sound's volume is in the file
+        self.pad(0)
+        self.assertEqual(self.hw.clips, [self.file.replace(os.sep, "/")])
+        self.pad(3)
+        self.assertEqual(self.said(), "True")
+        self.assertEqual(self.box.link.messages("err"), [])
+
+    def test_a_silent_take_keeps_the_old_recording(self):
+        self.pad(1)
+        before = self.box.read_disk("sounds/slot1.wav")
+        self.hw.mic_samples = heard()
+        self.pad(1)
+        self.assertEqual(self.said(), "NO SOUND")
+        self.assertEqual(self.box.read_disk("sounds/slot1.wav"), before)
+
+    def test_erase_empties_it_and_an_empty_one_can_be_erased_again(self):
+        self.pad(1)
+        self.pad(2)
+        self.pad(2)
+        self.assertFalse(os.path.exists(self.file))
+        self.pad(3)
+        self.assertEqual(self.said(), "False")
+        self.assertEqual(self.box.link.messages("err"), [])
+
+    def test_stop_stops_a_recording(self):
+        self.pad(4)
+        self.assertEqual(self.hw.clips_cut, [self.engine.root + "/sounds/slot1.wav"])
+
+    def test_a_sound_that_is_not_a_recording_says_so(self):
+        self.pad(5)
+        self.assertIn("kick is not a recording", self.box.link.messages("err")[-1]["err"]["text"])
+
+    def test_recorded_cannot_be_set(self):
+        self.pad(6)
+        self.assertIn(".record()", self.box.link.messages("err")[-1]["err"]["text"])
+
+    def test_timers_carry_on_after_the_two_seconds_and_do_not_burst(self):
+        tempo = self.engine.beat.tempo
+        self.hw.press_pad(1)
+        self.box.run(0.01)
+        self.assertEqual(self.engine._now, self.box.now_ms())
+        self.assertLessEqual(self.engine.beat.tempo - tempo, 1)
+        self.box.run(1.0)
+        self.assertLessEqual(self.engine.beat.tempo - tempo, 3)
+
+    def test_a_clip_name_that_leaves_the_sounds_folder_is_refused(self):
+        self.engine.project["sounds"]["slot1"]["clip"] = "../evil.wav"
+        self.pad(1)
+        self.assertIn("is not a recording", self.box.link.messages("err")[-1]["err"]["text"])
 
 
 if __name__ == "__main__":

@@ -512,7 +512,10 @@ class Engine:
             self._let_go_entry(e)
 
     def stop_sound(self, name):
-        """box.sounds[name].stop(): every held note of this sound fades out, and a hit still ringing stops."""
+        """box.sounds[name].stop(): every held note of this sound fades out, and a hit or a recording still ringing stops."""
+        recipe = self.project["sounds"].get(name)
+        if recipe and recipe["wave"] == "clip" and recipe.get("clip"):
+            self.hw.stop_clip(self.root + "/sounds/" + recipe["clip"])
         for e in [e for e in self._held if e[1] == name]:
             self._let_go_entry(e)
         self._release_sound(name)
@@ -668,6 +671,7 @@ class Engine:
             if self.beat.playing and self._steps_left:
                 fired += self._play_beat_sounds(at)
             self._input(ev, now)
+        now = self._now                    # a hook can take seconds (it recorded something): go on with the real time
         if self._steps_left:
             fired += self._play_beat_sounds(now)
         else:
@@ -682,6 +686,7 @@ class Engine:
             self._run_commands(commands)
             now = self._now = self.clock()     # a command can take seconds (the mic record): go on with the real time
         hooks.run_timers(now)
+        now = self._now                    # so can a timer
         if now >= self._next_map:
             self._next_map = now + MAP_MS
             self.knobs.update()
@@ -1281,22 +1286,50 @@ class Engine:
         if name is None:
             self._recorded(None, "use a short name with letters, numbers and _")
             return
-        clip = self._record_from_mic()
+        self._recorded(name, self._record_clip(name))
+
+    def _record_clip(self, name, volume=1):
+        """Record into /sounds/<name>.wav and say on the screen how it went. Returns what went wrong, or None."""
+        clip = self._record_from_mic(volume)
         if clip is None:
             self._error("NO SOUND")
-            self._recorded(name, "no sound came in from the box mic")
-            return
+            return "no sound came in from the box mic"
         try:
             self.hw.stop_clips()                       # the file may be playing
             mic.write_clip(self.root, name, clip)
         except OSError as e:
             self._error("NO SAVE")
-            self._recorded(name, "could not save: %s (is the USB drive showing?)" % e)
-            return
+            return "could not save: %s (is the USB drive showing?)" % e
         self._confirm("GOT CLIP")
-        self._recorded(name, None)
+        return None
 
-    def _record_from_mic(self):
+    def _clip_name(self, sound):
+        """The file a sound's recording is in, without the .wav. ValueError if the sound is not a recording."""
+        recipe = self.project["sounds"][sound]
+        clip = recipe.get("clip") if recipe["wave"] == "clip" else None
+        name = mic.clean_name(clip[:-4]) if isinstance(clip, str) and clip.endswith(".wav") else None
+        if name is None:
+            raise ValueError("%s is not a recording. Pick a sound that is, or record a new one in the app" % sound)
+        return name
+
+    def record_sound(self, sound):
+        """box.sounds[sound].record(): record over its clip. True if a sound was heard and saved."""
+        error = self._record_clip(self._clip_name(sound), self.project["sounds"][sound]["volume"])
+        if error:
+            self.log("%s: %s" % (sound, error))
+        return error is None
+
+    def erase_sound(self, sound):
+        """box.sounds[sound].erase(): throw its recording away. The sound stays, with nothing to play."""
+        name = self._clip_name(sound)
+        self.hw.stop_clips()
+        mic.erase_clip(self.root, name)
+
+    def sound_recorded(self, sound):
+        """box.sounds[sound].recorded: is there a recording to play?"""
+        return mic.has_clip(self.root, self._clip_name(sound))
+
+    def _record_from_mic(self, volume):
         """The recording stops the loop for 2 s, so the screen goes up first. Returns the clip, or None for silence."""
         now = self.clock()
         self._now = now
@@ -1309,7 +1342,7 @@ class Engine:
             raw = self.hw.record_samples()
         finally:
             self._mic = False
-        clip = mic.to_clip(raw) if raw else None
+        clip = mic.to_clip(raw, volume) if raw else None
         self._now = self.clock()
         return clip
 
