@@ -85,14 +85,15 @@ class Recorder:
     def _play(self, notes, send):
         for n in notes:
             entry = {"hz": n.frequency, "start": self.box.now, "send": send, "on": dict(n.settings), "end": None,
-                     "off": None, "note": n}
+                     "off": None, "releases": [], "note": n}
             self.notes.append(entry)
             self._open[id(n)] = entry
 
     def _release(self, notes):
         for n in notes:
             entry = self._open.get(id(n))
-            if entry and entry["end"] is None:
+            if entry:
+                entry["releases"].append((self.box.now, dict(n.settings)))
                 entry["end"], entry["off"] = self.box.now, dict(n.settings)
 
 
@@ -111,6 +112,8 @@ def read_moves(text):
                 if start is not None or len(args) != 1:
                     raise ValueError
                 start, times = len(out), int(args[0])
+                if times < 1:
+                    raise ValueError
             elif word == "end":
                 if start is None or args:
                     raise ValueError
@@ -120,7 +123,23 @@ def read_moves(text):
                 low, high = counts[word]
                 if not low <= len(args) <= high:
                     raise ValueError
-                out.append((word, args if word == "key" else [float(a) for a in args]))
+                if word == "key":
+                    if args[0] not in ("SOUND", "PATTERN", "TEMPO", "STEP", "MUTE", "PLAY", "SHIFT", "LIVE"):
+                        raise ValueError
+                    out.append((word, args))
+                else:
+                    nums = [float(a) for a in args]
+                    if not all(math.isfinite(a) for a in nums):
+                        raise ValueError
+                    if word in ("tap", "down", "up", "step") and not (nums[0].is_integer() and 1 <= nums[0] <= 16):
+                        raise ValueError
+                    if word == "knob" and not (nums[0].is_integer() and 1 <= nums[0] <= 3):
+                        raise ValueError
+                    if word == "wait" and nums[0] < 0 or word == "tap" and len(nums) > 1 and nums[1] < 0:
+                        raise ValueError
+                    if word == "knob" and nums[3] < 0:
+                        raise ValueError
+                    out.append((word, nums))
         except (KeyError, ValueError):
             raise ValueError("line %d is not a move: %s" % (n, line.strip()))
     if start is not None:
@@ -145,9 +164,11 @@ def play(box, moves):
         elif word == "wait":
             box.run(args[0])
         elif word == "step":
+            left = box.engine.beat.step != int(args[0]) - 1
             for _ in range(1000):                        # ten seconds: longer than the slowest bar
                 box.run(0.01)
-                if box.engine.beat.step == int(args[0]) - 1:
+                left = left or box.engine.beat.step != int(args[0]) - 1
+                if left and box.engine.beat.step == int(args[0]) - 1:
                     break
             else:
                 raise ValueError("step %d never came: is the beat playing?" % args[0])
@@ -201,19 +222,31 @@ def read_table(table, start, end, phase, step):
 
 def note_audio(entry, length):
     """One note from its first sample until it is silent, or until `length` samples after the start of the recording."""
-    on, off = entry["on"], entry["off"]
+    on = entry["on"]
+    releases = entry.get("releases", [])
+    if not releases and entry["off"] is not None:
+        releases = [(entry["end"], entry["off"])]
     table = np.array(on["waveform"], dtype=float)
     loop, end = on.get("waveform_loop_start", 0), min(on.get("waveform_loop_end", len(table)), len(table))
     ring = on.get("ring_waveform") if on.get("ring_frequency") else None
     ring = None if ring is None else np.array(ring, dtype=float)
     env = on["envelope"].settings
-    let_go = None if off is None else max(1, int((entry["end"] - entry["start"]) * RATE) // BLOCK)
+    release_blocks = [(max(1, int((t - entry["start"]) * RATE) // BLOCK), settings)
+                      for t, settings in releases]
     level, rising, phase, ring_phase, state, out = 0.0, True, 0.0, 0.0, np.zeros(2), []
+    let_go, off, fade_from, fall = None, None, 0, 0.0
     for k in range((length - int(entry["start"] * RATE)) // BLOCK + 1):
-        if let_go is not None and k >= let_go:
-            level -= BLOCK / RATE / max(off["envelope"].settings["release_time"], 1e-4)
-            faded = off["amplitude"] is not on["amplitude"]          # sound.fade: a new LFO, which starts now
-            amp = value(off["amplitude"], k - let_go if faded else k)
+        for block, settings in release_blocks:
+            if k == block:
+                if settings["amplitude"] is not (off or on)["amplitude"]:
+                    fade_from = block                                # sound.fade: a new LFO, which starts now
+                let_go, off, ending = block, settings, settings["envelope"].settings
+                # release_step in synthio/__init__.c: the time is for a fall from the sustain level (from the top if that
+                # is 0), however loud the note is when it is let go
+                fall = (ending.get("sustain_level", 1) or 1) * BLOCK / RATE / max(ending["release_time"], 1e-4)
+        if let_go is not None:
+            level -= fall
+            amp = value(off["amplitude"], k - fade_from)
         else:
             if rising:
                 attack = env.get("attack_time", 0)
@@ -239,7 +272,7 @@ def note_audio(entry, length):
 
 def squeeze(x, voices=CHANNELS):
     """synthio_mix_down_sample, for a sum of this many voices."""
-    scale = (0xFFFFFFFF // (32768 * voices - KNEE)) / 65536
+    scale = (0xFFFFFFF // (32768 * voices - KNEE)) / 65536          # SYNTHIO_MIX_DOWN_SCALE in synthio/__init__.h
     return np.where(x > KNEE, KNEE + (x - KNEE) * scale, np.where(x < -KNEE, -KNEE + (x + KNEE) * scale, x))
 
 
@@ -285,14 +318,16 @@ class Echo:
 def mix(notes, seconds, effects):
     """(the audio, the loudest sample before the limiter, the most channels used at once)"""
     n = (int(seconds * RATE) // BLOCK + 1) * BLOCK
-    dry, send, busy = np.zeros(n), np.zeros(n), np.zeros(n + 1)
+    dry, send = np.zeros(n), np.zeros(n)
+    busy = [np.zeros(n + 1), np.zeros(n + 1)]
     for entry in notes:
         at = int(entry["start"] * RATE)
         x = note_audio(entry, n)[:n - at]
         (send if entry["send"] else dry)[at:at + len(x)] += x
-        if not entry["send"]:
-            busy[at] += 1
-            busy[at + len(x)] -= 1
+        track = busy[int(entry["send"])]
+        track[at] += 1
+        track[at + len(x)] -= 1
+    peak = float(np.abs(dry).max())
     out, dry, send, main, extra, change = np.zeros(n), squeeze(dry), squeeze(send), Echo(), Echo(), 0
     for i in range(0, n, BLOCK):
         while change + 1 < len(effects) and effects[change + 1][0] * RATE <= i:
@@ -302,7 +337,24 @@ def mix(notes, seconds, effects):
         extra.set_time(now["time_ms"])
         out[part] = main.block(dirty(dry[part], now["drive"], now["crush"]), now["mix"], now["feedback"])
         out[part] += extra.block(send[part], 1, now["feedback"])     # the send plays only its echoes
-    return out, float(np.abs(dry).max()), int(np.cumsum(busy).max())
+    return out, peak, max(int(np.cumsum(track).max()) for track in busy)
+
+
+def limit_notes(notes, seconds, problems):
+    """Keep the notes synthio can admit to its two independent 24-channel synths."""
+    accepted, ends = [], [[], []]
+    for entry in sorted(notes, key=lambda e: e["start"]):
+        group = int(entry["send"])
+        at = entry["start"]
+        ends[group] = [end for end in ends[group] if end > at]
+        if len(ends[group]) >= CHANNELS:
+            problems.append("synthio %s has %d channels busy; skipped a note" %
+                ("send" if group else "main", CHANNELS))
+            continue
+        duration = len(note_audio(entry, int(seconds * RATE) + BLOCK)) / RATE
+        ends[group].append(at + duration)
+        accepted.append(entry)
+    return accepted
 
 
 def render(project_text, code, moves=DEFAULT_MOVES):
@@ -315,7 +367,9 @@ def render(project_text, code, moves=DEFAULT_MOVES):
         play(box, moves)
         box.run(TAIL)
         problems = [str(m["err"]) for m in box.link.messages("err")]
-        audio, peak, channels = mix(recorder.notes, box.now, recorder.effects)
+        problems += [m["log"] for m in box.link.messages("log") if m["log"].startswith("project: ")]
+        accepted = limit_notes(recorder.notes, box.now, problems)
+        audio, peak, channels = mix(accepted, box.now, recorder.effects)
         return {"audio": audio[int(start * RATE):], "peak": peak, "channels": channels, "problems": problems}
     finally:
         box.close()
@@ -336,9 +390,11 @@ def small_speaker(audio, hz=150):
 
 
 def write_wav(path, audio):
-    """The audio turned up (at most twice as loud) so its peak is just under full scale."""
+    """Scale the whole recording to fit, then write 16-bit samples."""
     gain = min(2.0, 29000 / max(float(np.abs(audio).max()), 1.0))
-    with wave.open(path, "wb") as f:
+    if gain < 1:
+        print("turned WAV down %.1f dB" % (-20 * math.log10(gain)))
+    with open(path, "wb") as raw, wave.open(raw, "wb") as f:
         f.setparams((1, 2, RATE, 0, "NONE", ""))
         f.writeframes(np.clip(audio * gain, -32768, 32767).astype("<i2").tobytes())
 
@@ -348,15 +404,17 @@ def main(args):
         print(__doc__)
         return 2
     texts = []
-    for path in args[:2] + args[4:]:
-        with open(path) as f:
-            texts.append(f.read())
     try:
+        for path in args[:2] + args[4:]:
+            with open(path) as f:
+                texts.append(f.read())
         out = render(*texts)
-    except ValueError as e:
+        if any(p.startswith("project: ") for p in out["problems"]):
+            raise ValueError("; ".join(out["problems"]))
+        write_wav(args[2], out["audio"])
+    except (ValueError, OSError) as e:
         print("not rendered: %s" % e)
         return 1
-    write_wav(args[2], out["audio"])
     print("%s: %.0f s, rms %.1f dBFS, above 150 Hz %.1f, peak %.1f before the limiter, %d of %d channels"
           % (args[2], len(out["audio"]) / RATE, rms_db(out["audio"]), rms_db(small_speaker(out["audio"])),
              db(out["peak"]), out["channels"], CHANNELS))

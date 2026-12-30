@@ -33,15 +33,19 @@ def pack(project_text, code):
     """The text of the .313.json file. Raises ValueError if the box would have to repair the project."""
     with open(KIT) as f:
         voices = kitmod.parse(f.read())["voices"]
-    _, errors = projectmod.load(project_text, voices)
+    project, errors = projectmod.load(project_text, voices)
     if errors:
         raise ValueError("; ".join(errors))
-    project = json.loads(project_text)
+    raw = json.loads(project_text)
+    if not isinstance(project["name"], str) or not isinstance(project["personality"], str):
+        raise ValueError("project name and personality must be text")
+    if any(sound is None for sound in raw.get("sounds", {}).values()):
+        raise ValueError("sounds must contain sound settings, not null")
     clips = sorted(name for name, s in project["sounds"].items() if s.get("wave") == "clip")
     if clips:
         raise ValueError("this tool can't pack recordings (%s). Use Export in 313 Studio" % ", ".join(clips))
     return json.dumps({"kind": "313-studio-project", "version": 1, "project": project,
-                       "code": code_in_key(code, project), "aiLog": [], "clips": {}}, indent=1) + "\n"
+                       "code": code_in_key(code, raw if not raw.get("music") else project), "aiLog": [], "clips": {}}, indent=1, allow_nan=False) + "\n"
 
 
 def main(args):
@@ -49,16 +53,16 @@ def main(args):
         print(__doc__)
         return 2
     texts = []
-    for path in args[:2]:
-        with open(path) as f:
-            texts.append(f.read())
     try:
+        for path in args[:2]:
+            with open(path) as f:
+                texts.append(f.read())
         out = pack(*texts)
-    except ValueError as e:
+        with open(args[2], "w") as f:
+            f.write(out)
+    except (ValueError, OSError) as e:
         print("not packed: %s" % e)
         return 1
-    with open(args[2], "w") as f:
-        f.write(out)
     print("wrote %s" % args[2])
     return 0
 
