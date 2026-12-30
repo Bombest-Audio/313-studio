@@ -1,0 +1,69 @@
+{
+  "format": 1,
+  "name": "Game flagship",
+  "personality": "rhythm_game",
+  "volume": 0.6,
+  "sounds": {
+    "n1":   {"wave": "triangle", "note": "C4", "attack_ms": 1, "decay_ms": 1100, "volume": 0.5, "layer": {"wave": "sine", "semis": 12, "decay_ms": 500, "volume": 0.3}, "pitch": 261.63, "tone_hz": 0},
+    "n2":   {"wave": "triangle", "note": "D4", "attack_ms": 1, "decay_ms": 1100, "volume": 0.5, "layer": {"wave": "sine", "semis": 12, "decay_ms": 500, "volume": 0.3}, "pitch": 293.66, "tone_hz": 0},
+    "n3":   {"wave": "triangle", "note": "E4", "attack_ms": 1, "decay_ms": 1100, "volume": 0.5, "layer": {"wave": "sine", "semis": 12, "decay_ms": 500, "volume": 0.3}, "pitch": 329.63, "tone_hz": 0},
+    "n4":   {"wave": "triangle", "note": "G4", "attack_ms": 1, "decay_ms": 1100, "volume": 0.5, "layer": {"wave": "sine", "semis": 12, "decay_ms": 500, "volume": 0.3}, "pitch": 392.0, "tone_hz": 0},
+    "n5":   {"wave": "triangle", "note": "A4", "attack_ms": 1, "decay_ms": 1100, "volume": 0.5, "layer": {"wave": "sine", "semis": 12, "decay_ms": 500, "volume": 0.3}, "pitch": 440.0, "tone_hz": 0},
+    "n6":   {"wave": "triangle", "note": "C5", "attack_ms": 1, "decay_ms": 1100, "volume": 0.5, "layer": {"wave": "sine", "semis": 12, "decay_ms": 500, "volume": 0.3}, "pitch": 523.25, "tone_hz": 0},
+    "n7":   {"wave": "triangle", "note": "D5", "attack_ms": 1, "decay_ms": 1100, "volume": 0.5, "layer": {"wave": "sine", "semis": 12, "decay_ms": 500, "volume": 0.3}, "pitch": 587.33, "tone_hz": 0},
+    "n8":   {"wave": "triangle", "note": "E5", "attack_ms": 1, "decay_ms": 1100, "volume": 0.5, "layer": {"wave": "sine", "semis": 12, "decay_ms": 500, "volume": 0.3}, "pitch": 659.26, "tone_hz": 0},
+    "n9":   {"wave": "triangle", "note": "G5", "attack_ms": 1, "decay_ms": 1100, "volume": 0.5, "layer": {"wave": "sine", "semis": 12, "decay_ms": 500, "volume": 0.3}, "pitch": 783.99, "tone_hz": 0},
+    "n10":  {"wave": "triangle", "note": "A5", "attack_ms": 1, "decay_ms": 1100, "volume": 0.5, "layer": {"wave": "sine", "semis": 12, "decay_ms": 500, "volume": 0.3}, "pitch": 880.0, "tone_hz": 0},
+    "n11":  {"wave": "triangle", "note": "C6", "attack_ms": 1, "decay_ms": 1100, "volume": 0.5, "layer": {"wave": "sine", "semis": 12, "decay_ms": 500, "volume": 0.3}, "pitch": 1046.5, "tone_hz": 0},
+    "n12":  {"wave": "triangle", "note": "D6", "attack_ms": 1, "decay_ms": 1100, "volume": 0.5, "layer": {"wave": "sine", "semis": 12, "decay_ms": 500, "volume": 0.3}, "pitch": 1174.66, "tone_hz": 0},
+    "n13":  {"wave": "triangle", "note": "E6", "attack_ms": 1, "decay_ms": 1100, "volume": 0.5, "layer": {"wave": "sine", "semis": 12, "decay_ms": 500, "volume": 0.3}, "pitch": 1318.51, "tone_hz": 0},
+    "n14":  {"wave": "triangle", "note": "G6", "attack_ms": 1, "decay_ms": 1100, "volume": 0.5, "layer": {"wave": "sine", "semis": 12, "decay_ms": 500, "volume": 0.3}, "pitch": 1567.98, "tone_hz": 0},
+    "n15":  {"wave": "triangle", "note": "A6", "attack_ms": 1, "decay_ms": 1100, "volume": 0.5, "layer": {"wave": "sine", "semis": 12, "decay_ms": 500, "volume": 0.3}, "pitch": 1760.0, "tone_hz": 0},
+    "n16":  {"wave": "triangle", "note": "C7", "attack_ms": 1, "decay_ms": 1100, "volume": 0.5, "layer": {"wave": "sine", "semis": 12, "decay_ms": 500, "volume": 0.3}, "pitch": 2093.0, "tone_hz": 0},
+    "coin": {"wave": "pulse", "note": "B5", "drop": {"octaves": -0.42, "ms": 50}, "attack_ms": 1, "decay_ms": 300, "volume": 0.4, "pitch": 987.77, "tone_hz": 0},
+    "zap":  {"wave": "square", "note": "C5", "drop": {"octaves": 3, "ms": 120}, "attack_ms": 1, "decay_ms": 200, "volume": 0.4, "pitch": 523.25, "tone_hz": 0},
+    "kick": {"wave": "kit", "kit": "kick", "volume": 0.6},
+    "hat":  {"wave": "kit", "kit": "hat_closed", "volume": 0.45}
+  },
+  "pads": [
+    "n1", "n2", "n3", "n4",
+    "n5", "n6", "n7", "n8",
+    "n9", "n10", "n11", "n12",
+    "n13", "n14", "n15", "n16"
+  ],
+  "beat": {
+    "tempo": 80,
+    "swing": 0,
+    "current": 0,
+    "chain": [],
+    "patterns": [
+      {
+        "kick": "x.......x.......",
+        "hat":  "x...x...x...x..."
+      }
+    ]
+  },
+  "knobs": {
+    "tone": {"target": "all.tone_hz", "min": 600, "max": 9000},
+    "decay": {"target": "all.decay_ms", "min": 150, "max": 2000},
+    "fx": {"target": "fx.echo.mix", "min": 0, "max": 0.5}
+  },
+  "moves": {
+    "when": "live",
+    "tilt_x": {"target": "none", "min": -12, "max": 12},
+    "tilt_y": {"target": "none", "min": 0, "max": 1},
+    "shake": "none",
+    "tap": "none"
+  },
+  "hand": {
+    "swipe_up": "none",
+    "swipe_down": "none",
+    "swipe_left": "none",
+    "swipe_right": "none",
+    "distance": {"target": "none", "min": 0, "max": 1},
+    "colour": "none"
+  },
+  "fx": {"echo": {"mix": 0, "time_ms": 375, "feedback": 0.4}, "crush": 0, "drive": 0},
+  "midi": {"enabled": false, "channel": 1, "pad_notes": [36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51], "knob_cc": [74, 71, 91]},
+  "screen": {"boot_text": "PLAY IT", "logo": null, "play_view": "grid"}
+}
