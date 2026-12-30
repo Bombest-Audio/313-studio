@@ -6,6 +6,7 @@ import os
 import random
 import sys
 import unittest
+from unittest.mock import patch
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
@@ -179,6 +180,36 @@ class ClearTest(SamplerCase):
         self.pad(6)
         self.assertEqual(self.shown(), "7 EMPTY")
 
+    def test_a_clear_the_disk_refuses_does_not_say_empty(self):
+        self.record(1)
+        with patch.object(os, "remove", side_effect=OSError(30, "Read-only file system")):
+            self.pad(CLEAR)
+            self.pad(0)
+        self.assertEqual(self.shown(), "NO SAVE")
+        self.assertTrue(os.path.exists(self.file(1)))
+
+    def test_a_forgotten_clear_or_rec_does_not_wait_for_the_next_tap(self):
+        self.record(1)
+        for pad in (CLEAR, REC):
+            self.pad(pad)
+            self.box.run(4)
+            self.assertIn("WHICH?", self.shown())
+            self.box.run(2)
+            self.assertNotIn("WHICH?", self.shown())
+            self.pad(0)
+            self.box.run(3)
+            self.assertTrue(os.path.exists(self.file(1)))
+        self.assertEqual(len(self.recorded_on), 1)
+
+    def test_play_and_next_call_off_a_clear(self):
+        self.record(1)
+        for pad in (PLAY, NEXT):
+            self.pad(CLEAR)
+            self.pad(pad)
+            self.assertNotIn("WHICH?", self.shown())
+            self.pad(0)
+            self.assertTrue(os.path.exists(self.file(1)))
+
     def test_rec_after_clear_changes_your_mind(self):
         self.record(1)
         self.pad(CLEAR)
@@ -206,6 +237,27 @@ class BeatTest(SamplerCase):
             self.assertEqual(self.shown(), name)
             self.box.run(17 * self.beat.step_ms() / 1000)
             self.assertEqual(self.beat.current, number)
+
+    def test_next_twice_in_a_bar_goes_two_beats_on(self):
+        self.pad(PLAY)
+        self.box.run(0.3)
+        self.pad(NEXT)
+        self.pad(NEXT)
+        self.assertEqual(self.shown(), "DRUMS")
+        self.box.run(2.5)
+        self.assertEqual(self.beat.current, 2)
+
+    def test_next_is_not_lost_when_a_recording_stops_the_beat(self):
+        self.pad(PLAY)
+        self.pad(REC)
+        self.pad(2)
+        while not self.recorded_on and self.box.now < 60:
+            if self.beat.queued is None and self.beat.current == 0:
+                self.pad(NEXT)
+            self.box.run(0.01)
+        self.box.run(0.1)
+        self.assertTrue(self.beat.playing)
+        self.assertEqual(self.beat.current, 1)
 
     def test_live_puts_a_recording_in_the_beat(self):
         self.record(5)
