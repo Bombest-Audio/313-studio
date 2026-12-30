@@ -16,9 +16,10 @@ Moves, one per line. Pads are 1 to 16 and knobs are 1 to 3, as on the box. # sta
 
 It also prints how loud the result is and how many synthio channels it used (the box has 24).
 
-This is a computer's version, not the box: synth notes, kit drums and the effect send are here, with synthio's block
-size, envelopes, LFOs, filters and limiter. Recordings, drive, lo-fi, the main echo and the volume knob are not, and
-the speaker, the DAC and missed deadlines never are. Needs numpy and scipy (firmware/tools/drumlab/requirements.txt).
+This is a computer's version, not the box: synth notes, kit drums, drive, lo-fi, the echo and the effect send are here,
+with synthio's block size, envelopes, LFOs, filters and limiter, and CircuitPython's own sums for the effects.
+Recordings and the volume knob are not, and the speaker, the DAC and missed deadlines never are. Needs numpy and scipy
+(firmware/tools/drumlab/requirements.txt).
 """
 import math
 import os
@@ -33,12 +34,12 @@ sys.path.insert(0, FIRMWARE)
 sys.path.insert(0, os.path.join(FIRMWARE, "CIRCUITPY", "lib"))
 
 from sim.simbox import SimBox  # noqa: E402
+from box.mapping import dirt_settings  # noqa: E402
 
 RATE = 22050
 BLOCK = 256                 # SYNTHIO_MAX_DUR: envelopes, LFOs and filters move once per block
 CHANNELS = 24               # CIRCUITPY_SYNTHIO_MAX_CHANNELS on this chip
 KNEE = 28000                # synthio squeezes the sum of the notes above this
-SQUEEZE = (0xFFFFFFF // (32768 * CHANNELS - KNEE)) / 65536
 TOP_HZ = 9700               # sound.NOISE_TOP
 BOOT = 1.7                  # seconds until the pretend box is past its boot text
 TAIL = 2.5                  # seconds to let the last notes ring
@@ -48,13 +49,17 @@ DEFAULT_MOVES = "key PLAY\nwait 8\nkey PLAY"
 # ---------- playing it ----------
 class Recorder:
     """Every note the engine plays, with the times it starts and is let go. The engine changes a note's envelope and
-    amplitude when it lets go, so the settings are copied at both moments."""
+    amplitude when it lets go, so the settings are copied at both moments. Also every change to the effects, as
+    (time, all the effect settings from then on)."""
 
     def __init__(self, box):
         self.box = box
         self.notes = []
         self._open = {}
         hw = box.hw
+        self.effects = [(box.now, dict(hw.echo, **hw.dirt))]
+        self._watch(hw, "set_echo")
+        self._watch(hw, "set_dirt")
         self._wrap(hw, "play_notes", lambda notes: self._play(notes, False))
         self._wrap(hw, "play_send", lambda notes: self._play(notes, True))
         self._wrap(hw, "release_notes", self._release)
@@ -67,6 +72,14 @@ class Recorder:
         def call(notes):
             first(notes)
             then(notes)
+        setattr(hw, name, call)
+
+    def _watch(self, hw, name):
+        then = getattr(hw, name)
+
+        def call(**settings):
+            then(**settings)
+            self.effects.append((self.box.now, dict(hw.echo, **hw.dirt)))
         setattr(hw, name, call)
 
     def _play(self, notes, send):
@@ -257,14 +270,54 @@ def note_audio(entry, length):
     return np.concatenate(out) if out else np.zeros(0)
 
 
-def squeeze(x):
-    """synthio_mix_down_sample."""
-    return np.where(x > KNEE, KNEE + (x - KNEE) * SQUEEZE, np.where(x < -KNEE, -KNEE + (x + KNEE) * SQUEEZE, x))
+def squeeze(x, voices=CHANNELS):
+    """synthio_mix_down_sample, for a sum of this many voices."""
+    scale = (0xFFFFFFF // (32768 * voices - KNEE)) / 65536          # SYNTHIO_MIX_DOWN_SCALE in synthio/__init__.h
+    return np.where(x > KNEE, KNEE + (x - KNEE) * scale, np.where(x < -KNEE, -KNEE + (x + KNEE) * scale, x))
 
 
-def mix(notes, seconds, echo):
+# ---------- the effects: drive, lo-fi, then the echo ----------
+def dirty(x, drive, crush):
+    """The two Distortion stages (Distortion.c): WAVESHAPE bends the wave, LOFI drops the lowest bits."""
+    (drive, shape_on), (crush, crush_on) = dirt_settings(drive, crush)
+    if shape_on:
+        bend, x = 2 * drive / (1.0001 - drive), x / 32768
+        x = np.trunc((1 + bend) * x / (1 + bend * np.abs(x)) * 32767)
+    if crush_on:
+        size = 1 << round(crush * 14)
+        x = np.floor(x / size) * size
+    return x
+
+
+class Echo:
+    """Echo.c, a block at a time. Its shortest delay is longer than a block, so a block never reads what it wrote."""
+
+    def __init__(self):
+        self.buffer = np.zeros(RATE // 2)
+        self.length, self.at = len(self.buffer), 0
+
+    def set_time(self, ms):
+        length = min(max(int(RATE / 1000 * ms), 512), len(self.buffer))
+        if length != self.length:
+            self.length = length
+            self.buffer[length:] = 0
+
+    def block(self, x, mix, feedback):
+        mix = 2 * mix
+        if mix <= 0.01:                                              # off: the old echo stays in the buffer
+            return x
+        if self.at >= self.length:
+            self.at = 0
+        where = (self.at + np.arange(len(x))) % self.length
+        echo = self.buffer[where]
+        self.buffer[where] = squeeze(echo * feedback + x, 2)
+        self.at = (self.at + len(x)) % self.length
+        return squeeze(x * min(2 - mix, 1) + echo * min(mix, 1), 2)
+
+
+def mix(notes, seconds, effects):
     """(the audio, the loudest sample before the limiter, the most channels used at once)"""
-    n = int(seconds * RATE) + BLOCK
+    n = (int(seconds * RATE) // BLOCK + 1) * BLOCK
     dry, send = np.zeros(n), np.zeros(n)
     busy = [np.zeros(n + 1), np.zeros(n + 1)]
     for entry in notes:
@@ -274,12 +327,17 @@ def mix(notes, seconds, echo):
         track = busy[int(entry["send"])]
         track[at] += 1
         track[at + len(x)] -= 1
-    delay = max(1, int(echo["time_ms"] / 1000 * RATE))
-    source, wet = squeeze(send), np.zeros(n)
-    for i in range(delay, n, delay):                                 # the send plays only its echoes
-        count = min(delay, n - i)
-        wet[i:i + count] = source[i - delay:i - delay + count] + echo["feedback"] * wet[i - delay:i - delay + count]
-    return squeeze(dry) + wet, float(np.abs(dry).max()), max(int(np.cumsum(track).max()) for track in busy)
+    peak = float(np.abs(dry).max())
+    out, dry, send, main, extra, change = np.zeros(n), squeeze(dry), squeeze(send), Echo(), Echo(), 0
+    for i in range(0, n, BLOCK):
+        while change + 1 < len(effects) and effects[change + 1][0] * RATE <= i:
+            change += 1
+        now, part = effects[change][1], slice(i, i + BLOCK)
+        main.set_time(now["time_ms"])
+        extra.set_time(now["time_ms"])
+        out[part] = main.block(dirty(dry[part], now["drive"], now["crush"]), now["mix"], now["feedback"])
+        out[part] += extra.block(send[part], 1, now["feedback"])     # the send plays only its echoes
+    return out, peak, max(int(np.cumsum(track).max()) for track in busy)
 
 
 def limit_notes(notes, seconds, problems):
@@ -311,7 +369,7 @@ def render(project_text, code, moves=DEFAULT_MOVES):
         problems = [str(m["err"]) for m in box.link.messages("err")]
         problems += [m["log"] for m in box.link.messages("log") if m["log"].startswith("project: ")]
         accepted = limit_notes(recorder.notes, box.now, problems)
-        audio, peak, channels = mix(accepted, box.now, box.engine.project["fx"]["echo"])
+        audio, peak, channels = mix(accepted, box.now, recorder.effects)
         return {"audio": audio[int(start * RATE):], "peak": peak, "channels": channels, "problems": problems}
     finally:
         box.close()
