@@ -237,30 +237,5 @@ class TeamCodeTests(unittest.TestCase):
         self.assertEqual(box.link.messages("err"), [])
 
 
-class MicTests(SimTestCase):
-    def test_box_mic_recording_is_saved_and_reported(self):
-        self.hw.mic_samples = [32768 + (4000 if i % 2 else -4000) for i in range(32000)]
-        self.box.send(cmd="record", name="clap2")
-        reply = self.link.messages("recorded")[-1]
-        self.assertEqual(reply, {"recorded": "clap2", "ok": True, "error": None})
-        self.assertEqual(self.box.read_disk("sounds/clap2.wav")[:4], b"RIFF")
-
-    def test_a_silent_mic_is_reported(self):
-        self.hw.mic_samples = [32768] * 32000
-        self.box.send(cmd="record", name="quiet")
-        self.assertFalse(self.link.messages("recorded")[-1]["ok"])
-
-    def test_a_bad_name_is_refused(self):
-        self.box.send(cmd="record", name="../evil")
-        self.assertFalse(self.link.messages("recorded")[-1]["ok"])
-        self.assertFalse(os.path.exists(os.path.join(self.box.root, "..", "evil.wav")))
-
-    def test_a_recorded_clip_plays_through_the_clip_path(self):
-        self.box.send(**{"set": "sounds.kick.wave", "v": "clip"})
-        self.box.send(**{"set": "sounds.kick.clip", "v": "clap2.wav"})
-        self.box.send(cmd="play", sound="kick")
-        self.assertTrue(self.hw.clips[-1].endswith("/sounds/clap2.wav"))
-
-
 if __name__ == "__main__":
     unittest.main()

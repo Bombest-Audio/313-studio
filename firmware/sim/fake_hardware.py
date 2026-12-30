@@ -1,5 +1,7 @@
 # The same interface as lib/box/hw.py Hardware, but nothing real is touched. Tests and the live bridge use the
 # press_* and turn_* methods the way a person would use the box; everything the engine does to the box is recorded.
+from array import array
+
 from box.rolloff import RollOff
 
 from .fake_synthio import Synthesizer
@@ -27,8 +29,9 @@ class FakeHardware:
         self.played = []                      # lists of notes the engine played
         self.released = []
         self.clips = []
+        self.clips_stopped = 0                # times the engine let go of the recordings' files
         self.midi = []                        # (status, note, velocity, channel)
-        self.mic_samples = None               # what record_samples() returns
+        self.mic_samples = None               # what the mic hears: unsigned samples, or None for no mic
         self.clock = None                     # set by SimBox: stamps each pad and key edge, as keypad does on the box
         self._events = []
         self._pressed = set()
@@ -116,11 +119,14 @@ class FakeHardware:
     def play_clip(self, path):
         self.clips.append(path)
 
+    def stop_clips(self):
+        self.clips_stopped += 1
+
     def midi_send(self, status, note, velocity, channel):
         self.midi.append((status, note, velocity, channel))
 
     def record_samples(self):
-        return self.mic_samples
+        return None if self.mic_samples is None else memoryview(array("H", self.mic_samples))
 
     def pad_pressed(self, n):
         return n in self._pressed

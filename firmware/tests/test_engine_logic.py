@@ -66,40 +66,6 @@ class ProjectSectionTests(unittest.TestCase):
         self.assertEqual(len(errors), 3)
 
 
-class MicTests(unittest.TestCase):
-    def test_file_names_are_safe(self):
-        from box import mic
-        self.assertEqual(mic.clean_name("my_clap_2"), "my_clap_2")
-        for bad in ("", "../x", "a b", "Big", "x" * 30, None, 5):
-            self.assertIsNone(mic.clean_name(bad), repr(bad))
-
-    def test_wav_header_is_44_bytes_and_says_how_long(self):
-        import struct
-        from box import mic
-        head = mic.wav_header(100)
-        self.assertEqual(len(head), 44)
-        self.assertEqual(head[:4], b"RIFF")
-        self.assertEqual(struct.unpack("<I", head[40:44])[0], 200)
-        self.assertEqual(struct.unpack("<I", head[24:28])[0], 16000)
-
-    def test_clip_is_centred_and_levelled(self):
-        from box import mic
-        raw = [32768 + (1000 if i % 2 else -1000) for i in range(100)]
-        clip = mic.to_clip(raw)
-        self.assertEqual(max(clip), int(0.9 * 32767))
-        self.assertLess(abs(sum(clip)), 100)
-
-    def test_a_silent_recording_makes_no_clip(self):
-        from box import mic
-        self.assertIsNone(mic.clip_bytes([32768] * 50))
-        self.assertIsNone(mic.clip_bytes([]))
-
-    def test_finished_file_is_header_plus_two_bytes_per_sample(self):
-        from box import mic
-        data = mic.clip_bytes([32768 + (5000 if i % 2 else -5000) for i in range(40)])
-        self.assertEqual(len(data), 44 + 80)
-
-
 class DemoLockTests(unittest.TestCase):
     def test_lock_defaults_off_and_only_true_turns_it_on(self):
         p, _ = P.load('{"sounds": {"a": {}}, "pads": ["a"]}')

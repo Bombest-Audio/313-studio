@@ -41,7 +41,7 @@ Every file here is under 20 MB. Nothing was left out for size.
 | J3 | 1x3 pin header | Bottom | Line out |
 | J4 | 1x5 female socket | Bottom | Speaker amp module. Pinout VIN, GND, SD, A-, A+, which matches the Adafruit PAM8302A. The model to fit is not confirmed |
 | J5 | SJ1-3525N 3.5 mm jack | Bottom | Switched headphone jack |
-| J6 | 1x5 female socket | Top | Mic module. Not fitted for the event |
+| J6 | 1x5 female socket | Top | Mic module. Pinout 3V3, GND, not connected, clock (GP5), data (GP6), which matches the Adafruit 3492 with its SEL pin left open. Not fitted for the event |
 | J7 | STEMMA QT (JST SH 4-pin) | Bottom | Add-ons |
 | J8 | STEMMA QT (JST SH 4-pin) | Bottom | For an APDS-9960 sensor |
 | J9 | STEMMA QT (JST SH 4-pin) | Bottom | For an LSM6DSOX sensor |

@@ -77,6 +77,7 @@ class Hardware:
 
     # ---------- audio ----------
     def _setup_audio(self):
+        self._clip_file = None              # the recording being played
         self.vbus = None
         try:
             self.vbus = digitalio.DigitalInOut(P.VBUS_SENSE)
@@ -230,19 +231,34 @@ class Hardware:
             self.log("drive and lo-fi setting refused (%s)" % e)   # keep the stages: they still pass the sound
 
     def record_samples(self):
-        """Record SAMPLES from the PDM mic. Returns an array('H') of raw samples, or None if the mic is missing.
-        Untested on the board until bring-up. The main loop stops for about two seconds while this runs."""
+        """Record from the PDM mic. Returns the raw samples (mic.record), or None if the mic is missing. The main loop
+        stops for about two seconds while this runs. The sound card is paused: filling its buffer takes longer than
+        the mic can wait, so the recording would end at the next one. That also keeps the box out of its own take.
+        UNTESTED ON A BOX: no board has had a mic fitted yet."""
+        pdm = None
+        paused = False
         try:
-            from array import array
             from . import mic
+            if self.out and self.out.playing:
+                self.out.pause()
+                paused = True
             pdm = audiobusio.PDMIn(P.PDM_CLK, P.PDM_DATA, sample_rate=mic.RATE, bit_depth=16)
-            buffer = array("H", [0] * mic.SAMPLES)
-            pdm.record(buffer, len(buffer))
-            pdm.deinit()
-            return buffer
-        except (ImportError, AttributeError, TypeError, ValueError, RuntimeError, OSError) as e:
+            take, held_up = mic.record(pdm)
+            if held_up:
+                self.log("the recording was held up %d times, so it may click" % held_up)
+            if len(take) < mic.SAMPLES:
+                self.log("recorded %.1f seconds of %d" % (len(take) / mic.RATE, mic.SECONDS))
+            return take
+        except (ImportError, AttributeError, TypeError, ValueError, RuntimeError, OSError, MemoryError) as e:
             self.log("microphone unavailable (%s)" % e)
             return None
+        finally:
+            try:
+                if pdm:
+                    pdm.deinit()
+            finally:
+                if paused:
+                    self.out.resume()
 
     def on_usb_power(self):
         """True on USB power, False on batteries (power.py says how the two readings are weighed)."""
@@ -306,10 +322,18 @@ class Hardware:
     def play_clip(self, path):
         try:
             import audiocore
+            self.stop_clips()
             self._clip_file = open(path, "rb")
             self.mixer.voice[1].play(audiocore.WaveFile(self._clip_file))
         except (OSError, ValueError, RuntimeError, MemoryError) as e:    # ValueError: not a WAV, or not the mixer's rate
             self.log("clip %s: %s" % (path, e))
+
+    def stop_clips(self):
+        """Stop the recordings and let go of their files, before one of them is written over."""
+        self.mixer.voice[1].stop()
+        if self._clip_file:
+            self._clip_file.close()
+            self._clip_file = None
 
     # ---------- pads, keys, knobs ----------
     def _setup_inputs(self):

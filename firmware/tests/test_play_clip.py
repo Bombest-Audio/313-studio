@@ -27,15 +27,18 @@ class PlayClipTest(BoxCase):
     def setUp(self):
         super().setUp()
         self.voice = Mock()
-        self.clip_hw = SimpleNamespace(mixer=SimpleNamespace(voice=[None, self.voice]), log=self.engine.log)
-        play_clip = real_hw().play_clip
+        self.clip_hw = SimpleNamespace(mixer=SimpleNamespace(voice=[None, self.voice]), log=self.engine.log,
+                                       _clip_file=None)
+        hardware = real_hw()
+        self.clip_hw.stop_clips = lambda: hardware.stop_clips(self.clip_hw)
+        play_clip = hardware.play_clip
         self.hw.play_clip = lambda path: play_clip(self.clip_hw, path)
         self.box.disk("not really a WAV", "take.wav")
         os.makedirs(os.path.join(self.box.root, "sounds"), exist_ok=True)   # the kit may already be in /sounds
         os.rename(os.path.join(self.box.root, "take.wav"), os.path.join(self.box.root, "sounds", "take.wav"))
         sound = dict(self.engine.project["sounds"]["kick"], wave="clip", clip="take.wav")
         self.engine.project["sounds"]["kick"] = sound
-        self.addCleanup(lambda: self.clip_hw._clip_file.close() if hasattr(self.clip_hw, "_clip_file") else None)
+        self.addCleanup(self.clip_hw.stop_clips)
 
     def hit(self, wave_file):
         with patch.dict(sys.modules, audiocore=SimpleNamespace(WaveFile=wave_file)):
