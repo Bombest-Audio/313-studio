@@ -1,0 +1,25 @@
+{
+  "file": "313box-f80cb47bbac1-cp10.3.2-raspberry_pi_pico2_w-full.uf2",
+  "board": "raspberry_pi_pico2_w",
+  "label": "Pico 2 W",
+  "sha256": "4b0b38213e7eb9b37fc053dd9763c25dade9466dbce13cd31738e6d717b74ef1",
+  "bytes": 3256832,
+  "commit": "f80cb47bbac18b48c982535208b83ee44c2e5f6c",
+  "circuitpython": "10.3.2",
+  "firmware": "313box-f80cb47bbac1-cp10.3.2-raspberry_pi_pico2_w.uf2",
+  "firmware_sha256": "d8315e5ba756eeae5ca98f8ddb56f040c49f522a637b2deea3c4031683a0e7f6",
+  "drive_offset": 1576960,
+  "drive_bytes": 2617344,
+  "drive_used_bytes": 293376,
+  "drive_files": 70,
+  "flash_ranges": [
+    [
+      268435456,
+      1333504
+    ],
+    [
+      270012416,
+      294912
+    ]
+  ]
+}
