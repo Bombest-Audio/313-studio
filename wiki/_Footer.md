@@ -1,0 +1,1 @@
+[Open 313 Studio](https://bom.best/313-studio/) · [Repo](https://github.com/Bombest-Audio/313-studio) · [Docs](https://github.com/Bombest-Audio/313-studio/blob/main/docs/README.md). Edit these pages in the repo's `wiki/` folder, then run `wiki/publish.sh`.
