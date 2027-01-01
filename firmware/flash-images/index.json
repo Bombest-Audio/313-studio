@@ -3,18 +3,18 @@
     {
       "board": "raspberry_pi_pico2_w",
       "label": "Pico 2 W",
-      "file": "313box-f80cb47bbac1-cp10.3.2-raspberry_pi_pico2_w-full.uf2",
-      "sha256": "4b0b38213e7eb9b37fc053dd9763c25dade9466dbce13cd31738e6d717b74ef1",
-      "bytes": 3256832,
-      "commit": "f80cb47bbac18b48c982535208b83ee44c2e5f6c"
+      "file": "313box-1a78c0f9ec5a-cp10.3.2-raspberry_pi_pico2_w-full.uf2",
+      "sha256": "2ea5b1bdf4fd5345a5414e0e404e70e1032021b08ac8bbc77314afd31910f3ee",
+      "bytes": 3258880,
+      "commit": "1a78c0f9ec5a6e782aa611af7c20387a438cc68a"
     },
     {
       "board": "waveshare_rp2350_plus",
       "label": "Pico 2 (or RP2350-Plus)",
-      "file": "313box-f80cb47bbac1-cp10.3.2-waveshare_rp2350_plus-full.uf2",
-      "sha256": "de6fcaf25ad64181d96378c8e660c086776abcad448a6f404dba15f8402811ab",
-      "bytes": 2411520,
-      "commit": "f80cb47bbac18b48c982535208b83ee44c2e5f6c"
+      "file": "313box-1a78c0f9ec5a-cp10.3.2-waveshare_rp2350_plus-full.uf2",
+      "sha256": "fb285db39d67923954305d9cea31e6267199aac19eed946fbab2ac58eb1178ad",
+      "bytes": 2413056,
+      "commit": "1a78c0f9ec5a6e782aa611af7c20387a438cc68a"
     }
   ]
 }
