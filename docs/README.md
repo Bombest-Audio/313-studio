@@ -1,6 +1,6 @@
 # 313 Studio docs
 
-Start with the [main README](../README.md) for what this is and how to run it. This page lists everything else.
+Start with the [main README](../README.md) for what this is and how to run it. This page indexes the main specifications, runbooks and research notes.
 
 ## Use the box
 

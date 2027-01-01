@@ -1,3 +1,5 @@
+# 313 Studio
+
 <p align="center">
   <img src="docs/media/banner.webp" width="100%" alt="313 Studio. Design sounds, build beats and write Python for the 313 Box, from Chrome. Beside the words, a render of the 313 Box: three knobs, a small screen, six round keys and 16 pads.">
 </p>
@@ -127,5 +129,5 @@ whether it ran on real hardware.
 
 ## License
 
-No license has been chosen yet, so all rights are reserved for now. `firmware/tools/drumlab` includes code ported from
-Mutable Instruments under the MIT license. Its notices are in [`CREDITS`](firmware/tools/drumlab/CREDITS).
+This repository has no project-wide license file. `firmware/tools/drumlab` includes third-party code under permissive
+licenses. Its notices are in [`CREDITS`](firmware/tools/drumlab/CREDITS).
