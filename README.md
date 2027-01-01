@@ -109,7 +109,7 @@ Every push to `main` deploys the live app, so send changes as a pull request.
 | [`firmware/tools/`](firmware/tools) | Flashing, checking and measuring boxes, and the drum sound renderer |
 | [`hardware/`](hardware) | Board files, printed case and assembly notes |
 | [`cloudflare/`](cloudflare) | The small Worker that serves the app at `bom.best/313-studio` |
-| [`tools/`](tools/box-render) | The Blender script behind the Play page's picture of the box |
+| [`tools/`](tools/box-render) | A Blender script that renders the front of the box |
 | [`docs/`](docs/README.md) | Specs, runbooks, lesson plan and research notes |
 | [`CLAUDE.md`](CLAUDE.md) | Rules for working in this code, written for Claude Code and useful to people too |
 
