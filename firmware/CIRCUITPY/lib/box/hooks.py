@@ -202,13 +202,16 @@ def fire_start():
         safe_call(fn)
 
 
-def run_timers(now):
-    """now: the time in whole ms."""
+def run_timers(now, clock=None):
+    """now: the time in whole ms. clock() reads it again after a timer ran, because a timer can take seconds (it
+    recorded something)."""
     for t in _timers:
         if t[1] is None:
             t[1] = now
         if now >= t[1]:
             safe_call(t[2])
+            if clock:
+                now = clock()
             t[1] += t[0]
             if t[1] < now:            # fell behind (slow hook): skip ahead instead of firing in a burst
                 t[1] = now + t[0]

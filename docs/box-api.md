@@ -35,7 +35,8 @@ def bend():
 | Name | What it does |
 | --- | --- |
 | `box.sounds["kick"]` | A sound by name. Settings: `.pitch` (Hz), `.note` (a note name, below), `.decay` (seconds), `.attack` (seconds), `.tone` (Hz, 0 = off), `.volume` (0-1), `.fx` (0-1), `.wave` ("sine", "triangle", "square", "saw", "pulse", "noise", "warm", "dirty", "organ", "chip_tri" or "pulse12"; a recording reads "clip" and can't be changed). |
-| `.play()`, `.play("E3")`, `.play(up=7)`, `.stop()` | Play it once; play it at that note (or that many half steps up) without changing the sound; let go of its held notes. Up to 4 notes from code ring together, so a loop of `.play` calls makes a chord |
+| `.play()`, `.play("E3")`, `.play(up=7)`, `.stop()` | Play it once; play it at that note (or that many half steps up) without changing the sound; let go of its held notes, or stop a recording. Up to 4 notes from code ring together, so a loop of `.play` calls makes a chord |
+| `.record()`, `.erase()`, `.recorded` | Only for a sound that is a recording, on a box with a mic. Record 2 seconds over it (`True` if it heard something), empty it, ask if there is anything in it. While it records the whole box waits, about 3 seconds, so count down first. 313 Studio keeps its own copy of the recordings you made there: Save to box and Run put those back over what your code recorded or erased |
 | `.tweak(bright=1, length=-1)` | Moves, each a step from -3 to 3 from how the sound is now: `bright` (darker is -), `punch` (softer is -), `length`, `space` (echo), `fat`, `grit` (dirtier), `motion` (wobble or vibrato), `octave`, `louder` |
 | `box.sounds.make("bass", like="pluck_bass", note="C2")` | Make or remake a sound from a preset (list below). Put it on a pad with `box.pads.assign` |
 | `box.note("A4")` | A note name in Hz: 440.0 |

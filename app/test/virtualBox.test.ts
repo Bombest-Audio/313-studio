@@ -140,7 +140,7 @@ const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 const tone: SoundRecipe = { wave: 'sine', pitch: 220, decay_ms: 400, volume: 0.8 };
 const clipSound: SoundRecipe = { wave: 'clip', pitch: 220, decay_ms: 1000, volume: 0.5, clip: 'a.wav' };
-const wav = encodeWav(new Float32Array(100).fill(0.2));
+const wav = encodeWav(new Float32Array(22050).fill(0.2));
 
 describe('the virtual box', () => {
   it('lets the last hit go over 20 ms when the same sound is hit again', () => {
@@ -228,7 +228,7 @@ describe('the virtual box', () => {
     expect(shapers).toHaveLength(1);
     expect(shapers[0].curve).toEqual(loudCurve());
   });
-  it('cuts the last recording when another one plays', () => {
+  it('starts a recording again when it is hit again', () => {
     const { box, sources, context } = fakeContext();
     box.play(clipSound, { name: 'a', clip: wav });
     context.currentTime = 0.5;
@@ -236,6 +236,61 @@ describe('the virtual box', () => {
     expect(sources[0].stopped[0]).toBeLessThan(0.53);
     expect(sources[1].started).toBeCloseTo(0.505, 6);
     expect(sources[1].stopped).toEqual([]);
+  });
+  it('plays four recordings at once, and a fifth takes the place of the first', () => {
+    const { box, sources, context } = fakeContext();
+    const wavs = [0, 1, 2, 3, 4].map(() => wav.slice());
+    wavs.forEach((clip, i) => {
+      context.currentTime = i * 0.1;
+      box.play(clipSound, { name: `slot${i}`, clip });
+    });
+    expect(sources).toHaveLength(5);
+    expect(sources[0].stopped[0]).toBeLessThan(0.43);
+    expect(sources.slice(1).map((s) => s.stopped)).toEqual([[], [], [], []]);
+  });
+  it('stops a recording by its name, and leaves the others and a waiting beat step', () => {
+    const { box, sources, context } = fakeContext();
+    box.play(clipSound, { name: 'slot1', clip: wav });
+    box.play(clipSound, { name: 'slot2', clip: wav.slice() });
+    context.currentTime = 0.1;
+    box.play(clipSound, { name: 'slot3', clip: wav.slice(), at: 40 });
+    box.stop('slot1');
+    box.stop('slot3');
+    expect(sources[0].stopped[0]).toBeLessThan(0.13);
+    expect(sources[1].stopped).toEqual([]);
+    expect(sources[2].stopped).toEqual([]);
+  });
+  it('cancels an immediate recording stopped before its audio starts', () => {
+    const { box, sources } = fakeContext();
+    box.play(clipSound, { name: 'slot', clip: wav });
+    box.stop('slot');
+    expect(sources[0].stopped).toEqual([0]);
+  });
+  it('does not count a recording that ends before a scheduled beat step', () => {
+    const { box, sources, context } = fakeContext();
+    const short = encodeWav(new Float32Array(2205).fill(0.2));
+    box.play(clipSound, { name: 'short', clip: short });
+    for (let i = 0; i < 3; i++) box.play(clipSound, { name: `slot${i}`, clip: wav.slice() });
+    context.currentTime = 0.05;
+    box.play(clipSound, { name: 'beat', clip: wav.slice(), at: 100 });
+    expect(sources.map((source) => source.stopped)).toEqual([[], [], [], [], []]);
+  });
+  it('never lets five ring, when a pad is hit while a beat step waits its turn', () => {
+    const { box, sources, context } = fakeContext();
+    const wavs = [0, 1, 2, 3, 4, 5].map(() => wav.slice());
+    [0, 1, 2, 3].forEach((i) => {
+      context.currentTime = i * 0.1;
+      box.play(clipSound, { name: `slot${i}`, clip: wavs[i] });
+    });
+    context.currentTime = 0.4;
+    box.play(clipSound, { name: 'beat', clip: wavs[4], at: 40 });
+    context.currentTime = 0.408;
+    box.play(clipSound, { name: 'pad', clip: wavs[5] });
+    // the pad comes first and takes slot 0's player, then the step takes slot 1's
+    expect(sources[0].stopped.at(-1)).toBeLessThan(0.44);
+    expect(sources[1].stopped).toHaveLength(1);
+    expect(sources[1].stopped[0]).toBeGreaterThan(0.44);
+    expect(sources.slice(2).map((s) => s.stopped)).toEqual([[], [], [], []]);
   });
   it('lets a beat step take over from a pad, when the pad comes while the step waits its turn', () => {
     const { box, sources, context } = fakeContext();

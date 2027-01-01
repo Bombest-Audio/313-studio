@@ -177,7 +177,7 @@ Team code has `box.knobs.one`, `.two` and `.three` (raw positions, whatever the 
 |---|---|
 | Pick message overwritten by the mode-exit blank | Modes never toast; picks are the big line's resting text |
 | on_start text overwritten by boot text | Boot is its own phase; toasts posted before the play screen are queued |
-| RECORD never shows | Forced draw and refresh before `record_samples()` (chip MIC, "RECORD 2S"), then "GOT CLIP" or "NO SOUND" (p3) |
+| RECORD never shows | Forced draw and refresh before `record_samples()` (chip MIC, "RECORD 2S"), then "GOT CLIP" or "NO SOUND" (p3). The same when team code records (`box.sounds["slot1"].record()`) |
 | Playhead invisible on a lit step | Cap at rows 0-1 |
 | Status line shows only one of mode/SHIFT/LIVE | Chip, SHIFT badge and transport/REC glyph are separate |
 | Underscores | One `display_name(name, room)` |
@@ -614,5 +614,5 @@ left for the controls work to update.
 - Gating `on_pad` changes behaviour for existing team code. Document it, and check `firmware/examples/`.
 - Moving `moves.when` from "shift" to "live" means the app and saved projects have to move together.
 - About 45 extra TileGrids plus the undo copy: check `gc.mem_free()`.
-- The 2 s mic record still freezes the screen.
+- The 2 s mic record still freezes the screen, and it pauses the speaker: the mic cannot wait while the sound card's buffer is filled.
 - 18 days to the freeze, so cut in this order: help-sheet wipe, then map beat flashes, then the boot rule drop.

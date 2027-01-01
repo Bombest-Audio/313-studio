@@ -310,7 +310,9 @@ export function noteToReplace<R extends Ring>(rings: R[], time: number): R | nul
   return best;
 }
 
-interface LiveClip { start: number; end: number; src: AudioBufferSourceNode; gain: GainNode }
+/** Recordings that can ring at once (loudness.CLIP_VOICES). */
+const CLIP_PLAYERS = 4;
+interface LiveClip { name: string; wav: Uint8Array; start: number; end: number; src: AudioBufferSourceNode; gain: GainNode }
 
 interface LiveRing extends Ring {
   name: string; pad: number | null; choke: string | null; env: GainNode; stop: (at: number) => void;
@@ -370,7 +372,7 @@ export class VirtualBox {
   private kits: LiveKit[] = [];
   private dirt: { key: string; fade: GainNode; shaper: WaveShaperNode } | null = null;
   private echo: EchoSetting = { mix: 0, seconds: 0.25, feedback: 0 };
-  private clips: LiveClip[] = [];      // the recording that plays, and a beat step's that waits its turn
+  private clips: LiveClip[] = [];      // the recordings that play, and a beat step's that waits its turn
   private page: VirtualBox | null = null;
   private buffers = new WeakMap<Uint8Array, AudioBuffer>();
   private waves = new Map<string, PeriodicWave>();
@@ -479,7 +481,7 @@ export class VirtualBox {
     if (hit.echo) this.setEcho(hit.echo);
     const t = ctx.currentTime + Math.max(0.005, (hit.at ?? 0) / 1000);
     if (recipe.wave === 'clip') {
-      if (hit.clip) this.playClip(hit.clip, recipe.volume, t);
+      if (hit.clip) this.playClip(hit.name ?? '', hit.clip, recipe.volume, t);
       return;
     }
     const name = hit.name ?? '';
@@ -520,10 +522,12 @@ export class VirtualBox {
   }
 
   /** Let go of a sound's held notes (code stopped it, or the page's play button came up): each falls over its
-   *  release_ms. Notes that do not hold are left to ring out. */
+   *  release_ms. Notes that do not hold are left to ring out. A recording that plays is cut. */
   stop(name: string) {
     this.page?.stop(name);
     this.letGoWhere((ring) => ring.name === name);
+    const t = this.parts?.ctx.currentTime ?? 0;
+    for (const clip of this.clips) if (clip.name === name && clip.start <= t + 0.005) cutClip(clip, t);
   }
 
   /** A pad came up on the pretend box: the held notes it started fall over their release_ms. */
@@ -788,15 +792,15 @@ export class VirtualBox {
     });
   }
 
-  /** A recording plays dry: no drive, lo-fi or echo, only the box volume. The box has one player for recordings, so a
-   *  new one cuts the last one. */
-  private playClip(wav: Uint8Array, volume: number, t: number) {
+  /** A recording plays dry: no drive, lo-fi or echo, only the box volume. The box has four players for recordings
+   *  (clipvoices.py). One that is hit again starts again; a fifth takes the place of the one that started first. */
+  private playClip(name: string, wav: Uint8Array, volume: number, t: number) {
     const { ctx, volume: boxVolume } = this.parts!;
     const buffer = this.bufferOf(wav);
     if (!buffer) return;               // not a WAV the box can play
     const src = ctx.createBufferSource();
     const gain = ctx.createGain();
-    const mine: LiveClip = { start: t, end: Infinity, src, gain };
+    const mine: LiveClip = { name, wav, start: t, end: t + buffer.duration, src, gain };
     gain.gain.value = volume;
     src.buffer = buffer;
     src.connect(gain).connect(boxVolume);
@@ -806,11 +810,18 @@ export class VirtualBox {
     };
     src.start(t);
     // A beat step comes early and waits its turn. A pad hit in that time plays until the step does, as on the box.
-    for (const clip of this.clips) {
+    for (const clip of this.clips.filter((c) => c.wav === wav)) {
       if (clip.start <= t) cutClip(clip, t);
       else cutClip(mine, clip.start);
     }
     this.clips.push(mine);
+    // Hand out the players again in the order the recordings start: this one can move a waiting step to another player.
+    this.clips.sort((a, b) => a.start - b.start);
+    this.clips.forEach((clip, i) => {
+      if (clip.start < t) return;
+      const ringing = this.clips.slice(0, i).filter((c) => c.end > clip.start);
+      if (ringing.length >= CLIP_PLAYERS) cutClip(ringing[0], clip.start);
+    });
   }
 
   private bufferOf(wav: Uint8Array): AudioBuffer | null {
@@ -829,6 +840,10 @@ export class VirtualBox {
 function cutClip(clip: LiveClip, t: number) {
   if (t >= clip.end) return;
   clip.end = t;
+  if (t <= clip.start) {
+    clip.src.stop(t);
+    return;
+  }
   clip.gain.gain.setTargetAtTime(0, t, CUT);
   clip.src.stop(t + CUT * 8);
 }

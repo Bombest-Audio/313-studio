@@ -1,0 +1,70 @@
+{
+  "format": 1,
+  "name": "Melodic synth, electric piano",
+  "personality": "melodic_synth",
+  "volume": 0.6,
+  "sounds": {
+    "n1":     {"wave": "triangle", "attack_ms": 2, "decay_ms": 1600, "tone_hz": 1600, "volume": 0.55, "fx": 0.2, "layer": {"wave": "sine", "semis": 24, "decay_ms": 220, "volume": 0.14}, "note": "E2", "pitch": 82.41},
+    "n2":     {"wave": "triangle", "attack_ms": 2, "decay_ms": 1600, "tone_hz": 1600, "volume": 0.55, "fx": 0.2, "layer": {"wave": "sine", "semis": 24, "decay_ms": 220, "volume": 0.14}, "note": "G2", "pitch": 98.0},
+    "n3":     {"wave": "triangle", "attack_ms": 2, "decay_ms": 1600, "tone_hz": 1600, "volume": 0.55, "fx": 0.2, "layer": {"wave": "sine", "semis": 24, "decay_ms": 220, "volume": 0.14}, "note": "A2", "pitch": 110.0},
+    "n4":     {"wave": "triangle", "attack_ms": 2, "decay_ms": 1600, "tone_hz": 1600, "volume": 0.55, "fx": 0.2, "layer": {"wave": "sine", "semis": 24, "decay_ms": 220, "volume": 0.14}, "note": "B2", "pitch": 123.47},
+    "n5":     {"wave": "triangle", "attack_ms": 2, "decay_ms": 1600, "tone_hz": 1600, "volume": 0.55, "fx": 0.2, "layer": {"wave": "sine", "semis": 24, "decay_ms": 220, "volume": 0.14}, "note": "D3", "pitch": 146.83},
+    "n6":     {"wave": "triangle", "attack_ms": 2, "decay_ms": 1600, "tone_hz": 1600, "volume": 0.55, "fx": 0.2, "layer": {"wave": "sine", "semis": 24, "decay_ms": 220, "volume": 0.14}, "note": "E3", "pitch": 164.81},
+    "n7":     {"wave": "triangle", "attack_ms": 2, "decay_ms": 1600, "tone_hz": 1600, "volume": 0.55, "fx": 0.2, "layer": {"wave": "sine", "semis": 24, "decay_ms": 220, "volume": 0.14}, "note": "G3", "pitch": 196.0},
+    "n8":     {"wave": "triangle", "attack_ms": 2, "decay_ms": 1600, "tone_hz": 1600, "volume": 0.55, "fx": 0.2, "layer": {"wave": "sine", "semis": 24, "decay_ms": 220, "volume": 0.14}, "note": "A3", "pitch": 220.0},
+    "n9":     {"wave": "triangle", "attack_ms": 2, "decay_ms": 1600, "tone_hz": 1600, "volume": 0.55, "fx": 0.2, "layer": {"wave": "sine", "semis": 24, "decay_ms": 220, "volume": 0.14}, "note": "B3", "pitch": 246.94},
+    "n10":    {"wave": "triangle", "attack_ms": 2, "decay_ms": 1600, "tone_hz": 1600, "volume": 0.55, "fx": 0.2, "layer": {"wave": "sine", "semis": 24, "decay_ms": 220, "volume": 0.14}, "note": "D4", "pitch": 293.66},
+    "n11":    {"wave": "triangle", "attack_ms": 2, "decay_ms": 1600, "tone_hz": 1600, "volume": 0.55, "fx": 0.2, "layer": {"wave": "sine", "semis": 24, "decay_ms": 220, "volume": 0.14}, "note": "E4", "pitch": 329.63},
+    "n12":    {"wave": "triangle", "attack_ms": 2, "decay_ms": 1600, "tone_hz": 1600, "volume": 0.55, "fx": 0.2, "layer": {"wave": "sine", "semis": 24, "decay_ms": 220, "volume": 0.14}, "note": "G4", "pitch": 392.0},
+    "chord1": {"wave": "triangle", "hold": true, "attack_ms": 120, "decay_ms": 1500, "release_ms": 700, "tone_hz": 1600, "volume": 0.38, "fx": 0.3, "layer": {"wave": "sine", "semis": -12, "decay_ms": 1500, "volume": 0.2}, "note": "E3", "chord": "min", "pitch": 164.81},
+    "chord2": {"wave": "triangle", "hold": true, "attack_ms": 120, "decay_ms": 1500, "release_ms": 700, "tone_hz": 1600, "volume": 0.38, "fx": 0.3, "layer": {"wave": "sine", "semis": -12, "decay_ms": 1500, "volume": 0.2}, "note": "C3", "chord": "maj", "pitch": 130.81},
+    "chord3": {"wave": "triangle", "hold": true, "attack_ms": 120, "decay_ms": 1500, "release_ms": 700, "tone_hz": 1600, "volume": 0.38, "fx": 0.3, "layer": {"wave": "sine", "semis": -12, "decay_ms": 1500, "volume": 0.2}, "note": "G3", "chord": "maj", "pitch": 196.0},
+    "chord4": {"wave": "triangle", "hold": true, "attack_ms": 120, "decay_ms": 1500, "release_ms": 700, "tone_hz": 1600, "volume": 0.38, "fx": 0.3, "layer": {"wave": "sine", "semis": -12, "decay_ms": 1500, "volume": 0.2}, "note": "D3", "chord": "maj", "pitch": 146.83},
+    "kick":   {"wave": "kit", "kit": "kick", "volume": 0.6},
+    "hat":    {"wave": "kit", "kit": "hat_closed", "volume": 0.45},
+    "rim":    {"wave": "kit", "kit": "rim", "volume": 0.4}
+  },
+  "pads": [
+    "n1", "n2", "n3", "n4",
+    "n5", "n6", "n7", "n8",
+    "n9", "n10", "n11", "n12",
+    "chord1", "chord2", "chord3", "chord4"
+  ],
+  "beat": {
+    "tempo": 76,
+    "swing": 0.1,
+    "current": 0,
+    "chain": [],
+    "patterns": [
+      {
+        "kick": "x.....x...x.....",
+        "hat":  "x.x.x.x.x.x.x.x.",
+        "rim":  "....x.......x..."
+      }
+    ]
+  },
+  "knobs": {
+    "tone": {"target": "all.tone_hz", "min": 400, "max": 8000},
+    "decay": {"target": "all.decay_ms", "min": 150, "max": 2500},
+    "fx": {"target": "fx.echo.mix", "min": 0, "max": 0.5}
+  },
+  "moves": {
+    "when": "live",
+    "tilt_x": {"target": "none", "min": -12, "max": 12},
+    "tilt_y": {"target": "none", "min": 0, "max": 1},
+    "shake": "none",
+    "tap": "none"
+  },
+  "hand": {
+    "swipe_up": "none",
+    "swipe_down": "none",
+    "swipe_left": "none",
+    "swipe_right": "none",
+    "distance": {"target": "none", "min": 0, "max": 1},
+    "colour": "none"
+  },
+  "music": {"key": "E", "scale": "minor_pent"},
+  "fx": {"echo": {"mix": 0, "time_ms": 395, "feedback": 0.35}, "crush": 0, "drive": 0},
+  "midi": {"enabled": false, "channel": 1, "pad_notes": [36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51], "knob_cc": [74, 71, 91]},
+  "screen": {"boot_text": "KEYS", "logo": null, "play_view": "grid"}
+}
