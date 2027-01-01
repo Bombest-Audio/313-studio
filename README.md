@@ -72,22 +72,7 @@ If this code crashes, the beat keeps playing. Only the broken part stops, and th
 
 ## How it fits together
 
-```mermaid
-flowchart LR
-  subgraph chrome["Chrome on a laptop or Chromebook"]
-    app["313 Studio<br>app/"]
-    virtual["Virtual box<br>the same engine, run with Pyodide"]
-    app <--> virtual
-  end
-  subgraph box["313 Box"]
-    engine["313 engine<br>firmware/CIRCUITPY/lib/box/"]
-    files["project.json: sounds, beats, controls<br>my_box.py: the team's code"]
-    hw["Pads, keys, knobs, screen, sound"]
-    files --> engine
-    engine <--> hw
-  end
-  app <-->|"USB-C: live messages and saved files"| engine
-```
+<img src="docs/media/how-it-fits.webp" width="100%" alt="Two halves joined by USB-C, with live messages both ways and saved files. In Chrome: 313 Studio in app/, and the virtual box in firmware/sim/, which runs the same engine in the page. On the 313 Box: the 313 engine in firmware/CIRCUITPY/lib/box/, and the team's files, project.json for settings and my_box.py for Python.">
 
 The two halves talk over one USB serial port. [The live-link protocol](docs/live-link.md) lists every message, and
 [the project format](docs/project-format.md) describes `project.json`.
@@ -124,6 +109,7 @@ Every push to `main` deploys the live app, so send changes as a pull request.
 | [`firmware/tools/`](firmware/tools) | Flashing, checking and measuring boxes, and the drum sound renderer |
 | [`hardware/`](hardware) | Board files, printed case and assembly notes |
 | [`cloudflare/`](cloudflare) | The small Worker that serves the app at `bom.best/313-studio` |
+| [`tools/`](tools/box-render) | The Blender script behind the Play page's picture of the box |
 | [`docs/`](docs/README.md) | Specs, runbooks, lesson plan and research notes |
 | [`CLAUDE.md`](CLAUDE.md) | Rules for working in this code, written for Claude Code and useful to people too |
 
