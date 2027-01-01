@@ -13,7 +13,7 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 
 # Export committed pages only; local edits and unrelated files cannot go live.
-git -C "$here" archive --format=tar --output="$work/source.tar" HEAD wiki
+git -C "$here/.." archive --format=tar --output="$work/source.tar" HEAD wiki
 mkdir "$work/source"
 tar -xf "$work/source.tar" -C "$work/source"
 pages="$work/source/wiki"
