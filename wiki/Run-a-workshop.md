@@ -18,7 +18,7 @@ The D-Hack lessons are built into the app, so they open on any Chromebook that c
 
 - **Fewer boxes than teams is fine.** Every mission works on the virtual box. Teams that share a real one take turns and press **Save to box** each time.
 - **Put one person at a fix-it table** with the spare boxes and cables. The person teaching stays at the front.
-- **Have teams save often.** The work lives on the Chromebook, so a dead box costs nothing: give them a spare and press **Save to box**.
+- **Have teams save often.** Export a project file after saving, especially before swapping boxes or signing out. A spare can take the saved project from the Chromebook; changes made only on the old box may be lost.
 - **AI help goes through your own AI chat accounts.** The app only builds the prompt. Nobody types real names into a chat.
 
 ## Slides

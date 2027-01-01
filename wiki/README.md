@@ -7,8 +7,9 @@ through a pull request, then publish from `main`:
 wiki/publish.sh
 ```
 
-The script replaces everything in the wiki with the pages in this folder. An edit made on the wiki itself is lost the next
-time someone runs it. The wiki is public, and pages go live as soon as the script finishes.
+The script publishes the Markdown pages committed on the checked-out `main` branch. It replaces the wiki’s Markdown
+pages, including any edits made directly on the wiki, but preserves other tracked files. Local uncommitted edits are
+ignored. Published pages go live as soon as the script finishes.
 
 GitHub creates the wiki's git repo when its first page is saved. If the script says the wiki has no pages yet, open the
 **Wiki** tab, choose **Create the first page**, save it with any text, and run the script again.

@@ -16,7 +16,7 @@ Read the **Status** line on each case page before you print a batch. It says whi
 | Part | What is used |
 | --- | --- |
 | Brain | Raspberry Pi Pico 2 or Pico 2 W |
-| Sound | PCM5102A DAC module, into a PAM8302A speaker amp and a headphone jack |
+| Sound | PCM5102A DAC module, into a speaker amp (the connector matches the PAM8302A; the model is unconfirmed) and a headphone jack |
 | Screen | 1.3 inch SH1106 OLED, 4-pin I2C |
 | Pads and keys | 22 square 6 mm switches on top, 2 right-angle ones at the back edge |
 | Knobs | Three Bourns PTV09A 10k pots |

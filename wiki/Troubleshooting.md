@@ -1,6 +1,6 @@
 # Troubleshooting
 
-Try these in order. If nothing works, use the virtual box: your work is on the computer, not on the box.
+Try these in order. If nothing works, use the virtual box. Keep the latest project by saving and exporting it while the real box still responds. Changes made only on the box may be lost.
 
 ## Connecting
 
@@ -9,7 +9,7 @@ Try these in order. If nothing works, use the virtual box: your work is on the c
 | 313 Box is not in Chrome's list | Swap the cable, because some only charge. Close other 313 Studio tabs. Try another USB port |
 | The list never opens, or says blocked | The Chromebook's admin blocks USB for the site. See [Chromebook setup](https://github.com/Bombest-Audio/313-studio/blob/main/docs/chromebook-setup.md) |
 | **Save to box** is grey | Wait 30 seconds. Reload the page and connect again |
-| It says another team's work | If it's your box, press **Save to box**. If not, swap it back |
+| It says another team's work | Return the box to its team. Only press **Save to box** on an assigned spare after the previous team has exported its work |
 | This box needs an update | The firmware is old. [Flash it](Flash-a-box) |
 
 ## Sound

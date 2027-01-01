@@ -21,7 +21,7 @@ The virtual box runs the same code as a real one. Your work moves to a real box 
 ## Then
 
 1. Open **Sounds** and change a sound while you play its pad.
-2. Press **Save to box**. Unplug the box and plug it back in. Your sound is still there.
+2. Press **Save to box**. If you have a real box, wait for the save to finish, unplug it, then reconnect it and check your sound.
 3. Follow the [missions](Missions-and-starting-points) on the left side of the app.
 
 Your work is kept on this computer, in this browser. To move it to another computer, use **Export project file** and
