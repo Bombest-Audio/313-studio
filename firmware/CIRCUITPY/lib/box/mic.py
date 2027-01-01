@@ -29,6 +29,13 @@ def clean_name(name):
     return name if all(c.islower() or c.isdigit() or c == "_" for c in name) else None
 
 
+def clean_clip_name(name):
+    """Recording identifiers already in a project use the app's 40-character ASCII file-name contract."""
+    if not isinstance(name, str) or not 0 < len(name) <= 40:
+        return None
+    return name if all(c in "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-" for c in name) else None
+
+
 def wav_header(sample_count, rate=RATE):
     """The 44 bytes at the start of a mono 16-bit WAV file."""
     data = sample_count * 2
@@ -111,9 +118,19 @@ def has_clip(root, name):
 def erase_clip(root, name):
     """Raises OSError if there is a clip and the disk will not let it go."""
     path = clip_path(root, name)
+    _mark_box_clip(path)
     for candidate in (path + ".bak", path):
         if _exists(candidate):
             os.remove(candidate)
+
+
+def _mark_box_clip(path):
+    # Save to box must not overwrite a take (or resurrect an erased one) with an old Chromebook copy.
+    folder = path.rsplit("/", 1)[0]
+    if not _exists(folder):
+        os.mkdir(folder)
+    with open(path + ".box", "wb"):
+        pass
 
 
 def recover_clips(root):
@@ -122,7 +139,7 @@ def recover_clips(root):
     if not _exists(folder):
         return
     for file in os.listdir(folder):
-        if file.endswith(".wav.bak") and clean_name(file[:-8]):
+        if file.endswith(".wav.bak") and clean_clip_name(file[:-8]):
             _recover(folder + "/" + file[:-4])
 
 
@@ -155,6 +172,7 @@ def write_clip(root, name, clip):
         raise
     # FAT cannot rename over an existing file. Keep the previous take until the new one is installed.
     try:
+        _mark_box_clip(path)
         if has_clip(root, name):
             os.rename(path, backup)
         try:

@@ -711,7 +711,7 @@ export function App() {
       const files = await prepare(active);
       if (connRef.current !== active) throw new Error('The box disconnected. Connect it and try again.');
       setVerifiedCode(null);
-      await saveFiles(active, files);
+      const preserved = await saveFiles(active, files);
       sentSets.current = {};                 // the box restarts: what it has not answered it never will
       if (connRef.current !== active) throw new Error('The box disconnected. Connect it and try again.');
       setConsoleText((t) => t + `\n--- ${label}: done, box restarting ---\n`);
@@ -720,6 +720,7 @@ export function App() {
       clearTimeout(wroteTimer.current);
       wroteTimer.current = setTimeout(() => setWroteNote(''), WROTE_MS);
       onSaved?.();
+      if (preserved.length) setBoxNote('Kept recordings changed on the box. This Chromebook may have older copies.');
       setTimeout(() => {
         if (connRef.current === active && writeGeneration.current === generation && errorCount.current === errorsBefore) {
           setVerifiedCode(code);
@@ -786,7 +787,9 @@ export function App() {
       if (!active.simulated) rememberSaves(withTry(saves.current!, save));
       setReplacement(true);                                // if this breaks off, the box starts with its old project: the next try writes ours
       onBox = active.simulated ? saved : withSave(saved, save);
-      return [...clipFilesForBox(saved.sounds, clipsRef.current), { path: '/project.json', data: JSON.stringify(onBox, null, 1) }, { path: '/my_box.py', data: code }];
+      const boxRecording: BoxFile['boxRecording'] = work === 'other' || work === 'none' ? 'replace' : 'preserve';
+      const recordings = clipFilesForBox(saved.sounds, clipsRef.current).map((file) => ({ ...file, boxRecording }));
+      return [...recordings, { path: '/project.json', data: JSON.stringify(onBox, null, 1) }, { path: '/my_box.py', data: code }];
     }, () => {
       setReplacement(false);
       markHolds('ours');

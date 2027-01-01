@@ -1315,7 +1315,7 @@ class Engine:
         """The file a sound's recording is in, without the .wav. ValueError if the sound is not a recording."""
         recipe = self.project["sounds"][sound]
         clip = recipe.get("clip") if recipe["wave"] == "clip" else None
-        name = mic.clean_name(clip[:-4]) if isinstance(clip, str) and clip.endswith(".wav") else None
+        name = mic.clean_clip_name(clip[:-4]) if isinstance(clip, str) and clip.endswith(".wav") else None
         if name is None:
             raise ValueError("%s is not a recording. Pick a sound that is, or record a new one in the app" % sound)
         return name

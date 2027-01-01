@@ -129,6 +129,6 @@ sounds have the wrong shape, so a bad file is never written to the box.
 ## Project file (the app's Export and Import)
 
 One `.313.json` file holds `project`, `code`, `aiLog` and `clips`. `clips` maps a name to a base64 WAV, one per
-recorded sound the app holds. Audio recorded on the box itself stays on the box, so Export names those sounds.
+recorded sound the app holds. Audio recorded on the box itself stays on the box, so Export names those sounds. A sibling `.wav.box` marker means the box recorded or erased the file. Save and Run keep those changes when saving the same team’s work, even after a restart.
 Files from before clips were packed have no `clips` and import as they are. Import drops a clip with an unsafe
 name, audio that is not a WAV, or more than 200 KB.

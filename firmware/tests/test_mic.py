@@ -48,6 +48,11 @@ class ClipTest(unittest.TestCase):
         for bad in ("", "../x", "a b", "Big", "x" * 30, None, 5):
             self.assertIsNone(mic.clean_name(bad), repr(bad))
 
+    def test_project_recording_identifiers_include_app_generated_names(self):
+        for name in ("mic_" + "a" * 32, "Imported-Clip_1"):
+            self.assertEqual(mic.clean_clip_name(name), name)
+        self.assertIsNone(mic.clean_clip_name("../escape"))
+
     def test_wav_header_is_44_bytes_and_says_how_long(self):
         head = mic.wav_header(100)
         self.assertEqual(len(head), 44)
@@ -202,6 +207,14 @@ class BoxTest(BoxCase):
         with wave.open(os.path.join(self.box.root, "sounds", "clap2.wav")) as w:
             self.assertEqual((w.getframerate(), w.getnchannels(), w.getsampwidth()), (22050, 1, 2))
             self.assertAlmostEqual(w.getnframes() / 22050, 0.35, delta=0.05)
+
+    def test_recording_and_erasing_mark_the_box_copy_as_authoritative(self):
+        self.record()
+        path = os.path.join(self.box.root, "sounds", "clap2.wav")
+        self.assertTrue(os.path.exists(path + ".box"))
+        mic.erase_clip(self.box.root, "clap2")
+        self.assertFalse(os.path.exists(path))
+        self.assertTrue(os.path.exists(path + ".box"))
 
     def test_a_silent_mic_is_reported(self):
         self.assertFalse(self.record("quiet", heard())["ok"])

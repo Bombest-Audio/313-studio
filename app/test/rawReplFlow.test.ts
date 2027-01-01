@@ -9,6 +9,7 @@ class FakeBox implements Transport {
   private heard = '';
   private waiting: { pattern: string | RegExp; resolve: (s: string) => void }[] = [];
   failOn: string | null = null;
+  boxOwned = false;
 
   mark() { this.heard = ''; }
 
@@ -28,7 +29,8 @@ class FakeBox implements Transport {
     else if (text.endsWith('\x04') && text.length > 1) {
       this.written.push(text.slice(0, -1));
       const bad = this.failOn && text.includes(this.failOn);
-      this.reply(bad ? 'OK\x04Traceback: OSError\x04>' : 'OK\x04\x04>');
+      const ownership = text.includes('print("box-recording")') ? (this.boxOwned ? 'box-recording' : 'page-recording') : '';
+      this.reply(bad ? 'OK\x04Traceback: OSError\x04>' : `OK${ownership}\x04\x04>`);
     }
   }
 
@@ -62,6 +64,16 @@ describe('saving files with a pretend box', () => {
     await expect(saveFiles(box, [{ path: '/project.json', data: '{}' }])).rejects.toThrow('OSError');
     expect(sent.slice(-2)).toEqual(['\x02', '\x04']);
     expect(box.quiet).toBe(false);
+  });
+
+  it('does not overwrite a box-made recording or resurrect one erased on the box', async () => {
+    const box = new FakeBox();
+    box.boxOwned = true;
+    const kept = await saveFiles(box, [{ path: '/sounds/take.wav', data: 'stale', boxRecording: 'preserve' },
+      { path: '/my_box.py', data: 'import box' }]);
+    expect(kept).toEqual(['/sounds/take.wav']);
+    expect(box.written.some((script) => script.includes('open("/sounds/take.wav.tmp"'))).toBe(false);
+    expect(box.written.some((script) => script.includes('open("/my_box.py.tmp"'))).toBe(true);
   });
 
   it('reports progress up to 1', async () => {

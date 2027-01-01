@@ -527,7 +527,7 @@ export class VirtualBox {
     this.page?.stop(name);
     this.letGoWhere((ring) => ring.name === name);
     const t = this.parts?.ctx.currentTime ?? 0;
-    for (const clip of this.clips) if (clip.name === name && clip.start <= t) cutClip(clip, t);
+    for (const clip of this.clips) if (clip.name === name && clip.start <= t + 0.005) cutClip(clip, t);
   }
 
   /** A pad came up on the pretend box: the held notes it started fall over their release_ms. */
@@ -840,6 +840,10 @@ export class VirtualBox {
 function cutClip(clip: LiveClip, t: number) {
   if (t >= clip.end) return;
   clip.end = t;
+  if (t <= clip.start) {
+    clip.src.stop(t);
+    return;
+  }
   clip.gain.gain.setTargetAtTime(0, t, CUT);
   clip.src.stop(t + CUT * 8);
 }

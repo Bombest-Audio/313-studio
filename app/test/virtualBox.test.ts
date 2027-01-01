@@ -260,6 +260,12 @@ describe('the virtual box', () => {
     expect(sources[1].stopped).toEqual([]);
     expect(sources[2].stopped).toEqual([]);
   });
+  it('cancels an immediate recording stopped before its audio starts', () => {
+    const { box, sources } = fakeContext();
+    box.play(clipSound, { name: 'slot', clip: wav });
+    box.stop('slot');
+    expect(sources[0].stopped).toEqual([0]);
+  });
   it('does not count a recording that ends before a scheduled beat step', () => {
     const { box, sources, context } = fakeContext();
     const short = encodeWav(new Float32Array(2205).fill(0.2));

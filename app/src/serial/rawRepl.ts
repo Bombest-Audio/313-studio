@@ -12,6 +12,7 @@ export const CTRL_D = '\x04';
 export interface BoxFile {
   path: string;            // absolute on the box, e.g. "/project.json"
   data: Uint8Array | string;
+  boxRecording?: 'preserve' | 'replace'; // recording ownership marker, used only for /sounds/*.wav
 }
 
 const enc = new TextEncoder();
@@ -103,13 +104,32 @@ export async function execRaw(t: Transport, code: string, timeoutMs = 5000) {
 
 /** Write files and restart the engine. onProgress gets 0..1. */
 export async function saveFiles(t: Transport & { quiet: boolean }, files: BoxFile[], onProgress?: (f: number) => void) {
-  const scripts = files.flatMap((f) => writeFileScripts(f));
+  const batches = files.map((file) => ({ file, scripts: writeFileScripts(file) }));
+  const total = batches.reduce((count, batch) => count + batch.scripts.length, 0);
+  let completed = 0;
+  const preserved: string[] = [];
   t.quiet = true;
   try {
     await enterRawRepl(t);
-    for (let i = 0; i < scripts.length; i++) {
-      await execRaw(t, scripts[i]);
-      onProgress?.((i + 1) / scripts.length);
+    for (const { file, scripts } of batches) {
+      const marker = JSON.stringify(file.path + '.box');
+      if (file.boxRecording === 'preserve') {
+        const reply = await execRaw(t, `import os\ntry:\n    os.stat(${marker})\nexcept OSError as e:\n    if e.args[0] != 2:\n        raise\n    print("page-recording")\nelse:\n    print("box-recording")`);
+        if (reply.trim() === 'box-recording') {
+          preserved.push(file.path);
+          completed += scripts.length;
+          onProgress?.(completed / total);
+          continue;
+        }
+        if (reply.trim() !== 'page-recording') throw new Error('Could not check recording ownership on the box.');
+      }
+      for (const script of scripts) {
+        await execRaw(t, script);
+        onProgress?.(++completed / total);
+      }
+      if (file.boxRecording === 'replace') {
+        await execRaw(t, `import os\ntry:\n    os.remove(${marker})\nexcept OSError as e:\n    if e.args[0] != 2:\n        raise`);
+      }
     }
   } finally {
     // Parse live messages again before reboot so a startup error can reach the app.
@@ -120,4 +140,5 @@ export async function saveFiles(t: Transport & { quiet: boolean }, files: BoxFil
     }
     await t.write(CTRL_D); // Soft reboot loads the saved files and starts the engine again.
   }
+  return preserved;
 }
