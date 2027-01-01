@@ -716,7 +716,8 @@ export function App() {
       if (connRef.current !== active) throw new Error('The box disconnected. Connect it and try again.');
       setConsoleText((t) => t + `\n--- ${label}: done, box restarting ---\n`);
       running.current = { code, box };
-      setWroteNote(`${label === 'Run' ? 'Your code is on the box.' : 'Saved.'} ${active.simulated ? 'Open Play to see it start.' : 'The box is starting.'}`);
+      const recordingNote = preserved.length ? ' Kept recordings changed on the box.' : '';
+      setWroteNote(`${label === 'Run' ? 'Your code is on the box.' : 'Saved.'} ${active.simulated ? 'Open Play to see it start.' : 'The box is starting.'}${recordingNote}`);
       clearTimeout(wroteTimer.current);
       wroteTimer.current = setTimeout(() => setWroteNote(''), WROTE_MS);
       onSaved?.();

@@ -76,6 +76,18 @@ describe('saving files with a pretend box', () => {
     expect(box.written.some((script) => script.includes('open("/my_box.py.tmp"'))).toBe(true);
   });
 
+  it('writes page-owned recordings and clears a marker only when replacing another project', async () => {
+    const box = new FakeBox();
+    expect(await saveFiles(box, [{ path: '/sounds/take.wav', data: 'new', boxRecording: 'preserve' }])).toEqual([]);
+    expect(box.written.some((script) => script.includes('open("/sounds/take.wav.tmp"'))).toBe(true);
+    expect(box.written.some((script) => script.includes('os.remove("/sounds/take.wav.box")'))).toBe(false);
+    box.written = [];
+    box.boxOwned = true;
+    expect(await saveFiles(box, [{ path: '/sounds/take.wav', data: 'new', boxRecording: 'replace' }])).toEqual([]);
+    expect(box.written.some((script) => script.includes('open("/sounds/take.wav.tmp"'))).toBe(true);
+    expect(box.written.at(-1)).toContain('os.remove("/sounds/take.wav.box")');
+  });
+
   it('reports progress up to 1', async () => {
     const box = new FakeBox();
     const steps: number[] = [];
