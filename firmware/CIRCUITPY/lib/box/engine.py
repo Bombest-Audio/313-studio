@@ -161,6 +161,10 @@ class Engine:
         self.hw.set_volume(self.project["volume"])
         self.settings.apply_fx()
         self._remember_saved()
+        try:
+            mic.recover_clips(self.root)
+        except OSError as error:
+            self.log("could not recover recordings: %s" % error)
         api.bind(self)
         for e in errors:
             self.log("project: " + e)
@@ -671,7 +675,7 @@ class Engine:
             if self.beat.playing and self._steps_left:
                 fired += self._play_beat_sounds(at)
             self._input(ev, now)
-        now = self._now                    # a hook can take seconds (it recorded something): go on with the real time
+        now = self._now = self.clock()     # a hook can take seconds (it recorded something): go on with the real time
         if self._steps_left:
             fired += self._play_beat_sounds(now)
         else:
@@ -686,7 +690,7 @@ class Engine:
             self._run_commands(commands)
             now = self._now = self.clock()     # a command can take seconds (the mic record): go on with the real time
         hooks.run_timers(now, self.clock)
-        now = self._now                    # so can a timer
+        now = self._now = self.clock()     # so can a timer
         if now >= self._next_map:
             self._next_map = now + MAP_MS
             self.knobs.update()
@@ -1290,7 +1294,11 @@ class Engine:
 
     def _record_clip(self, name, volume=1):
         """Record into /sounds/<name>.wav and say on the screen how it went. Returns what went wrong, or None."""
-        clip = self._record_from_mic(volume)
+        try:
+            clip = self._record_from_mic(volume)
+        except (OSError, RuntimeError, MemoryError) as error:
+            self._error("NO SOUND")
+            return "could not record: %s" % error
         if clip is None:
             self._error("NO SOUND")
             return "no sound came in from the box mic"
@@ -1344,11 +1352,10 @@ class Engine:
             self.display.force()
         try:
             raw = self.hw.record_samples()
+            return mic.to_clip(raw, volume) if raw else None
         finally:
             self._mic = False
-        clip = mic.to_clip(raw, volume) if raw else None
-        self._now = self.clock()
-        return clip
+            self._now = self.clock()
 
     def _recorded(self, name, error):
         self.link.send({"recorded": name, "ok": error is None, "error": error})

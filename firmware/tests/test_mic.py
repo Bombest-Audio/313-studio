@@ -234,6 +234,41 @@ class BoxTest(BoxCase):
         with open(path, "rb") as f:
             self.assertEqual(f.read(), before)
 
+    def test_failed_install_preserves_the_previous_recording(self):
+        path = os.path.join(self.box.root, "sounds", "clap2.wav")
+        self.record()
+        with open(path, "rb") as f:
+            before = f.read()
+        rename = os.rename
+
+        def refuse_install(source, target):
+            if source.endswith(".tmp"):
+                raise OSError(5, "cannot install take")
+            rename(source, target)
+
+        with patch.object(mic.os, "rename", side_effect=refuse_install):
+            self.assertFalse(self.record()["ok"])
+        with open(path, "rb") as f:
+            self.assertEqual(f.read(), before)
+        self.assertFalse(os.path.exists(path + ".tmp"))
+        self.assertFalse(os.path.exists(path + ".bak"))
+
+    def test_interrupted_replacement_is_recovered(self):
+        path = os.path.join(self.box.root, "sounds", "clap2.wav")
+        self.record()
+        before = self.box.read_disk("sounds/clap2.wav")
+        os.rename(path, path + ".bak")
+        mic.recover_clips(self.box.root)
+        self.assertEqual(self.box.read_disk("sounds/clap2.wav"), before)
+        self.assertFalse(os.path.exists(path + ".bak"))
+
+    def test_processing_out_of_memory_returns_a_recording_reply(self):
+        with patch.object(mic, "to_clip", side_effect=MemoryError("no heap")):
+            result = self.record()
+        self.assertFalse(result["ok"])
+        self.assertIn("could not record", result["error"])
+        self.assertFalse(self.engine._mic)
+
     def test_a_second_recording_replaces_the_first(self):
         path = os.path.join(self.box.root, "sounds", "clap2.wav")
         self.record()

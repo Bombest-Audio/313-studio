@@ -140,7 +140,7 @@ const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 const tone: SoundRecipe = { wave: 'sine', pitch: 220, decay_ms: 400, volume: 0.8 };
 const clipSound: SoundRecipe = { wave: 'clip', pitch: 220, decay_ms: 1000, volume: 0.5, clip: 'a.wav' };
-const wav = encodeWav(new Float32Array(100).fill(0.2));
+const wav = encodeWav(new Float32Array(22050).fill(0.2));
 
 describe('the virtual box', () => {
   it('lets the last hit go over 20 ms when the same sound is hit again', () => {
@@ -259,6 +259,15 @@ describe('the virtual box', () => {
     expect(sources[0].stopped[0]).toBeLessThan(0.13);
     expect(sources[1].stopped).toEqual([]);
     expect(sources[2].stopped).toEqual([]);
+  });
+  it('does not count a recording that ends before a scheduled beat step', () => {
+    const { box, sources, context } = fakeContext();
+    const short = encodeWav(new Float32Array(2205).fill(0.2));
+    box.play(clipSound, { name: 'short', clip: short });
+    for (let i = 0; i < 3; i++) box.play(clipSound, { name: `slot${i}`, clip: wav.slice() });
+    context.currentTime = 0.05;
+    box.play(clipSound, { name: 'beat', clip: wav.slice(), at: 100 });
+    expect(sources.map((source) => source.stopped)).toEqual([[], [], [], [], []]);
   });
   it('never lets five ring, when a pad is hit while a beat step waits its turn', () => {
     const { box, sources, context } = fakeContext();

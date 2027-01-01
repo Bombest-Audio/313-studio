@@ -93,6 +93,15 @@ class WebBoxTest(unittest.TestCase):
         self.assertEqual([m["let_go"]["sound"] for m in hit(5) if "let_go" in m and "sound" in m["let_go"]], ["slot1"])
         self.assertEqual([m for m in hit(0) if "heard" in m], [])
 
+    def test_stopping_a_recording_stops_every_alias_of_its_file(self):
+        project = {"sounds": {"first": {"wave": "clip", "clip": "take.wav"},
+                              "second": {"wave": "clip", "clip": "take.wav"},
+                              "third": {"wave": "clip", "clip": "other.wav"}}, "pads": ["first"]}
+        self.start({"/project.json": json.dumps(project).encode()})
+        self.web.box.engine.stop_sound("second")
+        out = self.run_for(50)
+        self.assertEqual({m["let_go"]["sound"] for m in out if "let_go" in m}, {"first", "second"})
+
     def test_virtual_knob_starts_at_the_saved_volume(self):
         self.start()
         project = self.web.box.engine.project

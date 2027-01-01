@@ -800,7 +800,7 @@ export class VirtualBox {
     if (!buffer) return;               // not a WAV the box can play
     const src = ctx.createBufferSource();
     const gain = ctx.createGain();
-    const mine: LiveClip = { name, wav, start: t, end: Infinity, src, gain };
+    const mine: LiveClip = { name, wav, start: t, end: t + buffer.duration, src, gain };
     gain.gain.value = volume;
     src.buffer = buffer;
     src.connect(gain).connect(boxVolume);

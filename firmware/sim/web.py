@@ -98,7 +98,13 @@ class WebSimBox(SimBox):
 
         def stopped(name):
             stop_sound(name)
-            self.link.send({"let_go": {"sound": name, "at": self.epoch + self.now * 1000}})
+            recipe = engine.project["sounds"].get(name, {})
+            names = [name]
+            if recipe.get("wave") == "clip":
+                names = [other for other, candidate in engine.project["sounds"].items()
+                         if candidate["wave"] == "clip" and candidate.get("clip") == recipe.get("clip")]
+            for other in names:
+                self.link.send({"let_go": {"sound": other, "at": self.epoch + self.now * 1000}})
 
         def erase(name):
             erase_sound(name)

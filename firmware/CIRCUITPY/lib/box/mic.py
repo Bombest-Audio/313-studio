@@ -94,18 +94,45 @@ def clip_path(root, name):
     return "%s/sounds/%s.wav" % (root, name)
 
 
-def has_clip(root, name):
+def _exists(path):
     try:
-        os.stat(clip_path(root, name))
+        os.stat(path)
         return True
-    except OSError:
-        return False
+    except OSError as error:
+        if error.args and error.args[0] == 2:
+            return False
+        raise
+
+
+def has_clip(root, name):
+    return _exists(clip_path(root, name))
 
 
 def erase_clip(root, name):
     """Raises OSError if there is a clip and the disk will not let it go."""
-    if has_clip(root, name):
-        os.remove(clip_path(root, name))
+    path = clip_path(root, name)
+    for candidate in (path + ".bak", path):
+        if _exists(candidate):
+            os.remove(candidate)
+
+
+def recover_clips(root):
+    """Complete or roll back interrupted replacements before student code can play recordings."""
+    folder = root + "/sounds"
+    if not _exists(folder):
+        return
+    for file in os.listdir(folder):
+        if file.endswith(".wav.bak") and clean_name(file[:-8]):
+            _recover(folder + "/" + file[:-4])
+
+
+def _recover(path):
+    backup = path + ".bak"
+    if _exists(backup):
+        if _exists(path):
+            os.remove(backup)
+        else:
+            os.rename(backup, path)
 
 
 def write_clip(root, name, clip):
@@ -116,15 +143,29 @@ def write_clip(root, name, clip):
     except OSError:
         pass                            # already there
     path = clip_path(root, name)
+    backup = path + ".bak"
+    _recover(path)
     try:
         with open(path + ".tmp", "wb") as f:
-            f.write(wav_header(len(clip)))
-            f.write(clip)
+            header = wav_header(len(clip))
+            if f.write(header) != len(header) or f.write(clip) != len(clip) * 2:
+                raise OSError("incomplete recording write")
     except OSError:
         _remove(path + ".tmp")
         raise
-    _remove(path)                       # FAT can't rename over an existing file
-    os.rename(path + ".tmp", path)
+    # FAT cannot rename over an existing file. Keep the previous take until the new one is installed.
+    try:
+        if has_clip(root, name):
+            os.rename(path, backup)
+        try:
+            os.rename(path + ".tmp", path)
+        except OSError:
+            if _exists(backup):
+                os.rename(backup, path)
+            raise
+    finally:
+        _remove(path + ".tmp")
+    _remove(backup)
 
 
 def _remove(path):
